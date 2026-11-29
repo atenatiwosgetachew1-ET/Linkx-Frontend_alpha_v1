@@ -39,12 +39,16 @@ const settle = (ms = 700) => act(async () => { await new Promise((resolve) => { 
 
 const open = ({ user = { id: 1, username: 'ana' }, main = '9', refuse = null, permissions = null, init = null } = {}) => {
   const calls = [];
+  // The Service chooses a new window's number: one more than the last (B-54 E5).
+  let lastNumber = Number(sessionStorage.getItem('test.lastWindowNumber') || 0);
   const apiFetch = vi.fn(async (path, options = {}) => {
     calls.push([path, options.body]);
     if (path === '/init_source') {
       if (init) return init(options.body);
       if (refuse) throw Object.assign(new Error('x'), refuse);
-      return { results: { source_id: `${options.body.window_id}_${options.body.session_id}` } };
+      lastNumber += 1;
+      sessionStorage.setItem('test.lastWindowNumber', String(lastNumber));
+      return { results: { source_id: `${lastNumber}_${options.body.session_id}`, window_id: lastNumber, chosen_by_service: true } };
     }
     return { message: 'success', data: [] };
   });
@@ -110,8 +114,8 @@ describe('restoring the last workspace', () => {
     await waitFor(() => expect(frame.windows).toHaveLength(5));
     expect(offer()).not.toBeInTheDocument();
     const [source, evidence, lost, table, tasks] = frame.windows;
-    // A number the main session never used.
-    expect(next.of('/init_source')).toEqual([expect.objectContaining({ window_id: 2, session_id: '9' })]);
+    // A new session: the Service chooses its number, never one used before.
+    expect(next.of('/init_source')).toEqual([{ id: 'source_window', session_id: '9' }]);
     expect(source).toMatchObject({ type: 'source', sourceSessionId: '2_9', backendWindowId: expect.anything() });
     expect(evidence).toMatchObject({ customTitle: 'Evidence 7', metadata: { evidence: { traceId: 't7' }, windowPosition: { x: 10, y: 20 } } });
     expect(lost.metadata).toMatchObject({ restoredNote: expect.stringContaining('session has ended') });
@@ -258,13 +262,14 @@ describe('a run goes on without its owner only with a seat (analyst decision 202
 
   it('a window number still in use at the Service: the next one is taken', async () => {
     let refused = 0;
-    const page = open({ refuse: null, init: (body) => { if (refused < 2) { refused += 1; throw Object.assign(new Error('x'), { status: 409, data: { code: 'session_id_in_use' } }); } return { results: { source_id: `${body.window_id}_9` } }; } });
+    const page = open({ refuse: null, init: () => { if (refused < 2) { refused += 1; throw Object.assign(new Error('x'), { status: 409, data: { code: 'session_id_in_use' } }); } return { results: { source_id: '3_9', window_id: 3 } }; } });
     await settle(400);
     await userEvent.click(screen.getByRole('button', { name: 'Source' }));
     await waitFor(() => expect(ws.windows).toHaveLength(1));
-    const numbers = page.of('/init_source').map((body) => Number(body.window_id));
-    expect(new Set(numbers).size).toBe(3);
-    expect(ws.windows[0].sourceSessionId).toBe(`${numbers[2]}_9`);
+    // Asked again, without a number of its own, until the Service gives one.
+    expect(page.of('/init_source')).toHaveLength(3);
+    expect(page.of('/init_source').every((body) => !('window_id' in body))).toBe(true);
+    expect(ws.windows[0].sourceSessionId).toBe('3_9');
   });
 
   it('signing out asks about the run with a seat: keep it, or stop it', async () => {

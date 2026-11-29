@@ -94,15 +94,33 @@ export const AVAILABLE_ACTIONS = new Set([
   'new_table', 'new_chart',
 ]);
 
-// hint: why a disabled item is disabled (its tooltip).
+// What changes the graph, its styles, its settings or what is kept with
+// it, and what takes its data out (copy): not offered to an account that
+// may only view graphs (no graph:create; the Viewer role). Viewing stays:
+// selecting, hiding / showing, expanding, paths, traversal, cut points,
+// alert scans, Table / Chart, saved views loaded.
+export const READ_ONLY_BLOCKED = new Set([
+  'paste', 'add_node', 'add_label', 'add_comment_box', 'add_text_block', 'add_event_frame', 'add_theme_line', 'add_ole_object',
+  'delete', 'link', 'unlink', 'unlinks', 'group', 'ungroup', 'merge_nodes', 'bring_to_front',
+  'visual_degree', 'visual_property', 'measure_betweenness', 'measure_closeness', 'measure_eigenvector',
+  'conditional_formatting', 'apply_community_detection', 'reset_node_styles',
+  'configure_alert_rules', 'configure_edge_bundling', 'toggle_alert_rules', 'toggle_edge_bundling', 'copy',
+  'pin_evidence', 'unpin_evidence', 'clear_pinned_evidence', 'save_view', 'remove_saved_views',
+]);
+export const READ_ONLY_HINT = 'Your account can view this graph, not change or export it.';
+
+// hint: why a disabled item is disabled (its tooltip). readOnly: the
+// account may only view (READ_ONLY_BLOCKED items are unavailable).
+let readOnlyMenu = false;
 const item = (action, label, { disabled = false, hint = '' } = {}) => {
   const ported = AVAILABLE_ACTIONS.has(action);
+  const blocked = readOnlyMenu && READ_ONLY_BLOCKED.has(action);
   return {
     action,
     label,
-    enabled: ported && !disabled,
+    enabled: ported && !disabled && !blocked,
     ...(ported ? {} : { pending: PENDING[ACTION_PHASE[action]] || PENDING.analysis }),
-    ...(ported && disabled && hint ? { hint } : {}),
+    ...(ported && blocked ? { hint: READ_ONLY_HINT } : ported && disabled && hint ? { hint } : {}),
   };
 };
 
@@ -217,7 +235,9 @@ export const contextMenuItems = ({
   tableOpen = false,
   chartOpen = false,
   windowLimit = '',
+  readOnly = false,
 } = {}) => {
+  readOnlyMenu = readOnly;
   if (kind === 'edge') {
     // Link aggregation: a merged pair expands; a link of an expanded pair
     // collapses it again.

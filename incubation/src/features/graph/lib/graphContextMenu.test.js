@@ -190,3 +190,23 @@ describe('nodes joining a drawn view (placeNear)', () => {
     expect(Math.hypot(result.lonely.x, result.lonely.y)).toBeGreaterThan(200);
   });
 });
+
+describe('read-only (an account without graph:create)', () => {
+  it('offers the viewing items and leaves the changing ones unavailable, saying why', async () => {
+    const { READ_ONLY_HINT } = await import('./graphContextMenu.js');
+    const flat = (content) => flattenMenuItems(content.items);
+    const canvas = flat(contextMenuItems({ kind: 'canvas', drawnCount: 5, readOnly: true }));
+    const byAction = (list, action) => list.find((entry) => entry.action === action);
+    expect(byAction(canvas, 'add_node')).toMatchObject({ enabled: false, hint: READ_ONLY_HINT });
+    expect(byAction(canvas, 'visual_degree').enabled).toBe(false);
+    expect(byAction(canvas, 'select_all').enabled).toBe(true);
+    expect(byAction(canvas, 'cut_points').enabled).toBe(true);
+    const node = flat(contextMenuItems({ kind: 'node', nodeId: 'a', selection: ['a'], readOnly: true }));
+    expect(byAction(node, 'delete').enabled).toBe(false);
+    // Copy takes the data out: not offered either.
+    expect(byAction(node, 'copy').enabled).toBe(false);
+    expect(byAction(node, 'expand_neighborhood').enabled).toBe(true);
+    // Not read-only: as before.
+    expect(byAction(flat(contextMenuItems({ kind: 'node', nodeId: 'a', selection: ['a'] })), 'delete').enabled).toBe(true);
+  });
+});

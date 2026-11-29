@@ -82,6 +82,12 @@ export const getConnectToolErrorMessage = (input, fallback = 'Could not connect 
     if (detail === 'missing_required_connection_fields') return 'Please complete the required connection fields.';
     // H-10: no password typed and none saved for this host.
     if (detail === 'password_required') return 'Enter the Neo4j password: none is saved for this host yet.';
+    // A password is saved, but for another host than the one asked for.
+    if (detail === 'password_required_for_new_host') return 'Enter the Neo4j password: the saved one is not for this host.';
+  }
+  // The saved password was tried and the database refused it (B-54 E6).
+  if (String(payload?.code || '') === 'saved_password_not_accepted' || detail === 'saved_password_not_accepted') {
+    return 'The saved Neo4j password was not accepted. Enter the password.';
   }
   if (String(payload?.status || '').toLowerCase() === 'error' && detail === 'neo4j_credential_persistence_failed') {
     return 'Connected check passed, but the session could not save the connection. Try again.';
@@ -98,6 +104,7 @@ export const getDisconnectToolErrorMessage = (input, fallback = 'Could not disco
 // Service says so (session_limit, intake_not_complete,
 // invalid_dataframe_filter). Returns '' for anything uncoded.
 const CODE_MESSAGES = {
+  session_ended: 'This session has ended. A new one is being started: close this window and open a new one.',
   not_assignee: 'Only the assignee of this alert (or a supervisor) can do that.',
   intake_not_complete: 'The alert’s data has not fully arrived.',
   analysis_running: 'An analysis of this alert is already running.',

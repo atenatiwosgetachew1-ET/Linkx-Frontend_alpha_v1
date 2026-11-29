@@ -72,11 +72,11 @@ export default function SearchResultBrowser({
             </button>
           </div>
           {dateRange ? (
-            <div className="source_window_storage_date_range is-range" role="group" aria-label={dateRange.groupLabel || 'Date range'}>
+            <div className="source_window_storage_date_range is-range" role="group" aria-label={dateRange.groupLabel || t('source.search.dateRange')}>
               <input
                 type="date"
-                aria-label={dateRange.fromLabel || 'Start date'}
-                title={dateRange.fromLabel || 'Start date'}
+                aria-label={dateRange.fromLabel || t('source.search.startDate')}
+                title={dateRange.fromLabel || t('source.search.startDate')}
                 value={dateRange.from || ''}
                 max={dateRange.to || undefined}
                 disabled={dateRange.disabled}
@@ -85,8 +85,8 @@ export default function SearchResultBrowser({
               <b aria-hidden="true">→</b>
               <input
                 type="date"
-                aria-label={dateRange.toLabel || 'End date'}
-                title={dateRange.toLabel || 'End date'}
+                aria-label={dateRange.toLabel || t('source.search.endDate')}
+                title={dateRange.toLabel || t('source.search.endDate')}
                 value={dateRange.to || ''}
                 min={dateRange.from || undefined}
                 disabled={dateRange.disabled}

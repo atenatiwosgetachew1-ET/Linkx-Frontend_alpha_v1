@@ -400,6 +400,24 @@ export const reportRangeCounts = (input) => {
 // Names, the first `max` and how many more ("A, B and 3 more").
 const nameList = (names, max = 12) => (names.length > max ? `${names.slice(0, max).join(', ')} and ${count(names.length - max)} more` : names.join(', '));
 
+// Service evidence saved as versions (B-53, owner's decision 2026-11-27).
+const VERSION_KINDS = { original: 'the original', modified: 'modified', reverted: 'reverted to the original' };
+const versionStamp = (version) => {
+  if (!version?.version) return '';
+  if (version.drawn === 'original') return 'ORIGINAL · VERSION 0';
+  return `${version.modified ? 'MODIFIED' : 'REVERTED'} · VERSION ${version.version}`;
+};
+const versionLines = (version, provenance) => {
+  if (!version?.version) return [provenance];
+  const history = (version.history || []).slice(0, 50).map((item) => `version ${item.version}, ${VERSION_KINDS[item.kind] || item.kind}${item.savedBy ? ` by ${plainText(item.savedBy, 120)}` : ''}${item.savedAt ? ` (${reportDateTime(new Date(item.savedAt))})` : ''}${item.note ? `: ${plainText(item.note, 300)}` : ''}`);
+  return [
+    version.drawn === 'original'
+      ? `Provenance: an Evidence Report of the original evidence (version 0), as the Service analysed it. The evidence has since been changed in LinkX: its current version is ${version.version}.`
+      : `Provenance: an Evidence Report of version ${version.version} of the evidence, ${version.modified ? 'changed and saved in LinkX by its analysts' : 'saved back to the original in LinkX'}. The original (version 0) and every version are kept by the Service.`,
+    ...(history.length ? [`Version history: ${history.join('; ')}.`] : []),
+  ];
+};
+
 export const buildGraphReport = (input) => {
   const { graph, view } = input;
   const nameOf = (g, id) => entityName(g, id, input.nameKey);
@@ -421,6 +439,9 @@ export const buildGraphReport = (input) => {
     ],
     domain: plainText(input.cover?.domain),
     marking: plainText(input.cover?.marking) || DEFAULT_MARKING,
+    // Service evidence saved as versions (B-53): the version drawn, in the
+    // headers ("MODIFIED · VERSION 3"); '' for evidence never changed.
+    stamp: versionStamp(input.evidenceVersion),
   };
   const facts = reportFacts(graph, view, { weightKey: input.weightKey, markers: input.markers, groups: input.groups });
   const timeline = reportTimeline(graph, view);
@@ -654,7 +675,7 @@ export const buildGraphReport = (input) => {
       `Source: ${sourceLine}`,
       ...(runSettingsLine(source.run) ? [runSettingsLine(source.run)] : []),
       ...(remark ? [plainText(remark.text, 2000)] : []),
-      reportKindOf(input.kind).provenance,
+      ...versionLines(input.evidenceVersion, reportKindOf(input.kind).provenance),
       `Generated ${reportDateTime(generatedAt)} with the ${REPORT_TEMPLATE.name} template (version ${REPORT_TEMPLATE.version}).`,
       shownAll
         ? 'Scope: every entity of the graph was shown.'

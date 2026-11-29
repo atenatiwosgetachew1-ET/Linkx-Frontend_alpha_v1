@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyn
 import { useSession } from '../../../../shared/session/useSession.js';
 import { useNotifications } from '../../../../shared/notifications/useNotifications.js';
 import StrokeIcon from '../../../../shared/icons/StrokeIcon.jsx';
+import { useViewOnly } from '../../../../auth/useViewOnly.js';
 import { PanelBlock, PanelField, PanelHint, PanelNote, PanelPage, PanelRows, PanelSwitch } from '../../../../workspace/components/right/PanelParts.jsx';
 import { getActiveDomainKey } from '../../../configuration/lib/configModel.js';
 import { Masthead, PageHero, Pill, Stat, Stats } from '../../../settings/components/SettingsPage.jsx';
@@ -15,7 +16,7 @@ import { formatPropertyKeyLabel, formatPropertyValue } from '../../lib/graphForm
 import { nodeInfoProperties } from '../../lib/graphModel.js';
 import { getGpuLimits, subscribeGpuBenchmark } from '../../lib/gpuBenchmark.js';
 import { getGraphDefaults } from '../../lib/graphDefaults.js';
-import { GRAPH_LIMITS, LABEL_GROUPS, LAYOUT_TYPES, normalizeLimitRange, viewKeyOf, visibleCapFor, warnAtFor } from '../../lib/graphSettings.js';
+import { GRAPH_LIMITS, LABEL_GROUPS, LAYOUT_LABELS, LAYOUT_TYPES, normalizeLimitRange, viewKeyOf, visibleCapFor, warnAtFor } from '../../lib/graphSettings.js';
 import { parseSearchExpression } from '../../lib/graphSearch.js';
 import { propertyValues, rangeOfExpression, searchRangeOf } from '../../lib/searchRange.js';
 import SearchRange from './SearchRange.jsx';
@@ -129,12 +130,16 @@ const describeSource = (metadata = {}) => {
 };
 
 // [key, value] rows as the domain reads them. Two keys may read the same once
-// labelled, so rows are keyed by their own names.
+// labelled, so rows are keyed by their own names. Each value has a copy
+// button at its right (Info tab): it copies the value itself (an id with no
+// thousands separators), objects as JSON.
+const copyTextOf = (value) => (value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value));
 function KeyValueList({ rows, isCdr = false, label }) {
   return (
     <PanelRows
       label={label}
-      rows={rows.filter(([, value]) => value != null && value !== '').map(([key, value]) => [formatPropertyKeyLabel(key, isCdr), formatPropertyValue(key, value, isCdr), key])}
+      copy
+      rows={rows.filter(([, value]) => value != null && value !== '').map(([key, value]) => [formatPropertyKeyLabel(key, isCdr), formatPropertyValue(key, value, isCdr), key, copyTextOf(value)])}
     />
   );
 }
@@ -388,19 +393,6 @@ export function GraphFilterPanel({ graph }) {
 
 /* ── Settings: this graph ───────────────────────────────────────────── */
 
-const LAYOUT_LABELS = {
-  concentric: 'Concentric (default)',
-  hierarchical: 'Hierarchical',
-  layered: 'Layered',
-  circle: 'Circle',
-  star: 'Star',
-  radial: 'Radial',
-  grid: 'Grid',
-  spiral: 'Spiral',
-  // G3.5 i2 #6 (not in production).
-  peacock: 'Peacock (hubs and their leaves)',
-  grouped: 'Grouped (clusters by type or property)',
-};
 
 // The nodes shown, by position: a slider from 0 to the graph's node count,
 // and the same two numbers typed. Both edit one draft; letting go of the
@@ -475,6 +467,9 @@ export function GraphSettingsPanel({ graph }) {
     return [...found].sort();
   }, [store, snapshot.version]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasData = snapshot.nodes > 0;
+  // View only (the Viewer role): the graph's settings stay as they are;
+  // only which nodes are shown may change, to look through the graph.
+  const viewOnly = useViewOnly();
   const patch = (next) => updateSettings({ ...settings, ...next });
   const count = settings.limit.max - settings.limit.min;
   const shownCount = snapshot.viewStats.nodes;
@@ -497,17 +492,18 @@ export function GraphSettingsPanel({ graph }) {
           <Stat label="Drawn by" value={renderer === RENDERERS.WEBGL ? 'GPU' : 'Standard'} note="Libraries" text />
         </Stats>
       </GraphPanelHeader>
+      {viewOnly ? <PanelHint>View only: your account can look through this graph (Nodes shown) but not change its settings.</PanelHint> : null}
 
       <PanelBlock
         title="Drawing"
         icon={CARD_ICONS.drawing}
         collapsible
-        actions={<button type="button" className="settings_button is-compact" title="Back to Libraries ▸ Graph defaults; this graph's own rules are cleared too" onClick={() => updateSettings(getGraphDefaults())}>Reset this graph</button>}
+        actions={<button type="button" className="settings_button is-compact" title="Back to Libraries ▸ Graph defaults; this graph's own rules are cleared too" disabled={viewOnly} onClick={() => updateSettings(getGraphDefaults())}>Reset this graph</button>}
       >
-        <div className="right_card_body">
+        <fieldset className="right_card_body right_fieldset" disabled={viewOnly}>
           <PanelSwitch label="Performance mode" checked={settings.performance} onChange={(checked) => patch({ performance: checked })} />
           {settings.performance ? <PanelHint>Labels, titles, edge weights and physics are off while it is on.</PanelHint> : null}
-        </div>
+        </fieldset>
       </PanelBlock>
 
       <PanelBlock title="Nodes shown" icon={CARD_ICONS.nodes} collapsible>
@@ -543,7 +539,7 @@ export function GraphSettingsPanel({ graph }) {
       </PanelBlock>
 
       <PanelBlock title="Labels and cards" icon={CARD_ICONS.labels} collapsible>
-        <div className="right_card_body">
+        <fieldset className="right_card_body right_fieldset" disabled={viewOnly}>
           <PanelSwitch label="Show labels" checked={settings.showLabels && !settings.performance} disabled={settings.performance} onChange={(checked) => patch({ showLabels: checked })} />
           <PanelField label="Label by property">
             <select className="settings_input"
@@ -569,11 +565,11 @@ export function GraphSettingsPanel({ graph }) {
             Profile mapping fields); here only whether this graph shows it. */}
           <PanelSwitch label="Show actor profile on node click" title="The card a node click shows; its details are set in Configuration ▸ Rules ▸ Profile mapping fields" checked={settings.actorProfile} onChange={(checked) => patch({ actorProfile: checked })} />
           <PanelSwitch label="Use domain formatting rules" title="The domain's formatting rules (Configuration ▸ Rules ▸ Formatting rules), below this graph's own" checked={settings.useDomainRules} onChange={(checked) => patch({ useDomainRules: checked })} />
-        </div>
+        </fieldset>
       </PanelBlock>
 
       <PanelBlock title="Edges" icon={CARD_ICONS.edges} collapsible>
-        <div className="right_card_body">
+        <fieldset className="right_card_body right_fieldset" disabled={viewOnly}>
           <PanelField label="Edge weight">
             <select className="settings_input" value={settings.performance ? '' : settings.edgeWeight} disabled={!hasData || settings.performance} onChange={(event) => patch({ edgeWeight: event.target.value })}>
               <option value="">Off</option>
@@ -604,11 +600,11 @@ export function GraphSettingsPanel({ graph }) {
               <PanelHint>Double-click an aggregated link (or right-click ▸ Expand Links) to show its links; again to merge them back.{settings.edgeBundling ? ' Edge bundling is not applied while links are aggregated.' : ''}</PanelHint>
             </>
           ) : null}
-        </div>
+        </fieldset>
       </PanelBlock>
 
       <PanelBlock title="Layout" icon={CARD_ICONS.layout} collapsible>
-        <div className="right_card_body">
+        <fieldset className="right_card_body right_fieldset" disabled={viewOnly}>
           <PanelField label="Layout">
             <select className="settings_input"
               value={settings.layout.type}
@@ -685,7 +681,7 @@ export function GraphSettingsPanel({ graph }) {
           {shownCount >= GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT ? (
             <PanelHint>Physics stays off with {GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT} or more shown nodes.</PanelHint>
           ) : null}
-        </div>
+        </fieldset>
       </PanelBlock>
     </PanelPage>
   );

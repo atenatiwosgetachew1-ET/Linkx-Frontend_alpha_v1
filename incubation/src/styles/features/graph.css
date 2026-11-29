@@ -239,9 +239,33 @@
 	stroke: none;
 }
 
-.graph_customize_dot.is-red { fill: var(--graph-customize-dot-red); }
-.graph_customize_dot.is-amber { fill: var(--graph-customize-dot-amber); }
-.graph_customize_dot.is-blue { fill: var(--graph-customize-dot-blue); }
+.graph_customize_dot.is-red { fill: var(--graph-customize-button-dot, var(--graph-customize-dot-red)); }
+.graph_customize_dot.is-amber { fill: var(--graph-customize-button-dot, var(--graph-customize-dot-amber)); }
+.graph_customize_dot.is-blue { fill: var(--graph-customize-button-dot, var(--graph-customize-dot-blue)); }
+
+/* The palette itself: outlined, unless a theme fills it. */
+.graph_window_icon_button.is-customize .graph_customize_palette {
+	fill: var(--graph-customize-button-icon-fill, none);
+}
+
+/* A theme may paint the button itself (NBE Daylight: a colour wheel, a
+   conic gradient, with the palette in white): --graph-customize-button-bg,
+   -icon (the palette's outline), -icon-fill (the palette filled), -dot
+   (its paint; transparent shows the wheel through the holes) and -icon-shadow (keeps the
+   white readable over the light hues). Without them it is the plain
+   toolbar button with the paint in colour. */
+.graph_window_icon_button.is-customize {
+	background: var(--graph-customize-button-bg, transparent);
+	color: var(--graph-customize-button-icon, var(--graph-text));
+}
+
+.graph_window_icon_button.is-customize svg {
+	filter: var(--graph-customize-button-icon-shadow, none);
+}
+
+.graph_window_icon_button.is-customize:hover:not(:disabled) {
+	filter: var(--graph-customize-button-hover-filter, none);
+}
 
 .graph_window_icon_button svg {
 	width: 16px;
@@ -4946,4 +4970,42 @@ img.graph_profile_portrait_art {
 	stroke: color-mix(in srgb, var(--graph-text) 55%, transparent);
 	stroke-width: 1;
 	stroke-dasharray: 3 3;
+}
+
+/* Save to STR results (AlertResultsSaveButton): an ordinary toolbar icon
+   button in an STR alert's Graph window (beside Redo) and its linked Table
+   and Chart windows. A pulsing red dot (urgent) inside its top right
+   corner when the results are out of date. */
+.graph_window_icon_button.alert_results_save {
+	position: relative;
+}
+
+.graph_window_icon_button.alert_results_save:disabled {
+	opacity: 0.6;
+	cursor: wait;
+}
+
+.alert_results_save_dot {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--alert-save-dot, var(--linkx-danger-text, #dc2626));
+	pointer-events: none;
+	animation: alert_results_save_pulse 1.6s ease-out infinite;
+}
+
+/* The dot pulses: a red ring grows out of it and fades. */
+@keyframes alert_results_save_pulse {
+	0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--alert-save-dot, var(--linkx-danger-text, #dc2626)) 60%, transparent); }
+	70% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--alert-save-dot, var(--linkx-danger-text, #dc2626)) 0%, transparent); }
+	100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--alert-save-dot, var(--linkx-danger-text, #dc2626)) 0%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.alert_results_save_dot {
+		animation: none;
+	}
 }

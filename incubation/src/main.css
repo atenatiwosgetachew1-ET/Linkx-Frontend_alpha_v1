@@ -10302,8 +10302,9 @@ body{
 	display: grid;
 	place-items: center;
 	padding: 20px;
-	/* See-through: the workspace stays visible behind a confirmation. */
-	background: var(--linkx-popup-backdrop, var(--linkx-overlay-bg));
+	/* See-through: the workspace stays visible behind a confirmation, dimmed
+	   by half. */
+	background: rgb(0 0 0 / 0.5);
 	backdrop-filter: blur(3px);
 	animation: overlayFadeIn 0.2s ease;
 }
@@ -10322,7 +10323,9 @@ body{
 	padding: 24px;
 	border-radius: 3px;
 	border: 1px solid var(--window-glass-border);
-	background: var(--panel-bg);
+	/* The box at 90%: its background lets a little through, its text and
+	   buttons stay solid. */
+	background: color-mix(in srgb, var(--panel-bg) 90%, transparent);
 	box-shadow: 0 16px 40px var(--panel-shadow);
 	color: var(--app-text);
 	animation: modalPopIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);

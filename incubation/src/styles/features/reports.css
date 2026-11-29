@@ -645,6 +645,13 @@
 .reports_status.is-success { --reports-pill-tone: var(--reports-status-success); }
 .reports_status.is-error { --reports-pill-tone: var(--reports-status-error); }
 .reports_status.is-resolved { --reports-pill-tone: var(--reports-status-resolved); }
+/* Closed (an acknowledged STR alert): neutral. */
+.reports_status.is-neutral { --reports-pill-tone: var(--reports-muted-text); }
+/* An STR alert with a verdict (analysed, sending, sent): its Status badge
+   takes the verdict's tone. */
+.reports_status.verdict-suspicious { --reports-pill-tone: var(--reports-status-error); }
+.reports_status.verdict-clean { --reports-pill-tone: var(--reports-status-success); }
+.reports_status.verdict-undetermined { --reports-pill-tone: var(--reports-status-pending); }
 
 .reports_band { --reports-pill-tone: var(--reports-muted-text); }
 .reports_band.is-low { --reports-pill-tone: var(--reports-band-low); }
@@ -797,6 +804,9 @@
 .reports_detail.band-high { --reports-detail-tone: var(--reports-band-high); }
 .reports_detail.band-critical { --reports-detail-tone: var(--reports-band-critical); }
 .reports_detail.band-fatal { --reports-detail-tone: var(--reports-band-fatal); }
+.reports_detail.verdict-suspicious { --reports-detail-tone: var(--reports-status-error); }
+.reports_detail.verdict-clean { --reports-detail-tone: var(--reports-status-success); }
+.reports_detail.verdict-undetermined { --reports-detail-tone: var(--reports-status-pending); }
 
 @keyframes reportsSlideIn {
 	from { opacity: 0; transform: translateX(12px); }
@@ -1486,7 +1496,7 @@
    are the popup's own. */
 .reports_alert {
 	display: grid;
-	gap: 12px;
+	gap: 14px;
 	margin: 0;
 }
 
@@ -1500,8 +1510,9 @@
 	--alert-chip-tone: var(--reports-muted-text);
 	display: inline-flex;
 	align-items: center;
-	height: 20px;
-	padding: 0 8px;
+	gap: 6px;
+	height: 22px;
+	padding: 0 9px 0 8px;
 	border: 0;
 	border-radius: 999px;
 	background: color-mix(in srgb, var(--alert-chip-tone) 12%, transparent);
@@ -1509,6 +1520,16 @@
 	font-size: 10.5px;
 	font-weight: 600;
 	white-space: nowrap;
+}
+
+/* A dot in the badge's tone, so the row reads as states at a glance. */
+.reports_alert_chip:not(.is-mock)::before {
+	content: '';
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: currentColor;
 }
 
 .reports_alert_chip.is-pending { --alert-chip-tone: var(--reports-status-pending); }
@@ -1540,7 +1561,7 @@
 	display: grid;
 	grid-template-columns: 22px minmax(0, 1fr);
 	gap: 12px;
-	padding-bottom: 16px;
+	padding-bottom: 18px;
 }
 
 .reports_alert_step_item:last-child {
@@ -1560,6 +1581,57 @@
 
 .reports_alert_step_item.is-done:not(:last-child)::after {
 	background: color-mix(in srgb, var(--reports-status-success) 45%, transparent);
+}
+
+/* Done into the step to do now: the rail turns from green to the accent. */
+.reports_alert_step_item.is-done:has(+ .is-current, + .is-active)::after {
+	background: linear-gradient(
+		color-mix(in srgb, var(--reports-status-success) 45%, transparent),
+		color-mix(in srgb, var(--reports-accent) 55%, transparent));
+}
+
+/* The step to do now (or running): its body on a faint accent card (no
+   outline), the
+   mark and the rail lowered to meet its title. */
+.reports_alert_step_item.is-current .reports_alert_step,
+.reports_alert_step_item.is-active .reports_alert_step {
+	padding: 10px 12px 12px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--reports-accent) 5%, transparent);
+}
+
+.reports_alert_step_item.is-current .reports_alert_step_mark,
+.reports_alert_step_item.is-active .reports_alert_step_mark {
+	margin-top: 10px;
+}
+
+.reports_alert_step_item.is-current:not(:last-child)::after,
+.reports_alert_step_item.is-active:not(:last-child)::after {
+	top: 40px;
+}
+
+/* Waiting: a dashed mark, the step quieter. */
+.reports_alert_step_item.is-locked .reports_alert_step_mark {
+	border: 1px dashed color-mix(in srgb, var(--reports-muted-text) 50%, transparent);
+	box-shadow: none;
+}
+
+.reports_alert_step_item.is-locked .reports_alert_step_body {
+	opacity: 0.75;
+}
+
+/* Running: the mark's ring breathes. */
+.reports_alert_step_item.is-active .reports_alert_step_mark {
+	animation: reports-alert-running 1.6s ease-in-out infinite;
+}
+
+@keyframes reports-alert-running {
+	0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--reports-accent) 22%, transparent); }
+	50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--reports-accent) 6%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.reports_alert_step_item.is-active .reports_alert_step_mark { animation: none; }
 }
 
 .reports_alert_step_mark {
@@ -1607,8 +1679,9 @@
 }
 
 .reports_alert_step_head strong {
-	font-size: 12.5px;
+	font-size: 13px;
 	font-weight: 600;
+	letter-spacing: 0.1px;
 }
 
 .reports_alert_step_item.is-locked .reports_alert_step_head strong {
@@ -1643,13 +1716,39 @@
 	margin: 0;
 	max-width: 72ch;
 	color: var(--reports-muted-text);
-	line-height: 1.5;
+	line-height: 1.55;
 }
 
 .reports_alert_actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
+	padding-top: 2px;
+}
+
+/* An icon before each label. */
+.reports_alert_actions .graph_customize_button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.reports_alert_button_icon {
+	flex: none;
+	width: 13px;
+	height: 13px;
+}
+
+.reports_alert_button_icon.is-spinning {
+	animation: reports-alert-spin 1s linear infinite;
+}
+
+@keyframes reports-alert-spin {
+	to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.reports_alert_button_icon.is-spinning { animation: none; }
 }
 
 /* The step's own buttons: the popup's, with a faint outline so the
@@ -1658,22 +1757,102 @@
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--reports-muted-text) 28%, transparent);
 }
 
-.reports_alert_actions.is-dev {
-	opacity: 0.8;
+/* Out of date: the alert's windows changed since the last extraction. A
+   line in step 2, a banner at the top of the Extracted results popup. */
+.reports_alert_stale {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	color: var(--reports-status-pending);
+	font-size: 11.5px;
+	line-height: 1.45;
 }
 
-/* Result (step 2): the theme's second colour (NBE Daylight: navy), so it
-   stands apart from the step's primary action. A theme can set its own
-   with --reports-alert-result-bg / -hover-bg / -text. */
-.reports_alert_actions .graph_customize_button.reports_alert_result_button {
+.reports_alert_stale > i {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentColor;
+	box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.reports_alert_stale.is-banner {
+	padding: 8px 8px 8px 12px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--reports-status-pending) 10%, transparent);
+}
+
+.reports_alert_stale.is-banner > span {
+	flex: 1 1 auto;
+	color: var(--graph-text);
+}
+
+.reports_alert_stale.is-banner .graph_customize_button {
+	flex: none;
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--reports-status-pending) 50%, transparent);
+}
+
+/* Modified: the results hold the analyst's adjustments (saved from the
+   alert's windows). A small tag in the theme's colour by step 2's title
+   and at the top of the Extracted results popup. */
+.reports_alert_modified {
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--reports-accent) 14%, transparent);
+	color: var(--reports-accent);
+	font-size: 9.5px;
+	font-weight: 700;
+	letter-spacing: 0.4px;
+	line-height: 1.5;
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.reports_alert_modified_note {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	margin: 0;
+	color: var(--graph-muted-text);
+	font-size: 11.5px;
+	line-height: 1.5;
+}
+
+/* Result (step 2) and Download PDF (step 3): the theme's second colour
+   (NBE Daylight: navy), so they stand apart from the step's primary
+   action. A theme can set its own with --reports-alert-result-bg /
+   -hover-bg / -text. */
+.reports_alert_actions .graph_customize_button.reports_alert_result_button,
+.reports_alert_actions .graph_customize_button.reports_alert_pdf_button {
 	background: var(--reports-alert-result-bg, var(--primary-action-bg));
 	box-shadow: none;
 	color: var(--reports-alert-result-text, var(--primary-action-text));
 	font-weight: 600;
 }
 
-.reports_alert_actions .graph_customize_button.reports_alert_result_button:hover {
+.reports_alert_actions .graph_customize_button.reports_alert_result_button:hover:not(:disabled),
+.reports_alert_actions .graph_customize_button.reports_alert_pdf_button:hover:not(:disabled) {
 	background: var(--reports-alert-result-hover-bg, var(--primary-action-bg-hover, var(--primary-action-bg)));
+}
+
+/* The step to do now (the themed primary action) on the Analysis tab: a
+   gradient of the theme's accent, lighter at the top left to deeper at
+   the bottom right; deeper still on hover. Disabled keeps the plain
+   accent (faded). */
+.rdx_workflow .reports_alert_actions .graph_customize_button.is-primary:not(:disabled) {
+	background: linear-gradient(135deg,
+		color-mix(in srgb, var(--customize-accent) 72%, #ffffff) 0%,
+		var(--customize-accent) 55%,
+		color-mix(in srgb, var(--customize-accent) 78%, var(--graph-accent-button-shade, #000000)) 100%);
+}
+
+.rdx_workflow .reports_alert_actions .graph_customize_button.is-primary:hover:not(:disabled) {
+	background: linear-gradient(135deg,
+		color-mix(in srgb, var(--customize-accent) 86%, #ffffff) 0%,
+		color-mix(in srgb, var(--customize-accent) 90%, var(--graph-accent-button-shade, #000000)) 55%,
+		color-mix(in srgb, var(--customize-accent) 66%, var(--graph-accent-button-shade, #000000)) 100%);
 }
 
 /* ── The Extracted results popup (over the details) ──────────────────────
@@ -1914,9 +2093,11 @@
 	font-weight: 500;
 }
 
+/* Two lines to start; the analyst drags them taller (vertical only). */
 .reports_alert_text textarea.graph_customize_input {
 	height: auto;
-	min-height: 64px;
+	min-height: 52px;
+	resize: vertical;
 	padding: 8px 10px;
 	font-size: 12px;
 	font-weight: 400;
@@ -1987,14 +2168,20 @@
 }
 
 .reports_alert_message {
+	--alert-message-tone: var(--reports-status-error);
 	margin: 0;
-	color: var(--reports-status-error);
+	padding: 8px 12px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--alert-message-tone) 9%, transparent);
+	box-shadow: inset 3px 0 0 var(--alert-message-tone);
+	color: var(--alert-message-tone);
 	font-size: 12px;
+	line-height: 1.45;
 }
 
 /* A note on an action that went through (e.g. feedback already delivered). */
 .reports_alert_message.is-ok {
-	color: var(--reports-status-success);
+	--alert-message-tone: var(--reports-status-success);
 }
 
 /* The alert's history (the details' History tab): a time and what
@@ -2155,6 +2342,11 @@
 .graph_customize.settings_popup:has(.rdx.band-high) { --rdx-tone: var(--reports-band-high); }
 .graph_customize.settings_popup:has(.rdx.band-critical) { --rdx-tone: var(--reports-band-critical); }
 .graph_customize.settings_popup:has(.rdx.band-fatal) { --rdx-tone: var(--reports-band-fatal); }
+/* An STR alert's verdict wins over its status and band: the details take
+   the verdict's tone (the same as the Extracted results popup's). */
+.graph_customize.settings_popup:has(.rdx.verdict-suspicious) { --rdx-tone: var(--reports-status-error); }
+.graph_customize.settings_popup:has(.rdx.verdict-clean) { --rdx-tone: var(--reports-status-success); }
+.graph_customize.settings_popup:has(.rdx.verdict-undetermined) { --rdx-tone: var(--reports-status-pending); }
 
 /* The report number in the title bar takes the same tone. */
 .graph_customize.settings_popup:has(.rdx) .graph_customize_heading span {
@@ -2235,6 +2427,19 @@
 .rdx_badge.is-ok {
 	background: color-mix(in srgb, var(--reports-status-success) 11%, transparent);
 	color: var(--reports-status-success);
+}
+
+/* An STR alert with a verdict: the hero's plain badges
+   and the signal chips take the verdict's tone too (Blacklisted / Not
+   blacklisted keep theirs: they state a fact of their own). */
+.rdx.verdict-suspicious { --rdx-verdict-tone: var(--reports-status-error); }
+.rdx.verdict-clean { --rdx-verdict-tone: var(--reports-status-success); }
+.rdx.verdict-undetermined { --rdx-verdict-tone: var(--reports-status-pending); }
+
+.rdx[class*="verdict-"] .rdx_badge:not(.is-danger, .is-ok),
+.rdx[class*="verdict-"] .rdx_chip {
+	background: color-mix(in srgb, var(--rdx-verdict-tone) 11%, transparent);
+	color: var(--rdx-verdict-tone);
 }
 
 .rdx_chip {
@@ -2643,4 +2848,60 @@
 		justify-items: start;
 		text-align: left;
 	}
+}
+
+/* Service evidence saved as versions (B-53): "Modified · version n" in the
+   list, and the versions at the foot of the details' Overview. */
+.reports_version_badge {
+	display: inline-block;
+	margin-left: 8px;
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--reports-accent) 14%, transparent);
+	color: var(--reports-accent);
+	font-size: 11px;
+	font-weight: 600;
+	white-space: nowrap;
+	vertical-align: middle;
+}
+
+.reports_evidence_history h4 {
+	margin: 0 0 6px;
+	color: var(--reports-text);
+	font-size: 12px;
+}
+
+.reports_evidence_history ol {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.reports_evidence_history li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 4px 10px;
+	padding: 7px 0;
+	border-top: 1px solid color-mix(in srgb, var(--reports-muted-text) 10%, transparent);
+	color: var(--reports-text);
+	font-size: 12px;
+	line-height: 1.45;
+}
+
+.reports_evidence_history li:first-child {
+	border-top: 0;
+	padding-top: 0;
+}
+
+.reports_evidence_history small,
+.reports_evidence_history .is-muted {
+	color: var(--reports-muted-text);
+	font-size: 11px;
+}
+
+.reports_evidence_history .is-current-mark {
+	color: var(--reports-accent);
+	font-weight: 600;
 }

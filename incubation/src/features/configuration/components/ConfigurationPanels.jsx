@@ -98,6 +98,7 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
         </p>
       ) : null}
 
+      {canSwitchDomain ? (
       <Block
         title="Switch domain pillar"
         description={isSwitchingDomain ? 'Switching pillar and projecting configuration…' : 'Takes effect immediately for this session and every Source window.'}
@@ -112,8 +113,8 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
                 role="radio"
                 aria-checked={key === activeDomain}
                 className={`config_system_domain${key === activeDomain ? ' is-on' : ''}${ready ? '' : ' is-unready'}`}
-                disabled={isSwitchingDomain || !canSwitchDomain}
-                title={canSwitchDomain ? (ready ? 'Ready' : 'Unconfigured') : 'You need analysis:run or config:write to switch the domain pillar.'}
+                disabled={isSwitchingDomain}
+                title={ready ? 'Ready' : 'Unconfigured'}
                 onClick={() => { if (key !== activeDomain) onSwitchDomain(key); }}
               >
                 <i aria-hidden="true" />
@@ -124,11 +125,16 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
           })}
         </div>
       </Block>
+      ) : null}
 
-      <fieldset className="config_window_write_gate" disabled={!canWrite} title={canWrite ? undefined : 'You need config:write to change these settings.'}>
+      {/* The timeout policy, the services and the notes on saving: for an
+          account that may change them (config:write) only. */}
+      {canWrite ? (
+      <>
+      <fieldset className="config_window_write_gate">
         <Block
           title="Session timeout policy"
-          description={`Loaded from and saved to the Service session policy. Source: ${idlePolicyMeta?.source || 'session'}.`}
+          description={`The organisation’s limits: each user may choose shorter times for themselves in Settings ▸ Preferences. Saved to the Service session policy. Source: ${idlePolicyMeta?.source || 'session'}.`}
         >
           <div className="config_system_timeouts">
             {timeouts.map(([name, label, min, max, field, info]) => (
@@ -147,7 +153,7 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
               title="Require re-auth after lock"
               description="Ask for the password again to unlock the session."
               checked={idleSettings?.lockRequiresReauth !== false}
-              disabled={!canWrite || !canEditPolicy('lock_requires_reauth')}
+              disabled={!canEditPolicy('lock_requires_reauth')}
               onChange={(checked) => onIdleSettingsChange((previous) => ({ ...previous, lockRequiresReauth: checked }))}
             />
           </div>
@@ -157,7 +163,7 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
 
         <Block title="Services" description="Saved with the configuration.">
           <div className="settings_options" role="group" aria-label="Services">
-            {services.map((service) => <Option key={service.title} {...service} disabled={!canWrite} />)}
+            {services.map((service) => <Option key={service.title} {...service} />)}
           </div>
         </Block>
       </fieldset>
@@ -170,6 +176,8 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
           <li>Remember to back up (Export).</li>
         </ul>
       </Block>
+      </>
+      ) : null}
     </SettingsPage>
   );
 }
@@ -214,6 +222,9 @@ const countOf = (list) => (Array.isArray(list) ? list.filter(Boolean).length : 0
 
 // columns: the account's own columns, saved apart from this form.
 export function ConnectionsPanel({ draft, onChange, canWrite, columns = null }) {
+  // Without config:write the connection settings are not shown: only one's
+  // own columns are there to change (the tab reads "Your columns").
+  if (!canWrite) return <SettingsPage className="config_page config_connections">{columns}</SettingsPage>;
   const largeSearchBackend = normalizeLargeSearchBackend(draft?.large_search_backend);
   const tableCount = countOf(draft?.storage_tables);
   const endpointCount = ENDPOINT_FIELDS.filter(([name]) => String(draft?.[name] || '').trim()).length;
@@ -223,7 +234,6 @@ export function ConnectionsPanel({ draft, onChange, canWrite, columns = null }) 
         <PageHero
           eyebrow="Connections"
           title="Broker, storage and search"
-          pill={canWrite ? null : <Pill tone="neutral">Read-only</Pill>}
           meta="The endpoints offered to Source windows. Saved with the configuration."
           media={(
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -239,9 +249,7 @@ export function ConnectionsPanel({ draft, onChange, canWrite, columns = null }) 
         </Stats>
       </Masthead>
 
-      <fieldset className="config_window_write_gate" disabled={!canWrite}>
-        {!canWrite ? <p className="settings_hint config_window_readonly_hint">Read-only: you need config:write to change these settings.</p> : null}
-
+      <fieldset className="config_window_write_gate">
         <Block title="Broker" description="Kafka addresses and topics offered to realtime Source windows.">
           <div className="config_card">
             <div className="config_card_grid">

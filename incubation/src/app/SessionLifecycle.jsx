@@ -15,6 +15,8 @@ import { loadDomainRegistry, resetDomainRegistry } from '../shared/domains/domai
 import { formatDomainPillarLabel, getActiveDomainKey, preserveDomainRegistry } from '../features/configuration/lib/configModel.js';
 import { withoutPresentation } from '../features/graph/lib/domainPresentation.js';
 import { isRunGoing } from '../workspace/lib/leaveReasons.js';
+import { workspaceOwnerKey } from '../workspace/lib/workspaceCopy.js';
+import { effectiveIdleSettings, usePersonalIdle } from '../shared/session/personalIdle.js';
 import { createLogger } from '../shared/logger.js';
 
 const log = createLogger('session');
@@ -38,13 +40,20 @@ export default function SessionLifecycle({ isLocked, setLocked, loginLogo, child
   // and runs (Service round 4 §2.3). Its token is only dropped here.
   const sharedAccount = authMethod === 'auto';
   const {
-    idleSettings,
+    idleSettings: idlePolicy,
     lockBackendSession,
     unlockBackendSession,
     notifyBackendLogout,
     notifyIdleTimeout,
     reinitializeSession,
+    hasOwnSession,
   } = useSession();
+  // With this browser's session named, the Service's lock, sign-out and idle
+  // time-out reach that session only (B-54 E11): the shared account may send
+  // them too. Without one they would act on the whole account, as before.
+  const accountWide = () => sharedAccount && !hasOwnSession?.();
+  // The user's own times (Settings ▸ Preferences), within the policy's.
+  const idleSettings = effectiveIdleSettings(idlePolicy, usePersonalIdle(workspaceOwnerKey(user)));
   const { notify } = useNotifications();
   const [isUnlocking, setIsUnlocking] = useState(false);
   const [idleResetSeq, setIdleResetSeq] = useState(0);
@@ -58,7 +67,7 @@ export default function SessionLifecycle({ isLocked, setLocked, loginLogo, child
     loggingOutRef.current = true;
     try {
       if (isLockedRef.current) await unlockBackendSession({ reason: 'logout_unlock', quiet: true });
-      if (!sharedAccount) await notifyBackendLogout(reason);
+      if (!accountWide()) await notifyBackendLogout(reason);
     } finally {
       setLocked(false);
       unlockFailedRef.current = false;
@@ -113,13 +122,16 @@ export default function SessionLifecycle({ isLocked, setLocked, loginLogo, child
     onLock: () => {
       if (isLockedRef.current) return;
       setLocked(true);
-      lockBackendSession();
+      // Without a session to name, /auth/lock locks the account: for the
+      // shared auto-login account one idle visitor would lock everyone
+      // (measured 2026-11-29), so only this screen locks then.
+      if (!accountWide()) lockBackendSession();
       const minutes = Math.max(1, Math.ceil((idleSettings.timeoutMs - idleSettings.lockMs) / 60000));
       notify({ title: 'Workspace locked', message: `Your workspace is preserved. It will sign out in about ${minutesLabel(minutes)} if it remains locked.${stopNotice()}`, source: 'Auth', level: 'warning', durationMs: 10000 });
     },
     onTimeout: async () => {
       // The Service leaves the session of a run with a seat alone.
-      if (!sharedAccount) await notifyIdleTimeout();
+      if (!accountWide()) await notifyIdleTimeout();
       notify({ title: 'Signed out', message: 'You were signed out after inactivity.', source: 'Auth', level: 'warning', durationMs: 8000 });
       performLogout('idle_timeout');
     },

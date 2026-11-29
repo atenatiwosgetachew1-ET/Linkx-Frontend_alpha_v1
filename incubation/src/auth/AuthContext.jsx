@@ -1,13 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AuthContext } from "./authContext.js";
 import {
   exchangeSsoCodeForAuth,
   fetchAutoLoginAuth,
   fetchCurrentActor,
   loginWithPassword,
+  refreshAuthToken,
   normalizeAuthUser,
   verifyAuthToken,
 } from "../services/authApi.js";
+import { takeLaunchTicket } from "./launchTicket.js";
+import { hasSsoFlow, takeSsoFlow } from "./ssoPkce.js";
+import { forgetTokenDeadline, isTokenEnded, noteTokenReceived, tokenDeadline } from "./tokenLifetime.js";
 import { createLogger } from '../shared/logger.js';
 
 const log = createLogger('auth');
@@ -49,22 +53,23 @@ const clearClientSessionState = () => {
   localStorage.removeItem(AUTH_TOKEN_KEY);
   localStorage.removeItem(SESSION_STORAGE_KEY);
   writeStorage(localStorage, AUTH_METHOD_KEY, "");
+  forgetTokenDeadline();
+};
+
+// Only the token: the main session id stays, so the sign-in that follows
+// resumes the same session (its configuration, Source windows and logins)
+// instead of asking the Service for a new one.
+const clearStoredToken = () => {
+  sessionStorage.removeItem(AUTH_TOKEN_KEY);
+  localStorage.removeItem(AUTH_TOKEN_KEY);
+  forgetTokenDeadline();
 };
 
 const TOKEN_RENEW_LEAD_MS = 2 * 60 * 1000;
 
-// Reads the JWT `exp` claim (ms since epoch); 0 when the token isn't a JWT.
-const readTokenExpiry = (jwt) => {
-  try {
-    const part = String(jwt || "").split(".")[1];
-    if (!part) return 0;
-    const json = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
-    const exp = Number(JSON.parse(json)?.exp);
-    return Number.isFinite(exp) && exp > 0 ? exp * 1000 : 0;
-  } catch {
-    return 0;
-  }
-};
+// The Service's own "this token is not accepted". Anything else (no answer, a
+// 5xx, a 429) says nothing about the sign-in.
+const isSignInRefused = (error) => [401, 403].includes(Number(error?.status));
 
 const SSO_CODE_PARAM = "sso_code";
 const SSO_STATE_PARAM = "sso_state";
@@ -78,9 +83,11 @@ const isTrustedSsoOrigin = (event, allowedOrigins = []) => {
   return origin && (origin === window.location.origin || allowedOrigins.includes(origin));
 };
 
+// The parent's authorize page returns `code` and `state`; a plain `code` is
+// read only while a sign-in started here is pending.
 const readSsoParams = () => {
   const params = new URLSearchParams(window.location.search);
-  const code = params.get(SSO_CODE_PARAM) || "";
+  const code = params.get(SSO_CODE_PARAM) || (hasSsoFlow() ? params.get("code") || "" : "");
   const state = params.get(SSO_STATE_PARAM) || params.get("state") || "";
   return { code, state };
 };
@@ -89,12 +96,29 @@ const clearSsoParams = () => {
   const url = new URL(window.location.href);
   url.searchParams.delete(SSO_CODE_PARAM);
   url.searchParams.delete(SSO_STATE_PARAM);
+  url.searchParams.delete("code");
   url.searchParams.delete("state");
   url.searchParams.delete("sso_error");
   window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
 };
 
 export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false, children }) {
+  // Opened from the parent (`#launch=<ticket>`, B-53): taken from the address
+  // before anything else runs, and kept for the tab until the signed-in
+  // user's session redeems it (the workspace, launchTicket.js). It signs no
+  // one in (Service answer to B-53 §1).
+  const launchTakenRef = useRef(false);
+  if (!launchTakenRef.current) {
+    launchTakenRef.current = true;
+    takeLaunchTicket();
+  }
+  // A link opened in this tab while it is already open (only the # changes,
+  // the page does not reload): taken too, redeemed once signed in.
+  useEffect(() => {
+    const onHash = () => { takeLaunchTicket(); };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const [token, setToken] = useState(readStoredToken);
   const [user, setUser] = useState(null);
   const [isAuthReady, setIsAuthReady] = useState(false);
@@ -118,6 +142,9 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
       return;
     }
 
+    // A token not held before was just issued: its length counts from now
+    // (auth/tokenLifetime.js).
+    if (nextToken !== readStoredToken()) noteTokenReceived(nextToken);
     localStorage.setItem(AUTH_TOKEN_KEY, nextToken);
     sessionStorage.removeItem(AUTH_TOKEN_KEY);
     if (method) {
@@ -139,6 +166,25 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
     setUser(null);
   }, [autoLogin, requestSignIn]);
 
+  // The token ended while the workspace is open (the Service answers a dead
+  // token as a permission-less default actor, never 401; tokenLifetime.js).
+  // The auto-login account is renewed where it stands, so the workspace and
+  // its session stay; a person's own sign-in ends.
+  const renewingRef = useRef(null);
+  const signInEnded = useCallback(() => {
+    if (!(autoLogin && authMethod === "auto")) {
+      logout();
+      return Promise.resolve();
+    }
+    if (!renewingRef.current) {
+      renewingRef.current = fetchAutoLoginAuth(apiUrl)
+        .then((auth) => { applyAuth(auth.token, auth.user, "auto"); })
+        .catch((err) => { log.warn('Auto-login renewal failed', { status: err?.status, message: err?.message }); })
+        .finally(() => { renewingRef.current = null; });
+    }
+    return renewingRef.current;
+  }, [apiUrl, applyAuth, autoLogin, authMethod, logout]);
+
   // With auto-login on: leave the sign-in page for the default account.
   const continueWithDefault = useCallback(() => {
     requestSignIn(false);
@@ -156,19 +202,28 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
     const cleanState = String(state || "").trim();
     if (!cleanCode) return null;
 
+    // Only a sign-in this tab started, with its state (PKCE, auth/ssoPkce.js).
+    const flow = takeSsoFlow(cleanState);
+    if (!flow) {
+      const error = new Error("Single sign-on could not be checked. Sign in again.");
+      setSsoError(error.message);
+      throw error;
+    }
     setIsSsoAuthenticating(true);
     setSsoError("");
     try {
       const auth = await exchangeSsoCodeForAuth(apiUrl, {
         code: cleanCode,
-        state: cleanState,
-        redirectUri: `${window.location.origin}${window.location.pathname}`,
+        codeVerifier: flow.verifier,
+        redirectUri: flow.redirectUri,
       });
       applyAuth(auth.token, auth.user, "sso");
       if (auth.token && auth.user) requestSignIn(false);
       return auth.user;
     } catch (err) {
-      setSsoError(err?.message || "Single sign-on failed.");
+      setSsoError(err?.status === 503 && err?.data?.code === "parent_oauth_disabled"
+        ? "Single sign-on is not switched on in the Service yet."
+        : err?.message || "Single sign-on failed.");
       throw err;
     } finally {
       setIsSsoAuthenticating(false);
@@ -216,19 +271,34 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
         return;
       }
 
-      try {
-        const auth = await fetchCurrentActor(apiUrl, token);
-        if (!cancelled) applyAuth(auth.token, auth.user);
-      } catch {
-        if (cancelled) return;
-        // An auto-login token that lapsed: auto-login again, as before.
+      // An auto-login token that lapsed: auto-login again, in the same
+      // session. A person's own sign-in ends.
+      const lapsed = () => {
         if (autoLogin && authMethod === "auto") {
-          clearClientSessionState();
+          clearStoredToken();
           setToken("");
           setUser(null);
         } else {
           logout();
         }
+      };
+      // Past its time: not sent at all. The Service would answer it as its
+      // default actor, and the page would take that for the user.
+      if (isTokenEnded(token)) {
+        lapsed();
+        if (!cancelled) setIsAuthReady(true);
+        return;
+      }
+      try {
+        const auth = await fetchCurrentActor(apiUrl, token);
+        if (!cancelled) applyAuth(auth.token, auth.user);
+      } catch (err) {
+        if (cancelled) return;
+        // Only a refusal ends the sign-in. No answer, or a failing Service,
+        // keeps the token and the session: dropping them here made every
+        // network fault a new session, without its configuration and logins.
+        if (isSignInRefused(err)) lapsed();
+        else log.warn('Sign-in could not be checked; kept', { status: err?.status, message: err?.message });
       } finally {
         if (!cancelled) setIsAuthReady(true);
       }
@@ -240,24 +310,36 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
     };
   }, [apiUrl, applyAuth, autoLogin, authMethod, exchangeSsoCode, logout, signInRequested, token]);
 
-  // Auto-login tokens are short-lived JWTs (≈30 min) and the backend answers
-  // expired tokens with 403 "forbidden" rather than 401. Renew shortly before
-  // `exp`, and again whenever the tab regains focus after the token lapsed
-  // (timers are throttled/suspended in background tabs).
+  // Tokens are short-lived (30 minutes). Each is renewed shortly before its
+  // time, and again whenever the tab regains focus after it lapsed (timers
+  // are throttled/suspended in background tabs): the auto-login account by
+  // auto-login, a person's own sign-in by /auth/refresh (B-54 E9), which the
+  // Service refuses 12 hours after the sign-in (`reauth_required`).
   useEffect(() => {
-    if (!autoLogin || !token || authMethod !== "auto") return undefined;
+    if (!token) return undefined;
+    const byAutoLogin = autoLogin && authMethod === "auto";
 
     let cancelled = false;
     const renew = async () => {
       try {
-        const auth = await fetchAutoLoginAuth(apiUrl);
-        if (!cancelled) applyAuth(auth.token, auth.user, "auto");
+        if (byAutoLogin) {
+          const auth = await fetchAutoLoginAuth(apiUrl);
+          if (!cancelled) applyAuth(auth.token, auth.user, "auto");
+          return;
+        }
+        const auth = await refreshAuthToken(apiUrl, token);
+        if (!cancelled && auth.token && auth.user) applyAuth(auth.token, auth.user);
       } catch (err) {
-        log.warn('Auto-login renewal failed', { status: err?.status, message: err?.message });
+        log.warn(byAutoLogin ? 'Auto-login renewal failed' : 'Sign-in renewal failed', { status: err?.status, code: err?.data?.code, message: err?.message });
+        // The Service's own refusal ends a person's sign-in; a Service
+        // without the route (404), or no answer, leaves it to run out.
+        if (!cancelled && !byAutoLogin && Number(err?.status) === 401) logout();
       }
     };
 
-    const expiresAt = readTokenExpiry(token);
+    // On this computer's clock (tokenLifetime.js): `exp` alone renews too
+    // late on a clock that runs behind, and the token is dead meanwhile.
+    const expiresAt = tokenDeadline(token);
     if (!expiresAt) return undefined;
 
     const renewAt = expiresAt - TOKEN_RENEW_LEAD_MS;
@@ -274,7 +356,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
       document.removeEventListener('visibilitychange', handleWake);
       window.removeEventListener('focus', handleWake);
     };
-  }, [apiUrl, applyAuth, autoLogin, authMethod, token]);
+  }, [apiUrl, applyAuth, autoLogin, authMethod, logout, token]);
 
   useEffect(() => {
     const handleSsoMessage = async (event) => {
@@ -324,6 +406,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
       authMethod,
       signInRequested,
       continueWithDefault,
+      signInEnded,
       login,
       logout,
       verifyToken,
@@ -331,7 +414,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
       hasRole: (role) => roles.includes(role),
       hasPermission: (permission) => permissions.includes(permission),
     };
-  }, [user, token, isAuthReady, isSsoAuthenticating, ssoError, autoLogin, authMethod, signInRequested, continueWithDefault, login, logout, verifyToken, exchangeSsoCode]);
+  }, [user, token, isAuthReady, isSsoAuthenticating, ssoError, autoLogin, authMethod, signInRequested, continueWithDefault, signInEnded, login, logout, verifyToken, exchangeSsoCode]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

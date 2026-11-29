@@ -83,11 +83,17 @@ describe('Configuration · System', () => {
     expect(onChange).toHaveBeenCalledWith('remote', true);
   });
 
-  it('is read-only without config:write', () => {
-    renderSystem({ canWrite: false });
-    within(screen.getByRole('radiogroup', { name: 'Active domain pillar' })).getAllByRole('radio').forEach((pill) => expect(pill).toBeDisabled());
-    expect(screen.getByLabelText('Lock after (min)')).toBeDisabled();
-    expect(screen.getByRole('switch', { name: /Remote requests/ })).toBeDisabled();
+  it('without config:write: the domain switch only, no timeout policy or services (2026-11-29)', () => {
+    renderSystem({ canWrite: false, canSwitchDomain: true });
+    within(screen.getByRole('radiogroup', { name: 'Active domain pillar' })).getAllByRole('radio').forEach((pill) => expect(pill).toBeEnabled());
+    expect(screen.queryByLabelText('Lock after (min)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Remote requests/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('Remember to back up (Export).')).not.toBeInTheDocument();
+  });
+
+  it('without the right to switch: the domain is shown, not offered', () => {
+    renderSystem({ canWrite: false, canSwitchDomain: false });
+    expect(screen.queryByRole('radiogroup', { name: 'Active domain pillar' })).not.toBeInTheDocument();
   });
 });
 

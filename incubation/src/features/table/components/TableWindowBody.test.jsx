@@ -7,6 +7,7 @@ import '@testing-library/jest-dom/vitest';
 
 import { WorkspaceProvider } from '../../../workspace/state/WorkspaceContext.jsx';
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
+import { AuthContext } from '../../../auth/authContext.js';
 import { NotificationProvider } from '../../../shared/notifications/NotificationContext.jsx';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import { clearGraphStores, getGraphStore } from '../../graph/lib/graphStore.js';
@@ -42,20 +43,21 @@ function Harness({ tableMetadata }) {
   return table ? <TableWindowBody windowItem={table} /> : null;
 }
 
-const setup = ({ drawn = ['a', 'b'], selection = { nodes: [], edges: [] }, tableMetadata = { tableGraph: 'graph-1' } } = {}) => {
+const setup = ({ drawn = ['a', 'b'], selection = { nodes: [], edges: [] }, tableMetadata = { tableGraph: 'graph-1' }, auth = null } = {}) => {
   const store = getGraphStore('graph-1');
   store.replace(GRAPH);
   const edgeKeys = store.graph().edges();
   publishGraphState('graph-1', { nodeIds: drawn, edgeIds: edgeKeys.slice(0, 1), selection });
   const actions = vi.fn();
   handleGraphActions('graph-1', actions);
-  render(
+  const tree = (
     <NotificationProvider>
       <WorkspaceProvider>
         <Harness tableMetadata={tableMetadata} />
       </WorkspaceProvider>
-    </NotificationProvider>,
+    </NotificationProvider>
   );
+  render(auth ? <AuthContext.Provider value={auth}>{tree}</AuthContext.Provider> : tree);
   return { store, actions, edgeKeys };
 };
 
@@ -66,6 +68,14 @@ const pickScope = async (label) => {
 };
 const bodyRows = () => within(screen.getByRole('grid')).getAllByRole('row').slice(1);
 const firstCells = () => bodyRows().map((row) => within(row).getAllByRole('gridcell')[0].textContent);
+
+describe('TableWindowBody view only (the Viewer role)', () => {
+  it('reads the rows; Export (CSV, copy, print) is off', async () => {
+    setup({ auth: { hasPermission: (key) => key === 'graph:read' } });
+    expect(await screen.findByRole('grid', { name: 'Nodes' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+  });
+});
 
 describe('TableWindowBody', () => {
   it('shows the drawn nodes of the linked graph; scope switches to all or the selection', async () => {

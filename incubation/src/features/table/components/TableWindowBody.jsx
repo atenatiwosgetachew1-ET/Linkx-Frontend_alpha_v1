@@ -1,3 +1,4 @@
+import { VIEW_ONLY_HINT, useViewOnly } from '../../../auth/useViewOnly.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
@@ -11,6 +12,7 @@ import { getGraphState, requestGraphAction, subscribeGraphState } from '../../gr
 import StrokeIcon from '../../../shared/icons/StrokeIcon.jsx';
 import { TABLE_ICON, TOOL_ICONS } from '../../../shared/icons/windowIcons.js';
 import { LinkedGraphMenu, ScopeMenu } from '../../graph/components/GraphCompanionTools.jsx';
+import AlertResultsSaveButton from '../../alerts/components/AlertResultsSaveButton.jsx';
 import GraphFileMenu from '../../graph/components/GraphFileMenu.jsx';
 import { downloadBlob } from '../../graph/lib/graphFile.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
@@ -110,6 +112,10 @@ const NBE_LOGO_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nbeL
 
 export default function TableWindowBody({ windowItem }) {
   const { windows, focusWindow, openWindow, nextWindowId, updateWindowMetadata } = useWorkspace();
+  // View only (the Viewer role): the rows are read, filtered, sorted and
+  // their columns arranged; nothing is exported or copied, and no graph is
+  // started from here.
+  const viewOnly = useViewOnly();
   const { notify } = useNotifications();
   const windowId = windowItem.id;
   const metadata = useMemo(() => windowItem.metadata || {}, [windowItem.metadata]);
@@ -151,7 +157,7 @@ export default function TableWindowBody({ windowItem }) {
     setMenu({ x: event.clientX - (box?.left || 0), y: event.clientY - (box?.top || 0) });
   };
   const newGraph = () => {
-    if (limitBlock) return;
+    if (limitBlock || viewOnly) return;
     setMenu(null);
     const id = nextWindowId(WORKSPACE_WINDOW_TYPES.GRAPH);
     if (openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, {})) linkTo(id);
@@ -375,8 +381,8 @@ export default function TableWindowBody({ windowItem }) {
                 type="button"
                 role="menuitem"
                 className="graph_context_menu_item"
-                aria-disabled={Boolean(limitBlock)}
-                title={limitBlock ? `You can have up to ${limitBlock.limit} ${limitBlock.label} windows open at a time. Close one to open another.` : 'Open a new Graph window and show it here'}
+                aria-disabled={viewOnly || Boolean(limitBlock)}
+                title={viewOnly ? VIEW_ONLY_HINT : limitBlock ? `You can have up to ${limitBlock.limit} ${limitBlock.label} windows open at a time. Close one to open another.` : 'Open a new Graph window and show it here'}
                 onClick={newGraph}
                 autoFocus
               >
@@ -440,6 +446,8 @@ export default function TableWindowBody({ windowItem }) {
             <input type="search" aria-label="Filter rows" placeholder="Filter rows…" value={filter} maxLength={200} onChange={(event) => setFilter(event.target.value)} />
           </label>
           <div className="graph_window_tools" role="group" aria-label="Table tools">
+            {/* An STR alert's linked window: its results saved from here. */}
+            <AlertResultsSaveButton windowItem={windowItem} />
             <ColumnsMenu columns={columns} onToggle={toggleColumn} onMove={moveColumn} onReset={() => setColumns({ order: [], hidden: [] })} />
             <button
               type="button"
@@ -455,7 +463,7 @@ export default function TableWindowBody({ windowItem }) {
             <GraphFileMenu
               label="Export"
               icon={<StrokeIcon d={TOOL_ICONS.export} />}
-              disabled={Boolean(empty)}
+              disabled={viewOnly || Boolean(empty)}
               onPick={exportRows}
               items={[
                 { id: 'csv', label: 'Export CSV', hint: 'The rows as shown: filtered, sorted, the columns in sight' },

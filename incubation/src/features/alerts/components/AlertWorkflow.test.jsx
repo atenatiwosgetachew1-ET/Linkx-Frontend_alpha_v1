@@ -28,11 +28,37 @@ const alert = (fields = {}) => ({
 const show = (fields) => {
   setAlertsMode('mock', { userId: 'u1' });
   act(() => { upsertAlert(alert(fields)); });
-  render(<NotificationProvider><WorkspaceProvider><AlertWorkflow alertId="a1" mockControls /></WorkspaceProvider></NotificationProvider>);
+  render(<NotificationProvider><WorkspaceProvider><AlertWorkflow alertId="a1" /></WorkspaceProvider></NotificationProvider>);
   return screen.getByLabelText('STR alert procedure');
 };
 
 describe('AlertWorkflow (analysis-results-plan Phase 4)', () => {
+  it('while re-analysing, every other action waits', () => {
+    show({ response_status: 'analysing' });
+    act(() => {
+      setAlertDraft('a1', { extractedAt: Date.now(), source: 'G', counts: { nodes: 1, links: 0 }, tables: [], charts: [], findings: 'x', comments: '', verdict: 'suspicious', include: { graph: true, table: true, charts: true } });
+    });
+    for (const name of ['Extract again', 'Result', 'Send feedback', 'Download PDF']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    expect(screen.getByRole('button', { name: 'Analysing…' })).toBeDisabled();
+  });
+
+  it('Extract again on modified results asks first, and keeps them when declined', async () => {
+    show({ response_status: 'analysed' });
+    act(() => {
+      setAlertDraft('a1', {
+        extractedAt: Date.now(), source: 'G', modified: true, workspace: { graph: { nodes: [{ id: 'x' }], edges: [] } }, counts: { nodes: 1, links: 0 },
+        tables: [], charts: [], findings: '', comments: '', verdict: '', include: { graph: true, table: true, charts: true },
+      });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Extract again' }));
+    const dialog = await screen.findByRole('dialog', { name: /Drop the modified results/ });
+    expect(dialog).toHaveTextContent('are dropped');
+    await userEvent.click(within(dialog).getAllByRole('button', { name: /Cancel/ }).at(-1));
+    expect(within(screen.getByLabelText('Step 2: Extract results')).getByText('Modified')).toBeInTheDocument();
+  });
+
   it('awaiting analysis: where it stands, step 1 next, the later steps waiting', () => {
     const panel = show();
     expect(panel).toHaveTextContent('Data complete');
@@ -42,7 +68,7 @@ describe('AlertWorkflow (analysis-results-plan Phase 4)', () => {
     expect(screen.getByLabelText('Step 1: Analyse')).toHaveClass('is-current');
     expect(within(screen.getByLabelText('Step 2: Extract results')).getByRole('button', { name: 'Extract results' })).toBeDisabled();
     expect(within(screen.getByLabelText('Step 3: Report back')).getByRole('button', { name: 'Send feedback' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Reassign (mock)' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reassign (mock)' })).not.toBeInTheDocument();
   });
 
   it('data still arriving, or assigned to someone else: the reason shown, nothing to run', () => {

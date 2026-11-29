@@ -23,7 +23,7 @@ const service = (answers = {}) => {
     const key = body?.id && path === '/live_batch_files' ? body.id : path;
     calls.push([key, body]);
     const answer = key in answers ? answers[key] : {
-      '/init_source': { message: 'success', window_id: 7, session_id: '7_main', source_session_id: '7_main' },
+      '/init_source': { message: 'success', results: { source_id: '7_main', window_id: 7, session_id: 'main', chosen_by_service: true } },
       '/connect_to_source': { message: 'Connection established!' },
       '/connect_to_tool': { message: 'Connected!' },
       '/upload_batch_files': { message: 'success' },

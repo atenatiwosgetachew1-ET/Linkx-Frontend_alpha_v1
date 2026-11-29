@@ -4,8 +4,64 @@ import { useGlassEffects } from '../../../../utils/glassEffects.js';
 import { isRememberingWorkspace, setRememberingWorkspace } from '../../../../workspace/lib/workspaceCopy.js';
 import { SETTINGS_STORAGE_KEYS } from '../../lib/settingsModel.js';
 import { LiveThemeCustomizerStudio } from '../theme/ThemeStudio.jsx';
-import { Masthead, Option, PageHero, SettingsPage, Stat, Stats } from '../SettingsPage.jsx';
+import { Block, Masthead, Option, PageHero, SettingsPage, Stat, Stats } from '../SettingsPage.jsx';
 import { DEFAULT_THEME_ID, THEMES } from '../../../../shared/theme/themeRegistry.js';
+import { effectiveIdleSettings, usePersonalIdle, writePersonalIdle } from '../../../../shared/session/personalIdle.js';
+
+const minutesOf = (ms) => Math.round((Number(ms) || 0) / 60000);
+
+// Inactivity (owner's decision 2026-11-29): each user's own warning, lock
+// and sign-out times, like the theme. The organisation's policy is the most
+// each may be; a time above it is brought down to it.
+const IDLE_FIELDS = [
+  ['warningMs', 'Warn after', 0],
+  ['lockMs', 'Lock after', 1],
+  ['timeoutMs', 'Sign out after', 1],
+];
+function InactivityBlock({ policy, owner }) {
+  const personal = usePersonalIdle(owner);
+  const current = effectiveIdleSettings(policy, personal);
+  const [typed, setTyped] = useState({});
+  const commit = (field, min) => {
+    const raw = typed[field];
+    setTyped((previous) => ({ ...previous, [field]: undefined }));
+    if (raw === undefined) return;
+    const most = minutesOf(policy[field]);
+    const minutes = Math.max(min, Math.min(most, Number.parseInt(raw, 10) || min));
+    // Only what the user set is kept: the rest follows the policy.
+    writePersonalIdle(owner, { ...personal, [field]: minutes * 60000 });
+  };
+  return (
+    <Block
+      title="Inactivity"
+      description="When the workspace warns, locks and signs you out while you are away. Your own times, up to your organisation’s."
+      actions={personal ? <button type="button" className="settings_button" onClick={() => writePersonalIdle(owner, null)}>Use the organisation’s</button> : null}
+    >
+      <div className="config_system_timeouts">
+        {IDLE_FIELDS.map(([field, label, min]) => (
+          <label key={field} className="config_system_timeout">
+            <span className="config_system_timeout_label">{label}</span>
+            <span className="config_system_timeout_value">
+              <input
+                className="settings_input"
+                type="number"
+                min={min}
+                max={minutesOf(policy[field])}
+                aria-label={`${label} (min)`}
+                value={typed[field] ?? minutesOf(current[field])}
+                onChange={(event) => setTyped((previous) => ({ ...previous, [field]: event.target.value }))}
+                onBlur={() => commit(field, min)}
+                onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }}
+              />
+              <small>min</small>
+            </span>
+            <small className="settings_hint">At most {minutesOf(policy[field])} min</small>
+          </label>
+        ))}
+      </div>
+    </Block>
+  );
+}
 
 // The active theme (the <html> data-theme attribute), following its changes.
 const readThemeId = () => document.documentElement.getAttribute('data-theme') || DEFAULT_THEME_ID;
@@ -19,7 +75,7 @@ function useActiveTheme() {
   return THEMES.find((theme) => theme.id === themeId) || { id: themeId, name: themeId, colorScheme: '' };
 }
 
-export function PreferencesPanel({ areBackgroundAnimationsEnabled, setBackgroundAnimationsEnabled }) {
+export function PreferencesPanel({ areBackgroundAnimationsEnabled, setBackgroundAnimationsEnabled, idlePolicy = null, owner = '' }) {
   const [rememberLayout, setRememberLayout] = useState(isRememberingWorkspace);
   const [enableNotifications, setEnableNotifications] = useState(() => localStorage.getItem(SETTINGS_STORAGE_KEYS.enableNotifications) !== 'false');
   const { areGlassEffectsEnabled, setGlassEffectsEnabled } = useGlassEffects();
@@ -65,6 +121,8 @@ export function PreferencesPanel({ areBackgroundAnimationsEnabled, setBackground
       <div className="settings_options" role="group" aria-label="Preferences">
         {options.map((option) => <Option key={option.title} {...option} />)}
       </div>
+
+      {idlePolicy && owner ? <InactivityBlock policy={idlePolicy} owner={owner} /> : null}
 
       <LiveThemeCustomizerStudio />
     </SettingsPage>

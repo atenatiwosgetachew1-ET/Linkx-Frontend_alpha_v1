@@ -65,16 +65,15 @@ export const loginWithPassword = async (apiUrl, username, password) => {
   return parseAuthResponse(data);
 };
 
-export const exchangeSsoCodeForAuth = async (apiUrl, { code, state = '', redirectUri }) => {
-  const data = await authRequest(apiUrl, '/auth/sso/exchange', {
+// Single sign-on (Service, "B-53 is built"): exactly { code, code_verifier,
+// redirect_uri }; any other key is refused. The state is checked by the page
+// (auth/ssoPkce.js) and not sent. 503 parent_oauth_disabled until the Service
+// switches single sign-on on.
+export const exchangeSsoCodeForAuth = async (apiUrl, { code, codeVerifier, redirectUri }) => {
+  const data = await authRequest(apiUrl, '/auth/exchange', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      code,
-      state,
-      client: 'linkx_frontend',
-      redirect_uri: redirectUri,
-    }),
+    body: JSON.stringify({ code, code_verifier: codeVerifier, redirect_uri: redirectUri }),
   });
   return parseAuthResponse(data);
 };
@@ -95,6 +94,18 @@ export const fetchCurrentActor = async (apiUrl, token) => {
     headers: { Authorization: `Bearer ${token}` },
   });
   return parseAuthResponse(data, token);
+};
+
+// A token that is still valid, renewed (B-54 E9): { token, expires_in,
+// sign_in_ends_at, actor }. 401 with a code for one that expired or was
+// revoked, and `reauth_required` 12 hours after the person signed in.
+export const refreshAuthToken = async (apiUrl, token) => {
+  const data = await authRequest(apiUrl, '/auth/refresh', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  return parseAuthResponse(data);
 };
 
 // Dev/unattended sign-in: the backend issues a token for its default actor

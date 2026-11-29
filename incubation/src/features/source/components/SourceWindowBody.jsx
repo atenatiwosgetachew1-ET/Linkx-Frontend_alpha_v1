@@ -16,6 +16,7 @@ import {
   buildAddressDataframePayload,
   buildArrayDataframePayload,
   buildToolConnectPayload,
+  isSavedPasswordRefusal,
   connectSource,
   connectTool,
   createDataframe,
@@ -135,6 +136,7 @@ import { MAPPING_PERMISSION, mappingRefusalText, readMappingRefusal } from '../l
 import { fetchDomainSection } from '../../../services/domainConfigApi.js';
 import { describeFilterPayload, filterPayload, filterProblems } from '../lib/dataframeFilter.js';
 import { createLogger } from '../../../shared/logger.js';
+import { t } from '../../../shared/i18n/index.js';
 
 const log = createLogger('source');
 
@@ -905,7 +907,9 @@ export default function SourceWindowBody({ windowItem }) {
 
   const buildToolDisconnectPayload = () => {
     const sourceSessionId = normalizeWindowSessionId(windowItem);
-    return { tool_name: sourceDefaults.tool.name || 'neo4j', source_id: sourceSessionId, session_id: sourceSessionId };
+    // `source_id` only: the Service refuses any other key here (400
+    // unknown_field for `session_id`, measured 2026-11-29).
+    return { tool_name: sourceDefaults.tool.name || 'neo4j', source_id: sourceSessionId };
   };
 
   // Storage / Elastic pages keep their connection form collapsed; problems
@@ -1023,10 +1027,15 @@ export default function SourceWindowBody({ windowItem }) {
     }
     if (signal.aborted) return { ok: false, cancelled: true, message: 'Cancelled.' };
     const nextStatus = result.ok ? toolStatusFromMessage(result.message) : TOOL_STATUSES.FAILED;
+    // The saved password the configuration announced ("***" and its ref) is
+    // not one the Service can use here: the field is emptied, so it asks for
+    // the password instead of showing one as saved and failing again.
+    const savedPasswordRefused = !result.ok && !getSecret(windowItem.id, key) && isSavedPasswordRefusal(result.data);
     patchModeState({
       toolStatus: nextStatus,
       toolMessage: result.ok ? displayToolMessage(nextStatus) : result.message,
       ...(result.ok ? keptPassword : {}),
+      ...(savedPasswordRefused ? { toolPassword: '', toolPasswordRef: '', toolPasswordTyped: false } : {}),
     }, key);
     // A typed password is dropped once used successfully.
     if (result.ok) setSecret(windowItem.id, key, '');
@@ -1296,16 +1305,16 @@ export default function SourceWindowBody({ windowItem }) {
   const SEARCH_KINDS = {
     storage: {
       fields: { status: 'storageSearchStatus', results: 'storageSearchResults', hasMore: 'storageSearchHasMore', message: 'storageSearchMessage', last: 'storageSearchLast' },
-      preparing: 'Searching storage…',
-      emptyKeyword: 'Type a keyword to search the storage files.',
-      failure: 'The storage search failed. Please try again.',
+      preparing: t('source.search.storage.preparing'),
+      emptyKeyword: t('source.search.storage.emptyKeyword'),
+      failure: t('source.search.storage.failure'),
       readInput: (state) => ({
         keyword: sanitizeText(state.storageSearchQuery || '', { maxLength: 500 }).trim(),
         date: String(state.storageSearchDate || '').trim(),
       }),
       request: () => ({ hybrid: false }),
       mapItem: (item) => toStorageFileItem(item),
-      emptyMessage: ({ keyword, date }) => `No files matched "${keyword}"${date ? ' on ' + date : ''}`,
+      emptyMessage: ({ keyword, date }) => t(date ? 'source.search.storage.noMatchOn' : 'source.search.storage.noMatch', { keyword, date }),
       onEmpty: (response) => {
         // Where the backend looked (storage paths, raw errors) is internal:
         // only administrators see it, as a notification.
@@ -1323,9 +1332,9 @@ export default function SourceWindowBody({ windowItem }) {
     },
     elastic: {
       fields: { status: 'elasticSearchStatus', results: 'elasticSearchResults', hasMore: 'elasticSearchHasMore', message: 'elasticSearchMessage', last: 'elasticSearchLast' },
-      preparing: 'Searching Elasticsearch…',
-      emptyKeyword: 'Type a keyword to search.',
-      failure: 'The Elasticsearch search failed. Please try again.',
+      preparing: t('source.search.elastic.preparing'),
+      emptyKeyword: t('source.search.elastic.emptyKeyword'),
+      failure: t('source.search.elastic.failure'),
       readInput: (state) => {
         const strict = state.searchMode === 'strict';
         const columnList = strict ? sourceDefaults.search.strictColumns : sourceDefaults.search.fuzzyColumns;
@@ -1338,17 +1347,18 @@ export default function SourceWindowBody({ windowItem }) {
         };
       },
       validate: ({ strict, column, dateFrom, dateTo }) => {
-        if (strict && !column) return 'Strict Elasticsearch search requires selecting a search column.';
-        if (dateFrom && dateTo && dateFrom > dateTo) return 'The start date must be on or before the end date.';
+        if (strict && !column) return t('source.search.elastic.strictNeedsColumn');
+        if (dateFrom && dateTo && dateFrom > dateTo) return t('source.search.elastic.badRange');
         return '';
       },
       request: ({ strict, column, dateFrom, dateTo }) => ({ hybrid: true, strictMode: strict, searchColumn: column, dateFrom, dateTo }),
       mapItem: (item, { strict, column }) => toHybridResultItem(item, { strict, column }),
       emptyMessage: ({ keyword, dateFrom, dateTo, column }) => {
         const range = dateFrom && dateTo
-          ? (dateFrom === dateTo ? ` on ${dateFrom}` : ` between ${dateFrom} and ${dateTo}`)
-          : dateFrom ? ` from ${dateFrom}` : dateTo ? ` up to ${dateTo}` : '';
-        return `No results matched "${keyword}"${column ? ` in ${column.replace(/_/g, ' ')}` : ''}${range}`;
+          ? (dateFrom === dateTo ? t('source.search.elastic.on', { date: dateFrom }) : t('source.search.elastic.between', { from: dateFrom, to: dateTo }))
+          : dateFrom ? t('source.search.elastic.from', { date: dateFrom }) : dateTo ? t('source.search.elastic.upTo', { date: dateTo }) : '';
+        const inColumn = column ? t('source.search.elastic.inColumn', { column: column.replace(/_/g, ' ') }) : '';
+        return t('source.search.elastic.noMatch', { keyword, column: inColumn, range });
       },
     },
   };

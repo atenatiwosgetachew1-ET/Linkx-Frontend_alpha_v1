@@ -9,13 +9,15 @@ import WindowManager from './WindowManager.jsx';
 import WindowSwitcher from './WindowSwitcher.jsx';
 import { useWorkspace } from '../hooks/useWorkspace.js';
 import { useCan } from '../../auth/useCan.js';
-import { getVisibleLauncherItems, launcherItems } from './launcherItems.js';
+import { useViewOnly } from '../../auth/useViewOnly.js';
+import { canUse, getVisibleLauncherItems, launcherItems, permissionText, windowPermission } from './launcherItems.js';
 import { closeSourceWindow } from '../../services/sourceApi.js';
 import { useSession } from '../../shared/session/useSession.js';
 import { disposeAllSourceRuntimes, disposeSourceRuntime } from '../../features/source/lib/sourceRuntime.js';
 import { bindStreamLogSocket, disposeAllStreamLogs, disposeStreamLog, peekStreamLogLines } from '../../features/source/lib/streamLogs.js';
 import { clearReportsPages } from '../../features/reports/lib/reportsPageCache.js';
-import { clearEvidenceGraphs } from '../../features/reports/lib/evidenceGraphs.js';
+import { cacheEvidenceGraph, clearEvidenceGraphs, getCachedEvidenceGraph } from '../../features/reports/lib/evidenceGraphs.js';
+import { buildEvidencePayload, fetchGraph } from '../../services/graphApi.js';
 import { clearConfigurationDrafts } from '../../features/configuration/lib/configDraft.js';
 import { resetDomainChanges } from '../../features/configuration/lib/domainChanges.js';
 import { clearKnownBuiltinRules } from '../../features/libraries/lib/rulesLibrary.js';
@@ -48,6 +50,7 @@ import {
   taskRemark,
 } from '../../features/tasks/lib/taskRegistry.js';
 import { useNotifications } from '../../shared/notifications/useNotifications.js';
+import { alertCloseWarning } from '../../features/alerts/lib/alertRuntime.js';
 import CloseAnalysisDialog from './CloseAnalysisDialog.jsx';
 import SaveBeforeCloseDialog from './SaveBeforeCloseDialog.jsx';
 import RestoreWorkspaceDialog from './RestoreWorkspaceDialog.jsx';
@@ -63,7 +66,7 @@ import { openSourceSession } from '../lib/openSourceSession.js';
 import { isRememberingWorkspace, windowOutcome, workspaceOwnerKey } from '../lib/workspaceCopy.js';
 import TaskEvidenceDialog from '../../features/tasks/components/TaskEvidenceDialog.jsx';
 import { canSaveAsEvidence, saveRunAsEvidence } from '../../features/tasks/lib/saveEvidence.js';
-import { WORKSPACE_CONTEXT_TABS, WORKSPACE_ORIENTATIONS, WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../state/workspaceTypes.js';
+import { VIEW_ONLY_WINDOW_TYPES, WORKSPACE_CONTEXT_TABS, WORKSPACE_ORIENTATIONS, WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../state/workspaceTypes.js';
 import { getServiceRefusalMessage } from '../../services/apiErrors.js';
 import { createLogger } from '../../shared/logger.js';
 import { useParentAlerts } from '../../features/alerts/hooks/useParentAlerts.js';
@@ -73,6 +76,11 @@ import { clearChartResults } from '../../features/chart/lib/chartResultCache.js'
 import { resetGraphLinkBus } from '../../features/graph/lib/graphLinkBus.js';
 import { resetAlerts } from '../../features/alerts/lib/alertStore.js';
 import { onSignOutRequest } from '../lib/signOutRequest.js';
+import AnalystNote from './AnalystNote.jsx';
+import { dropLaunchTicket, pendingLaunchTicket, takeLaunchTicket } from '../../auth/launchTicket.js';
+import { isLaunchTicketKept, isWrongLaunchUser, launchFailureMessage, redeemLaunchTicket } from '../../services/launchApi.js';
+import { evidenceCloseWarning, evidenceOpenMetadata, evidenceWindowState, forgetEvidenceWindow, resetEvidenceVersions } from '../../features/reports/lib/evidenceVersions.js';
+import { flushAnalystNote, isAnalystNoteUnsaved, loadAnalystNote, resetAnalystNote, toggleAnalystNote, useAnalystNote } from '../lib/analystNote.js';
 
 // Signed out / workspace gone: the next workspace reuses window ids
 // (source-1, reports-4…), so nothing kept per window may survive into it:
@@ -96,6 +104,8 @@ const clearWorkspaceSessionData = () => {
   clearGraphStatus();
   clearChartResults();
   resetGraphLinkBus();
+  resetAnalystNote();
+  resetEvidenceVersions();
 };
 
 const log = createLogger('workspace');
@@ -111,6 +121,13 @@ const overviewItem = {
 const orientationItem = {
   id: 'orientation',
   path: 'M4 5h16v5H4V5Zm0 9h7v5H4v-5Zm11 0h5v5h-5v-5Z',
+};
+
+// The Analyst note (AnalystNote.jsx): a sticky note.
+const noteItem = {
+  id: 'analyst-note',
+  label: 'Analyst note',
+  path: 'M5 4h14v10l-6 6H5V4Zm8 16v-6h6M8.5 9h7M8.5 12.5h4',
 };
 
 const signOutItem = {
@@ -140,7 +157,10 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   const workspace = useWorkspace();
   const can = useCan();
   // Production hides launcher items the user has no permission for.
-  const visibleLauncherItems = useMemo(() => getVisibleLauncherItems(can), [can]);
+  // View only (the Viewer role): the launcher offers Reports, Settings and
+  // Libraries only.
+  const viewOnly = useViewOnly();
+  const visibleLauncherItems = useMemo(() => getVisibleLauncherItems(can, viewOnly), [can, viewOnly]);
   const { apiFetch, socket, configuration } = useSession();
   // Token renewal re-creates the socket: move running stream logs and graph
   // status subscriptions onto it.
@@ -148,7 +168,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
     bindStreamLogSocket(socket);
     bindGraphStatusSocket(socket);
   }, [socket]);
-  const { notify } = useNotifications();
+  const { notify, requestConfirmation } = useNotifications();
   const { tasks } = useSyncExternalStore(subscribeTasks, getTasksSnapshot);
   const activeTaskCount = useMemo(() => countActiveTasks(tasks), [tasks]);
   const openSourceCount = useMemo(
@@ -362,14 +382,45 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
     closeWindow(windowId);
   }, [latestApiFetch, closeWindow, closeAndStop, releaseSourceSession]);
 
-  const handleCloseWindow = useCallback((windowId) => {
+  const closeWithCheckRef = useRef(null);
+  const handleCloseWindow = useCallback((windowId, { confirmed = false } = {}) => {
     const targetWindow = windowsRef.current.find((windowItem) => windowItem.id === windowId);
+    // An STR alert's Graph / Table / Chart window whose adjustments are not
+    // saved to the alert's results: asked first (analyst decision
+    // 2026-11-26); every other window closes at once, as before.
+    const unsaved = !confirmed && targetWindow ? alertCloseWarning(targetWindow, windowsRef.current) : null;
+    // A Service evidence Graph window with changes not saved as a version
+    // (B-53): asked the same way.
+    const unsavedEvidence = !confirmed && !unsaved && targetWindow ? evidenceCloseWarning(targetWindow) : null;
+    if (unsavedEvidence) {
+      requestConfirmation({
+        title: 'Close without saving?',
+        message: `This window changed ${unsavedEvidence.reference}. Close it, and those changes are lost: the evidence stays as its last saved version unless you save to evidence first (the save icon in its toolbar).`,
+        confirmText: 'Close anyway',
+        cancelText: 'Keep open',
+        icon: 'warning',
+      }).then((ok) => { if (ok) closeWithCheckRef.current?.(windowId, { confirmed: true }); });
+      return;
+    }
+    if (unsaved) {
+      requestConfirmation({
+        title: 'Close without saving?',
+        message: unsaved.never
+          ? `${unsaved.reference}'s results have not been extracted yet. What you adjusted in this window will not reach them unless you save to the STR results first (the save icon in its toolbar).`
+          : `This window changed since ${unsaved.reference}'s results were saved. Close it, and those changes will not be in the results unless you save to the STR results first (the save icon in its toolbar).`,
+        confirmText: 'Close anyway',
+        cancelText: 'Keep open',
+        icon: 'warning',
+      }).then((ok) => { if (ok) closeWithCheckRef.current?.(windowId, { confirmed: true }); });
+      return;
+    }
     if (targetWindow?.type !== WORKSPACE_WINDOW_TYPES.SOURCE) {
       // A Graph window's data and layout requests go with it.
       if (targetWindow?.type === WORKSPACE_WINDOW_TYPES.GRAPH) {
         disposeGraphStore(windowId);
         forgetLayoutOwner(windowId);
         forgetGraphState(windowId); // its Table windows say it closed
+        forgetEvidenceWindow(windowId);
       }
       closeWindow(windowId);
       return;
@@ -386,7 +437,8 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
       return;
     }
     closeAndStop(targetWindow);
-  }, [token, can, closeWindow, closeAndStop]);
+  }, [token, can, closeWindow, closeAndStop, requestConfirmation]);
+  closeWithCheckRef.current = handleCloseWindow;
 
   const closePendingSave = () => {
     const targetWindow = pendingSave && windowsRef.current.find((windowItem) => windowItem.id === pendingSave.windowId);
@@ -430,6 +482,11 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   const sharedAccountRef = React.useRef(false);
   sharedAccountRef.current = authMethod === 'auto';
   ownerRef.current = workspaceOwnerKey(user);
+  const noteOwner = ownerRef.current;
+  // Its text from the Service, for this user (lib/analystNote.js, B-52).
+  // View only (the Viewer role): no analyst note (nothing loaded, no button).
+  useEffect(() => { if (!viewOnly) loadAnalystNote(noteOwner, latestApiFetch); }, [noteOwner, latestApiFetch, viewOnly]);
+  const analystNote = useAnalystNote();
   useEffect(() => {
     const onPageHide = (event) => {
       // Runs are left to the Service: it stops one without a seat 2 minutes
@@ -438,6 +495,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
       // nothing could open them again.
       rememberAwayRuns(ownerRef.current);
       releaseAllTaskSessions({ keepalive: true });
+      flushAnalystNote();
       if (event.persisted) return;
       windowsRef.current.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.SOURCE && !getActiveStream(item.id)).forEach((item) => {
         releaseSourceSessionRef.current(item, 'page_closed', { keepalive: true });
@@ -483,8 +541,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
     const missing = [];
     let sessions = sessionUsage.available;
     for (const item of lastWorkspace.windows) {
-      const permission = launcherItems.find((entry) => entry.windowType === item.type)?.permission;
-      if (permission && !can(permission)) {
+      if (!canUse(can, windowPermission(item.type)) || (viewOnly && !VIEW_ONLY_WINDOW_TYPES.includes(item.type))) {
         missing.push('a window you have no permission for');
       } else if (item.type === WORKSPACE_WINDOW_TYPES.SOURCE) {
         if (sessions <= 0) {
@@ -493,7 +550,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
         }
         try {
           // In order: each takes a session of its own.
-          const identity = await openSourceSession(apiFetch, mainSessionId, workspace.nextSourceWindowId + ready.length);
+          const identity = await openSourceSession(apiFetch, mainSessionId);
           sessions -= 1;
           ready.push({ ...item, backendWindowId: identity.windowId, parentSessionId: identity.parentSessionId, sourceSessionId: identity.sourceSessionId });
         } catch (error) {
@@ -517,8 +574,13 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
     tasks: getTasksSnapshot().tasks,
     windows: windowsRef.current,
     can,
+    noteUnsaved: isAnalystNoteUnsaved(),
+    evidenceUnsaved: windowsRef.current.filter((item) => evidenceWindowState(item)?.dirty).length,
     graphChanged: (windowId) => {
       if (!hasGraphStore(windowId)) return false;
+      // Service evidence saved as versions: its own count above.
+      const tied = windowsRef.current.find((item) => item.id === windowId);
+      if (tied && evidenceWindowState(tied)) return false;
       const { nodes, history } = getGraphStore(windowId).getSnapshot();
       const metadata = windowsRef.current.find((item) => item.id === windowId)?.metadata || {};
       return nodes > 0 && (history.canUndo || metadata.graphBlank === true);
@@ -542,6 +604,89 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
     if (reasons.length) setSignOutReasons(reasons);
     else onSignOut();
   };
+
+  /* ── Opened from the parent (B-53, auth/launchTicket.js) ─────────────── */
+  // The ticket is a pointer (Service answer to B-53 §1): once signed in and
+  // the session is ready, it is redeemed with this user's own token, and the
+  // record the Service confirms opens: Reports ▸ Service evidence with it
+  // selected, and its whole graph in a Graph window (focused when already
+  // open). What the user may do there is their own permissions'. Made for
+  // another user: kept, to open after signing in as them. Refused while the
+  // workspace is locked (423) or for too many attempts (429): kept too, and
+  // opened with Try again (the Service does not use it up).
+  // A saved version opens as it was saved (its positions and view), so its
+  // graph is fetched first, as Reports does; failing that, the window
+  // fetches it itself and says why.
+  const openLaunchTarget = useCallback(async (target) => {
+    openWindow(WORKSPACE_WINDOW_TYPES.REPORTS, {
+      title: 'Reports',
+      metadata: { reportsTab: 'evidence', reportsSelect: target.id, openSeq: Date.now() },
+    });
+    const existing = windowsRef.current.find((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH && String(item.metadata?.evidence?.traceId ?? '') === target.traceId);
+    if (existing) {
+      workspace.focusWindow(existing.id);
+      return;
+    }
+    let graph = getCachedEvidenceGraph(target.traceId);
+    if (!graph) {
+      graph = await fetchGraph(latestApiFetch, buildEvidencePayload(target.traceId, { id: target.id, externalReferenceId: target.externalReferenceId })).catch(() => null);
+      if (graph && !graph.partial && (graph.nodes.length || graph.edges.length)) cacheEvidenceGraph(target.traceId, graph);
+    }
+    if (windowsRef.current.some((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH && String(item.metadata?.evidence?.traceId ?? '') === target.traceId)) return;
+    openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, {
+      title: 'Graph',
+      customTitle: `Evidence ${target.externalReferenceId || target.id}`,
+      metadata: {
+        evidence: { traceId: target.traceId, reportId: target.id, externalReferenceId: target.externalReferenceId, versioned: true },
+        ...(graph && !graph.partial ? evidenceOpenMetadata(target.traceId, graph) : {}),
+      },
+    });
+  }, [latestApiFetch, openWindow, workspace]);
+  const redeemingRef = useRef(false);
+  const redeemPendingLaunch = useCallback(() => {
+    const ticket = pendingLaunchTicket();
+    if (!ticket || redeemingRef.current) return;
+    redeemingRef.current = true;
+    const tell = (message, level, action) => notify({ title: 'Opened from the parent', message, level, source: 'Workspace', ...(action ? { action } : {}) });
+    redeemLaunchTicket(latestApiFetch, ticket).then(({ target, refused }) => {
+      dropLaunchTicket(ticket);
+      if (target) openLaunchTarget(target);
+      else tell(refused ? 'This evidence is not available to your account.' : 'The link opened nothing this page can show.', 'warning');
+    }).catch((error) => {
+      if (isWrongLaunchUser(error)) {
+        tell(launchFailureMessage(error), 'warning', { label: 'Sign out', onClick: () => requestSignOutRef.current?.() });
+        return;
+      }
+      if (isLaunchTicketKept(error)) {
+        tell(launchFailureMessage(error), 'warning', { label: 'Try again', onClick: () => (pendingLaunchTicket() ? redeemPendingLaunchRef.current() : tell('This link has expired. Open it again from where you came.', 'warning')) });
+        return;
+      }
+      dropLaunchTicket(ticket);
+      tell(launchFailureMessage(error), 'warning');
+    }).finally(() => {
+      redeemingRef.current = false;
+      // A newer link arrived meanwhile.
+      const next = pendingLaunchTicket();
+      if (next && next !== ticket) redeemPendingLaunchRef.current();
+    });
+  }, [latestApiFetch, notify, openLaunchTarget]);
+  const redeemPendingLaunchRef = useRef(redeemPendingLaunch);
+  redeemPendingLaunchRef.current = redeemPendingLaunch;
+  useEffect(() => {
+    if (token && mainSessionId) redeemPendingLaunch();
+  }, [token, mainSessionId, redeemPendingLaunch]);
+  // Opened again in this tab while signed in (only the # changed).
+  const signedInRef = useRef(false);
+  signedInRef.current = Boolean(token && mainSessionId);
+  useEffect(() => {
+    const onHash = () => {
+      takeLaunchTicket();
+      if (signedInRef.current) redeemPendingLaunchRef.current();
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
   // Stopped while the sign-in still holds, then signed out.
   const stopRunsAndSignOut = async () => {
     setSignOutReasons(null);
@@ -562,8 +707,8 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   const handleLauncherAction = async (item) => {
     setSourceOpenError('');
     collapseLauncher();
-    if (item.permission && !can(item.permission)) {
-      notify({ title: 'Permission denied', message: `You need ${item.permission} to use ${item.label.toLowerCase()} windows.`, level: 'warning', source: 'RBAC' });
+    if (!canUse(can, item.permission)) {
+      notify({ title: 'Permission denied', message: `You need ${permissionText(item.permission)} to use ${item.label.toLowerCase()} windows.`, level: 'warning', source: 'RBAC' });
       return;
     }
 
@@ -588,7 +733,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
 
       setIsOpeningSource(true);
       try {
-        const identity = await openSourceSession(apiFetch, mainSessionId, workspace.nextSourceWindowId);
+        const identity = await openSourceSession(apiFetch, mainSessionId);
         workspace.openWindow(item.windowType, {
           contextTab: item.contextTab,
           title: item.label,
@@ -671,6 +816,22 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
                   onSwitched={collapseLauncher}
                 />
               ) : null}
+              {viewOnly ? null : (
+                <button
+                  className="workspace_launcher_button workspace_launcher_note linkx_tooltip_anchor"
+                  type="button"
+                  data-tooltip={noteItem.label}
+                  aria-label={noteItem.label}
+                  aria-pressed={analystNote.open}
+                  onClick={() => {
+                    toggleAnalystNote();
+                    collapseLauncher();
+                  }}
+                >
+                  <LauncherIcon path={noteItem.path} />
+                  <span className="workspace_launcher_label">{noteItem.label}</span>
+                </button>
+              )}
               <button
                 className="workspace_launcher_button workspace_launcher_orientation linkx_tooltip_anchor"
               type="button"
@@ -771,6 +932,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
               document.body,
             ) : null}
           </section>
+          {viewOnly ? null : <AnalystNote />}
           <RightWorkspace
             displayName={displayName}
             workspace={workspace}

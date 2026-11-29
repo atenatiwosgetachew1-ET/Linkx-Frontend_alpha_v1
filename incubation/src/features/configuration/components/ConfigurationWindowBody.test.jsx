@@ -310,3 +310,25 @@ describe('columns and column mapping (round 3)', () => {
     expect(screen.getByRole('tab', { name: /Column mapping/ })).toHaveAttribute('aria-selected', 'true');
   });
 });
+
+describe('what an analyst sees (2026-11-29)', () => {
+  const analyst = new Set(['config:read', 'analysis:run', 'columns:override']);
+  afterEach(() => { auth.hasPermission = () => true; });
+
+  it('only their tabs, and a kept tab they do not see falls back to the first', async () => {
+    auth.hasPermission = (permission) => analyst.has(permission);
+    render(<Harness apiFetch={vi.fn(async () => ({ message: 'success' }))} />);
+    const tabs = within(screen.getByRole('navigation', { name: 'Configuration tabs' })).getAllByRole('button').map((item) => item.querySelector('strong').textContent);
+    expect(tabs).toEqual(['System', 'Your columns', 'Domains']);
+    // windowItem keeps "tools", which an analyst does not see.
+    expect(screen.getByRole('button', { name: /^System/ })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByLabelText('Lock after (min)')).not.toBeInTheDocument();
+  });
+
+  it('the footer offers Reload only', async () => {
+    auth.hasPermission = (permission) => analyst.has(permission);
+    render(<Harness apiFetch={vi.fn(async () => ({ message: 'success' }))} />);
+    ['Reset', 'Export', 'Import', 'Save'].forEach((name) => expect(screen.queryByRole('button', { name })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+  });
+});

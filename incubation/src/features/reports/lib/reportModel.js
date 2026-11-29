@@ -15,9 +15,12 @@ export const VIGILANCE_WINDOW_MARGIN_MS = 5 * 60 * 1000;
 
 export const REPORT_TABS = Object.freeze([
   Object.freeze({ id: 'parent', label: 'Alert reports', endpoint: '/api/v1/reports/parent', requesterType: 'parent', scored: false }),
-  Object.freeze({ id: 'xvigilance', label: 'System reports', endpoint: '/api/v1/reports/xvigilance', requesterType: 'system', scored: true }),
+  // graphs: its records can open their graph by trace_id (has_graph, H-1).
+  // Production allowed Service evidence only; System reports too since
+  // 2026-11-27 (H-1 puts has_graph and trace_id on all three lists).
+  Object.freeze({ id: 'xvigilance', label: 'System reports', endpoint: '/api/v1/reports/xvigilance', requesterType: 'system', scored: true, graphs: true }),
   // Production label "Service evedences"; renamed (docs/analysis-results-plan.md).
-  Object.freeze({ id: 'evidence', label: 'Service evidence', endpoint: '/api/v1/reports/evidence', requesterType: 'service', scored: true }),
+  Object.freeze({ id: 'evidence', label: 'Service evidence', endpoint: '/api/v1/reports/evidence', requesterType: 'service', scored: true, graphs: true }),
 ]);
 
 export const getReportTab = (id) => REPORT_TABS.find((tab) => tab.id === id) || REPORT_TABS[0];
@@ -242,6 +245,11 @@ export const toReportRecord = (raw = {}, tabId = 'parent') => {
     verdict: raw.verdict || (isFlagged || ['high', 'critical', 'fatal'].includes(serviceBand) ? 'suspicious' : ''),
     isFlagged,
     graphClaim: getGraphClaim(raw),
+    // Service evidence saved as versions (B-53): 0 = the original, never changed.
+    currentVersion: Number.isInteger(raw.current_version) && raw.current_version >= 0 ? raw.current_version : 0,
+    modified: truthy(raw.modified),
+    lastModifiedBy: typeof raw.last_modified_by === 'string' ? raw.last_modified_by.slice(0, 120) : '',
+    lastModifiedAt: typeof raw.last_modified_at === 'string' ? raw.last_modified_at : '',
     // Moved to cold storage after 180 days (has_graph false; B-31 asks the
     // Service for graph_archived): shown as archived, not as "no graph".
     graphArchived: truthy(raw.graph_archived),

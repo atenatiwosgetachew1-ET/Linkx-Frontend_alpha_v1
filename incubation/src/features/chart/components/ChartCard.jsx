@@ -81,7 +81,7 @@ const FORM_LABEL = { bar: 'Bars', line: 'Line', scatter: 'Scatter', dualbar: 'Se
 // tone: the card's colour (from the active schema, a different one per
 // card), washing its header from the top-left corner.
 function ChartCard({
-  card, metric, state, names, selectedColors, theme, full, follow = false, histogramOptions, tone, onChange, onClose, onFull, onSelect, onFocus, onReady,
+  card, metric, state, names, selectedColors, theme, full, follow = false, histogramOptions, tone, readOnly = false, onChange, onClose, onFull, onSelect, onFocus, onReady,
 }) {
   // A wheel over the chart without Ctrl scrolls the board; a hint says
   // how to zoom (subtle, fading). ECharts' zoom controller cancels every
@@ -293,6 +293,7 @@ function ChartCard({
               className="chart_select chart_card_param"
               aria-label={`${metric.label}: count by`}
               title="Count by"
+              disabled={readOnly}
               value={`${card.param?.subject}:${card.param?.key}`}
               onChange={(event) => {
                 const [subject, ...rest] = event.target.value.split(':');
@@ -315,10 +316,10 @@ function ChartCard({
           {isFigures ? null : (
             <div className="chart_card_colour">
               <label className="chart_switch linkx_tooltip_anchor" data-tooltip="Colour by the schema (off: grey by value)">
-                <input type="checkbox" aria-label={`Colour ${metric.label}`} checked={card.colorful} onChange={(event) => onChange(card.id, { colorful: event.target.checked })} />
+                <input type="checkbox" aria-label={`Colour ${metric.label}`} disabled={readOnly} checked={card.colorful} onChange={(event) => onChange(card.id, { colorful: event.target.checked })} />
                 <span aria-hidden="true" />
               </label>
-              <select className="chart_select" aria-label={`Colour schema of ${metric.label}`} value={card.schema} onChange={(event) => onChange(card.id, { schema: event.target.value })}>
+              <select className="chart_select" aria-label={`Colour schema of ${metric.label}`} disabled={readOnly} value={card.schema} onChange={(event) => onChange(card.id, { schema: event.target.value })}>
                 {SCHEMA_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
             </div>
@@ -329,7 +330,7 @@ function ChartCard({
             ) : (
               <>
                 <button type="button" className="chart_icon_button" aria-label={`Full screen ${metric.label}`} title="Full screen" onClick={() => onFull(card.id)}><StrokeIcon d={TOOL_ICONS.expand} /></button>
-                <button type="button" className="chart_icon_button is-close" aria-label={`Close ${metric.label}`} title="Close" onClick={() => onClose(card.id)}><StrokeIcon d={TOOL_ICONS.close} /></button>
+                {readOnly ? null : <button type="button" className="chart_icon_button is-close" aria-label={`Close ${metric.label}`} title="Close" onClick={() => onClose(card.id)}><StrokeIcon d={TOOL_ICONS.close} /></button>}
               </>
             )}
           </div>

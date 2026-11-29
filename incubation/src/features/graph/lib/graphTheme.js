@@ -49,3 +49,21 @@ export const readCanvasBackground = (container) => {
   probe.remove();
   return color && color !== 'rgba(0, 0, 0, 0)' ? color : '#ffffff';
 };
+
+// A node added from the canvas (production getDefaultGraphNodeColor): hollow,
+// with the theme's added-node borders.
+export const readAddedNodeColor = (container = document.body) => {
+  const probe = document.createElement('span');
+  probe.style.display = 'none';
+  container.appendChild(probe);
+  const read = (cssVar, fallback) => {
+    probe.style.color = `var(${cssVar})`;
+    return getComputedStyle(probe).color || fallback;
+  };
+  const border = read('--graph-added-node-border', '#777777');
+  const hover = read('--graph-added-node-border-hover', '#555555');
+  const highlight = read('--graph-added-node-border-highlight', '#333333');
+  probe.remove();
+  const clear = 'rgba(0,0,0,0)';
+  return { background: clear, border, highlight: { background: clear, border: highlight }, hover: { background: clear, border: hover } };
+};

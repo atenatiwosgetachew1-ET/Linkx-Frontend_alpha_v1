@@ -11,6 +11,13 @@ export const WORKSPACE_WINDOW_TYPES = Object.freeze({
   SETTINGS: 'settings',
 });
 
+// View only (the Viewer role, no graph:create; analyst decision
+// 2026-11-27): the launcher offers Reports, Settings and Libraries only;
+// a report's graph opens in a (read-only) Graph window, with its Table and
+// Chart windows. No other window opens.
+export const VIEW_ONLY_LAUNCHER_TYPES = Object.freeze(['reports', 'settings', 'libraries']);
+export const VIEW_ONLY_WINDOW_TYPES = Object.freeze(['reports', 'settings', 'libraries', 'graph', 'table', 'chart']);
+
 // Max simultaneously open windows, shared across the types in each group.
 export const WORKSPACE_WINDOW_LIMITS = Object.freeze([
   Object.freeze({ types: Object.freeze([WORKSPACE_WINDOW_TYPES.SOURCE]), limit: 3, label: 'Source' }),

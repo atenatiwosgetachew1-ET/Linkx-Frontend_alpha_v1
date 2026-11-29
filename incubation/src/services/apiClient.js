@@ -57,6 +57,7 @@ export const createApiClient = ({
   onRateLimited,
   onSecurityPolicyBlocked,
   onPayloadTooLarge,
+  onSessionEnded,
 } = {}) => async function apiFetch(path, options = {}) {
   const {
     responseType,
@@ -111,6 +112,8 @@ export const createApiClient = ({
     onSecurityPolicyBlocked?.(data, requestMeta);
   }
   if (response.status === 423 && !suppressLockedHandler) onLocked?.(data, requestMeta);
+  // The main session ended for good at the Service (B-54 E7): /init follows.
+  if (response.status === 409 && data?.code === 'session_ended') onSessionEnded?.(data, requestMeta);
   if (response.status === 429 && !suppressRateLimitedHandler && !coded) {
     onRateLimited?.({ ...(data && typeof data === 'object' ? data : {}), retry_after: retryAfter }, requestMeta);
   }

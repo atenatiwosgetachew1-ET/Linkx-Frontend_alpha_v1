@@ -14,7 +14,9 @@ const count = (items, one, many) => (items === 1 ? one : many.replace('#', items
 export const isRunGoing = (task) => task.origin === TASK_ORIGINS.SOURCE && !task.remote && !task.foreign && isTaskActive(task);
 export const ownUnattendedGoing = (tasks = []) => tasks.filter((task) => isRunGoing(task) && isTaskUnattended(task)).length;
 
-export const leaveReasons = ({ tasks = [], windows = [], can = () => false, graphChanged = () => false }) => {
+// noteUnsaved: the Analyst note has a change the Service has not saved.
+// evidenceUnsaved: Service evidence windows changed and not saved as a version.
+export const leaveReasons = ({ tasks = [], windows = [], can = () => false, graphChanged = () => false, noteUnsaved = false, evidenceUnsaved = 0 }) => {
   const own = tasks.filter((task) => task.origin === TASK_ORIGINS.SOURCE && !task.remote && !task.foreign);
   const going = tasks.filter((task) => isRunGoing(task) && isTaskUnattended(task)).length;
   const running = tasks.filter(isRunGoing).length - going;
@@ -27,5 +29,7 @@ export const leaveReasons = ({ tasks = [], windows = [], can = () => false, grap
     kept ? count(kept, '1 finished background run keeps its session: its graph will be lost.', '# finished background runs keep their sessions: their graphs will be lost.') : '',
     unsaved ? count(unsaved, '1 completed run is not saved as evidence: its graph will be lost.', '# completed runs are not saved as evidence: their graphs will be lost.') : '',
     graphs ? count(graphs, '1 graph was drawn or changed here: those changes will be lost.', '# graphs were drawn or changed here: those changes will be lost.') : '',
+    evidenceUnsaved ? count(evidenceUnsaved, '1 evidence graph was changed and not saved to evidence: those changes will be lost.', '# evidence graphs were changed and not saved to evidence: those changes will be lost.') : '',
+    noteUnsaved ? 'The Analyst note has a change that is not saved yet: it may be lost.' : '',
   ].filter(Boolean);
 };

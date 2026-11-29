@@ -65,12 +65,12 @@ export default function SearchResultTable({
           </button>
         </div>
         {dateRange ? (
-          <div className="source_window_flow_search_range" role="group" aria-label={dateRange.groupLabel || 'Date range'}>
+          <div className="source_window_flow_search_range" role="group" aria-label={dateRange.groupLabel || t('source.search.dateRange')}>
             <input
               type="date"
               className="source_window_flow_search_date"
-              aria-label={dateRange.fromLabel || 'Start date'}
-              title={dateRange.fromLabel || 'Start date'}
+              aria-label={dateRange.fromLabel || t('source.search.startDate')}
+              title={dateRange.fromLabel || t('source.search.startDate')}
               value={dateRange.from || ''}
               max={dateRange.to || undefined}
               disabled={dateRange.disabled}
@@ -80,8 +80,8 @@ export default function SearchResultTable({
             <input
               type="date"
               className="source_window_flow_search_date"
-              aria-label={dateRange.toLabel || 'End date'}
-              title={dateRange.toLabel || 'End date'}
+              aria-label={dateRange.toLabel || t('source.search.endDate')}
+              title={dateRange.toLabel || t('source.search.endDate')}
               value={dateRange.to || ''}
               min={dateRange.from || undefined}
               disabled={dateRange.disabled}
@@ -121,7 +121,7 @@ export default function SearchResultTable({
           <table className="source_window_flow_table" aria-label={label}>
             <thead>
               <tr>
-                <th className="is-check" aria-label="Selected" />
+                <th className="is-check" aria-label={t('source.search.selected')} />
                 <th className="is-index">#</th>
                 {columns.map((column, index) => <th key={column} className={['is-name', 'is-date', 'is-number'][index]}>{column}</th>)}
               </tr>

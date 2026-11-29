@@ -14,6 +14,7 @@ import {
 import { Field, SourceModeIcon, StatusPill, ToolbarToggle } from '../sourceUi.jsx';
 import SearchResultBrowser from '../SearchResultBrowser.jsx';
 import SearchResultTable from '../SearchResultTable.jsx';
+import { t } from '../../../../shared/i18n/index.js';
 import { SOURCE_FLOW } from '../../lib/sourceFrame.js';
 
 // As on the Storage page: the restyled search row and table, or the list it
@@ -45,16 +46,16 @@ export function ElasticSearchStep({ state, defaults, windowId, validationMessage
   const canSearch = connected && !searching && !loadingMore && !needsColumn && Boolean(String(state.searchQuery || '').trim());
 
   const emptyMessage = !connected
-    ? (busy ? displaySourceMessage(state.sourceStatus) : 'Connect to the storage to run an Elasticsearch search.')
+    ? (busy ? displaySourceMessage(state.sourceStatus) : t('source.search.elastic.connectFirst'))
     : searching
-      ? 'Searching…'
+      ? t('source.search.searching')
       : columns.length === 0
-        ? `No ${strict ? 'strict' : 'fuzzy'} search columns are configured for the ${formatDomainLabel(defaults.domain)} domain (Configuration → Connections → Search).`
+        ? t(strict ? 'source.search.elastic.noStrictColumns' : 'source.search.elastic.noFuzzyColumns', { domain: formatDomainLabel(defaults.domain) })
         : needsColumn
-          ? 'Strict search needs a column: pick one, then search.'
+          ? t('source.search.elastic.needsColumn')
           : searchStatus === 'idle'
-            ? 'Type a keyword (and optionally a date) and press Enter to search.'
-            : state.elasticSearchMessage || 'No results found.';
+            ? t('source.search.elastic.idle')
+            : state.elasticSearchMessage || t('source.search.elastic.none');
 
   const toggleResult = (item) => {
     const key = elasticResultKey(item);
@@ -142,19 +143,19 @@ export function ElasticSearchStep({ state, defaults, windowId, validationMessage
         </div>
 
         <ResultList
-          label="Elasticsearch result browser"
+          label={t('source.search.elastic.label')}
           showIcon={false}
           query={state.searchQuery}
-          queryLabel="Elasticsearch keyword"
-          queryPlaceholder={connected ? (strict ? 'Exact value to match' : 'Keyword to search') : 'Connect to search'}
+          queryLabel={t('source.search.elastic.queryLabel')}
+          queryPlaceholder={t(connected ? (strict ? 'source.search.elastic.placeholderStrict' : 'source.search.elastic.placeholder') : 'source.search.connectToSearch')}
           queryDisabled={!connected}
           canSearch={canSearch}
           onQueryChange={(value) => onPatchModeState({ searchQuery: sanitizeText(value, { maxLength: 500 }) })}
           onSearch={onSearch}
           dateRange={{
-            groupLabel: 'Record date range (optional)',
-            fromLabel: 'Start date',
-            toLabel: 'End date',
+            groupLabel: t('source.search.elastic.dateRange'),
+            fromLabel: t('source.search.startDate'),
+            toLabel: t('source.search.endDate'),
             from: state.elasticSearchDateFrom,
             to: state.elasticSearchDateTo,
             disabled: !connected,
@@ -164,13 +165,13 @@ export function ElasticSearchStep({ state, defaults, windowId, validationMessage
           selectedCount={selected.length}
           selectedKey="source.search.selectedResults"
           onClearSelection={() => onPatchModeState({ selectedSearchFiles: [], ...STALE_DATAFRAME_PATCH })}
-          columns={['Result', 'Column', 'Rows']}
+          columns={[t('source.search.elastic.colResult'), t('source.search.elastic.colColumn'), t('source.search.elastic.colRows')]}
           rows={results.map((item, index) => ({
             key: elasticResultKey(item) + index,
             item,
             selected: selectedKeys.has(elasticResultKey(item)),
             title: [item.name, item.keyword && `keyword: ${item.keyword}`, item.type && `type: ${item.type}`].filter(Boolean).join(' · '),
-            cells: [item.name, item.column ? String(item.column).replace(/_/g, ' ') : (strict ? '—' : 'All columns'), formatRowCount(item.size)],
+            cells: [item.name, item.column ? String(item.column).replace(/_/g, ' ') : (strict ? '—' : t('source.search.elastic.allColumns')), formatRowCount(item.size)],
           }))}
           searching={searching}
           hasMore={state.elasticSearchHasMore}

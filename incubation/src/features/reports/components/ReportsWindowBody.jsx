@@ -41,9 +41,13 @@ import ReportDetailPopup from './ReportDetailPopup.jsx';
 import AlertWorkflow, { AlertHistory } from '../../alerts/components/AlertWorkflow.jsx';
 import { getAlertsSnapshot, subscribeAlerts } from '../../alerts/lib/alertStore.js';
 import { isMockSwitchOn, mockSwitchAvailable, setMockSwitch, subscribeAlertMode } from '../../alerts/lib/alertMode.js';
-import { responseInfo } from '../../alerts/lib/alertModel.js';
+import { RESPONSE, VERDICTS, responseInfo } from '../../alerts/lib/alertModel.js';
 import { getAlertScope, reloadAlerts, simulateAlert } from '../../alerts/lib/alertRuntime.js';
 import { useCan } from '../../../auth/useCan.js';
+import { useViewOnly } from '../../../auth/useViewOnly.js';
+import EvidenceHistory, { EvidenceVersionBadge } from './EvidenceHistory.jsx';
+import { evidenceOpenMetadata, evidenceVersionOf, getEvidenceVersionsSnapshot, loadEvidenceVersions } from '../lib/evidenceVersions.js';
+import { ARCHIVED_ORIGINAL_MESSAGE, buildEvidenceVersionPayload, isGraphArchived, isOriginalArchived } from '../../../services/evidenceVersionsApi.js';
 
 const ICONS = {
   reports: ['M9 17v-2M12 17v-4M15 17v-6', 'M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.6a1 1 0 0 1 .7.3l5.4 5.4a1 1 0 0 1 .3.7V19a2 2 0 0 1-2 2Z'],
@@ -137,12 +141,32 @@ const openRequestFrom = (metadata = {}) => {
 // STR alerts (analysis-results-plan Phase 4) as Alert reports rows: the
 // report record, with the alert and its response status.
 const ALERT_TONE = { pending: 'pending', progress: 'pending', resolved: 'resolved', error: 'error' };
+// An alert's verdict: the one in its results (the analyst's choice), else
+// the system's (flags: suspicious; else the Service's own).
+const alertVerdict = (alert, draft) => {
+  if (draft?.verdict) return draft.verdict;
+  return Object.values(alert.flags || {}).some((count) => count > 0) ? 'suspicious' : alert.verdict || '';
+};
+// Status badges that show the verdict's colour (analysed, then on its way
+// to the parent service); Analysed itself reads as the verdict.
+const VERDICT_STATUSES = new Set([RESPONSE.ANALYSED, RESPONSE.SENDING, RESPONSE.SENT]);
 // A report imported without an alert (no alert_id) is listed as it is.
-const alertRow = (alert) => {
+const alertRow = (alert, draft) => {
   const record = toReportRecord(alert.raw, 'parent');
   if (!alert.isAlert) return { ...record, id: alert.id, alert: null };
   const info = responseInfo(alert.response);
-  return { ...record, id: alert.id, status: info.label, statusTone: alert.response === 'feedback_sent' ? 'success' : ALERT_TONE[info.tone] || 'pending', alert };
+  const verdict = alertVerdict(alert, draft);
+  const verdictLabel = VERDICTS.find((entry) => entry.id === verdict)?.label;
+  return {
+    ...record,
+    id: alert.id,
+    status: alert.response === RESPONSE.ANALYSED && verdictLabel ? verdictLabel : info.label,
+    // Acknowledged: closed, so neutral.
+    statusTone: alert.response === RESPONSE.ACKNOWLEDGED ? 'neutral' : alert.response === RESPONSE.SENT ? 'success' : ALERT_TONE[info.tone] || 'pending',
+    statusVerdict: VERDICT_STATUSES.has(alert.response) && verdictLabel ? verdict : '',
+    verdict,
+    alert,
+  };
 };
 
 // What a Graph window (and the report) knows of an evidence report.
@@ -167,7 +191,7 @@ const evidenceMetaOf = (record, traceId) => ({
 export default function ReportsWindowBody({ windowItem }) {
   const workspace = useWorkspace();
   const { apiFetch, configuration } = useSession();
-  const { notify, dismissNotice } = useNotifications();
+  const { notify, dismissNotice, requestConfirmation } = useNotifications();
   const domainKey = getActiveDomainKey(configuration);
   const isCdr = domainKey === 'cdr';
   const auth = useContext(AuthContext);
@@ -190,7 +214,13 @@ export default function ReportsWindowBody({ windowItem }) {
       selectedId: request.select,
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const [tabId, setTabId] = useState(initial.tabId);
+  // View only (the Viewer role): no Alert reports tab (STR alerts are an
+  // analyst's work); a request or saved state for it shows the first tab.
+  const viewOnly = useViewOnly();
+  const shownTabs = useMemo(() => (viewOnly ? REPORT_TABS.filter((item) => item.id !== 'parent') : REPORT_TABS), [viewOnly]);
+  const shownTab = useCallback((id) => (shownTabs.some((item) => item.id === id) ? id : shownTabs[0].id), [shownTabs]);
+  const [tabId, setShownTabId] = useState(() => shownTab(initial.tabId));
+  const setTabId = useCallback((id) => setShownTabId(shownTab(id)), [shownTab]);
   const [filters, setFilters] = useState({ ...DEFAULT_FILTERS, ...initial.filters });
   const [highlightRunId, setHighlightRunId] = useState(initial.highlightRunId ?? null);
   const [offset, setOffset] = useState(initial.offset || 0);
@@ -202,8 +232,13 @@ export default function ReportsWindowBody({ windowItem }) {
     && !(initial.tabId === 'parent' && getAlertsSnapshot().mode !== 'off'));
   const [error, setError] = useState(null);
   const [selectedId, setSelectedId] = useState(initial.selectedId ?? null);
-  // The record whose run settings are shown in their popup.
-  const [settingsRecord, setSettingsRecord] = useState(null);
+  // The record whose run settings are shown in their popup (its id).
+  const [settingsId, setSettingsId] = useState(initial.settingsId ?? null);
+  // The open record's details: its tab, and an STR alert's Extracted
+  // results popup; kept with the rest so a docked tab switch (which
+  // unmounts the body) brings them back as they were.
+  const [detailTab, setDetailTab] = useState(initial.detailTab || 'overview');
+  const [resultsOpen, setResultsOpen] = useState(Boolean(initial.resultsOpen));
   const [graphStatus, setGraphStatus] = useState({}); // traceId -> true | false
   const [probingTraceId, setProbingTraceId] = useState(null);
   const [openingTraceId, setOpeningTraceId] = useState(null);
@@ -227,7 +262,7 @@ export default function ReportsWindowBody({ windowItem }) {
     setSelectedId(request.select ?? null);
     setFilters({ ...(request.run ? { ...DEFAULT_FILTERS, from: request.run.from, to: request.run.to } : DEFAULT_FILTERS), ...(request.requester ? { requester: request.requester } : {}) });
     setHighlightRunId(request.run?.runId ?? null);
-  }, [windowItem?.metadata]);
+  }, [windowItem?.metadata, setTabId]);
 
   // Remember where the user is (debounced: typing in search must not
   // re-render the workspace on every key).
@@ -235,11 +270,20 @@ export default function ReportsWindowBody({ windowItem }) {
     if (!windowId) return undefined;
     const timer = setTimeout(() => {
       updateWindowMetadata(windowId, {
-        metadata: { reportsUi: { appliedSeq: lastSeq.current, tabId, filters, offset, selectedId, highlightRunId } },
+        metadata: { reportsUi: { appliedSeq: lastSeq.current, tabId, filters, offset, selectedId, highlightRunId, detailTab, resultsOpen, settingsId } },
       });
     }, 250);
     return () => clearTimeout(timer);
-  }, [windowId, updateWindowMetadata, tabId, filters, offset, selectedId, highlightRunId]);
+  }, [windowId, updateWindowMetadata, tabId, filters, offset, selectedId, highlightRunId, detailTab, resultsOpen, settingsId]);
+
+  // Another record (or none): its details start on Overview, popups closed.
+  const shownId = useRef(selectedId);
+  useEffect(() => {
+    if (String(shownId.current) === String(selectedId)) return;
+    shownId.current = selectedId;
+    setDetailTab('overview');
+    setResultsOpen(false);
+  }, [selectedId]);
 
   const searchRef = useRef(filters.search);
   searchRef.current = filters.search;
@@ -308,14 +352,17 @@ export default function ReportsWindowBody({ windowItem }) {
 
   const pageForTab = page?.tabId === tabId ? page : null;
   const alertRows = useMemo(
-    () => (alertTab ? alertsState.alerts.filter((alert) => alertScope === 'all' || alert.mine).map(alertRow) : null),
-    [alertTab, alertsState.alerts, alertScope],
+    () => (alertTab ? alertsState.alerts.filter((alert) => alertScope === 'all' || alert.mine).map((alert) => alertRow(alert, alertsState.drafts[String(alert.id)])) : null),
+    [alertTab, alertsState.alerts, alertsState.drafts, alertScope],
   );
   const rawRecords = useMemo(() => (alertRows ? alertRows.map((row) => row.raw) : pageForTab?.records || []), [alertRows, pageForTab]);
   const total = alertRows ? alertRows.length : pageForTab?.total || 0;
   const records = useMemo(() => alertRows || rawRecords.map((raw) => toReportRecord(raw, tabId)), [alertRows, rawRecords, tabId]);
   const visible = useMemo(() => filterAndSortRecords(records, filters, tabId), [records, filters, tabId]);
   const selected = records.find((record) => String(record.id) === String(selectedId)) || null;
+  // An STR alert's verdict, for the details' tone.
+  const selectedVerdict = selected?.alert ? selected.verdict || '' : '';
+  const settingsRecord = settingsId === null ? null : records.find((record) => String(record.id) === String(settingsId)) || null;
 
   const changeTab = (nextTab) => {
     if (nextTab === tabId) return;
@@ -348,7 +395,7 @@ export default function ReportsWindowBody({ windowItem }) {
   // and its record does not already say there is no graph.
   const selectedTraceId = selected?.traceId || null;
   useEffect(() => {
-    if (!selected || tabId !== 'evidence' || !selectedTraceId) return undefined;
+    if (!selected || !tab.graphs || !selectedTraceId) return undefined;
     if (graphStatus[selectedTraceId] !== undefined) return undefined;
     // has_graph is the Service's word (H-1): no fetch to find out.
     if (selected.graphClaim === false || selected.graphClaim === true) {
@@ -374,10 +421,10 @@ export default function ReportsWindowBody({ windowItem }) {
       })
       .finally(() => setProbingTraceId((current) => (current === selectedTraceId ? null : current)));
     return () => controller.abort();
-  }, [selected, selectedTraceId, tabId, graphStatus, apiFetch]);
+  }, [selected, selectedTraceId, tab.graphs, graphStatus, apiFetch]);
 
   const graphState = (() => {
-    if (tabId !== 'evidence') return 'unsupported';
+    if (!tab.graphs) return 'unsupported';
     if (selected?.graphArchived && selected?.graphClaim !== true) return 'archived';
     if (!selectedTraceId) return 'unavailable';
     if (openingTraceId === selectedTraceId) return 'loading';
@@ -446,9 +493,12 @@ export default function ReportsWindowBody({ windowItem }) {
       if (!graph) return;
       workspace.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, {
         title: 'Graph',
-        customTitle: `Evidence ${selected.externalReferenceId || selected.id}`,
+        customTitle: `${tabId === 'xvigilance' ? 'System report' : 'Evidence'} ${selected.externalReferenceId || selected.id}`,
         metadata: {
-          evidence: evidenceMetaOf(selected, traceId),
+          // Service evidence: saved as versions from its window (B-53).
+          evidence: { ...evidenceMetaOf(selected, traceId), ...(tabId === 'evidence' ? { versioned: true } : {}) },
+          // A saved version: drawn as it was saved (positions and view).
+          ...(tabId === 'evidence' ? evidenceOpenMetadata(traceId, graph) : {}),
         },
       });
     } finally {
@@ -466,9 +516,30 @@ export default function ReportsWindowBody({ windowItem }) {
     if (!selected || !selectedTraceId || reportLoading) return;
     const traceId = selectedTraceId;
     const record = selected;
+    // Service evidence saved as versions (B-53, owner's decision 2026-11-27):
+    // the current version, stamped and with its history, or the original.
+    const versioned = tabId === 'evidence' ? await loadEvidenceVersions(apiFetch, record.id, { force: true }) : null;
+    const current = versioned?.state === 'ready' ? evidenceVersionOf(record, getEvidenceVersionsSnapshot()) : null;
+    let drawn = 'current';
+    // An archived original (after 180 days) cannot be drawn: not offered.
+    if (current?.version && !isOriginalArchived(versioned.versions)) {
+      const ok = await requestConfirmation({
+        title: 'Which version?',
+        icon: 'info',
+        message: `${record.externalReferenceId || record.id} is at version ${current.version} (${current.modified ? 'modified' : 'reverted to the original'}). Draw the report of the current version, stamped and with its history, or of the original?`,
+        confirmText: `Version ${current.version}`,
+        cancelText: 'The original',
+      });
+      drawn = ok ? 'current' : 'original';
+    }
     setReportLoading(true);
     try {
-      const graph = await loadEvidenceGraph(traceId, record);
+      const graph = drawn === 'original'
+        ? await fetchGraph(apiFetch, buildEvidenceVersionPayload(traceId, record, 0)).catch((error) => {
+          notify({ title: 'Unavailable', message: isGraphArchived(error) ? ARCHIVED_ORIGINAL_MESSAGE : error?.message || 'The original evidence could not be loaded.', level: 'error', source: 'Reports' });
+          return null;
+        })
+        : await loadEvidenceGraph(traceId, record);
       if (!graph) return;
       const profileSettings = configuration?.actor_profile && !isPresentationLoaded(domainKey) ? resolveProfileSettings(configuration, domainKey) : getProfileSettings(domainKey);
       const context = evidenceReportContext({
@@ -477,6 +548,9 @@ export default function ReportsWindowBody({ windowItem }) {
         profileSettings,
         isCdr,
         formatDomain: formatDomainPillarLabel,
+        evidenceVersion: current?.version
+          ? { version: current.version, modified: current.modified, drawn, history: versioned.versions }
+          : null,
       });
       const user = auth?.user;
       setReportJob({
@@ -646,6 +720,7 @@ export default function ReportsWindowBody({ windowItem }) {
                 >
                   <td>
                     <span className="reports_cell_icon"><Icon d={ICONS.tag} /><strong>{record.reportType || '—'}</strong></span>
+                    {tabId === 'evidence' ? <EvidenceVersionBadge record={record} /> : null}
                   </td>
                   <td>
                     <span className="reports_cell_icon is-muted"><Icon d={ICONS.source} />{record.sourceSystem || '—'}</span>
@@ -674,7 +749,7 @@ export default function ReportsWindowBody({ windowItem }) {
                           type="button"
                           className={`reports_run_settings is-${record.runRemark.kind} is-button`}
                           aria-label={`Run settings: ${record.runRemark.marked ? record.runRemark.label : 'the domain’s'}. Show them`}
-                          onClick={(event) => { event.stopPropagation(); setSettingsRecord(record); }}
+                          onClick={(event) => { event.stopPropagation(); setSettingsId(record.id); }}
                           onKeyDown={(event) => event.stopPropagation()}
                         >
                           <span aria-hidden="true" />
@@ -684,7 +759,7 @@ export default function ReportsWindowBody({ windowItem }) {
                     </td>
                   ) : null}
                   <td>
-                    <span className={`reports_status is-${record.statusTone}`}><span aria-hidden="true" />{record.status || '—'}</span>
+                    <span className={`reports_status is-${record.statusTone}${record.statusVerdict ? ` verdict-${record.statusVerdict}` : ''}`}><span aria-hidden="true" />{record.status || '—'}</span>
                   </td>
                   <td className="reports_cell_date">{formatReportDate(record.createdAt)}</td>
                 </tr>
@@ -710,7 +785,7 @@ export default function ReportsWindowBody({ windowItem }) {
         </header>
 
         <div className="reports_tabs" role="tablist" aria-label="Report type">
-          {REPORT_TABS.map((item) => (
+          {shownTabs.map((item) => (
             <button
               key={item.id}
               type="button"
@@ -834,11 +909,14 @@ export default function ReportsWindowBody({ windowItem }) {
             <ReportDetailPopup record={selected} graph={graph} download={download} busy={Boolean(reportJob)} onClose={() => setSelectedId(null)}>
               <ReportDetail
                 framed
-                workflow={selected.alert ? <AlertWorkflow alertId={selected.alert.id} mockControls={isMockAlerts} /> : null}
-                history={selected.alert ? <AlertHistory alertId={selected.alert.id} /> : null}
+                workflow={selected.alert ? <AlertWorkflow alertId={selected.alert.id} resultsOpen={resultsOpen} onResultsOpenChange={setResultsOpen} /> : null}
+                history={selected.alert ? <AlertHistory alertId={selected.alert.id} /> : tabId === 'evidence' ? <EvidenceHistory record={selected} /> : null}
                 record={selected}
                 isCdr={isCdr}
-                onShowRunSettings={() => setSettingsRecord(selected)}
+                verdict={selectedVerdict}
+                tab={detailTab}
+                onTabChange={setDetailTab}
+                onShowRunSettings={() => setSettingsId(selected.id)}
                 onClose={() => setSelectedId(null)}
                 onCopyPayload={copyPayload}
                 graph={graph}
@@ -859,7 +937,7 @@ export default function ReportsWindowBody({ windowItem }) {
             onCancel={() => setReportJob(null)}
           />
         ) : null}
-        {settingsRecord?.runRemark ? <RunSettingsPopup record={settingsRecord} onClose={() => setSettingsRecord(null)} /> : null}
+        {settingsRecord?.runRemark ? <RunSettingsPopup record={settingsRecord} onClose={() => setSettingsId(null)} /> : null}
       </div>
     </div>
   );

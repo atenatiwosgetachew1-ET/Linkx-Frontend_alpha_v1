@@ -1,3 +1,4 @@
+import { VIEW_ONLY_HINT, useViewOnly } from '../../../auth/useViewOnly.js';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
@@ -27,6 +28,7 @@ import nbeLogoSvg from '../../graph/report/nbe_logo.svg?raw';
 import StrokeIcon from '../../../shared/icons/StrokeIcon.jsx';
 import { CHART_ICON, TOOL_ICONS } from '../../../shared/icons/windowIcons.js';
 import { LinkedGraphMenu, ScopeMenu } from '../../graph/components/GraphCompanionTools.jsx';
+import AlertResultsSaveButton from '../../alerts/components/AlertResultsSaveButton.jsx';
 import GraphToolbarPopover from '../../graph/components/GraphToolbarPopover.jsx';
 import GraphFileMenu from '../../graph/components/GraphFileMenu.jsx';
 
@@ -82,6 +84,10 @@ const CHART_MODE_OPTIONS = Object.freeze([
 // redrawing on every graph selection made the Graph window slow).
 export default function ChartWindowBody({ windowItem, hidden = false }) {
   const { windows, focusWindow, openWindow, nextWindowId, updateWindowMetadata } = useWorkspace();
+  // View only (the Viewer role): the charts are seen, full screen and
+  // selecting on them included; none is added, changed or removed, and
+  // none is exported.
+  const viewOnly = useViewOnly();
   const { notify } = useNotifications();
   const windowId = windowItem.id;
   const metadata = useMemo(() => windowItem.metadata || {}, [windowItem.metadata]);
@@ -117,7 +123,7 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
   }, [menu]);
   const limitBlock = getWindowLimitBlock(windows, WORKSPACE_WINDOW_TYPES.GRAPH);
   const newGraph = () => {
-    if (limitBlock) return;
+    if (limitBlock || viewOnly) return;
     setMenu(null);
     const id = nextWindowId(WORKSPACE_WINDOW_TYPES.GRAPH);
     if (openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, {})) linkTo(id);
@@ -639,8 +645,8 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
                 type="button"
                 role="menuitem"
                 className="graph_context_menu_item"
-                aria-disabled={Boolean(limitBlock)}
-                title={limitBlock ? `You can have up to ${limitBlock.limit} ${limitBlock.label} windows open at a time. Close one to open another.` : 'Open a new Graph window and chart it here'}
+                aria-disabled={viewOnly || Boolean(limitBlock)}
+                title={viewOnly ? VIEW_ONLY_HINT : limitBlock ? `You can have up to ${limitBlock.limit} ${limitBlock.label} windows open at a time. Close one to open another.` : 'Open a new Graph window and chart it here'}
                 onClick={newGraph}
                 autoFocus
               >
@@ -700,7 +706,7 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
             )}
           </GraphToolbarPopover>
           <div ref={menuRef} className="chart_new">
-            <button ref={menuButtonRef} type="button" className="graph_window_button is-compact chart_new_button" aria-haspopup="menu" aria-expanded={menuOpen} disabled={Boolean(empty)} onClick={() => setMenuOpen((open) => !open)}>
+            <button ref={menuButtonRef} type="button" className="graph_window_button is-compact chart_new_button" aria-haspopup="menu" aria-expanded={menuOpen} disabled={viewOnly || Boolean(empty)} title={viewOnly ? VIEW_ONLY_HINT : undefined} onClick={() => setMenuOpen((open) => !open)}>
               <StrokeIcon d={TOOL_ICONS.plus} /> New chart
             </button>
             {menuOpen ? (
@@ -754,8 +760,10 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
             ) : null}
           </div>
           <div className="graph_window_tools" role="group" aria-label="Charts">
+            {/* An STR alert's linked window: its results saved from here. */}
+            <AlertResultsSaveButton windowItem={windowItem} />
             {/* The global control (production's top bar), in a panel. */}
-            <GraphToolbarPopover label="Colours" tooltip="Colours: the global control, for every chart" role="dialog" icon={<StrokeIcon d={TOOL_ICONS.colours} />} active={state.global.colorful} disabled={!state.cards.length}>
+            <GraphToolbarPopover label="Colours" tooltip="Colours: the global control, for every chart" role="dialog" icon={<StrokeIcon d={TOOL_ICONS.colours} />} active={state.global.colorful} disabled={viewOnly || !state.cards.length}>
               {() => (
                 <div className="chart_colours">
                   <strong>Global control</strong>
@@ -790,14 +798,14 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
             <GraphFileMenu
               label="Export"
               icon={<StrokeIcon d={TOOL_ICONS.export} />}
-              disabled={!state.cards.length}
+              disabled={viewOnly || !state.cards.length}
               onPick={(id) => openExport(id === 'snaps' ? 'snap' : 'print')}
               items={[
                 { id: 'snaps', label: 'Take snaps…', hint: 'A4 PNG pages: all or some charts, two across or one each' },
                 { id: 'print', label: 'Print charts…', hint: 'A4 pages: all or some charts, two across or one each' },
               ]}
             />
-            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Reset" data-tooltip-placement="bottom" data-tooltip="Reset: remove every chart" disabled={!state.cards.length} onClick={resetCharts}>
+            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Reset" data-tooltip-placement="bottom" data-tooltip={viewOnly ? VIEW_ONLY_HINT : 'Reset: remove every chart'} disabled={viewOnly || !state.cards.length} onClick={resetCharts}>
               <StrokeIcon d={TOOL_ICONS.reset} />
             </button>
           </div>
@@ -832,6 +840,7 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
                   follow={state.follow}
                   histogramOptions={card.metric === 'histogram' ? histogramOptions : undefined}
                   tone={tone}
+                  readOnly={viewOnly}
                   onChange={onCardChange}
                   onClose={onCardClose}
                   onFull={setFullCard}

@@ -10,6 +10,10 @@ import {
 export const initialWorkspaceState = Object.freeze({
   windows: [],
   activeWindowId: null,
+  // Window ids, the most recently viewed last: closing the active window
+  // (a docked tab, or a floating window) shows the one viewed before it,
+  // not the one next to it.
+  focusOrder: [],
   contextTab: WORKSPACE_CONTEXT_TABS.OVERVIEW,
   orientation: WORKSPACE_ORIENTATIONS.FLOATING,
   nextWindowIndex: 1,
@@ -62,7 +66,31 @@ const createWindow = (type, index, metadata = {}, instanceNumber = 1) => {
   };
 };
 
+// The window viewed most recently among those left (one not minimized
+// first), else the last one.
+const lastViewed = (focusOrder = [], windows) => {
+  const byId = new Map(windows.map((windowItem) => [windowItem.id, windowItem]));
+  const viewed = [...focusOrder].reverse().map((id) => byId.get(id)).filter(Boolean);
+  return (viewed.find((windowItem) => !windowItem.minimized) || viewed[0] || windows.at(-1))?.id || null;
+};
+
+// Keeps focusOrder in step with the active window and the open windows.
 export function workspaceReducer(state, action) {
+  const next = reduceWorkspace(state, action);
+  if (next === state) return next;
+  const previous = state.focusOrder || [];
+  const open = new Set(next.windows.map((windowItem) => windowItem.id));
+  let focusOrder = previous.filter((id) => open.has(id));
+  if (next.activeWindowId && focusOrder.at(-1) !== next.activeWindowId) {
+    focusOrder = [...focusOrder.filter((id) => id !== next.activeWindowId), next.activeWindowId];
+  }
+  if (focusOrder.length === previous.length && focusOrder.every((id, index) => id === previous[index])) {
+    return next.focusOrder === previous ? next : { ...next, focusOrder: previous };
+  }
+  return { ...next, focusOrder };
+}
+
+function reduceWorkspace(state, action) {
   switch (action.type) {
     case WORKSPACE_ACTIONS.OPEN_WINDOW: {
       const windowType = action.payload?.type;
@@ -117,7 +145,7 @@ export function workspaceReducer(state, action) {
       return {
         ...state,
         windows: nextWindows,
-        activeWindowId: activeWindowWasClosed ? nextWindows.at(-1)?.id || null : state.activeWindowId,
+        activeWindowId: activeWindowWasClosed ? lastViewed(state.focusOrder, nextWindows) : state.activeWindowId,
       };
     }
 

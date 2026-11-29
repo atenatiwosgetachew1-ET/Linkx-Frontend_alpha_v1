@@ -100,15 +100,25 @@ export function ThemeProvider({ children }) {
   }, [theme]);
 
   // Apply only the CSS variables that changed since the previous render.
+  // Each one is also set as --studio-<name>: a theme that gives a token its
+  // own value inside one area (NBE Daylight's dark launcher rail) reads
+  // var(--studio-<name>, its value) there, so the override reaches it too.
   const appliedOverridesRef = useRef({});
   useEffect(() => {
     const rootStyle = document.documentElement.style;
     const previous = appliedOverridesRef.current;
+    const mirror = (key) => `--studio-${key.replace(/^--/, '')}`;
     Object.keys(previous).forEach((key) => {
-      if (!customOverrides[key]) rootStyle.removeProperty(key);
+      if (!customOverrides[key]) {
+        rootStyle.removeProperty(key);
+        rootStyle.removeProperty(mirror(key));
+      }
     });
     Object.entries(customOverrides).forEach(([key, val]) => {
-      if (val && previous[key] !== val) rootStyle.setProperty(key, val);
+      if (val && previous[key] !== val) {
+        rootStyle.setProperty(key, val);
+        rootStyle.setProperty(mirror(key), val);
+      }
     });
     appliedOverridesRef.current = customOverrides;
   }, [customOverrides]);

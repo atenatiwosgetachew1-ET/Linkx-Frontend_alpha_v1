@@ -41,6 +41,7 @@ export const RIGHT_PANEL_THEME_TOKENS = [
   { key: '--right-page-row-label', label: "Rows — label", type: 'color', default: 'var(--right-label-color)', group: "Cards" },
   { key: '--right-page-row-value', label: "Rows — value", type: 'color', default: 'var(--right-value-color)', group: "Cards" },
   { key: '--right-page-row-line', label: "Rows — line between", type: 'color', default: 'color-mix(in srgb, var(--right-card-border) 70%, transparent)', group: "Cards" },
+  { key: '--right-page-copy-done', label: "Rows — copied tick", type: 'color', default: 'var(--linkx-success-text)', group: "Cards" },
   { key: '--right-page-note-text', label: "Plain note", type: 'color', default: 'var(--right-label-color)', group: "Cards" },
   { key: '--right-page-hint-text', label: "Hint", type: 'color', default: 'var(--right-label-color)', group: "Cards" },
   { key: '--right-page-warning-text', label: "Warning", type: 'color', default: 'color-mix(in srgb, #d97706 72%, var(--right-value-color))', group: "Cards" },

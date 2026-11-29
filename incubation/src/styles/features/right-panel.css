@@ -459,6 +459,59 @@
 	text-align: right;
 }
 
+/* Values with a copy button at their right (Info tab). */
+.right_rows.has-copy dd {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	min-width: 0;
+}
+
+.right_rows.has-copy dd > .right_line {
+	min-width: 0;
+}
+
+.right_copy {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--right-page-row-label);
+	opacity: 0.6;
+	cursor: pointer;
+}
+
+.right_copy svg {
+	width: 12px;
+	height: 12px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.right_rows > div:hover .right_copy,
+.right_copy:focus-visible {
+	opacity: 1;
+}
+
+.right_copy:hover {
+	background: color-mix(in srgb, var(--right-page-row-label) 14%, transparent);
+	color: var(--right-page-row-value);
+}
+
+.right_copy.is-copied {
+	color: var(--right-page-copy-done);
+	opacity: 1;
+}
+
 /* One line; the whole text is in its tooltip when cut. */
 .right_line {
 	min-width: 0;
@@ -1129,4 +1182,16 @@
 .workspace_context_tab_body::-webkit-scrollbar-thumb:active,
 .workspace_context_tab_body *::-webkit-scrollbar-thumb:active {
 	background: var(--right-page-scrollbar-thumb-active);
+}
+
+/* A card's body as a fieldset (view only: its controls disabled at once). */
+.right_fieldset {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.right_fieldset:disabled {
+	opacity: 0.6;
 }

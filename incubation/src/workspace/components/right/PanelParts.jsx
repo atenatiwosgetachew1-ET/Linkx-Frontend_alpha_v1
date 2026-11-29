@@ -1,6 +1,6 @@
 // The right panel's building blocks: the window pages' own parts (Settings,
 // Configuration, Libraries), at the panel's width. Styles: right-panel.css.
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 
 import StrokeIcon from '../../../shared/icons/StrokeIcon.jsx';
 import OneLine from './OneLine.jsx';
@@ -91,15 +91,47 @@ export function PanelHint({ warning = false, children, ...rest }) {
   return <small {...rest} className={`right_hint${warning ? ' is-warning' : ''}`}>{children}</small>;
 }
 
-// [label, value, key?] rows, each on one line (OneLine); empty values are
-// left out.
-export function PanelRows({ rows, label }) {
+const COPY_ICON = ['M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1z', 'M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1'];
+const COPIED_ICON = 'M5 12.5 10 17 19 7';
+
+// A small copy button for a value: a tick for a moment once copied.
+export function CopyValueButton({ value, label }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setCopied(false), 1400);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  if (typeof navigator === 'undefined' || !navigator.clipboard) return null;
+  const name = copied ? 'Copied' : `Copy ${label}`;
   return (
-    <dl className="right_rows" aria-label={label}>
-      {rows.filter(([, value]) => value != null && value !== '').map(([name, value, key = name]) => (
+    <button
+      type="button"
+      className={`right_copy linkx_tooltip_anchor${copied ? ' is-copied' : ''}`}
+      data-tooltip={name}
+      aria-label={name}
+      onClick={() => navigator.clipboard.writeText(String(value)).then(() => setCopied(true), () => {})}
+    >
+      <StrokeIcon d={copied ? COPIED_ICON : COPY_ICON} />
+    </button>
+  );
+}
+
+// [label, value, key?, copyText?] rows, each on one line (OneLine); empty
+// values are left out. `copy`: a copy button at the right of each value
+// (copyText when given, else the value as shown).
+export function PanelRows({ rows, label, copy = false }) {
+  return (
+    <dl className={`right_rows${copy ? ' has-copy' : ''}`} aria-label={label}>
+      {rows.filter(([, value]) => value != null && value !== '').map(([name, value, key = name, copyText]) => (
         <div key={key}>
           <OneLine as="dt">{name}</OneLine>
-          <OneLine as="dd">{value}</OneLine>
+          {copy ? (
+            <dd>
+              <OneLine>{value}</OneLine>
+              <CopyValueButton value={copyText ?? value} label={name} />
+            </dd>
+          ) : <OneLine as="dd">{value}</OneLine>}
         </div>
       ))}
     </dl>

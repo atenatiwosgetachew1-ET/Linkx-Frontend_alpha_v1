@@ -21,6 +21,7 @@ import '../styles/features/chart.css';
 import '../styles/features/benchmark.css';
 import '../styles/features/window-controls.css';
 import '../styles/features/right-panel.css';
+import '../styles/features/analyst-note.css';
 import { AuthProvider } from '../auth/AuthContext.jsx';
 import { useAuth } from '../auth/useAuth.js';
 import LoginPage from '../auth/LoginPage.jsx';
@@ -29,6 +30,7 @@ import { WorkspaceProvider } from '../workspace/state/WorkspaceContext.jsx';
 import { SessionProvider } from '../shared/session/SessionProvider.jsx';
 import { useSession } from '../shared/session/useSession.js';
 import { NotificationProvider } from '../shared/notifications/NotificationContext.jsx';
+import { useNotifications } from '../shared/notifications/useNotifications.js';
 import { ThemeProvider, useTheme } from '../shared/theme/ThemeContext.jsx';
 import { appConfig } from './config.js';
 import TooltipLayer from '../shared/components/TooltipLayer.jsx';
@@ -52,9 +54,18 @@ function ElementPickerGate() {
 const loginLogo = import.meta.env.BASE_URL + 'site_images/Linkx square Icon (256x256).png';
 
 function IncubationShell() {
-  const { user, token, logout } = useAuth();
+  const { user, token, logout, signInEnded, authMethod } = useAuth();
+  const { notify } = useNotifications();
   // Set by the idle timer and by any 423 answer (SessionProvider onLocked).
   const [isWorkspaceLocked, setIsWorkspaceLocked] = useState(false);
+  // The token ran out while the workspace is open: the auto-login account is
+  // renewed where it stands; a person's own sign-in ends, and is told.
+  const handleSignInEnded = () => {
+    if (authMethod !== 'auto') {
+      notify({ title: 'Session expired', message: 'Your sign-in ended. Please sign in again.', source: 'Auth', level: 'warning' });
+    }
+    signInEnded();
+  };
 
   return (
     <SessionProvider
@@ -62,6 +73,7 @@ function IncubationShell() {
       token={token}
       onLogout={logout}
       onLocked={() => setIsWorkspaceLocked(true)}
+      onSignInEnded={handleSignInEnded}
     >
     <WorkspaceProvider>
       <SessionLifecycle isLocked={isWorkspaceLocked} setLocked={setIsWorkspaceLocked} loginLogo={loginLogo}>

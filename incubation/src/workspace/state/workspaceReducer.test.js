@@ -54,3 +54,28 @@ describe('workspaceReducer: minimize all (Ctrl+`)', () => {
     expect(minimized(state)).toEqual([false, false]);
   });
 });
+
+describe('workspaceReducer: closing the active window', () => {
+  it('shows the window viewed before it, not the one beside it', () => {
+    let state = open(initialWorkspaceState, WORKSPACE_WINDOW_TYPES.GRAPH);
+    state = open(state, WORKSPACE_WINDOW_TYPES.TABLE);
+    state = open(state, WORKSPACE_WINDOW_TYPES.CHART);
+    const [graph, table, chart] = state.windows.map((windowItem) => windowItem.id);
+    state = workspaceReducer(state, { type: WORKSPACE_ACTIONS.FOCUS_WINDOW, payload: { id: graph } });
+    state = workspaceReducer(state, { type: WORKSPACE_ACTIONS.FOCUS_WINDOW, payload: { id: table } });
+    // Viewed: chart, graph, table. Closing table shows graph (not chart, the last tab).
+    state = workspaceReducer(state, { type: WORKSPACE_ACTIONS.CLOSE_WINDOW, payload: { id: table } });
+    expect(state.activeWindowId).toBe(graph);
+    state = workspaceReducer(state, { type: WORKSPACE_ACTIONS.CLOSE_WINDOW, payload: { id: graph } });
+    expect(state.activeWindowId).toBe(chart);
+    expect(state.focusOrder).toEqual([chart]);
+  });
+
+  it('closing another window keeps the active one', () => {
+    let state = open(initialWorkspaceState, WORKSPACE_WINDOW_TYPES.GRAPH);
+    state = open(state, WORKSPACE_WINDOW_TYPES.TABLE);
+    const [graph, table] = state.windows.map((windowItem) => windowItem.id);
+    state = workspaceReducer(state, { type: WORKSPACE_ACTIONS.CLOSE_WINDOW, payload: { id: graph } });
+    expect(state.activeWindowId).toBe(table);
+  });
+});

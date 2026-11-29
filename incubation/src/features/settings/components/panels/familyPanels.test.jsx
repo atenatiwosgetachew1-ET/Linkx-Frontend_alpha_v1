@@ -8,6 +8,8 @@ import '@testing-library/jest-dom/vitest';
 import { IntegrationPanel } from './IntegrationPanel.jsx';
 import { PreferencesPanel } from './PreferencesPanel.jsx';
 import ServiceAccountsPanel from '../ServiceAccountsPanel.jsx';
+import { normalizeIdleSettings } from '../../../../shared/session/idlePolicy.js';
+import { readPersonalIdle } from '../../../../shared/session/personalIdle.js';
 
 vi.mock('../theme/ThemeStudio.jsx', () => ({ LiveThemeCustomizerStudio: () => null }));
 
@@ -91,5 +93,24 @@ describe('settings pages of the Vigilance family', () => {
     expect((await screen.findAllByText('ROTATED-SECRET')).length).toBeGreaterThan(0);
     expect(calls.some(([url, method]) => url === '/auth/admin/service-accounts/2/rotate-secret' && method === 'POST')).toBe(true);
     expect(calls.some(([, method]) => method === 'PUT')).toBe(false);
+  });
+});
+
+describe('Preferences · Inactivity (2026-11-29)', () => {
+  it('a user sets their own lock time, at most the organisation’s, and can go back to it', async () => {
+    localStorage.clear();
+    const policy = normalizeIdleSettings({ warningMs: 14 * 60000, lockMs: 15 * 60000, timeoutMs: 60 * 60000 });
+    render(<PreferencesPanel areBackgroundAnimationsEnabled setBackgroundAnimationsEnabled={() => {}} idlePolicy={policy} owner="1|ana" />);
+    const lock = screen.getByLabelText('Lock after (min)');
+    expect(lock).toHaveValue(15);
+    await userEvent.clear(lock);
+    await userEvent.type(lock, '90{Enter}');
+    expect(readPersonalIdle('1|ana')).toEqual({ lockMs: 15 * 60000 });
+    await userEvent.clear(lock);
+    await userEvent.type(lock, '5{Enter}');
+    expect(screen.getByLabelText('Lock after (min)')).toHaveValue(5);
+    await userEvent.click(screen.getByRole('button', { name: 'Use the organisation’s' }));
+    expect(readPersonalIdle('1|ana')).toBeNull();
+    expect(screen.getByLabelText('Lock after (min)')).toHaveValue(15);
   });
 });

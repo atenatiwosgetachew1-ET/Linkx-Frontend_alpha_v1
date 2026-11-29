@@ -3,10 +3,11 @@ import React, { useId, useState, useSyncExternalStore } from 'react';
 import { INTAKE, RESPONSE, VERDICTS, analyseBlocker, intakeInfo, responseInfo } from '../lib/alertModel.js';
 import { getAlertsSnapshot, setAlertDraft, subscribeAlerts } from '../lib/alertStore.js';
 import {
-  alertHasGraph, alertTaskId, downloadAlertFeedbackPdf, openAlertCompanion, extractAlertResults, feedbackBlocker, openAlertGraph, runAlertAnalysis, sendAlertFeedback, simulateAlert,
+  alertHasGraph, alertTaskId, downloadAlertFeedbackPdf, openAlertCompanion, saveAlertResults, extractAlertResults, feedbackBlocker, openAlertGraph, runAlertAnalysis, sendAlertFeedback,
 } from '../lib/alertRuntime.js';
 import { useCan } from '../../../auth/useCan.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
+import { useAlertResultsStale } from '../hooks/useAlertResults.js';
 import { SettingsPopup } from '../../settings/components/SettingsPage.jsx';
 import { SOURCE_PERMISSIONS } from '../../../auth/permissions.js';
 import { settingsRemark } from '../../../shared/runSettings.js';
@@ -20,11 +21,13 @@ import { WORKSPACE_CONTEXT_TABS, WORKSPACE_WINDOW_TYPES } from '../../../workspa
 // (graph, table, charts, summary of findings with the analyst's comments),
 // 3 Report back, on a vertical stepper (a rail with a mark per step). The
 // action of the step to do now is the primary (themed) one; a re-run is
-// not. Its history is AlertHistory, on the details' History tab. The
+// not. The steps sit on the details' Analysis tab; its history is
+// AlertHistory, at the foot of the details' Overview tab. Extract again starts over from the
+// defaults, dropping modified results (after a confirmation). The
 // extracted results (what to include, the summary of findings) open in
 // their own popup over the details from the Result button. Buttons and fields are the popup's own (graph_customize).
 //
-// alertId; mockControls: the mock's development controls (Reassign).
+// alertId: the alert to show.
 const time = (value) => (value ? new Date(value).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
 // The Extracted results' parts: an icon each.
@@ -35,11 +38,31 @@ const STAT_ICONS = {
   charts: ['M4 20h16', 'M7 16v-5', 'M12 16V6', 'M17 16v-8'],
 };
 
+// The steps' buttons: an icon before each label (decorative; the label
+// names the button). spin: turns while the action runs.
+const BUTTON_ICONS = {
+  run: ['M8 5.5v13l10.5-6.5z'],
+  again: ['M20 12a8 8 0 1 1-2.34-5.66', 'M20 4v5h-5'],
+  task: ['M9 4h6v3H9z', 'M8 5.5H6v15h12v-15h-2', 'M9 12l2 2 4-4'],
+  extract: ['M12 3 3 8l9 5 9-5z', 'M3 13l9 5 9-5'],
+  result: ['M14 3H6v18h12V7z', 'M14 3v4h4', 'M9 13h6', 'M9 17h4'],
+  send: ['M21 3 10 14', 'M21 3l-7 18-4-7-7-4z'],
+  pdf: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+};
+
+function ButtonIcon({ name, spin = false }) {
+  return (
+    <svg className={`reports_alert_button_icon${spin ? ' is-spinning' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {BUTTON_ICONS[name].map((d) => <path key={d} d={d} />)}
+    </svg>
+  );
+}
+
 // A step on the stepper: its mark on the rail (number, ✓ when done), its
 // title with where it stands, then what to do and its actions.
 const STEP_STATE = { done: 'Done', current: 'Next', active: 'Running', locked: 'Waiting' };
 
-function Step({ number, title, state, children }) {
+function Step({ number, title, state, badge = null, children }) {
   return (
     <li className={`reports_alert_step_item is-${state}`}>
       <span className="reports_alert_step_mark" aria-hidden="true">{state === 'done' ? '✓' : number}</span>
@@ -47,6 +70,7 @@ function Step({ number, title, state, children }) {
         <header className="reports_alert_step_head">
           <strong>{title}</strong>
           {STEP_STATE[state] ? <small className={`reports_alert_step_state is-${state}`}>{STEP_STATE[state]}</small> : null}
+          {badge}
         </header>
         <div className="reports_alert_step_body">{children}</div>
       </section>
@@ -54,15 +78,21 @@ function Step({ number, title, state, children }) {
   );
 }
 
-export default function AlertWorkflow({ alertId, mockControls = false }) {
+// resultsOpen / onResultsOpenChange: the Extracted results popup, held by
+// the owner when given (so it survives the body remounting).
+export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, onResultsOpenChange }) {
   const state = useSyncExternalStore(subscribeAlerts, getAlertsSnapshot);
   const { openWindow } = useWorkspaceActions();
   const can = useCan();
   const [message, setMessage] = useState(null); // { ok, text }: a note (ok) or why it failed
-  const [resultsOpen, setResultsOpen] = useState(false); // the Extracted results popup
+  const [ownResultsOpen, setOwnResultsOpen] = useState(false); // the Extracted results popup
+  const resultsOpen = resultsOpenProp ?? ownResultsOpen;
+  const setResultsOpen = onResultsOpenChange || setOwnResultsOpen;
   const [resultsNote, setResultsNote] = useState(''); // why an Open in that popup did not work
   const fieldId = useId();
   const { requestConfirmation } = useNotifications();
+  // The windows changed since the last extraction (Save to STR results).
+  const { stale } = useAlertResultsStale(alertId);
   const alert = state.alerts.find((entry) => entry.id === String(alertId));
   if (!alert) return null;
   const draft = state.drafts[alert.id] || null;
@@ -72,6 +102,9 @@ export default function AlertWorkflow({ alertId, mockControls = false }) {
   const sent = [RESPONSE.SENT, RESPONSE.ACKNOWLEDGED].includes(alert.response);
   const analysed = [RESPONSE.ANALYSED, RESPONSE.SENDING, RESPONSE.SENT, RESPONSE.ACKNOWLEDGED, RESPONSE.FAILED].includes(alert.response);
   const hasGraph = alertHasGraph(alert);
+  // While the analysis runs (or re-runs) every other action waits.
+  const analysing = busy === 'analysing' || alert.response === RESPONSE.ANALYSING;
+  const waitNote = analysing ? 'Available when the analysis has finished' : undefined;
   // The Service's permissions (H-9): analysis:run to analyse, alerts:feedback
   // to report back; alerts:read_all may analyse any alert. The mock skips them.
   const supervisor = !alert.mock && can('alerts:read_all');
@@ -112,6 +145,21 @@ export default function AlertWorkflow({ alertId, mockControls = false }) {
     },
   ] : [];
   const includedCount = includeRows.filter((row) => row.checked).length;
+  // Extract again starts over from the alert's graph and the defaults:
+  // results saved from the windows (Modified) are dropped, after asking.
+  const extract = async () => {
+    if (!draft?.extractedAt) { run(() => extractAlertResults(alert.id)); return; }
+    if (draft.modified) {
+      const ok = await requestConfirmation({
+        title: 'Drop the modified results?',
+        message: 'Extracting again starts over from the alert’s graph with the default tables and charts. The results saved from its windows, and the graph, tables and charts kept with them, are dropped and will not come back when the graph is opened. The verdict and what you typed stay.',
+        confirmText: 'Extract again',
+        icon: 'warning',
+      });
+      if (!ok) return;
+    }
+    run(() => extractAlertResults(alert.id, { fresh: true }));
+  };
   // The verdict: moving off the one the system set asks first.
   const chooseVerdict = async (entry) => {
     if (!draft || draft.verdict === entry.id) return;
@@ -148,38 +196,51 @@ export default function AlertWorkflow({ alertId, mockControls = false }) {
       <Step number={1} title="Analyse" state={step1}>
         <p>
           {alert.response === RESPONSE.ANALYSING
-            ? 'Link analysis is running on the alert’s data. Open its graph when it finishes.'
+            ? 'Link analysis is running on the alert’s data.'
             : analysed
               ? (flags.length ? `Finished: ${flags.map(([rule, count]) => `${rule} ${count}`).join(' · ')}.` : 'Finished: no rule flagged.')
               : analyseNote || (alert.responseNote && alert.response === RESPONSE.AWAITING
                 ? `The last run failed: ${alert.responseNote} Run it again when ready.`
-                : 'Run link analysis on the alert’s data. A task is recorded; open the alert’s graph from here when it has run.')}
+                : 'Run link analysis on the alert’s data. A task is recorded; follow it with View task.')}
         </p>
         {analysed && alert.settingsUsed ? <p className="reports_alert_reason">{settingsRemark(alert.settingsUsed).text}</p> : null}
         {alert.intake === INTAKE.INCOMPLETE && alert.intakeNote ? <p className="reports_alert_reason">{alert.intakeNote}</p> : null}
         <div className="reports_alert_actions">
           {!sent ? (
             <button type="button" className={`graph_customize_button${step1 === 'current' || step1 === 'active' ? ' is-primary' : ''}`} disabled={Boolean(analyseNote) || busy === 'analysing'} title={analyseNote || undefined} onClick={() => run(() => runAlertAnalysis(alert.id))}>
-              {busy === 'analysing' || alert.response === RESPONSE.ANALYSING ? 'Analysing…' : analysed ? 'Run again' : 'Run link analysis'}
+              {busy === 'analysing' || alert.response === RESPONSE.ANALYSING
+                ? <><ButtonIcon name="again" spin />Analysing…</>
+                : analysed ? <><ButtonIcon name="again" />Run again</> : <><ButtonIcon name="run" />Run link analysis</>}
             </button>
           ) : null}
-          <button type="button" className="graph_customize_button" disabled={!hasGraph} title={hasGraph ? undefined : 'Available once the analysis has run'} onClick={() => openAlertGraph(alert.id)}>Open graph</button>
-          {taskId ? <button type="button" className="graph_customize_button" onClick={openTask}>View task</button> : null}
+          {taskId ? <button type="button" className="graph_customize_button" disabled={analysing} title={waitNote} onClick={openTask}><ButtonIcon name="task" />View task</button> : null}
         </div>
       </Step>
 
-      <Step number={2} title="Extract results" state={step2}>
+      <Step
+        number={2}
+        title="Extract results"
+        state={step2}
+        badge={draft?.modified ? <small className="reports_alert_modified" title="The results hold your adjustments, saved from the alert’s windows">Modified</small> : null}
+      >
         <p>
           {draft?.extractedAt
             ? `From ${draft.source}, ${time(draft.extractedAt)}. Open Result to choose what goes into the feedback and write the summary of findings.`
             : 'Gather the graph, the tables, the charts and a summary of findings from the alert’s Graph window and its linked Table and Chart windows (or the defaults).'}
         </p>
+        {stale && !sent ? (
+          <p className="reports_alert_stale" role="status">
+            <i aria-hidden="true" />Changed since extraction: the alert’s windows were adjusted. Save again (Extract again, or Save to STR results in those windows).
+          </p>
+        ) : null}
         <div className="reports_alert_actions">
-          <button type="button" className={`graph_customize_button${step2 === 'current' ? ' is-primary' : ''}`} disabled={!analysed || sent || busy === 'extracting'} title={!analysed ? 'Run the analysis first' : undefined} onClick={() => run(() => extractAlertResults(alert.id))}>
-            {busy === 'extracting' ? 'Extracting…' : draft?.extractedAt ? 'Extract again' : 'Extract results'}
+          <button type="button" className={`graph_customize_button${step2 === 'current' ? ' is-primary' : ''}`} disabled={analysing || !analysed || sent || busy === 'extracting'} title={waitNote || (!analysed ? 'Run the analysis first' : undefined)} onClick={extract}>
+            {busy === 'extracting'
+              ? <><ButtonIcon name="again" spin />Extracting…</>
+              : draft?.extractedAt ? <><ButtonIcon name="again" />Extract again</> : <><ButtonIcon name="extract" />Extract results</>}
           </button>
           {draft?.extractedAt ? (
-            <button type="button" className="graph_customize_button reports_alert_result_button" aria-haspopup="dialog" onClick={() => setResultsOpen(true)}>Result</button>
+            <button type="button" className="graph_customize_button reports_alert_result_button" aria-haspopup="dialog" disabled={analysing} title={waitNote} onClick={() => setResultsOpen(true)}><ButtonIcon name="result" />Result</button>
           ) : null}
         </div>
       </Step>
@@ -196,11 +257,13 @@ export default function AlertWorkflow({ alertId, mockControls = false }) {
         </p>
         <div className="reports_alert_actions">
           {!sent ? (
-            <button type="button" className={`graph_customize_button${step3 === 'current' ? ' is-primary' : ''}`} disabled={Boolean(sendNote) || busy === 'sending'} title={sendNote || undefined} onClick={() => run(() => sendAlertFeedback(alert.id))}>
-              {busy === 'sending' ? 'Sending…' : alert.response === RESPONSE.FAILED ? 'Retry sending' : 'Send feedback'}
+            <button type="button" className={`graph_customize_button${step3 === 'current' ? ' is-primary' : ''}`} disabled={analysing || Boolean(sendNote) || busy === 'sending'} title={waitNote || sendNote || undefined} onClick={() => run(() => sendAlertFeedback(alert.id))}>
+              {busy === 'sending'
+                ? <><ButtonIcon name="again" spin />Sending…</>
+                : alert.response === RESPONSE.FAILED ? <><ButtonIcon name="again" />Retry sending</> : <><ButtonIcon name="send" />Send feedback</>}
             </button>
           ) : null}
-          <button type="button" className="graph_customize_button" disabled={!draft?.extractedAt} onClick={() => run(() => downloadAlertFeedbackPdf(alert.id))}>Download PDF</button>
+          <button type="button" className="graph_customize_button reports_alert_pdf_button" disabled={analysing || !draft?.extractedAt} title={waitNote} onClick={() => run(() => downloadAlertFeedbackPdf(alert.id))}><ButtonIcon name="pdf" />Download PDF</button>
         </div>
       </Step>
       </ol>
@@ -215,11 +278,31 @@ export default function AlertWorkflow({ alertId, mockControls = false }) {
           footer={<button type="button" className="graph_customize_button is-primary" onClick={() => { setResultsOpen(false); setResultsNote(''); }}>Done</button>}
         >
           {/* What goes into the feedback (a line per part with its figures
-              and a switch; no picture of the graph here, the STR details'
-              Open graph shows it), then the summary of findings: the
+              and a switch; no picture of the graph here, the
+              Graph row's open button shows it), then the summary of findings: the
               verdict as a segmented choice and the two texts with their
               counts. The popup's own sections, fields and colours. */}
           <div className={`reports_alert_results${draft.verdict ? ` is-${draft.verdict}` : ''}`}>
+            {draft.modified ? (
+              <p className="reports_alert_modified_note" role="note">
+                <small className="reports_alert_modified">Modified</small>
+                These results hold your adjustments, saved from the alert’s Graph window and its linked tables and charts{draft.extractedAt ? ` (${time(draft.extractedAt)})` : ''}.
+              </p>
+            ) : null}
+            {stale && !sent ? (
+              <div className="reports_alert_stale is-banner" role="status">
+                <i aria-hidden="true" />
+                <span>The alert’s windows changed since these results were extracted.</span>
+                <button
+                  type="button"
+                  className="graph_customize_button"
+                  disabled={busy === 'extracting'}
+                  onClick={async () => { setResultsNote(''); const result = await saveAlertResults(alert.id); if (!result.ok) setResultsNote(result.message); }}
+                >
+                  {busy === 'extracting' ? 'Saving…' : 'Save again'}
+                </button>
+              </div>
+            ) : null}
             <section className="reports_alert_results_part" aria-label="Include in the feedback">
               <h5 className="reports_alert_results_head">Include in the feedback<small>{includedCount} of 3</small></h5>
               <div className="reports_alert_fields">
@@ -291,11 +374,11 @@ export default function AlertWorkflow({ alertId, mockControls = false }) {
               </div>
               <label className="reports_alert_text">
                 <span>Key findings <em>one per line; drafted from the graph</em><small>{(draft.findings || '').length.toLocaleString()} / 6,000</small></span>
-                <textarea className="graph_customize_input" aria-label="Key findings" rows={5} value={draft.findings || ''} maxLength={6000} disabled={sent} onChange={(event) => setDraft({ findings: event.target.value, findingsEdited: true })} />
+                <textarea className="graph_customize_input" aria-label="Key findings" rows={2} value={draft.findings || ''} maxLength={6000} disabled={sent} onChange={(event) => setDraft({ findings: event.target.value, findingsEdited: true })} />
               </label>
               <label className="reports_alert_text">
                 <span>Analyst comments<small>{(draft.comments || '').length.toLocaleString()} / 4,000</small></span>
-                <textarea className="graph_customize_input" aria-label="Analyst comments" rows={3} value={draft.comments || ''} maxLength={4000} disabled={sent} placeholder="Your assessment for the parent service" onChange={(event) => setDraft({ comments: event.target.value })} />
+                <textarea className="graph_customize_input" aria-label="Analyst comments" rows={2} value={draft.comments || ''} maxLength={4000} disabled={sent} placeholder="Your assessment for the parent service" onChange={(event) => setDraft({ comments: event.target.value })} />
               </label>
             </section>
           </div>
@@ -305,16 +388,11 @@ export default function AlertWorkflow({ alertId, mockControls = false }) {
       {message ? (message.ok
         ? <p className="reports_alert_message is-ok" role="status">{message.text}</p>
         : <p className="reports_alert_message" role="alert">{message.text}</p>) : null}
-      {mockControls && alert.mock && alert.mine && !sent ? (
-        <div className="reports_alert_actions is-dev">
-          <button type="button" className="graph_customize_button" onClick={() => simulateAlert('reassign', alert.id)}>Reassign (mock)</button>
-        </div>
-      ) : null}
     </div>
   );
 }
 
-// The alert's history, newest last, for the details' History tab.
+// The alert's history, newest first, at the foot of the details' Overview.
 export function AlertHistory({ alertId }) {
   const state = useSyncExternalStore(subscribeAlerts, getAlertsSnapshot);
   const events = state.events[String(alertId)] || [];

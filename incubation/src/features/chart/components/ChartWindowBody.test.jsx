@@ -7,6 +7,7 @@ import '@testing-library/jest-dom/vitest';
 
 import { WorkspaceProvider } from '../../../workspace/state/WorkspaceContext.jsx';
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
+import { AuthContext } from '../../../auth/authContext.js';
 import { NotificationProvider } from '../../../shared/notifications/NotificationContext.jsx';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import { clearGraphStores, getGraphStore } from '../../graph/lib/graphStore.js';
@@ -82,19 +83,20 @@ function Harness({ chartMetadata, hidden = false }) {
   return chart ? <ChartWindowBody windowItem={chart} hidden={hidden} /> : null;
 }
 
-const setup = ({ drawn = ['a', 'b', 'c', 'd', 'e'], selection = { nodes: [], edges: [] }, chartMetadata = { chartGraph: 'graph-1', chartState: { mode: 'manual' } }, weightKey = '', timeSlice = 'auto' } = {}) => {
+const setup = ({ drawn = ['a', 'b', 'c', 'd', 'e'], selection = { nodes: [], edges: [] }, chartMetadata = { chartGraph: 'graph-1', chartState: { mode: 'manual' } }, weightKey = '', timeSlice = 'auto', auth = null } = {}) => {
   const store = getGraphStore('graph-1');
   store.replace(GRAPH);
   publishGraphState('graph-1', { nodeIds: drawn, edgeIds: store.graph().edges(), selection, weightKey, timeSlice });
   const actions = vi.fn();
   handleGraphActions('graph-1', actions);
-  const tree = (hidden) => (
+  const inner = (hidden) => (
     <NotificationProvider>
       <WorkspaceProvider>
         <Harness chartMetadata={chartMetadata} hidden={hidden} />
       </WorkspaceProvider>
     </NotificationProvider>
   );
+  const tree = (hidden) => (auth ? <AuthContext.Provider value={auth}>{inner(hidden)}</AuthContext.Provider> : inner(hidden));
   const view = render(tree(false));
   return { store, actions, setHidden: (hidden) => view.rerender(tree(hidden)) };
 };
@@ -110,6 +112,15 @@ const toolbarCounts = () => document.querySelector('.chart_toolbar .graph_window
 const reselect = (selection) => publishGraphState('graph-1', { ...getGraphState('graph-1'), selection });
 const lastChart = () => charts.filter((chart) => !chart.disposed).at(-1);
 const barsOf = (chart, index = 0) => chart.option.series[index].data.map((point) => [point.name, point.value]);
+
+describe('ChartWindowBody view only (the Viewer role)', () => {
+  it('adds no chart: New chart, Colours, Export and Reset are off', async () => {
+    setup({ auth: { hasPermission: (key) => key === 'graph:read' } });
+    expect(await screen.findByRole('button', { name: 'New chart' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
+  });
+});
 
 describe('ChartWindowBody', () => {
   it('offers the open Graph windows until linked', async () => {

@@ -638,8 +638,10 @@ function TaskRow({ task, now, isSelected, isTabStop, onSelect }) {
 }
 
 function TaskDetail({ task, now, windows, workspace, dialogHost }) {
-  // Production opens Graph windows only with graph:create (launcher gate).
-  const canCreateGraph = useCan()(SOURCE_PERMISSIONS.GRAPH_CREATE);
+  // Production opened Graph windows only with graph:create (launcher gate);
+  // graph:read opens them too, read-only (the Viewer role; 2026-11-27).
+  const can = useCan();
+  const canCreateGraph = can(SOURCE_PERMISSIONS.GRAPH_CREATE) || can('graph:read');
   const { apiFetch } = useSession();
   const { notify } = useNotifications();
   const lines = useTaskLog(task);
@@ -790,7 +792,7 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
               type="button"
               className="tasks_action is-primary linkx_tooltip_anchor"
               disabled={!task.hasResults || !canCreateGraph}
-              data-tooltip={!canCreateGraph ? 'You need graph:create to open graphs.' : (resultsHint || 'Open the analysis graph')}
+              data-tooltip={!canCreateGraph ? 'You need graph:create or graph:read to open graphs.' : (resultsHint || 'Open the analysis graph')}
               onClick={() => openResultWindow(WORKSPACE_WINDOW_TYPES.GRAPH)}
             >
               <Icon d={ICONS.graph} /> Show graph

@@ -5,6 +5,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
+import { AuthContext } from '../../../auth/authContext.js';
 import { NotificationProvider } from '../../../shared/notifications/NotificationContext.jsx';
 import { SessionContext } from '../../../shared/session/sessionContext.js';
 import { WorkspaceProvider } from '../../../workspace/state/WorkspaceContext.jsx';
@@ -73,9 +74,9 @@ function Probe() {
   return null;
 }
 
-const renderReports = ({ apiFetch = makeApi(), metadata = {}, domain = 'bank' } = {}) => {
+const renderReports = ({ apiFetch = makeApi(), metadata = {}, domain = 'bank', auth = null } = {}) => {
   const windowItem = { id: 'r1', type: WORKSPACE_WINDOW_TYPES.REPORTS, title: 'Reports', metadata };
-  const utils = render(
+  const tree = (
     <NotificationProvider>
       <SessionContext.Provider value={{ apiFetch, configuration: { active_domain: domain } }}>
         <WorkspaceProvider>
@@ -83,8 +84,9 @@ const renderReports = ({ apiFetch = makeApi(), metadata = {}, domain = 'bank' } 
           <ReportsWindowBody windowItem={windowItem} />
         </WorkspaceProvider>
       </SessionContext.Provider>
-    </NotificationProvider>,
+    </NotificationProvider>
   );
+  const utils = render(auth ? <AuthContext.Provider value={auth}>{tree}</AuthContext.Provider> : tree);
   return { ...utils, apiFetch, windowItem };
 };
 
@@ -231,6 +233,13 @@ describe('ReportsWindowBody', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
+  it('view only (the Viewer role): no Alert reports tab; a request for it shows System reports', async () => {
+    renderReports({ auth: { hasPermission: (key) => ['graph:read', 'reports:read'].includes(key) }, metadata: { reportsTab: 'parent', openSeq: 3 } });
+    expect(await screen.findByRole('tab', { name: 'System reports' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'Alert reports' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Service evidence' })).toBeInTheDocument();
+  });
+
   it('checks the evidence graph, then opens it in one Graph window', async () => {
     const { apiFetch } = renderReports();
     await screen.findByText('core-banking');
@@ -243,8 +252,22 @@ describe('ReportsWindowBody', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open graph' }));
     const graphs = workspaceRef.windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH);
     expect(graphs).toHaveLength(1);
-    expect(graphs[0].metadata.evidence).toEqual({ traceId: 'trace-1', reportId: 31, externalReferenceId: 'EV-1', domain: 'microfinance', domainDistribution: [], score: { value: '70', band: 'high' }, systemRules: ['FUND_FLOW'] });
+    expect(graphs[0].metadata.evidence).toEqual({ traceId: 'trace-1', reportId: 31, externalReferenceId: 'EV-1', domain: 'microfinance', domainDistribution: [], score: { value: '70', band: 'high' }, systemRules: ['FUND_FLOW'], versioned: true });
     expect(apiFetch.mock.calls.filter(([url]) => url === '/get_graph')).toHaveLength(1); // probe result reused
+  });
+
+  it('System reports open their graph too (checked by trace id), in a window named for the report', async () => {
+    const { apiFetch } = renderReports();
+    await screen.findByText('core-banking');
+    await userEvent.click(screen.getByRole('tab', { name: 'System reports' }));
+    await userEvent.click(await screen.findByText('Fan-out'));
+    const open = await screen.findByRole('button', { name: 'Open graph' });
+    await waitFor(() => expect(open).toBeEnabled());
+    expect(apiFetch).toHaveBeenCalledWith('/get_graph', expect.objectContaining({ body: expect.objectContaining({ trace_id: 21 }) }));
+    await userEvent.click(open);
+    const graphs = workspaceRef.windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH);
+    expect(graphs).toHaveLength(1);
+    expect(graphs[0].customTitle).toBe('System report 21');
   });
 
   it('Download report: the NBE graph report of the evidence, without opening a Graph window', async () => {
@@ -383,11 +406,52 @@ describe('ReportsWindowBody', () => {
     expect(await screen.findByRole('combobox', { name: 'Assigned' })).toHaveValue('mine');
     expect(screen.getAllByRole('row').filter((row) => row.classList.contains('reports_row'))).toHaveLength(1);
     expect(screen.getAllByRole('row').find((row) => row.classList.contains('reports_row'))).toHaveTextContent('Awaiting analysis');
+    // Its history is at the foot of Overview (no History tab); its steps are on the Analysis tab.
+    expect(screen.getByRole('region', { name: 'History' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'History' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('STR alert procedure')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Analysis' }));
     expect(screen.getByLabelText('STR alert procedure')).toBeInTheDocument();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Assigned' }), 'all');
     expect(screen.getAllByRole('row').filter((row) => row.classList.contains('reports_row'))).toHaveLength(2);
+    // Acknowledged: closed, a neutral badge.
+    const acknowledged = screen.getAllByRole('row').find((row) => row.classList.contains('reports_row') && row.textContent.includes('Acknowledged'));
+    expect(acknowledged.querySelector('.reports_status')).toHaveClass('is-neutral');
     // The Service's Alert reports list is not asked for while the mock runs.
     expect(apiFetch.mock.calls.some(([url]) => String(url).startsWith('/api/v1/reports/parent'))).toBe(false);
+    resetAlerts();
+  });
+
+  it('STR alerts: the details tab and the Result popup come back after the body remounts (docked tab switch)', async () => {
+    const { setAlertsMode, upsertAlert, setAlertDraft, resetAlerts } = await import('../../alerts/lib/alertStore.js');
+    setAlertsMode('mock', { userId: 'u1' });
+    act(() => {
+      upsertAlert({
+        id: 'm1', alert_id: 'm1', external_reference_id: 'STR-1', title: 'Alert STR-1', report_type: 'STR', mock: true, payload: { subject: 'Alert STR-1' },
+        intake_status: 'complete', response_status: 'analysed', assignee_user_id: 'u1', assignee_username: 'Me', created_at: '2026-11-19T08:00:00Z',
+      });
+      setAlertDraft('m1', { extractedAt: Date.now(), source: 'G', counts: { nodes: 1, links: 0 }, tables: [], charts: [], findings: '', comments: '', verdict: '', include: { graph: true, table: true, charts: true } });
+    });
+    renderReports({
+      metadata: {
+        reportsTab: 'parent', reportsSelect: 'm1', openSeq: 5,
+        reportsUi: { appliedSeq: 5, tabId: 'parent', filters: {}, offset: 0, selectedId: 'm1', highlightRunId: null, detailTab: 'analysis', resultsOpen: true, settingsId: null },
+      },
+    });
+    expect(await screen.findByRole('tab', { name: 'Analysis' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('STR alert procedure')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Extracted results' })).toBeInTheDocument();
+    // The details take the verdict's tone (none chosen yet), then follow it.
+    const details = screen.getByRole('complementary', { name: /Report m1/ });
+    expect(details.className).not.toMatch(/verdict-/);
+    act(() => setAlertDraft('m1', { verdict: 'suspicious' }));
+    expect(details).toHaveClass('verdict-suspicious');
+    act(() => setAlertDraft('m1', { verdict: 'clean' }));
+    expect(details).toHaveClass('verdict-clean');
+    // The table's Status badge reads as the verdict once analysed, in its tone.
+    const row = screen.getAllByRole('row').find((item) => item.classList.contains('reports_row'));
+    expect(row.querySelector('.reports_status')).toHaveClass('verdict-clean');
+    expect(row.querySelector('.reports_status')).toHaveTextContent('Clean');
     resetAlerts();
   });
 

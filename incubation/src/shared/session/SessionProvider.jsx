@@ -9,6 +9,7 @@ import { fetchSessionPolicy, patchSessionPolicy } from '../../services/configura
 import { DEFAULT_IDLE_SETTINGS, normalizeIdleSettings, normalizeSessionPolicyResponse } from './idlePolicy.js';
 import { normalizeLoadedConfiguration } from '../../features/configuration/lib/configModel.js';
 import { createLogger } from '../../shared/logger.js';
+import { isTokenEnded, readTokenSubject } from '../../auth/tokenLifetime.js';
 
 const log = createLogger('session');
 
@@ -25,6 +26,26 @@ const STR_REPORT_REGISTER_RECEIVER = 'str_report_register_receiver';
 
 // Lock / unlock / logout requests must not trigger the 401 sign-out or the
 // 423 lock handlers themselves (production passes the same flags).
+// 401 codes that say the token itself is no longer accepted.
+const DEAD_TOKEN_CODES = new Set(['token_missing', 'token_invalid', 'token_expired', 'token_revoked', 'reauth_required']);
+
+// Why the Service did not go on with a session (`previous_session.ended_reason`).
+const ENDED_REASONS = {
+  signed_out: 'it was signed out',
+  idle_timeout: 'it was idle too long',
+  idle_cleanup: 'it was unused for hours',
+  rotated: 'it was too old',
+};
+const DROPPED_LABELS = {
+  source_sessions: 'Source windows',
+  source_connections: 'source connections',
+  tool_connections: 'Neo4j connections',
+  dataframes: 'dataframes',
+  runs: 'runs',
+  graphs: 'graphs',
+  uploaded_rules: 'uploaded rules',
+};
+
 const QUIET_AUTH_REQUEST = { suppressUnauthorizedHandler: true, suppressLockedHandler: true };
 const isMissingEndpoint = (error) => [404, 405].includes(Number(error?.status));
 
@@ -38,7 +59,7 @@ const toSessionConfiguration = (value) => (
 // Owns everything "backend session" for the authenticated workspace:
 // the shared apiFetch, the Socket.IO connection, the main session id and the
 // session configuration returned by /init.
-export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSettingsChange, children }) {
+export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnded, onIdleSettingsChange, children }) {
   const { notify } = useNotifications();
   const [socket, setSocket] = useState(null);
   const [isSocketConnected, setIsSocketConnected] = useState(false);
@@ -65,13 +86,38 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
 
   const tokenRef = useRef(token);
   tokenRef.current = token;
-  const handlersRef = useRef({ notify, onLogout, onLocked });
-  handlersRef.current = { notify, onLogout, onLocked };
+  const handlersRef = useRef({ notify, onLogout, onLocked, onSignInEnded });
+  handlersRef.current = { notify, onLogout, onLocked, onSignInEnded };
+
+  // The main session /init confirmed for this sign-in, and whose it is. A
+  // renewed token of the same user goes on in it.
+  const confirmedSessionRef = useRef('');
+  const confirmedSubjectRef = useRef('');
+
+  // The token is past its time (auth/tokenLifetime.js). The Service does not
+  // refuse such a request with 401: it answers it as a permission-less
+  // default actor (403 on most routes, a new session from /init). Said once
+  // per token; the sign-in is renewed or ended by its owner (AuthContext).
+  // Set below: what follows a session the Service says has ended.
+  const sessionEndedRef = useRef(null);
+  const endedTokenRef = useRef('');
+  const reportEndedToken = useCallback((saidByService = false) => {
+    const current = tokenRef.current;
+    if (!current || !(saidByService || isTokenEnded(current))) return false;
+    if (endedTokenRef.current !== current) {
+      endedTokenRef.current = current;
+      log.warn('Sign-in token ended; requests are held back until it is renewed');
+      handlersRef.current.onSignInEnded?.();
+    }
+    return true;
+  }, []);
 
   const apiFetch = useMemo(() => createApiClient({
     baseUrl: apiUrl,
     getToken: () => tokenRef.current,
-    onUnauthorized: (_data, meta) => {
+    onUnauthorized: (data, meta) => {
+      // The Service's own word that the token is dead (B-54 E1).
+      if (reportEndedToken(DEAD_TOKEN_CODES.has(String(data?.code || '')))) return;
       if (LOGOUT_ON_UNAUTHORIZED_PATHS.has(meta.path)) {
         handlersRef.current.notify({ title: 'Session expired', message: 'Your session expired. Please sign in again.', source: 'Auth', level: 'warning' });
         handlersRef.current.onLogout?.();
@@ -79,11 +125,15 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
       }
       handlersRef.current.notify({ title: 'Sign-in required', message: 'Your sign-in could not be verified for this action.', level: 'warning' });
     },
-    onForbidden: (data) => handlersRef.current.notify({
-      title: 'Not allowed',
-      message: data?.message || 'Your account does not have permission for this action.',
-      level: 'warning',
-    }),
+    onForbidden: (data) => {
+      // A dead token is answered "forbidden": not a missing permission.
+      if (reportEndedToken()) return;
+      handlersRef.current.notify({
+        title: 'Not allowed',
+        message: data?.message || 'Your account does not have permission for this action.',
+        level: 'warning',
+      });
+    },
     onLocked: () => handlersRef.current.onLocked?.(),
     onRateLimited: (data) => handlersRef.current.notify({
       title: 'Slow down',
@@ -95,12 +145,51 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
       message: 'The request is larger than the server accepts.',
       level: 'error',
     }),
+    onSessionEnded: (data) => sessionEndedRef.current?.(data),
     onSecurityPolicyBlocked: (data) => handlersRef.current.notify({
       title: 'Connection blocked',
       message: data?.message || 'Connection rejected by security policy.',
       level: 'error',
     }),
-  }), [apiUrl]);
+  }), [apiUrl, reportEndedToken]);
+
+  // POST /init for this sign-in. Never with a token past its time: the
+  // Service would answer it with a new session of its default actor, and that
+  // id would replace the real one in this browser.
+  const runInit = useCallback(async ({ socketId = null, requestOptions } = {}) => {
+    if (reportEndedToken()) throw new Error('Your sign-in ended. It is being renewed.');
+    const before = confirmedSessionRef.current;
+    const result = await initializeMainSession(apiFetch, { socketId, existingSession: before, requestOptions });
+    // The Service did not go on with the session asked for, and says why and
+    // what the new one has of it (B-54 E2). While this page works in it, its
+    // Source windows carry the ended session's id: said, never silent. After
+    // a reload it is said too, more quietly: nothing on screen depends on it.
+    const replaced = Boolean(before && result.sessionId && result.sessionId !== before);
+    const why = ENDED_REASONS[result.previous?.reason] || '';
+    if (replaced || why) {
+      const earlier = result.previous?.id || before || result.sent;
+      const kept = result.carried.includes('configuration') ? ' Its configuration was kept.' : '';
+      const gone = result.dropped.map((item) => DROPPED_LABELS[item]).filter(Boolean);
+      const lost = gone.length ? ` Not kept: ${gone.join(', ')}.` : '';
+      log.warn('Main session not continued by the Service', { earlier, now: result.sessionId, reason: result.previous?.reason, dropped: result.dropped });
+      handlersRef.current.notify({
+        title: 'New session',
+        message: `The Service started a new session (${result.sessionId})${earlier ? ` in place of ${earlier}` : ''}${why ? `: ${why}` : ''}.${kept}${lost}${replaced ? ' Source windows opened before belong to the earlier session: close them and open new ones.' : ''}`,
+        source: 'Session',
+        level: replaced ? 'warning' : 'info',
+        durationMs: replaced ? 15000 : 9000,
+      });
+    }
+    return result;
+  }, [apiFetch, reportEndedToken]);
+
+  // Signed out: the next sign-in starts from the stored session, or none.
+  useEffect(() => {
+    if (token) return;
+    confirmedSessionRef.current = '';
+    confirmedSubjectRef.current = '';
+    setIsSessionReady(false);
+  }, [token]);
 
   // One socket per token; re-created on sign-in changes.
   useEffect(() => {
@@ -131,13 +220,30 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
   useEffect(() => {
     if (!token || !socket) return undefined;
     let cancelled = false;
-    setIsSessionReady(false);
+    // A renewed token of the same user (auto-login, every half hour) binds the
+    // new socket to the session already confirmed: the session stays ready
+    // meanwhile, and a failed call leaves it as it was. Another user, or the
+    // first call of a sign-in, waits for the answer.
+    const subject = readTokenSubject(token);
+    const sameSignIn = Boolean(confirmedSessionRef.current) && Boolean(subject) && subject === confirmedSubjectRef.current;
+    if (!sameSignIn) {
+      confirmedSessionRef.current = '';
+      setIsSessionReady(false);
+    }
 
     waitForSocketId(socket)
-      .then((socketId) => initializeMainSession(apiFetch, { socketId }))
-      .then(({ sessionId, configuration: nextConfiguration }) => {
-        if (cancelled) return;
-        if (sessionId) setMainSessionId(sessionId);
+      // Superseded while waiting (the token changed, and with it the socket):
+      // nothing is sent. This call used to go out all the same, seconds after
+      // the right one, with no socket id for the session to answer to.
+      .then((socketId) => (cancelled ? null : runInit({ socketId })))
+      .then((result) => {
+        if (cancelled || !result) return;
+        const { sessionId, configuration: nextConfiguration } = result;
+        if (sessionId) {
+          setMainSessionId(sessionId);
+          confirmedSessionRef.current = sessionId;
+          confirmedSubjectRef.current = subject;
+        }
         setConfiguration(toSessionConfiguration(nextConfiguration));
         setSessionError(sessionId ? '' : 'Session initialization returned no session id.');
         setIsSessionReady(Boolean(sessionId));
@@ -149,7 +255,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
     return () => {
       cancelled = true;
     };
-  }, [apiFetch, socket, token]);
+  }, [runInit, socket, token]);
 
   // Main session on the socket (production registerStrReportSocketReceiver):
   // after /init and again on every reconnect.
@@ -185,17 +291,52 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
   // Re-binds the existing main session after an unlock and re-applies its
   // configuration.
   const reinitializeSession = useCallback(async () => {
-    const { sessionId, configuration: nextConfiguration } = await initializeMainSession(apiFetch, {
+    const { sessionId, configuration: nextConfiguration } = await runInit({
       socketId: socket?.id || null,
       requestOptions: { suppressLockedHandler: true },
     });
-    if (sessionId) setMainSessionId(sessionId);
+    if (sessionId) {
+      setMainSessionId(sessionId);
+      confirmedSessionRef.current = sessionId;
+    }
     if (nextConfiguration && Object.keys(nextConfiguration).length) setConfiguration(toSessionConfiguration(nextConfiguration));
+    if (sessionId) setIsSessionReady(true);
     return sessionId;
-  }, [apiFetch, socket]);
+  }, [runInit, socket]);
+
+  // Lock, unlock, sign-out and idle time-out name this browser's main session
+  // (B-54 E11): the call then reaches that session only. Without it they act
+  // on the whole account, every browser and visitor of it.
+  const ownSession = () => (confirmedSessionRef.current ? { session_id: confirmedSessionRef.current } : {});
+  const hasOwnSession = useCallback(() => Boolean(confirmedSessionRef.current), []);
+
+  // The Service says the main session ended (409 `session_ended` on a
+  // request, or its notification): /init again, once per ended session. The
+  // answer names the new session and what it has of the old one (runInit).
+  const endedSessionsRef = useRef(new Set());
+  sessionEndedRef.current = (data = {}) => {
+    const ended = String(data.session_id ?? data.details?.session_id ?? '').trim();
+    const own = confirmedSessionRef.current;
+    // Its own main session, or one of that session's Source windows.
+    if (!own || (ended && ended !== own && !ended.endsWith(`_${own}`))) return;
+    if (endedSessionsRef.current.has(own)) return;
+    endedSessionsRef.current.add(own);
+    reinitializeSession().catch((error) => {
+      endedSessionsRef.current.delete(own);
+      log.warn('No new session after the Service ended this one', { status: error?.status });
+    });
+  };
+  useEffect(() => {
+    if (!socket) return undefined;
+    const handle = (payload = {}) => {
+      if (String(payload.code || '') === 'session_ended') sessionEndedRef.current?.(payload);
+    };
+    socket.on('notification', handle);
+    return () => socket.off('notification', handle);
+  }, [socket]);
 
   const lockBackendSession = useCallback(() => {
-    apiFetch('/auth/lock', { method: 'POST', body: { id: 'lock_session', reason: 'idle_lock' } }).catch((error) => {
+    apiFetch('/auth/lock', { method: 'POST', body: { id: 'lock_session', reason: 'idle_lock', ...ownSession() } }).catch((error) => {
       if (!isMissingEndpoint(error)) log.warn('Idle lock notification failed', { status: error?.status });
     });
   }, [apiFetch]);
@@ -204,7 +345,14 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
   // Returns a refreshed token when the backend issues one.
   const unlockBackendSession = useCallback(async ({ reason = 'idle_lock', quiet = false } = {}) => {
     try {
-      const data = await apiFetch('/auth/unlock', { method: 'POST', body: { id: 'unlock_session', reason }, ...QUIET_AUTH_REQUEST });
+      const data = await apiFetch('/auth/unlock', { method: 'POST', body: { id: 'unlock_session', reason, ...ownSession() }, ...QUIET_AUTH_REQUEST });
+      // A lock of the whole account, left by a page from before session
+      // locks: released too, or every request stays answered 423.
+      if (data?.results?.account_locked === true) {
+        await apiFetch('/auth/unlock', { method: 'POST', body: { id: 'unlock_session', reason }, ...QUIET_AUTH_REQUEST }).catch((error) => {
+          log.warn('Account lock not released', { status: error?.status });
+        });
+      }
       return data?.results?.token || data?.token || data?.access_token || '';
     } catch (error) {
       if (quiet || isMissingEndpoint(error)) {
@@ -217,7 +365,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
 
   const notifyBackendLogout = useCallback(async (reason = 'user_logout') => {
     try {
-      await apiFetch('/auth/logout', { method: 'POST', body: { id: 'logout', reason }, ...QUIET_AUTH_REQUEST });
+      await apiFetch('/auth/logout', { method: 'POST', body: { id: 'logout', reason, ...ownSession() }, ...QUIET_AUTH_REQUEST });
     } catch (error) {
       if (!isMissingEndpoint(error)) log.warn('Service logout notification failed', { status: error?.status });
     }
@@ -225,7 +373,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
 
   const notifyIdleTimeout = useCallback(async () => {
     try {
-      await apiFetch('/auth/idle-timeout', { method: 'POST', body: { id: 'idle_timeout', reason: 'max_idle_expired', cleanup: true }, ...QUIET_AUTH_REQUEST });
+      await apiFetch('/auth/idle-timeout', { method: 'POST', body: { id: 'idle_timeout', reason: 'max_idle_expired', cleanup: true, ...ownSession() }, ...QUIET_AUTH_REQUEST });
     } catch (error) {
       log.warn('Idle timeout notification failed', { status: error?.status });
     }
@@ -307,11 +455,12 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onIdleSetti
     updateIdleSettings,
     refreshIdlePolicy,
     reinitializeSession,
+    hasOwnSession,
     lockBackendSession,
     unlockBackendSession,
     notifyBackendLogout,
     notifyIdleTimeout,
-  }), [apiUrl, apiFetch, socket, isSocketConnected, mainSessionId, configuration, updateConfiguration, sessionError, isSessionReady, idleSettings, idlePolicyMeta, updateIdleSettings, refreshIdlePolicy, reinitializeSession, lockBackendSession, unlockBackendSession, notifyBackendLogout, notifyIdleTimeout]);
+  }), [apiUrl, apiFetch, socket, isSocketConnected, mainSessionId, configuration, updateConfiguration, sessionError, isSessionReady, idleSettings, idlePolicyMeta, updateIdleSettings, refreshIdlePolicy, reinitializeSession, hasOwnSession, lockBackendSession, unlockBackendSession, notifyBackendLogout, notifyIdleTimeout]);
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

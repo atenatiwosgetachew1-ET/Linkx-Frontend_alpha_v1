@@ -308,24 +308,24 @@
 /* Generic text tokens the disabled notice / context buttons read (undefined
    globally, so they fell back to slate greys). */
 [data-theme="nbe-daylight"] .workspace_zone_right {
-  --text-primary: #131E2A;
-  --text-heading: #131E2A;
-  --text-body: #54595F;
-  --text-muted: #7A7A7A;
+  --text-primary: var(--studio-text-primary, #131E2A);
+  --text-heading: var(--studio-text-heading, #131E2A);
+  --text-body: var(--studio-text-body, #54595F);
+  --text-muted: var(--studio-text-muted, #7A7A7A);
 }
 
 /* Collapsed rail: navy like the left sidebar (the zone background normally
    comes from the expanded gradient). */
 [data-theme="nbe-daylight"] .workspace_zone_right.is-collapsed {
-  --right-workspace-bg: #131E2A;
-  --right-workspace-bg-solid: #131E2A;
-  --right-disabled-bg: #131E2A;
-  --right-disabled-border: #202F3F;
-  --right-disabled-icon-color: rgba(255, 255, 255, 0.4);
+  --right-workspace-bg: var(--studio-right-workspace-bg, #131E2A);
+  --right-workspace-bg-solid: var(--studio-right-workspace-bg-solid, #131E2A);
+  --right-disabled-bg: var(--studio-right-disabled-bg, #131E2A);
+  --right-disabled-border: var(--studio-right-disabled-border, #202F3F);
+  --right-disabled-icon-color: var(--studio-right-disabled-icon-color, rgba(255, 255, 255, 0.4));
 }
 
 [data-theme="nbe-daylight"] .workspace_right_tabs_wrapper {
-  --right-disabled-icon-color: rgba(255, 255, 255, 0.32);
+  --right-disabled-icon-color: var(--studio-right-disabled-icon-color, rgba(255, 255, 255, 0.32));
   border-radius: 6px;
 }
 
@@ -353,23 +353,25 @@
 /* Left launcher sidebar: official NBE navy background with white text/icons.
    Button borders/backgrounds keep the theme defaults. Scoped to the sidebar so
    other components sharing --launcher-* tokens keep the light palette; text
-   tokens are set explicitly because derived tokens resolve at :root. */
+   tokens are set explicitly because derived tokens resolve at :root.
+   var(--studio-…) lets a Theme Studio override of the same token reach the
+   rail too (see ThemeContext). */
 [data-theme="nbe-daylight"] .workspace_zone_left {
-  --linkx-launcher-bg: #131E2A;
-  --linkx-launcher-border: #202F3F;
-  --launcher-expanded-shadow: rgba(19, 30, 42, 0.28);
-  --launcher-text: #FFFFFF;
-  --launcher-text-secondary: #FFFFFF;
-  --launcher-hover-bg: rgba(255, 255, 255, 0.10);
-  --launcher-hover-border: rgba(255, 255, 255, 0.28);
-  --launcher-hover-text: #FFFFFF;
-  --launcher-active-text: #FFFFFF;
-  --launcher-focus-ring: rgba(174, 135, 79, 0.65);
-  --launcher-badge-dot: #AE874F;
-  --launcher-badge-dot-glow: rgba(174, 135, 79, 0.7);
-  --launcher-shell-bg: #131E2A;
-  --launcher-brand-logo-bg: #F4F7FA;
-  --launcher-brand-logo-ring: 0 0 0 1px #AE874F;
+  --linkx-launcher-bg: var(--studio-linkx-launcher-bg, #131E2A);
+  --linkx-launcher-border: var(--studio-linkx-launcher-border, #202F3F);
+  --launcher-expanded-shadow: var(--studio-launcher-expanded-shadow, rgba(19, 30, 42, 0.28));
+  --launcher-text: var(--studio-launcher-text, #FFFFFF);
+  --launcher-text-secondary: var(--studio-launcher-text-secondary, #FFFFFF);
+  --launcher-hover-bg: var(--studio-launcher-hover-bg, rgba(255, 255, 255, 0.10));
+  --launcher-hover-border: var(--studio-launcher-hover-border, rgba(255, 255, 255, 0.28));
+  --launcher-hover-text: var(--studio-launcher-hover-text, #FFFFFF);
+  --launcher-active-text: var(--studio-launcher-active-text, #FFFFFF);
+  --launcher-focus-ring: var(--studio-launcher-focus-ring, rgba(174, 135, 79, 0.65));
+  --launcher-badge-dot: var(--studio-launcher-badge-dot, #AE874F);
+  --launcher-badge-dot-glow: var(--studio-launcher-badge-dot-glow, rgba(174, 135, 79, 0.7));
+  --launcher-shell-bg: var(--studio-launcher-shell-bg, #131E2A);
+  --launcher-brand-logo-bg: var(--studio-launcher-brand-logo-bg, #F4F7FA);
+  --launcher-brand-logo-ring: var(--studio-launcher-brand-logo-ring, 0 0 0 1px #AE874F);
 }
 
 /* Theme Studio overrides sealed into NBE Daylight (2026-11-11 export). */
@@ -639,6 +641,13 @@
    white words. */
 [data-theme="nbe-daylight"] {
   --reports-alert-result-bg: #131E2A;
+  /* Graph toolbar ▸ Customize: a colour wheel with a white palette. */
+  --graph-customize-button-bg: conic-gradient(from 210deg, #ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444);
+  --graph-customize-button-icon: #fff;
+  --graph-customize-button-icon-fill: #fff;
+  --graph-customize-button-dot: transparent;
+  --graph-customize-button-icon-shadow: drop-shadow(0 0 1px rgb(0 0 0 / 0.55)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.25));
+  --graph-customize-button-hover-filter: brightness(1.08) saturate(1.1);
   --reports-alert-result-hover-bg: #202F3F;
   --reports-alert-result-text: #FFFFFF;
 }

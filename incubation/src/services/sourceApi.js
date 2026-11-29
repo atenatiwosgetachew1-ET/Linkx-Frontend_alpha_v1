@@ -26,24 +26,26 @@ const toBackendWindowId = (windowId) => {
 
 export const buildSourceSessionId = (windowId, sessionId) => `${windowId}_${sessionId}`;
 
-export const initializeSourceWindow = async (apiFetch, { sessionId, windowId }) => {
+// A new window sends no number: the Service takes one never used in that main
+// session and answers it with the source id (B-54 E5), so two browsers cannot
+// be given the same Source session. A number is sent only for a window this
+// page already holds.
+export const initializeSourceWindow = async (apiFetch, { sessionId, windowId = '' }) => {
   const cleanSessionId = normalizeSessionId(sessionId);
-  const cleanWindowId = String(windowId || '').trim();
+  const askedWindowId = String(windowId ?? '').trim();
   if (!cleanSessionId) throw new Error('Main session is not initialized.');
-  if (!cleanWindowId) throw new Error('Source window id is not available.');
 
   const data = await apiFetch('/init_source', {
     method: 'POST',
-    body: { id: 'source_window', session_id: cleanSessionId, window_id: toBackendWindowId(cleanWindowId) },
+    body: { id: 'source_window', session_id: cleanSessionId, ...(askedWindowId ? { window_id: toBackendWindowId(askedWindowId) } : {}) },
   });
 
-  const sourceSessionId = normalizeSessionId(
-    data?.results?.source_id ??
-    data?.results?.session_id ??
-    data?.source_id ??
-    data?.session_id ??
-    buildSourceSessionId(cleanWindowId, cleanSessionId)
-  );
+  const results = data?.results && typeof data.results === 'object' ? data.results : {};
+  const sourceSessionId = normalizeSessionId(results.source_id ?? data?.source_id ?? (askedWindowId ? buildSourceSessionId(askedWindowId, cleanSessionId) : ''));
+  // The number the Service chose: its own word, else the head of the id.
+  const cleanWindowId = String(results.window_id ?? askedWindowId ?? '').trim()
+    || (sourceSessionId.endsWith(`_${cleanSessionId}`) ? sourceSessionId.slice(0, -(cleanSessionId.length + 1)) : '');
+  if (!sourceSessionId || !cleanWindowId) throw new Error('The Service opened no Source session.');
 
   return { data, sourceSessionId, parentSessionId: cleanSessionId, windowId: cleanWindowId };
 };
@@ -129,6 +131,15 @@ export const buildToolConnectPayload = ({ sourceSessionId, toolName = 'neo4j', u
   }
   return { ok: true, payload };
 };
+
+// /connect_to_tool refused for want of a password: none is saved for the
+// host (`password_required`), the saved one belongs to another host
+// (`password_required_for_new_host`), or the database did not accept the
+// saved one (`saved_password_not_accepted`, B-54 E6).
+const SAVED_PASSWORD_REFUSALS = ['password_required', 'password_required_for_new_host', 'saved_password_not_accepted'];
+export const isSavedPasswordRefusal = (data) => (
+  SAVED_PASSWORD_REFUSALS.includes(String(data?.detail || '').trim()) || SAVED_PASSWORD_REFUSALS.includes(String(data?.code || '').trim())
+);
 
 export const connectTool = async (apiFetch, payload, { signal } = {}) => {
   try {

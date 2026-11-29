@@ -351,6 +351,13 @@ export const createGraphStore = () => {
     }
     return visibility;
   };
+  // Reset graph: the expand / collapse / hide edits are dropped (the plain
+  // view is drawn again).
+  const clearVisibility = () => {
+    if (!visibility.added.length && !visibility.removed.size) return;
+    visibility = { viewKey: null, added: [], removed: new Set(), cap: drawingCap };
+    emit();
+  };
   // The cap the view's edits were made under; null without edits.
   const editedCap = (viewKey) => (
     visibility.viewKey === viewKey && (visibility.added.length || visibility.removed.size) ? visibility.cap : null
@@ -1033,6 +1040,7 @@ export const createGraphStore = () => {
     restoreNodePatches,
     hasNodePatches: () => originals.size > 0,
     editedCap,
+    clearVisibility,
     setDrawingCap,
     getMarkers: (viewKey) => (
       viewKey !== undefined && markers.traversal.viewKey !== undefined && markers.traversal.viewKey !== viewKey

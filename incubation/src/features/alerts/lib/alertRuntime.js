@@ -20,6 +20,8 @@ import {
 import { cacheEvidenceGraph, getCachedEvidenceGraph } from '../../reports/lib/evidenceGraphs.js';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import { getGraphStore, hasGraphStore } from '../../graph/lib/graphStore.js';
+import { forgetGraphForRestore, keepGraphForRestore } from '../../graph/lib/graphRestore.js';
+import { buildGraphExport } from '../../graph/lib/graphFile.js';
 import { getGraphState } from '../../graph/lib/graphLinkBus.js';
 import { renderOffscreenSnapshot, SNAPSHOT_DEFAULTS } from '../../graph/lib/offscreenSnapshot.js';
 import { evidenceReportExtras, graphReportExtras } from '../../graph/report/reportExtras.js';
@@ -91,6 +93,67 @@ export const ensureAlertGraph = async (alert) => {
   return graph;
 };
 
+// The alert's windows as the analyst left them, kept with the results when
+// they are saved from them: the graph itself (its data edits, new nodes and
+// positions), the Graph window's view settings, and each linked Table and
+// Chart window with its own state.
+const GRAPH_VIEW_KEYS = ['graphSettings', 'graphElementFilters', 'graphSearch'];
+const keptWorkspace = (store, graphWindow, windows) => {
+  const graph = store.graph();
+  const file = buildGraphExport(store, { nodeIds: graph.nodes(), edgeIds: graph.edges() });
+  // Positions apart (setPositions); the nodes without them.
+  const nodes = file.graphData.nodes.map((node) => {
+    const rest = { ...node };
+    delete rest.x;
+    delete rest.y;
+    return rest;
+  });
+  const placed = file.graphData.nodes.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y));
+  return {
+    graph: {
+      nodes,
+      edges: file.graphData.edges,
+      positions: placed ? file.graphData.nodes.map((node) => [node.id, { x: node.x, y: node.y }]) : null,
+      runSettings: store.getRunSettings?.() || null,
+    },
+    view: Object.fromEntries(GRAPH_VIEW_KEYS.filter((key) => graphWindow.metadata?.[key] !== undefined).map((key) => [key, graphWindow.metadata[key]])),
+    companions: windows
+      .filter((item) => COMPANION_KEY[item.type] && String(item.metadata?.[COMPANION_KEY[item.type]] ?? '') === String(graphWindow.id))
+      .map((item) => ({
+        type: item.type,
+        title: item.title,
+        customTitle: item.customTitle || '',
+        state: item.type === WORKSPACE_WINDOW_TYPES.TABLE ? { tableState: item.metadata?.tableState } : { chartState: item.metadata?.chartState },
+      })),
+  };
+};
+
+// Reopening the alert's graph: its kept linked windows follow once its
+// Graph window exists. Meanwhile the results are not compared (the windows
+// are still coming back as they were saved).
+const restoring = new Set(); // alertIds
+const restoreCompanions = async (alertId, companions) => {
+  restoring.add(String(alertId));
+  try {
+    let graphWindow = null;
+    for (let tries = 0; tries < 40 && !graphWindow; tries += 1) {
+      await nextTick(50);
+      graphWindow = alertGraphWindow(alertId);
+    }
+    if (!graphWindow) return;
+    companions.forEach((item) => {
+      env.openWindow(item.type, {
+        title: item.title,
+        ...(item.customTitle ? { customTitle: item.customTitle } : {}),
+        metadata: { [COMPANION_KEY[item.type]]: graphWindow.id, ...item.state },
+      });
+    });
+    await nextTick(300);
+  } finally {
+    restoring.delete(String(alertId));
+  }
+};
+
 export const openAlertGraph = (alertId) => {
   const alert = getAlert(alertId);
   if (!alertHasGraph(alert)) return null;
@@ -101,6 +164,24 @@ export const openAlertGraph = (alertId) => {
   }
   const bound = { id: alert.id, reference: alert.reference };
   const title = `STR ${alert.reference || alert.id}`;
+  // Saved to the results from its windows: the graph as it was saved, its
+  // view settings and its linked windows come back with it.
+  const kept = getAlertsSnapshot().drafts[String(alert.id)]?.workspace || null;
+  const restore = kept?.graph?.nodes?.length ? `alert:${alert.id}` : '';
+  if (restore) keepGraphForRestore(restore, kept.graph);
+  const keptMetadata = kept ? { ...kept.view, ...(restore ? { graphRestore: restore } : {}) } : {};
+  if (kept?.companions?.length) restoreCompanions(alert.id, kept.companions);
+  // A new Graph window for the assignee, while the feedback is not sent:
+  // a reminder that the windows' adjustments reach the results only when
+  // saved.
+  if (alert.mine && ![RESPONSE.SENDING, RESPONSE.SENT, RESPONSE.ACKNOWLEDGED].includes(alert.response)) {
+    env.notify({
+      title: 'Remember to save to the STR results',
+      message: `What you adjust in ${alert.reference || 'the alert'}’s graph, and in the tables and charts linked to it, goes into the results only when saved: use the save icon beside Redo (or in the Table / Chart window) before reporting back.`,
+      level: 'info',
+      source: alert.mock ? 'STR alerts (mock)' : 'STR alerts',
+    });
+  }
   // Saved as evidence (or the mock's graph): the evidence graph by trace id.
   if (alert.traceId && (getCachedEvidenceGraph(alert.traceId) || alert.hasGraph)) {
     return env.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, {
@@ -109,6 +190,7 @@ export const openAlertGraph = (alertId) => {
       metadata: {
         evidence: { traceId: alert.traceId, reportId: alert.reportId || alert.id, externalReferenceId: alert.reference, systemRules: Object.keys(alert.flags).filter((rule) => alert.flags[rule] > 0) },
         alert: bound,
+        ...keptMetadata,
       },
     });
   }
@@ -116,7 +198,7 @@ export const openAlertGraph = (alertId) => {
   return env.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, {
     title: 'Graph',
     customTitle: title,
-    metadata: { graphLinkSource: alert.sessionId, graphLinkAction: 'Link Analysis', graphFinishedRun: true, alert: bound },
+    metadata: { graphLinkSource: alert.sessionId, graphLinkAction: 'Link Analysis', graphFinishedRun: true, alert: bound, ...keptMetadata },
   });
 };
 
@@ -252,20 +334,112 @@ export const runAlertAnalysis = async (alertId) => {
 export const alertTaskId = (alertId) => taskByAlert.get(String(alertId)) || getTaskByServerId(getAlert(alertId)?.taskId)?.id || '';
 
 /* ── 2 Extract results ───────────────────────────────────────────────── */
+// The STR alert a Graph, Table or Chart window works for: the Graph window
+// bound to the alert, or a Table / Chart window linked to it ('' if none).
+const COMPANION_KEY = { [WORKSPACE_WINDOW_TYPES.TABLE]: 'tableGraph', [WORKSPACE_WINDOW_TYPES.CHART]: 'chartGraph' };
+export const alertIdForWindow = (windowItem, windows = env.getWindows()) => {
+  if (!windowItem) return '';
+  if (windowItem.type === WORKSPACE_WINDOW_TYPES.GRAPH) return String(windowItem.metadata?.alert?.id ?? '');
+  const key = COMPANION_KEY[windowItem.type];
+  const graphId = key ? windowItem.metadata?.[key] : null;
+  if (!graphId) return '';
+  const graphWindow = windows.find((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH && String(item.id) === String(graphId));
+  return String(graphWindow?.metadata?.alert?.id ?? '');
+};
+
+// What the extraction reads, as one string, to tell when the results are
+// out of date: the alert's graph data, what its Graph window draws, and
+// each linked Table / Chart window's own state. The selection counts only
+// when a linked window shows the selected items. Without the alert's
+// Graph window: 'defaults' (the results came from the default tables and
+// the automatic charts).
+export const alertResultsSignature = (alertId, windows = env.getWindows()) => {
+  const graphWindow = windows.find((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH && String(item.metadata?.alert?.id ?? '') === String(alertId));
+  if (!graphWindow || !hasGraphStore(graphWindow.id)) return 'defaults';
+  const snapshot = getGraphStore(graphWindow.id).getSnapshot();
+  const link = getGraphState(graphWindow.id);
+  const companions = windows
+    .filter((item) => COMPANION_KEY[item.type] && String(item.metadata?.[COMPANION_KEY[item.type]] ?? '') === String(graphWindow.id))
+    .map((item) => [item.type, item.id, item.title, item.metadata?.tableState ?? item.metadata?.chartState ?? null]);
+  const bySelection = companions.some(([, , , state]) => state?.scope === 'selected');
+  return JSON.stringify([
+    snapshot.dataVersion,
+    link.nodeIds.length, link.edgeIds.length, link.weightKey || '', link.timeKey || '', link.timeSlice || '',
+    bySelection ? [link.selection.nodes, link.selection.edges] : null,
+    companions,
+  ]);
+};
+
+// Closing an STR alert's Graph window, or a Table / Chart window linked to
+// it, asks first while its results are not saved: for the assignee, once
+// the analysis has run and until the feedback is sent, when the results
+// were never extracted or the windows changed since. -> { reference, never }
+// or null (close without asking).
+export const alertCloseWarning = (windowItem, windows = env.getWindows()) => {
+  const alertId = alertIdForWindow(windowItem, windows);
+  const alert = alertId ? getAlert(alertId) : null;
+  if (!alert || !alert.mine || ![RESPONSE.ANALYSED, RESPONSE.FAILED].includes(alert.response)) return null;
+  const draft = getAlertsSnapshot().drafts[String(alertId)];
+  if (!draft?.extractedAt) return { reference: alert.reference || alert.title || 'the alert', never: true };
+  if (!alertResultsStale(alertId, windows)) return null;
+  return { reference: alert.reference || alert.title || 'the alert', never: false };
+};
+
+// Out of date: the alert's open windows changed since the results were
+// saved. With none of them open, the results stand as saved (closing a
+// window changes nothing in them). A Graph window opened after the save is
+// compared with how it first showed once loaded (its baseline), not with
+// the window that was closed.
+const baselines = new Map(); // alertId -> { graphId, signature }
+export const alertResultsStale = (alertId, windows = env.getWindows()) => {
+  const draft = getAlertsSnapshot().drafts[String(alertId)];
+  if (!draft?.extractedAt || draft.signature === undefined) return false;
+  const graphWindow = windows.find((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH && String(item.metadata?.alert?.id ?? '') === String(alertId));
+  if (!graphWindow || restoring.has(String(alertId))) return false;
+  const current = alertResultsSignature(alertId, windows);
+  if (draft.signatureWindow === graphWindow.id) return current !== draft.signature;
+  if (!hasGraphStore(graphWindow.id) || getGraphStore(graphWindow.id).getStatus().state !== 'ready') return false;
+  const base = baselines.get(String(alertId));
+  if (!base || base.graphId !== graphWindow.id) {
+    baselines.set(String(alertId), { graphId: graphWindow.id, signature: current });
+    return false;
+  }
+  return current !== base.signature;
+};
+
+// Save to STR results (the windows' toolbars): the extraction again, from
+// the windows as they are now; what the analyst chose and typed stays.
+export const saveAlertResults = async (alertId) => {
+  const alert = getAlert(alertId);
+  const result = await extractAlertResults(alertId);
+  if (!result.ok) return result;
+  logAlertEvent(alertId, 'saved', 'Results saved from the alert’s windows (modified)');
+  return { ok: true, message: `Saved to ${alert?.reference || 'the alert'}’s results.` };
+};
+
 // From the alert's Graph window and its linked Table and Chart windows when
 // open (what the analyst built), else from the alert's graph with the
 // default tables and the automatic charts. Keeps what the analyst typed.
-export const extractAlertResults = async (alertId) => {
+// fresh (Extract again): always from the alert's graph and the defaults;
+// results saved from the windows (Modified) and the windows kept with them
+// are dropped.
+export const extractAlertResults = async (alertId, { fresh = false } = {}) => {
   const alert = getAlert(alertId);
   if (!alert) return { ok: false, message: 'No alert.' };
   setAlertBusy(alertId, 'extracting');
   try {
     const windows = env.getWindows();
-    const graphWindow = alertGraphWindow(alertId);
+    // What was read (and from which Graph window), to tell later when the
+    // results are out of date.
+    const signature = alertResultsSignature(alertId, windows);
+    const signatureWindow = fresh ? '' : alertGraphWindow(alertId)?.id || '';
+    baselines.delete(String(alertId));
+    const graphWindow = fresh ? null : alertGraphWindow(alertId);
     let store;
     let extras;
     let view;
     let source;
+    let workspace = null;
     if (graphWindow && hasGraphStore(graphWindow.id)) {
       store = getGraphStore(graphWindow.id);
       // Only a graph that loaded in full is extracted.
@@ -288,6 +462,7 @@ export const extractAlertResults = async (alertId) => {
       // it the window happens to draw.
       view = whole;
       source = `${graphWindow.customTitle || graphWindow.title} (the alert’s Graph window) and its linked windows`;
+      workspace = keptWorkspace(store, graphWindow, windows);
     } else {
       const graphData = await ensureAlertGraph(alert).catch((error) => ({ failed: error?.message || 'The alert\u2019s graph could not be loaded.' }));
       if (graphData?.failed) return { ok: false, message: graphData.failed };
@@ -305,6 +480,13 @@ export const extractAlertResults = async (alertId) => {
     const flagged = Object.values(alert.flags).some((count) => count > 0);
     setAlertDraft(alertId, {
       extractedAt: Date.now(),
+      signature,
+      signatureWindow,
+      // Saved from the alert's windows: the results hold the analyst's
+      // adjustments (marked Modified), and the windows as they were are
+      // kept to be opened again. From the defaults: what was kept stays.
+      modified: fresh ? false : Boolean(workspace) || Boolean(current.modified),
+      workspace: fresh ? null : workspace || current.workspace || null,
       source,
       graphImage: graphImage || null,
       counts: { nodes: facts.nodeIds.length, links: facts.edgeIds.length },
@@ -325,7 +507,12 @@ export const extractAlertResults = async (alertId) => {
       systemVerdict: flagged ? 'suspicious' : alert.verdict || '',
       include: current.include || { graph: true, table: true, charts: true },
     });
-    logAlertEvent(alertId, 'extracted', 'Results extracted');
+    if (fresh && current.modified) {
+      forgetGraphForRestore(`alert:${alertId}`);
+      logAlertEvent(alertId, 'extracted', 'Results extracted again from the alert’s graph; the modified results were dropped');
+    } else {
+      logAlertEvent(alertId, 'extracted', 'Results extracted');
+    }
     return { ok: true };
   } catch (error) {
     return { ok: false, message: error?.message || 'The results could not be extracted.' };

@@ -104,6 +104,10 @@
   --graph-toolbar-bg: var(--input-bg);
   --graph-node-fill: transparent;
   --graph-node-border: var(--muted-text);
+  /* A node added from the canvas (production's default node colour). */
+  --graph-added-node-border: #777777;
+  --graph-added-node-border-hover: #555555;
+  --graph-added-node-border-highlight: #333333;
   --graph-label: var(--app-text);
   --graph-edge: var(--app-text);
   --graph-selected: var(--accent-strong);
@@ -1342,4 +1346,14 @@
   --reports-menu-shadow: 0 8px 24px rgb(0 0 0 / 16%);
   --tasks-float-shadow: 0 4px 12px rgb(0 0 0 / 18%);
   --tasks-log-warn: #d97706;
+  /* The Analyst note: a paper sticky note, the same in every theme. */
+  --analyst-note-paper: #fff4b8;
+  --analyst-note-fold: #e6d27a;
+  --analyst-note-bar: rgba(92, 74, 0, 0.07);
+  --analyst-note-text: #3a3524;
+  --analyst-note-muted: rgba(58, 53, 36, 0.62);
+  --analyst-note-limit: #b45309;
+  --analyst-note-focus: rgba(92, 74, 0, 0.45);
+  --analyst-note-shadow: 0 6px 14px rgba(0, 0, 0, 0.22);
+  --analyst-note-shadow-moving: 0 12px 24px rgba(0, 0, 0, 0.28);
 }

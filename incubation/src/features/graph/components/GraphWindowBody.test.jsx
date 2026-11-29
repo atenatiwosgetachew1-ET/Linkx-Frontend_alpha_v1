@@ -615,6 +615,23 @@ describe('GraphWindowBody analysis tools (G2.3)', () => {
     expect(store().getNode('1').size).toBeUndefined();
   });
 
+  it('Reset graph (toolbar): asks, then node styles and highlights back to the defaults; Undo brings them back', async () => {
+    await open();
+    rightClick({ kind: 'canvas', id: null, selection: [] });
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Analyze' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Visualize by Degree' }));
+    act(() => store().setMarkers('path', { nodes: ['1'], edges: [] }));
+    expect(store().getNode('1')).toMatchObject({ size: 40 });
+    await userEvent.click(screen.getByRole('button', { name: 'Reset graph' }));
+    const dialog = await screen.findByRole('dialog', { name: /Reset graph/ });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset' }));
+    await waitFor(() => expect(store().getNode('1').size).toBeUndefined());
+    expect(store().hasMarkers('path')).toBe(false);
+    expect(store().graph().order).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(store().getNode('1')).toMatchObject({ size: 40 });
+  });
+
   it('Filter Elements hides theme lines and remembers the choice on the device', async () => {
     await open();
     rightClick({ kind: 'canvas', id: null, selection: [] });
@@ -677,6 +694,15 @@ describe('GraphWindowBody graph alerts (G2.4)', () => {
     await userEvent.click(screen.getByRole('menuitem', { name: 'Alert Rules' }));
     await userEvent.click(screen.getByRole('menuitem', { name }));
   };
+
+  it('the toolbar layout switch moves to the next layout on each click', async () => {
+    await open();
+    const layoutOf = () => graphWindow().metadata.graphSettings?.layout?.type;
+    await userEvent.click(screen.getByRole('button', { name: 'Switch layout (now Concentric)' }));
+    expect(layoutOf()).toBe('hierarchical');
+    await userEvent.click(screen.getByRole('button', { name: 'Switch layout (now Hierarchical)' }));
+    expect(layoutOf()).toBe('layered');
+  });
 
   it('the first scan flags the hub, opens the panel and highlights it; a card focuses it in Info', async () => {
     const { subscribeContextTabRequests } = await import('../../../workspace/state/contextTabRequests.js');
@@ -2681,5 +2707,34 @@ describe('GraphWindowBody graph report (G4.2)', () => {
     expect(filtered.blocks[0].text).toMatch(/filter "N2"/);
     expect(filtered.blocks.find((block) => block.type === 'wideTable').rows.map((row) => row[0])).toEqual(['N2']);
     clicked.mockRestore();
+  });
+});
+
+describe('GraphWindowBody view only (no graph:create: the Viewer role)', () => {
+  it('shows the graph with a View only flag; editing, import, export, layout and history tools are off; zoom stays', async () => {
+    const { AuthContext } = await import('../../../auth/authContext.js');
+    cacheEvidenceGraph('tr-view', { data: {}, ...graphOf(5) });
+    render(
+      <NotificationProvider>
+        <AuthContext.Provider value={{ hasPermission: (key) => key === 'graph:read' }}>
+          <SessionContext.Provider value={{ apiFetch: vi.fn(), configuration: { active_domain: 'bank' } }}>
+            <WorkspaceProvider>
+              <Probe />
+              <GraphWindowBody windowItem={{ id: 'graph-view', type: WORKSPACE_WINDOW_TYPES.GRAPH, title: 'Graph 1', metadata: { evidence: { traceId: 'tr-view', reportId: 1 } } }} />
+            </WorkspaceProvider>
+          </SessionContext.Provider>
+        </AuthContext.Provider>
+      </NotificationProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '5'));
+    expect(screen.getByText('View only')).toBeInTheDocument();
+    for (const name of ['Undo', 'Redo', 'Reset graph', 'Conditional formatting', 'Customize', 'Import graph']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Fit graph' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /Switch layout/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+    expect(screen.queryByRole('form', { name: 'Link to a source' })).not.toBeInTheDocument();
   });
 });

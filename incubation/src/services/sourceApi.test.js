@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildArrayDataframePayload,
   buildToolConnectPayload,
+  initializeSourceWindow,
+  isSavedPasswordRefusal,
   normalizeSearchResponse,
   searchSourceFiles,
   storageFileKey,
@@ -125,5 +127,36 @@ describe('search date range', () => {
     await searchSourceFiles(apiFetch, { sourceSessionId: 's1', keyword: 'k', date: '2026-02-02' });
     expect(calls[0].value.date).toBe('2026-02-02');
     expect(calls[0].value).not.toHaveProperty('start_date');
+  });
+});
+
+describe('a Source session opened at the Service (B-54 E5)', () => {
+  const api = (answer) => {
+    const bodies = [];
+    const apiFetch = async (_path, options) => { bodies.push(options.body); return answer; };
+    return { apiFetch, bodies };
+  };
+
+  it('a new window sends no number and takes the one the Service chose', async () => {
+    const { apiFetch, bodies } = api({ results: { source_id: '4_500100', window_id: 4, session_id: '500100', chosen_by_service: true } });
+    const opened = await initializeSourceWindow(apiFetch, { sessionId: '500100' });
+    expect(bodies).toEqual([{ id: 'source_window', session_id: '500100' }]);
+    expect(opened).toMatchObject({ sourceSessionId: '4_500100', windowId: '4', parentSessionId: '500100' });
+  });
+
+  it('a window already held sends its number', async () => {
+    const { apiFetch, bodies } = api({ results: { source_id: '4_500100', window_id: 4, already_open: true } });
+    await initializeSourceWindow(apiFetch, { sessionId: '500100', windowId: '4' });
+    expect(bodies[0]).toMatchObject({ window_id: 4 });
+  });
+
+  it('no id from the Service is no session', async () => {
+    await expect(initializeSourceWindow(api({ message: 'success' }).apiFetch, { sessionId: '500100' })).rejects.toThrow('opened no Source session');
+  });
+
+  it('knows the refusals that ask for the password', () => {
+    expect(isSavedPasswordRefusal({ detail: 'password_required_for_new_host' })).toBe(true);
+    expect(isSavedPasswordRefusal({ code: 'saved_password_not_accepted' })).toBe(true);
+    expect(isSavedPasswordRefusal({ detail: 'missing_required_connection_fields' })).toBe(false);
   });
 });

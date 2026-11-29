@@ -67,6 +67,25 @@ describe('graph report model (G4.2)', () => {
     expect(reportDateTime(new Date(2026, 0, 2, 3, 4))).toBe('02/01/26 03:04');
   });
 
+  it('Service evidence saved as versions (B-53): stamped, with its history in Appendix A', () => {
+    const history = [
+      { version: 2, kind: 'modified', savedBy: 'ana', savedAt: '2026-11-27T10:00:00Z', note: 'Merged duplicates' },
+      { version: 1, kind: 'reverted', savedBy: 'ben', savedAt: '', note: '' },
+      { version: 0, kind: 'original', savedBy: '', savedAt: '', note: '' },
+    ];
+    const method = (report) => report.sections.find((section) => section.id === 'method').blocks[0].items.join('\n');
+    const current = buildGraphReport(baseInput(graphOf(), { kind: 'evidence', evidenceVersion: { version: 2, modified: true, drawn: 'current', history } }));
+    expect(current.cover.stamp).toBe('MODIFIED · VERSION 2');
+    expect(method(current)).toMatch(/an Evidence Report of version 2 of the evidence, changed and saved in LinkX/);
+    expect(method(current)).toMatch(/Version history: version 2, modified by ana \(.+\): Merged duplicates; version 1, reverted to the original by ben; version 0, the original\./);
+    const original = buildGraphReport(baseInput(graphOf(), { kind: 'evidence', evidenceVersion: { version: 2, modified: true, drawn: 'original', history } }));
+    expect(original.cover.stamp).toBe('ORIGINAL · VERSION 0');
+    expect(method(original)).toMatch(/of the original evidence \(version 0\).+its current version is 2\./);
+    const unchanged = buildGraphReport(baseInput(graphOf(), { kind: 'evidence' }));
+    expect(unchanged.cover.stamp).toBe('');
+    expect(method(unchanged)).toMatch(/nothing in its graph was changed by an analyst/);
+  });
+
   it('sections round the investigation; those with nothing to show are left out', () => {
     const report = buildGraphReport(baseInput(graphOf()));
     expect(report.sections.map((section) => `${section.number} ${section.id}`)).toEqual([

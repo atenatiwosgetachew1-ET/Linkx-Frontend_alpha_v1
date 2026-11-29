@@ -164,7 +164,7 @@ function BandScale({ score }) {
 
 const DETAIL_TABS = [
   { id: 'overview', label: 'Overview' },
-  { id: 'history', label: 'History', needs: 'history' },
+  { id: 'analysis', label: 'Analysis', needs: 'workflow' },
   { id: 'payload', label: 'Payload' },
 ];
 
@@ -282,10 +282,16 @@ export function ReportDetailActions({ graph, download, framed = false }) {
 
 // framed: inside the popup, which gives the title, the close button and the
 // actions; the details show their tags and score at the top of the body.
-export default function ReportDetail({ record, isCdr, graph, onClose, onCopyPayload, download, workflow = null, history = null, onShowRunSettings, framed = false }) {
+export default function ReportDetail({ record, isCdr, graph, onClose, onCopyPayload, download, workflow = null, history = null, onShowRunSettings, framed = false, tab: tabProp, onTabChange, verdict = '' }) {
   const { payload } = record;
   const [payloadOpen, setPayloadOpen] = useState(payloadOpenPreference);
-  const [tab, setTab] = useState('overview');
+  // The tab: the owner's when given (kept across a remount), else its own.
+  const [ownTab, setOwnTab] = useState('overview');
+  // A tab that no longer exists (e.g. the old History tab, still in a
+  // window's saved state) falls back to Overview.
+  const wanted = tabProp ?? ownTab;
+  const tab = DETAIL_TABS.some((item) => item.id === wanted && (!item.needs || (item.needs === 'workflow' && workflow))) ? wanted : 'overview';
+  const setTab = onTabChange || setOwnTab;
   const jsonText = useMemo(() => prettyJson(record.raw.payload), [record.raw.payload]);
   const jsonLines = jsonText ? jsonText.split('\n').length : 0;
   const figures = networkFigures(payload);
@@ -317,8 +323,10 @@ export default function ReportDetail({ record, isCdr, graph, onClose, onCopyPayl
     const showTrace = record.traceId && String(record.traceId) !== String(record.externalReferenceId) && String(record.traceId) !== String(record.id);
     const hasScore = record.fraudScore !== null || Boolean(headerBand);
     const origin = [record.sourceSystem, formatReportDate(record.createdAt)].filter(Boolean).join(' · ');
-    // History shows only for records that have one (an STR alert's).
-    const tabs = DETAIL_TABS.filter((item) => !item.needs || (item.needs === 'history' && history));
+    // Analysis (the STR procedure's steps) shows only for records that
+    // have one (an STR alert's); their history sits at the foot of Overview.
+    const present = { workflow };
+    const tabs = DETAIL_TABS.filter((item) => !item.needs || present[item.needs]);
     const onTabKey = (event) => {
       const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
       if (!step) return;
@@ -329,14 +337,14 @@ export default function ReportDetail({ record, isCdr, graph, onClose, onCopyPayl
       event.currentTarget.querySelector(`[data-tab="${next}"]`)?.focus();
     };
     return (
-      <aside className={`reports_detail is-framed rdx is-${record.statusTone}${headerBand ? ` band-${headerBand}` : ''}`} aria-label={`Report ${record.id}`} tabIndex={-1}>
+      <aside className={`reports_detail is-framed rdx is-${record.statusTone}${headerBand ? ` band-${headerBand}` : ''}${verdict ? ` verdict-${verdict}` : ''}`} aria-label={`Report ${record.id}`} tabIndex={-1}>
         <header className="rdx_hero">
           <div className="rdx_hero_row">
             <section className="rdx_subject" aria-label="Subject">
               <span className="rdx_kicker">Entity / Account</span>
               <strong className="is-mono" title={entity || ''}>{entity || '—'}</strong>
               <div className="rdx_meta">
-                <span className={`reports_status is-${record.statusTone}`}><span aria-hidden="true" />{record.status || '—'}</span>
+                <span className={`reports_status is-${record.statusTone}${record.statusVerdict ? ` verdict-${record.statusVerdict}` : ''}`}><span aria-hidden="true" />{record.status || '—'}</span>
                 {domain ? <span className="rdx_badge">{domain}</span> : null}
                 {blacklisted !== undefined ? (
                   <span className={`rdx_badge ${blacklisted ? 'is-danger' : 'is-ok'}`}>{blacklisted ? 'Blacklisted' : 'Not blacklisted'}</span>
@@ -372,7 +380,6 @@ export default function ReportDetail({ record, isCdr, graph, onClose, onCopyPayl
         <div className={`rdx_panel is-${tab}`} role="tabpanel" id="rdx-panel" aria-labelledby={`rdx-tab-${tab}`}>
           {tab === 'overview' ? (
             <>
-              {workflow ? <div className="rdx_workflow">{workflow}</div> : null}
               {signals.length || record.reason ? (
                 <section className="rdx_section" aria-label="Signals">
                   <h5 className="rdx_head_label">{record.flaggedRules.length ? 'Flagged rules' : 'Signals'}</h5>
@@ -414,15 +421,16 @@ export default function ReportDetail({ record, isCdr, graph, onClose, onCopyPayl
                   ) : null}
                 </dl>
               </section>
+              {history ? (
+                <section className="rdx_section" aria-label="History">
+                  <h5 className="rdx_head_label">History</h5>
+                  {history}
+                </section>
+              ) : null}
             </>
           ) : null}
 
-          {tab === 'history' && history ? (
-            <section className="rdx_section" aria-label="History">
-              <h5 className="rdx_head_label">History</h5>
-              {history}
-            </section>
-          ) : null}
+          {tab === 'analysis' && workflow ? <div className="rdx_workflow">{workflow}</div> : null}
 
           {tab === 'payload' ? (
             <section className="rdx_payload" aria-label="Payload">

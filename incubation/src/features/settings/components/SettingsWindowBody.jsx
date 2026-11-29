@@ -4,6 +4,7 @@ import ServiceAccountsPanel from './ServiceAccountsPanel.jsx';
 import VigilancePanel from './VigilancePanel.jsx';
 import { useAuth } from '../../../auth/useAuth.js';
 import { useCan } from '../../../auth/useCan.js';
+import { useViewOnly } from '../../../auth/useViewOnly.js';
 import { loadPermissionCatalog } from '../../../auth/permissions.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { useSession } from '../../../shared/session/useSession.js';
@@ -11,8 +12,9 @@ import { useBackgroundAnimations } from '../../../utils/backgroundAnimations.js'
 import { useWorkspaceActions } from '../../../workspace/hooks/useWorkspace.js';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import { requestWorkspaceSignOut } from '../../../workspace/lib/signOutRequest.js';
+import { workspaceOwnerKey } from '../../../workspace/lib/workspaceCopy.js';
 import { getActiveDomainKey } from '../../configuration/lib/configModel.js';
-import { SESSION_STORAGE_KEY, settingsTabDescriptions, settingsTabs } from '../lib/settingsModel.js';
+import { SESSION_STORAGE_KEY, settingsTabDescriptions, settingsTabs, settingsTabsFor } from '../lib/settingsModel.js';
 import { IntegrationPanel } from './panels/IntegrationPanel.jsx';
 import { PreferencesPanel } from './panels/PreferencesPanel.jsx';
 import { ProfilePanel } from './panels/ProfilePanel.jsx';
@@ -32,7 +34,7 @@ export default function SettingsWindowBody({ windowItem }) {
   const canAccess = useCan();
   const canManageUsers = canAccess('users:manage');
   const canManageSuperusers = canAccess('superuser:manage');
-  const { apiFetch, configuration, mainSessionId } = useSession();
+  const { apiFetch, configuration, mainSessionId, idleSettings } = useSession();
   // The permission checkboxes follow the Service's own list (§4e).
   useEffect(() => {
     if (canManageUsers) loadPermissionCatalog(apiFetch);
@@ -41,10 +43,12 @@ export default function SettingsWindowBody({ windowItem }) {
   const isCdr = activeDomain === 'cdr';
   // Reports is a single window: when it is already open, the new metadata
   // is merged into it and openSeq tells it to re-apply the tab / run window.
-  const canOpenReports = canAccess('graph:create'); // production gates Reports with graph:create
+  // Production gated Reports with graph:create; reports:read opens it too
+  // (the Viewer role, 2026-11-27).
+  const canOpenReports = canAccess('graph:create') || canAccess('reports:read');
   const openFindings = useCallback((detail = {}) => {
     if (!canOpenReports) {
-      notify({ title: 'Permission denied', message: 'You need graph:create to use Reports.', source: 'RBAC', level: 'warning' });
+      notify({ title: 'Permission denied', message: 'You need graph:create or reports:read to use Reports.', source: 'RBAC', level: 'warning' });
       return;
     }
     workspace.openWindow(WORKSPACE_WINDOW_TYPES.REPORTS, {
@@ -53,7 +57,8 @@ export default function SettingsWindowBody({ windowItem }) {
     });
   }, [workspace, canOpenReports, notify]);
   // Every tab stays visible; tabs the account can't use explain why inside.
-  const visibleTabs = settingsTabs;
+  // View only (the Viewer role): some tabs are not shown at all.
+  const visibleTabs = settingsTabsFor(useViewOnly());
   const activeTabMeta = visibleTabs.find((tab) => tab.id === activeTab) || visibleTabs[0] || settingsTabs[0];
 
   useEffect(() => {
@@ -86,11 +91,11 @@ export default function SettingsWindowBody({ windowItem }) {
   }, [windowItem?.metadata?.sessionId]);
 
   const tabContent = useMemo(() => {
-    switch (activeTab) {
+    switch (activeTabMeta.id) {
       case 'profile':
         return <ProfilePanel actor={user} token={token} sessionId={sessionId} roles={user?.roles || []} permissions={user?.permissions || []} activeDomain={activeDomain} />;
       case 'preferences':
-        return <PreferencesPanel areBackgroundAnimationsEnabled={areBackgroundAnimationsEnabled} setBackgroundAnimationsEnabled={setBackgroundAnimationsEnabled} />;
+        return <PreferencesPanel areBackgroundAnimationsEnabled={areBackgroundAnimationsEnabled} setBackgroundAnimationsEnabled={setBackgroundAnimationsEnabled} idlePolicy={idleSettings} owner={workspaceOwnerKey(user)} />;
       case 'vigilance':
         return <VigilancePanel apiFetch={apiFetch} canManage={canManageUsers} isCdr={isCdr} notify={notify} onOpenFindings={openFindings} />;
       case 'users':
@@ -102,7 +107,7 @@ export default function SettingsWindowBody({ windowItem }) {
       default:
         return null;
     }
-  }, [activeDomain, activeTab, apiFetch, areBackgroundAnimationsEnabled, canManageSuperusers, canManageUsers, isCdr, notify, openFindings, persistSettingsUi, refreshSignal, requestConfirmation, sessionId, settingsUiState, setBackgroundAnimationsEnabled, token, user]);
+  }, [activeDomain, activeTab, activeTabMeta.id, apiFetch, areBackgroundAnimationsEnabled, canManageSuperusers, canManageUsers, isCdr, notify, openFindings, persistSettingsUi, refreshSignal, requestConfirmation, sessionId, settingsUiState, setBackgroundAnimationsEnabled, token, user, idleSettings]);
 
   return (
     <div className="workspace_window_body settings_window_body">

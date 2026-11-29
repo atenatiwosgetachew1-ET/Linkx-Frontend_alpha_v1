@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildWorkspaceCopy, isRememberingWorkspace, readTabCopy, readWorkspaceCopy, setRememberingWorkspace, windowOutcome, workspaceOwnerKey, writeTabCopy, writeWorkspaceCopy } from './workspaceCopy.js';
-import { nextSourceWindowNumber } from './sourceWindowIds.js';
 import { resolveSourceDefaults } from '../../features/source/lib/sourceConfig.js';
 import { leaveReasons } from './leaveReasons.js';
 
@@ -105,20 +104,6 @@ describe('where it is kept', () => {
     writeTabCopy('a', copy());
     expect(readTabCopy('a').windows).toHaveLength(1);
     expect(readTabCopy('b')).toBeNull();
-  });
-});
-
-describe('Source window numbers', () => {
-  it('are never used twice in a main session', () => {
-    expect([nextSourceWindowNumber('9', 1), nextSourceWindowNumber('9', 2), nextSourceWindowNumber('9', 1)]).toEqual([1, 2, 3]);
-    expect(nextSourceWindowNumber('10', 1)).toBe(1);
-    expect(nextSourceWindowNumber('9', 1)).toBe(4);
-  });
-
-  it('fall back to the page’s counter when nothing can be stored', () => {
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
-    expect(nextSourceWindowNumber('9', 3)).toBe(3);
-    set.mockRestore();
   });
 });
 

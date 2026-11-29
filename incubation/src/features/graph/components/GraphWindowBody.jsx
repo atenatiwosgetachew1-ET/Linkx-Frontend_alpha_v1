@@ -4,10 +4,14 @@ import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 import { useSession } from '../../../shared/session/useSession.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
+import AlertResultsSaveButton from '../../alerts/components/AlertResultsSaveButton.jsx';
+import EvidenceSaveButton from '../../reports/components/EvidenceSaveButton.jsx';
+import { evidenceWindowState, revertEvidenceToOriginal } from '../../reports/lib/evidenceVersions.js';
 import { isPresentationLoaded } from '../lib/domainPresentation.js';
 import { formatDomainPillarLabel, getActiveDomainKey } from '../../configuration/lib/configModel.js';
 import { buildEvidencePayload, buildRelationshipPayload, buildTaskGraphPayload } from '../../../services/graphApi.js';
 import { getCachedEvidenceGraph, cacheEvidenceGraph } from '../../reports/lib/evidenceGraphs.js';
+import { getGraphForRestore } from '../lib/graphRestore.js';
 import { markGpuFailed } from '../../../shared/device/gpuCapability.js';
 import { getLatestTaskForWindow, getTasksSnapshot, isTaskActive, subscribeTasks } from '../../tasks/lib/taskRegistry.js';
 import { disposeGraphStore, getGraphStore } from '../lib/graphStore.js';
@@ -25,7 +29,7 @@ import { UNKNOWN_RUN, runRemark } from '../../../shared/runSettings.js';
 import { getGraphSession, subscribeGraphSession } from '../lib/graphStatus.js';
 import { isSessionStreaming, linkGraphToSession, linkableSources, resolveSourceWindow, unlinkGraph } from '../lib/graphLinkFlow.js';
 import {
-  DEFAULT_GRAPH_SETTINGS, GRAPH_LIMITS, applyPerformancePolicy, layoutSignatureOf, normalizeGraphSettings, viewKeyOf, visibleCapFor,
+  DEFAULT_GRAPH_SETTINGS, GRAPH_LIMITS, LAYOUT_LABELS, applyPerformancePolicy, nextLayoutType, layoutSignatureOf, normalizeGraphSettings, viewKeyOf, visibleCapFor,
   warnAtFor,
 } from '../lib/graphSettings.js';
 import { getGraphDefaults, subscribeGraphDefaults } from '../lib/graphDefaults.js';
@@ -33,7 +37,7 @@ import { getGpuLimits, shouldPromptBenchmark, subscribeGpuBenchmark } from '../l
 import { RENDERERS, markGpuSuggested, resolveRenderer, shouldSuggestGpu, subscribeRenderer } from '../lib/rendererPreference.js';
 import { WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../../../workspace/state/workspaceTypes.js';
 
-import { allPairsLinked, contextMenuItems } from '../lib/graphContextMenu.js';
+import { READ_ONLY_BLOCKED, READ_ONLY_HINT, allPairsLinked, contextMenuItems } from '../lib/graphContextMenu.js';
 import {
   ALL_PATHS_LIMITS, ELEMENT_TYPES, PATH_MODES, applyElementFilters, degreeEncoding, detectCommunities, scoreEncoding,
   findAllSimplePaths, findCutPoints, findShortestPath, inferNodeKeys, nodeColor, paletteColor, pathModeOf,
@@ -72,6 +76,7 @@ import { aggregateLinks, linkTotalText } from '../lib/linkAggregation.js';
 import { MEASURES, topScores } from '../lib/networkMeasures.js';
 import { getProfileSettings, profileOf, resolveProfileSettings, subscribeProfileSettings } from '../lib/nodeProfile.js';
 import { AuthContext } from '../../../auth/authContext.js';
+import { VIEW_ONLY_HINT, useViewOnly } from '../../../auth/useViewOnly.js';
 import { describeReportDomain, draftFindings, entityName, reportDateTime, reportFacts, reportRangeCounts, reportTimeline, DEFAULT_MARKING } from '../report/graphReportModel.js';
 import { downloadGraphReport, systemRuleText } from '../report/graphReportExport.js';
 import GraphSnapDialog from './GraphSnapDialog.jsx';
@@ -96,6 +101,8 @@ import { getNodeValue } from '../lib/graphModel.js';
 import GraphDialog from './GraphDialog.jsx';
 import GraphCanvas from './GraphCanvas.jsx';
 import GraphContextMenu from './GraphContextMenu.jsx';
+import { readAddedNodeColor } from '../lib/graphTheme.js';
+import { THEMES } from '../../../shared/theme/themeRegistry.js';
 
 // The window limit as a menu item's reason, or '' while more may open.
 const windowLimitText = (windows) => {
@@ -117,6 +124,10 @@ const ICONS = {
   plus: ['M12 5v14', 'M5 12h14'],
   undo: ['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'],
   redo: ['m15 14 5-5-5-5', 'M20 9H9.5a5.5 5.5 0 0 0 0 11H13'],
+  // Two arrangements with arrows between them: switch the layout.
+  layout: ['M4 4h6v6H4z', 'M14 14h6v6h-6z', 'M14 7h4a2 2 0 0 1 2 2v2', 'M10 17H6a2 2 0 0 1-2-2v-2', 'm18 9 2 2 2-2', 'm2 15 2-2 2 2'],
+  // A circular arrow: Reset graph.
+  reset: ['M3 12a9 9 0 1 0 2.64-6.36', 'M3 4v5h5'],
   timeline: TIMELINE_ICON,
   // Rules: conditional formatting.
   formatting: ['M4 6h12', 'M4 12h8', 'M4 18h6', 'm14 16.5 2.5 2.5L21 14.5'],
@@ -135,16 +146,18 @@ const graphPdfFileName = (windowTitle, now = new Date()) => snapFileName(windowT
 const NBE_LOGO_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nbeLogoSvg)}`;
 
 // Production getDefaultGraphNodeColor (GA:3068): an added node's colour,
-// by theme (drawn as the theme's default node).
-const defaultNodeColor = () => (document.documentElement.getAttribute('data-theme') === 'dark'
-  ? { background: 'rgba(0,0,0,0)', border: '#3e5775', highlight: { background: 'rgba(0,0,0,0)', border: '#4a6484' }, hover: { background: 'rgba(0,0,0,0)', border: '#446082' } }
-  : { background: 'rgba(0,0,0,0)', border: '#777777', highlight: { background: 'rgba(0,0,0,0)', border: '#333333' }, hover: { background: 'rgba(0,0,0,0)', border: '#555555' } });
+// from the theme's --graph-added-node-border tokens.
+const defaultNodeColor = () => readAddedNodeColor();
 
 // Graph editing actions (G3.1), run by runEditAction.
 const EDIT_ACTIONS = new Set(['group', 'ungroup', 'merge_nodes', 'add_node', 'delete', 'link', 'unlink', 'unlinks', 'copy', 'paste', 'bring_to_front', 'add_theme_line', ...ANNOTATION_ACTIONS]);
 // Selection tools (G3.6, after i2 Analyst's Notebook), run by runSelectAction.
 const SELECT_ACTIONS = new Set(['select_all', 'invert_selection', 'select_by_type', 'select_by_property', 'select_link_ends', 'show_hidden', 'select_linked', 'select_same_type', 'hide_selected']);
-const isDarkTheme = () => document.documentElement.getAttribute('data-theme') === 'dark';
+// Every dark theme, not only "dark" (themeRegistry's colorScheme).
+const isDarkTheme = () => {
+  const id = document.documentElement.getAttribute('data-theme');
+  return THEMES.find((theme) => theme.id === id)?.colorScheme === 'dark';
+};
 
 // State kept in the window's graph store, so it survives the body remounting
 // (docked <-> floating, docked tab switches). `restore` adjusts a kept value.
@@ -184,6 +197,11 @@ const describePartial = ({ received, expected, truncatedBy }) => (truncatedBy ? 
 
 export default function GraphWindowBody({ windowItem }) {
   const windowId = windowItem.id;
+  // View only (useViewOnly: no graph:create, the Viewer role): the graph is
+  // seen and looked around, nothing is changed or taken out
+  // (READ_ONLY_BLOCKED; the toolbar's edit, import, export, link, history
+  // and layout tools).
+  const readOnly = useViewOnly();
   const metadata = useMemo(() => windowItem.metadata || {}, [windowItem.metadata]);
   const store = useMemo(() => getGraphStore(windowId), [windowId]);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -355,6 +373,23 @@ export default function GraphWindowBody({ windowItem }) {
     forgetLayoutOwner(windowId);
     closeWindow(windowId);
   }, [closeWindow, notify, windowId, windowItem.title]);
+
+  /* ── A graph kept to be drawn again (graphRestore) ─────────────────── */
+  // An STR alert's graph as the analyst saved it to the alert's results:
+  // drawn instead of loading the Service's original (before the loaders
+  // below, which then find the window filled).
+  useEffect(() => {
+    if (!metadata.graphRestore || store.getStatus().state !== 'idle' || store.getSnapshot().nodes > 0) return;
+    const saved = getGraphForRestore(metadata.graphRestore);
+    if (!saved?.nodes?.length) return;
+    store.replace({ nodes: saved.nodes, edges: saved.edges });
+    store.setRunSettings(saved.runSettings || UNKNOWN_RUN);
+    if (saved.positions) {
+      store.setPositions(saved.positions);
+      store.setLayoutSignature(layoutSignatureOf(settingsRef.current.layout));
+    }
+    store.setStatus({ state: 'ready', source: 'restored' });
+  }, [metadata.graphRestore, store]);
 
   /* ── Evidence (Reports) ─────────────────────────────────────────────── */
   const loadEvidence = useCallback(() => {
@@ -704,10 +739,11 @@ export default function GraphWindowBody({ windowItem }) {
       tableOpen: workspace.windows.some((item) => item.type === WORKSPACE_WINDOW_TYPES.TABLE && item.metadata?.tableGraph === windowId),
       chartOpen: workspace.windows.some((item) => item.type === WORKSPACE_WINDOW_TYPES.CHART && item.metadata?.chartGraph === windowId),
       windowLimit: windowLimitText(workspace.windows),
+      readOnly,
     });
     if (!content.header && !content.items.length) return;
     setMenu({ ...request, content });
-  }, [aggregateOf, clipboard.nodes.length, isCdr, notify, windowItem.title, pinned, settings.alertRules, settings.edgeBundling, store, view.nodeIds, viewKey, windowId, workspace.windows]);
+  }, [aggregateOf, clipboard.nodes.length, isCdr, notify, windowItem.title, pinned, readOnly, settings.alertRules, settings.edgeBundling, store, view.nodeIds, viewKey, windowId, workspace.windows]);
 
   const notifyDrawingLimit = useCallback((skipped) => notify({
     title: 'Drawing limit reached',
@@ -746,6 +782,53 @@ export default function GraphWindowBody({ windowItem }) {
     // Production re-selected the step's selection once redrawn.
     requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.select(restored.selection)));
   }, [historyContext, store, updateWindowMetadata, windowId]);
+
+  // Reset graph (production Reset Graph, graphs_adjuster resetGraph): how
+  // the graph looks goes back to the defaults, in one undo step: the
+  // window's settings (Libraries ▸ Graph defaults: formatting, labels,
+  // layout, alert rules, edge bundling, the first entities shown), no
+  // search, the device's element filters, node styles as they came, the
+  // expand / collapse edits and the path highlights dropped. What the graph
+  // holds (entities added, edited, merged or deleted) stays.
+  // Service evidence (B-53): a choice, the view only or back to the
+  // original evidence (drawn, not saved: Save to evidence keeps it).
+  const resetGraph = useCallback(async () => {
+    if (evidenceWindowState(windowItem)) {
+      setDialog({
+        title: 'Reset graph',
+        description: 'View only: settings, formatting, filters, search, node styles and what is shown go back to the defaults; its entities and links stay. Back to the original evidence: the evidence as it first came, entities and links included. Either can be undone, and neither is saved until you save to evidence.',
+        okText: 'Reset',
+        fields: [{ name: 'what', label: 'Reset', type: 'select', value: 'view', options: [{ value: 'view', label: 'View only' }, { value: 'original', label: 'Back to the original evidence' }] }],
+        onSubmit: async ({ what }) => {
+          if (what !== 'original') {
+            resetView();
+            return;
+          }
+          const result = await revertEvidenceToOriginal(apiFetch, windowItem, { beforeDraw: record });
+          notify({ title: 'Reset graph', message: result.message, level: result.ok ? 'info' : 'error', source: windowItem.title });
+        },
+      });
+      return;
+    }
+    const ok = await requestConfirmation({
+      title: 'Reset graph',
+      icon: 'warning',
+      message: 'Put this graph’s view back to the defaults: settings, formatting, filters, search, node styles and what is shown. Its entities and links stay as they are. You can undo it.',
+      confirmText: 'Reset',
+      cancelText: 'Cancel',
+    });
+    if (ok) resetView();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiFetch, notify, record, requestConfirmation, windowItem]);
+  function resetView() {
+    record();
+    store.restoreNodePatches();
+    store.clearVisibility();
+    store.clearMarkers('path', 'traversal');
+    updateWindowMetadata(windowId, {
+      metadata: { graphSettings: normalizeGraphSettings(getGraphDefaults()), graphSearch: null, graphElementFilters: null },
+    });
+  }
 
   // Shows found paths: their nodes become visible, then they are highlighted
   // (production highlightPath / PATH_HIGHLIGHT_STATE). Stays until cleared.
@@ -1562,6 +1645,8 @@ export default function GraphWindowBody({ windowItem }) {
       return;
     }
     closeProfiles();
+    // View only: an annotation's box (its text and colours) is not opened.
+    if (readOnly) return;
     // Production's OLE click gives an object that lost its icon the
     // document icon back (a recorded change).
     const repair = boxKind === 'object' ? oleIconRepair(node, { dark: isDarkTheme() }) : null;
@@ -1570,7 +1655,7 @@ export default function GraphWindowBody({ windowItem }) {
       store.updateNodes([[target.id, repair]]);
     }
     setAdjust({ ...target, kind: boxKind });
-  }, [closeProfiles, profileSettings.enabled, record, settings.actorProfile, store]);
+  }, [closeProfiles, profileSettings.enabled, readOnly, record, settings.actorProfile, store]);
   const adjustTarget = adjust && store.getNode(adjust.id);
   const lastEdit = useRef({ field: '', at: 0 });
   // One undo step per field while it is being changed (the colour picker
@@ -2113,6 +2198,7 @@ export default function GraphWindowBody({ windowItem }) {
   }, [record, report, store, view.nodeIds, viewKey]);
 
   const runMenuAction = useCallback((action) => {
+    if (readOnly && READ_ONLY_BLOCKED.has(action)) return;
     const selection = menu?.selection || [];
     const visibleIds = view.nodeIds;
     if (EDIT_ACTIONS.has(action)) {
@@ -2202,7 +2288,7 @@ export default function GraphWindowBody({ windowItem }) {
       confirmClearPinned();
     }
   }, [
-    cap, remark, configureAlertRules, configureEdgeBundling, confirmClearPinned, toggleEdgeBundling, runSelectAction, loadView, menu, removeViews, runEditAction, saveView, notifyDrawingLimit, record, report, runAlertScan, runAllPaths, runCommunities,
+    cap, readOnly, remark, configureAlertRules, configureEdgeBundling, confirmClearPinned, toggleEdgeBundling, runSelectAction, loadView, menu, removeViews, runEditAction, saveView, notifyDrawingLimit, record, report, runAlertScan, runAllPaths, runCommunities,
     runCutPoints, runElementFilter, runShortestPath, runVisualProperty, setFrontCard, setPinnedPanel, showPinnedEvidence, store, toggleAlertRules, toggleLinks, runMeasure, setFormattingOpen, openTable, openChart, openNewCompanion,
     view.nodeIds, viewKey,
   ]);
@@ -2352,7 +2438,10 @@ export default function GraphWindowBody({ windowItem }) {
           >
             {renderer === RENDERERS.WEBGL ? 'GPU' : 'Standard'}
           </span>
-          {source.kind === 'session' ? (
+          {readOnly ? (
+            <span className="graph_window_flag is-view-only linkx_tooltip_anchor" data-tooltip-placement="bottom" data-tooltip={READ_ONLY_HINT}>View only</span>
+          ) : null}
+          {readOnly ? null : source.kind === 'session' ? (
             <button type="button" className="graph_window_button is-compact linkx_tooltip_anchor" onClick={handleUnlink} data-tooltip-placement="bottom" data-tooltip={`Unlink from session ${sessionId}`}>
               <Icon d={ICONS.link} /> Unlink
             </button>
@@ -2388,8 +2477,13 @@ export default function GraphWindowBody({ windowItem }) {
             </form>
           ) : null}
           <div className="graph_window_tools" role="group" aria-label="History">
-            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Undo" data-tooltip-placement="bottom" data-tooltip="Undo" disabled={busy || !snapshot.history?.canUndo} onClick={() => stepHistory('undo')}><Icon d={ICONS.undo} /></button>
-            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Redo" data-tooltip-placement="bottom" data-tooltip="Redo" disabled={busy || !snapshot.history?.canRedo} onClick={() => stepHistory('redo')}><Icon d={ICONS.redo} /></button>
+            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Undo" data-tooltip-placement="bottom" data-tooltip={readOnly ? READ_ONLY_HINT : 'Undo'} disabled={readOnly || busy || !snapshot.history?.canUndo} onClick={() => stepHistory('undo')}><Icon d={ICONS.undo} /></button>
+            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Redo" data-tooltip-placement="bottom" data-tooltip={readOnly ? READ_ONLY_HINT : 'Redo'} disabled={readOnly || busy || !snapshot.history?.canRedo} onClick={() => stepHistory('redo')}><Icon d={ICONS.redo} /></button>
+            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Reset graph" data-tooltip-placement="bottom" data-tooltip={readOnly ? READ_ONLY_HINT : 'Reset graph: its view back to the defaults'} disabled={readOnly || busy || !snapshot.nodes} onClick={resetGraph}><Icon d={ICONS.reset} /></button>
+            {/* An STR alert's Graph window: its results saved from here. */}
+            <AlertResultsSaveButton windowItem={windowItem} />
+            {/* Service evidence: saved as its next version from here (B-53). */}
+            <EvidenceSaveButton windowItem={windowItem} />
           </div>
           <div className="graph_window_tools" role="group" aria-label="Edit">
             <button
@@ -2398,10 +2492,10 @@ export default function GraphWindowBody({ windowItem }) {
               aria-label="Conditional formatting"
               aria-haspopup="dialog"
               data-tooltip-placement="bottom"
-              data-tooltip={rulesOn
+              data-tooltip={readOnly ? READ_ONLY_HINT : rulesOn
                 ? `Conditional formatting (${rulesOn} on)`
                 : 'Conditional formatting: style nodes and links by rules'}
-              disabled={!hasData}
+              disabled={readOnly || !hasData}
               onClick={() => setFormattingOpen(true)}
             >
               <Icon d={ICONS.formatting} />
@@ -2412,18 +2506,29 @@ export default function GraphWindowBody({ windowItem }) {
               aria-label="Customize"
               aria-haspopup="dialog"
               data-tooltip-placement="bottom"
-              data-tooltip={customizable.nodes.length || customizable.edges.length
+              data-tooltip={readOnly ? READ_ONLY_HINT : customizable.nodes.length || customizable.edges.length
                 ? `Customize the selected ${[customizable.nodes.length && `${customizable.nodes.length} ${customizable.nodes.length === 1 ? 'node' : 'nodes'}`, customizable.edges.length && `${customizable.edges.length} ${customizable.edges.length === 1 ? 'link' : 'links'}`].filter(Boolean).join(' and ')}`
                 : 'Customize: select a node or a link first'}
-              disabled={!hasData || (!customizable.nodes.length && !customizable.edges.length)}
+              disabled={readOnly || !hasData || (!customizable.nodes.length && !customizable.edges.length)}
               onClick={openCustomize}
             >
               {/* In colour, so it reads as the place to restyle (analyst decision 2026-11-17). */}
+              {/* The paint dots are cut out of the palette (a mask), so a
+                  theme that fills the palette shows its background through
+                  them; elsewhere the coloured dots sit on top. */}
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d={ICONS.customize[0]} />
-                <circle className="graph_customize_dot is-red" cx="7.5" cy="11" r="1.5" />
-                <circle className="graph_customize_dot is-amber" cx="10.5" cy="7" r="1.5" />
-                <circle className="graph_customize_dot is-blue" cx="15.5" cy="7.5" r="1.5" />
+                <defs>
+                  <mask id={`graph-customize-holes-${windowId}`} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+                    <rect x="0" y="0" width="24" height="24" fill="#fff" />
+                    <circle cx="7.5" cy="11" r="2.2" fill="#000" />
+                    <circle cx="10.5" cy="7" r="2.2" fill="#000" />
+                    <circle cx="15.5" cy="7.5" r="2.2" fill="#000" />
+                  </mask>
+                </defs>
+                <path className="graph_customize_palette" d={ICONS.customize[0]} mask={`url(#graph-customize-holes-${windowId})`} />
+                <circle className="graph_customize_dot is-red" cx="7.5" cy="11" r="2.2" />
+                <circle className="graph_customize_dot is-amber" cx="10.5" cy="7" r="2.2" />
+                <circle className="graph_customize_dot is-blue" cx="15.5" cy="7.5" r="2.2" />
               </svg>
             </button>
           </div>
@@ -2433,8 +2538,8 @@ export default function GraphWindowBody({ windowItem }) {
               className="graph_window_icon_button linkx_tooltip_anchor"
               aria-label="Import graph"
               data-tooltip-placement="bottom"
-              data-tooltip="Import graph: a JSON graph file (replaces what is shown)"
-              disabled={busy || linking}
+              data-tooltip={readOnly ? READ_ONLY_HINT : 'Import graph: a JSON graph file (replaces what is shown)'}
+              disabled={readOnly || busy || linking}
               onClick={() => fileInputRef.current?.click()}
             >
               <Icon d={ICONS.importFile} />
@@ -2443,7 +2548,7 @@ export default function GraphWindowBody({ windowItem }) {
             <GraphFileMenu
               label="Export"
               icon={<Icon d={ICONS.exportFile} />}
-              disabled={!hasData}
+              disabled={readOnly || !hasData}
               onPick={runFileAction}
               items={[
                 { id: 'snapshot', label: 'Take a snap…', hint: 'The current view on an A4 page (PNG), in the NBE frame' },
@@ -2469,6 +2574,28 @@ export default function GraphWindowBody({ windowItem }) {
               <Icon d={ICONS.zoomArea} />
             </button>
             <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Fit graph" data-tooltip-placement="bottom" data-tooltip="Fit graph" disabled={!hasData} onClick={() => canvasRef.current?.fit()}><Icon d={ICONS.fit} /></button>
+            {/* Layout switch: each click moves to the next layout (no menu);
+                its options stay in Settings ▸ Layout. */}
+            {(() => {
+              const current = settings.layout.type;
+              const next = nextLayoutType(current, view.nodeIds.length);
+              const name = (type) => String(LAYOUT_LABELS[type] || type).replace(/\s*\(.*\)$/, '');
+              return (
+                <button
+                  type="button"
+                  className="graph_window_icon_button linkx_tooltip_anchor"
+                  aria-label={`Switch layout (now ${name(current)})`}
+                  data-tooltip-placement="bottom"
+                  data-tooltip={readOnly ? VIEW_ONLY_HINT : `Layout: ${name(current)}. Click for ${name(next)}`}
+                  disabled={readOnly || !hasData || busy}
+                  onClick={() => updateWindowMetadata(windowId, {
+                    metadata: { graphSettings: { ...settings, layout: { ...settings.layout, type: next, ...(next === 'hierarchical' ? { direction: 'UD', sortMethod: 'directed' } : {}) } } },
+                  })}
+                >
+                  <Icon d={ICONS.layout} />
+                </button>
+              );
+            })()}
             <button
               type="button"
               className={`graph_window_icon_button${!timeline.collapsed ? ' is-active' : ''}${timeline.from != null || timeline.to != null || timeline.hideUndated ? ' is-filtering' : ''} linkx_tooltip_anchor`}

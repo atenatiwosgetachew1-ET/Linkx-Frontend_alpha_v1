@@ -104,6 +104,7 @@ const evidenceOf = (evidence) => (isObject(evidence) && text(evidence.traceId) ?
   traceId: text(evidence.traceId),
   reportId: idOf(evidence.reportId),
   externalReferenceId: idOf(evidence.externalReferenceId),
+  versioned: evidence.versioned === true ? true : undefined, // saved as versions (B-53)
   domain: text(evidence.domain, 60),
   domainDistribution: Array.isArray(evidence.domainDistribution) ? plain(evidence.domainDistribution) : undefined,
   score: isObject(evidence.score) ? plain(evidence.score) : undefined,

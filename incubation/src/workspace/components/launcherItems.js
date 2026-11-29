@@ -1,5 +1,5 @@
 import { SOURCE_PERMISSIONS } from '../../auth/permissions.js';
-import { WORKSPACE_CONTEXT_TABS, WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
+import { VIEW_ONLY_LAUNCHER_TYPES, WORKSPACE_CONTEXT_TABS, WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
 import { CHART_ICON, TABLE_ICON } from '../../shared/icons/windowIcons.js';
 
 export const launcherItems = [
@@ -39,8 +39,10 @@ export const launcherItems = [
     id: 'reports',
     label: 'Reports',
     windowType: WORKSPACE_WINDOW_TYPES.REPORTS,
-    // Production gates the Reports launcher item with graph:create.
-    permission: SOURCE_PERMISSIONS.GRAPH_CREATE,
+    // Production gated the Reports launcher item with graph:create; an
+    // account that reads reports (the Viewer role) opens it too, to look at
+    // their graphs (analyst decision 2026-11-27). A list: any of them.
+    permission: [SOURCE_PERMISSIONS.GRAPH_CREATE, 'reports:read'],
     contextTab: WORKSPACE_CONTEXT_TABS.OVERVIEW,
     badgeKey: 'reports',
     badgeNoun: 'report',
@@ -79,6 +81,20 @@ export const launcherItems = [
   },
 ];
 
+// A permission, or a list of which any one will do.
+export const canUse = (can, permission) => !permission || (Array.isArray(permission) ? permission.some((key) => can(key)) : can(permission));
+export const permissionText = (permission) => (Array.isArray(permission) ? permission.join(' or ') : permission);
+
+// Who may have a window of each type open (a restored workspace, a graph
+// opened from Reports or Tasks): a Graph window is viewed with graph:read
+// too (read-only without graph:create), though only graph:create starts a
+// new one from the launcher.
+export const windowPermission = (type) => (type === WORKSPACE_WINDOW_TYPES.GRAPH
+  ? [SOURCE_PERMISSIONS.GRAPH_CREATE, 'graph:read']
+  : launcherItems.find((entry) => entry.windowType === type)?.permission);
+
 // Production hides launcher items the user has no permission for
 // (canAccess around the toggle menu entries).
-export const getVisibleLauncherItems = (can) => launcherItems.filter((item) => !item.permission || can(item.permission));
+// viewOnly (the Viewer role): Reports, Settings and Libraries only.
+export const getVisibleLauncherItems = (can, viewOnly = false) => launcherItems.filter((item) => canUse(can, item.permission)
+  && (!viewOnly || VIEW_ONLY_LAUNCHER_TYPES.includes(item.windowType)));

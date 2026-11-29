@@ -47,11 +47,11 @@ describe('Configuration · Connections', () => {
     expect(onChange).toHaveBeenCalledWith('large_search_backend', 'elastic_scroll');
   });
 
-  it('is read-only without config:write, and says so', () => {
-    render(<ConnectionsPanel draft={DRAFT} onChange={vi.fn()} canWrite={false} />);
-    expect(screen.getByText('Read-only')).toBeInTheDocument();
-    expect(screen.getByText(/you need config:write/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Hive port')).toBeDisabled();
-    expect(screen.getByLabelText(/Storage path/)).toBeDisabled();
+  it('without config:write shows one’s own columns only, no connection settings (2026-11-29)', () => {
+    render(<ConnectionsPanel draft={DRAFT} onChange={vi.fn()} canWrite={false} columns={<p>own columns</p>} />);
+    expect(screen.getByText('own columns')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Connection figures')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Hive port')).not.toBeInTheDocument();
+    expect(screen.queryByText('10.0.0.2')).not.toBeInTheDocument();
   });
 });

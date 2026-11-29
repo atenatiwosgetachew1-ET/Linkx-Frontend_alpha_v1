@@ -53,6 +53,11 @@ export const settingsTabs = [
   { id: 'integration', label: 'Integration' },
 ];
 
+// View only (the Viewer role): Linkx Vigilance, Users and Service Accounts
+// are not shown at all (nothing there is theirs).
+const VIEW_ONLY_HIDDEN_SETTINGS = ['vigilance', 'users', 'service_accounts'];
+export const settingsTabsFor = (viewOnly = false) => (viewOnly ? settingsTabs.filter((tab) => !VIEW_ONLY_HIDDEN_SETTINGS.includes(tab.id)) : settingsTabs);
+
 export const settingsTabDescriptions = {
   profile: 'Review identity, access, and current session details.',
   preferences: 'Adjust local workspace behavior and visual motion.',

@@ -1,4 +1,33 @@
 const SESSION_STORAGE_KEY = 'session';
+const CLIENT_ID_KEY = 'linkx_client_id';
+
+// This browser's id, made once and kept (Service answer to B-54, E10): with
+// it /init gives the browser its own main session back, never another
+// browser's of the same account. Tabs of one browser share it, and so their
+// main session. 8 to 64 characters of A-Z a-z 0-9 _ . : -
+const CLIENT_ID_PATTERN = /^[A-Za-z0-9_.:-]{8,64}$/;
+const makeClientId = () => {
+  const bytes = new Uint8Array(16);
+  try {
+    crypto.getRandomValues(bytes);
+  } catch {
+    bytes.forEach((_value, index) => { bytes[index] = Math.floor(Math.random() * 256); });
+  }
+  return `b-${Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('')}`;
+};
+// A browser that stores nothing: this page's id.
+let pageClientId = '';
+export const readClientId = () => {
+  try {
+    const kept = localStorage.getItem(CLIENT_ID_KEY) || '';
+    if (CLIENT_ID_PATTERN.test(kept)) return kept;
+  } catch { /* stores nothing */ }
+  if (!pageClientId) pageClientId = makeClientId();
+  try {
+    localStorage.setItem(CLIENT_ID_KEY, pageClientId);
+  } catch { /* stores nothing */ }
+  return pageClientId;
+};
 
 const isRealSessionId = (value) => {
   const normalized = String(value ?? '').trim();
@@ -34,14 +63,20 @@ export const readStoredSessionId = () => normalizeSessionId(
 
 // POST /init — creates or resumes the main analysis session. `socketId` lets
 // the backend route socket events (logs, graph status) to this browser.
-export const initializeMainSession = async (apiFetch, { socketId = null, requestOptions = {} } = {}) => {
+// `existingSession`: the session this page already works in. It comes before
+// the stored one, which another tab may have replaced or removed meanwhile.
+// -> `sent`: the id asked for; `reused`: the Service's own word on whether it
+// went on with it (`results.reused_existing_session`), null when it says none.
+export const initializeMainSession = async (apiFetch, { socketId = null, existingSession = '', requestOptions = {} } = {}) => {
+  const sent = normalizeSessionId(existingSession) || readStoredSessionId();
   const data = await apiFetch('/init', {
     ...requestOptions,
     method: 'POST',
     body: {
       id: 'init',
-      existing_session: readStoredSessionId() || null,
+      existing_session: sent || null,
       socket_id: socketId,
+      client_id: readClientId(),
     },
   });
   const sessionId = extractMainSessionId(data);
@@ -49,7 +84,24 @@ export const initializeMainSession = async (apiFetch, { socketId = null, request
     localStorage.setItem(SESSION_STORAGE_KEY, sessionId);
     sessionStorage.removeItem(SESSION_STORAGE_KEY);
   }
-  return { data, sessionId, configuration: extractMainSessionConfiguration(data) };
+  const reusedFlag = data?.results?.reused_existing_session;
+  // What became of the session asked for, when it was not continued (B-54
+  // E2): { id, ended_reason, ended_at }, and what the new one has of it.
+  const previous = data?.results?.previous_session;
+  const list = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string') : []);
+  return {
+    data,
+    sessionId,
+    sent,
+    reused: typeof reusedFlag === 'boolean' ? reusedFlag : null,
+    previous: previous && typeof previous === 'object'
+      ? { id: normalizeSessionId(previous.id), reason: String(previous.ended_reason || ''), endedAt: previous.ended_at || null }
+      : null,
+    carried: list(data?.results?.carried),
+    dropped: list(data?.results?.dropped),
+    rotatedFrom: data?.results?.session_rotated === true ? normalizeSessionId(data?.results?.rotated_from_session) : '',
+    configuration: extractMainSessionConfiguration(data),
+  };
 };
 
 const extractConfigurationPayload = (data) => (

@@ -71,7 +71,10 @@ export const resolveSourceDefaults = (configuration) => {
   };
   const pickDomainFirst = (key) => firstScalar(domainConfig[key]) || firstScalar(config[key]);
 
-  const toolPasswordRef = pick(['active_tool_password_ref', 'tool_password_ref', 'password_ref']);
+  // `active_tool_password_set` (B-54 E4): true only when a connect needs no
+  // typing in this session. A Service without it: the reference says so.
+  const toolPasswordSet = typeof config.active_tool_password_set === 'boolean' ? config.active_tool_password_set : null;
+  const toolPasswordRef = toolPasswordSet === false ? '' : pick(['active_tool_password_ref', 'tool_password_ref', 'password_ref']);
 
   const domains = Object.entries(config.domain_connections || {})
     .filter(([key, value]) => key && value && typeof value === 'object')
@@ -110,7 +113,7 @@ export const resolveSourceDefaults = (configuration) => {
       // Saved passwords come back masked; the ref lets the backend resolve it.
       // Only the saved-secret marker is ever prefilled; a raw password from
       // the configuration is never copied into the browser state.
-      password: toolPasswordRef ? '***' : '',
+      password: toolPasswordSet ?? Boolean(toolPasswordRef) ? '***' : '',
       passwordRef: toolPasswordRef,
     },
     search: {

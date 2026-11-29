@@ -31,6 +31,30 @@ export const GRAPH_LIMITS = Object.freeze({
 // Grouped reuses layerMode / layerKey: 'by_key' groups by that property, any
 // other mode by node type.
 export const LAYOUT_TYPES = Object.freeze(['concentric', 'hierarchical', 'layered', 'circle', 'star', 'radial', 'grid', 'spiral', 'peacock', 'grouped']);
+// Their names (Settings ▸ Layout, the toolbar's layout switch).
+export const LAYOUT_LABELS = Object.freeze({
+  concentric: 'Concentric (default)',
+  hierarchical: 'Hierarchical',
+  layered: 'Layered',
+  circle: 'Circle',
+  star: 'Star',
+  radial: 'Radial',
+  grid: 'Grid',
+  spiral: 'Spiral',
+  // G3.5 i2 #6 (not in production).
+  peacock: 'Peacock (hubs and their leaves)',
+  grouped: 'Grouped (clusters by type or property)',
+});
+// The layout after `type` (the toolbar switch), skipping hierarchical when
+// too many nodes are shown for it (as Settings ▸ Layout does).
+export const nextLayoutType = (type, shown = 0) => {
+  const start = Math.max(0, LAYOUT_TYPES.indexOf(type));
+  for (let step = 1; step <= LAYOUT_TYPES.length; step += 1) {
+    const candidate = LAYOUT_TYPES[(start + step) % LAYOUT_TYPES.length];
+    if (candidate !== 'hierarchical' || shown < GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT) return candidate;
+  }
+  return type;
+};
 export const LABEL_GROUPS = Object.freeze(['Entity Node', 'Source Node', 'Target Node']);
 export const LAYER_MODES = Object.freeze(['hop_distance', 'node_identity', 'by_key']);
 

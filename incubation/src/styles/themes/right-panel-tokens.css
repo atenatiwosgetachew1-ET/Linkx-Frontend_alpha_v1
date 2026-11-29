@@ -45,6 +45,8 @@
   --right-page-row-label: var(--right-label-color);
   --right-page-row-value: var(--right-value-color);
   --right-page-row-line: color-mix(in srgb, var(--right-card-border) 70%, transparent);
+  /* A value's copy button once it copied (Info tab). */
+  --right-page-copy-done: var(--linkx-success-text);
   --right-page-note-text: var(--right-label-color);
   --right-page-hint-text: var(--right-label-color);
   --right-page-warning-text: color-mix(in srgb, #d97706 72%, var(--right-value-color));

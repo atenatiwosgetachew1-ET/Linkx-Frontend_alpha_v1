@@ -1423,6 +1423,9 @@ export const THEME_COMPONENT_CATEGORIES = [
       { key: '--graph-toolbar-bg', label: 'Toolbar — Background', type: 'color', default: '#FFFFFF' },
       { key: '--graph-node-fill', label: 'Node — Default Fill', type: 'color', default: 'transparent' },
       { key: '--graph-node-border', label: 'Node — Default Border', type: 'color', default: '#54595F' },
+      { key: '--graph-added-node-border', label: 'Added Node — Border', type: 'color', default: '#777777' },
+      { key: '--graph-added-node-border-hover', label: 'Added Node — Border (Hover)', type: 'color', default: '#555555' },
+      { key: '--graph-added-node-border-highlight', label: 'Added Node — Border (Selected)', type: 'color', default: '#333333' },
       { key: '--graph-label', label: 'Node — Label', type: 'color', default: '#131E2A' },
       { key: '--graph-edge', label: 'Edge — Default Colour', type: 'color', default: '#131E2A' },
       { key: '--graph-selected', label: 'Selection', type: 'color', default: '#AE874F' },
@@ -1477,6 +1480,22 @@ export const THEME_COMPONENT_CATEGORIES = [
     tokens: [
       { key: '--workspace-scene-overlay', label: 'Backdrop (colour or gradient)', type: 'color', default: 'linear-gradient(180deg, #FFFFFF 0%, #F4F7FA 55%, #E8EFF7 100%)' },
       { key: '--lock-logo-shadow', label: 'Logo — Shadow', type: 'text', default: '0 4px 16px rgba(0, 0, 0, 0.3)' },
+    ],
+  },
+  {
+    id: 'analyst_note',
+    name: '🗒️ Analyst Note',
+    description: 'The sticky note over the workspace (.analyst_note): paper, folded corner, bar, text and word count.',
+    tokens: [
+      { key: '--analyst-note-paper', label: 'Paper', type: 'color', default: '#fff4b8' },
+      { key: '--analyst-note-fold', label: 'Folded Corner', type: 'color', default: '#e6d27a' },
+      { key: '--analyst-note-bar', label: 'Bar & Button Hover', type: 'color', default: 'rgba(92, 74, 0, 0.07)' },
+      { key: '--analyst-note-text', label: 'Text', type: 'color', default: '#3a3524' },
+      { key: '--analyst-note-muted', label: 'Title, Icons & Word Count', type: 'color', default: 'rgba(58, 53, 36, 0.62)' },
+      { key: '--analyst-note-limit', label: 'Word Limit Reached', type: 'color', default: '#b45309' },
+      { key: '--analyst-note-focus', label: 'Focus Ring', type: 'color', default: 'rgba(92, 74, 0, 0.45)' },
+      { key: '--analyst-note-shadow', label: 'Shadow', type: 'text', default: '0 6px 14px rgba(0, 0, 0, 0.22)' },
+      { key: '--analyst-note-shadow-moving', label: 'Shadow While Dragged', type: 'text', default: '0 12px 24px rgba(0, 0, 0, 0.28)' },
     ],
   },
   {

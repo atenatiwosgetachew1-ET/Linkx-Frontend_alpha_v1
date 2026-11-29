@@ -62,7 +62,9 @@ export const evidenceReportTitle = (evidence = {}) => `Evidence Report · ${evid
 // groups. graphData: { nodes, edges }; evidence: the Reports metadata
 // ({ traceId, reportId, externalReferenceId, domain, domainDistribution,
 // systemRules }); profileSettings: the domain's actor profile settings.
-export const evidenceReportContext = ({ graphData, evidence = {}, profileSettings = null, isCdr = false, formatDomain = (key) => key }) => {
+// evidenceVersion: Service evidence saved as versions (B-53):
+// { version, modified, drawn: 'current' | 'original', history }, or null.
+export const evidenceReportContext = ({ graphData, evidence = {}, profileSettings = null, isCdr = false, formatDomain = (key) => key, evidenceVersion = null }) => {
   const store = createGraphStore();
   store.replace({ nodes: graphData?.nodes || [], edges: graphData?.edges || [] });
   store.setRunSettings(graphData?.runSettings || UNKNOWN_RUN);
@@ -88,6 +90,7 @@ export const evidenceReportContext = ({ graphData, evidence = {}, profileSetting
       return { fields: profile.fields.map((entry) => [entry.label, entry.value]), portrait: profile.portrait };
     },
     kind: 'evidence',
+    evidenceVersion,
     source: { kind: 'evidence', evidence },
     runSettings: store.getRunSettings(),
     score: evidence.score || null,

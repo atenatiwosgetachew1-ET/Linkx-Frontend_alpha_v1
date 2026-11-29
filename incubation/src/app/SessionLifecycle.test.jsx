@@ -42,6 +42,7 @@ beforeEach(() => {
     unlockBackendSession: vi.fn(async () => ''),
     notifyBackendLogout: vi.fn(async () => {}),
     notifyIdleTimeout: vi.fn(async () => {}),
+    hasOwnSession: () => false,
     reinitializeSession: vi.fn(async () => 'main-1'),
   });
 });
@@ -124,6 +125,36 @@ describe('idle sign-out', () => {
     if (said) expect(warning).toContain(said);
     await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
     expect(session.notifyIdleTimeout).toHaveBeenCalled();
+  });
+});
+
+describe('the shared auto-login account and the calls that reach an account (B-54)', () => {
+  afterEach(() => {
+    delete auth.authMethod;
+    vi.useRealTimers();
+  });
+  it.each([
+    ['no session to name: only this screen locks, /auth/lock would lock every visitor', 'auto', false, 0],
+    ['its own session named: locked at the Service, that session only', 'auto', true, 1],
+    ['a person’s own sign-in is locked at the Service', undefined, false, 1],
+  ])('%s', async (_name, method, named, calls) => {
+    vi.useFakeTimers();
+    if (method) auth.authMethod = method;
+    session.hasOwnSession = () => named;
+    Object.assign(session, { idleSettings: { enabled: true, warningMs: 1000, lockMs: 2000, timeoutMs: 900000 } });
+    render(<Harness initiallyLocked={false} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+    expect(screen.getByRole('dialog', { name: 'Workspace locked' })).toBeInTheDocument();
+    expect(session.lockBackendSession).toHaveBeenCalledTimes(calls);
+  });
+
+  it('signs out at the Service too once its own session is named', async () => {
+    auth.authMethod = 'auto';
+    session.hasOwnSession = () => true;
+    render(<Harness initiallyLocked={false} />);
+    await act(async () => { await userEvent.click(screen.getByRole('button', { name: 'Menu sign out' })); });
+    await waitFor(() => expect(auth.logout).toHaveBeenCalled());
+    expect(session.notifyBackendLogout).toHaveBeenCalledWith('user_logout');
   });
 });
 

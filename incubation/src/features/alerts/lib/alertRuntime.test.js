@@ -52,6 +52,9 @@ describe('STR alert workflow on the mock service', () => {
     expect(getAlert('mock-141').response).toBe('analysing');
     await flush(4000);
     expect(getTask(started.taskId).status).toBe('completed');
+    // Analysed, nothing extracted yet: closing the alert's Graph window asks first.
+    expect(runtime.alertCloseWarning({ id: 'graph-9', type: 'graph', metadata: { alert: { id: 'mock-141' } } }, [])).toMatchObject({ reference: 'STR-2026-0141', never: true });
+    expect(runtime.alertCloseWarning({ id: 'graph-8', type: 'graph', metadata: {} }, [])).toBeNull();
     expect(getTask(started.taskId).log.at(-1)).toMatch(/flags:/);
     expect(getAlert('mock-141').response).toBe('analysed');
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'STR analysis finished' }));
@@ -59,6 +62,8 @@ describe('STR alert workflow on the mock service', () => {
     expect(openWindow).not.toHaveBeenCalledWith('graph', expect.anything());
     runtime.openAlertGraph('mock-141');
     expect(openWindow).toHaveBeenCalledWith('graph', expect.objectContaining({ metadata: expect.objectContaining({ alert: { id: 'mock-141', reference: 'STR-2026-0141' } }) }));
+    // Opening it reminds the assignee to save the windows' adjustments.
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Remember to save to the STR results' }));
     // The results' tables and charts: windows linked to the alert's Graph
     // window, focused when one is open.
     const focusWindow = vi.fn();
@@ -74,6 +79,14 @@ describe('STR alert workflow on the mock service', () => {
     expect(runtime.feedbackBlocker(getAlert('mock-141'), null)).toBe('Extract the results first.');
     expect((await runtime.extractAlertResults('mock-141')).ok).toBe(true);
     const draft = getAlertsSnapshot().drafts['mock-141'];
+    // Extracted with no Graph window open: from the defaults.
+    expect(draft.signature).toBe('defaults');
+    // With the alert's windows closed, the saved results are not out of date.
+    expect(runtime.alertResultsStale('mock-141', [])).toBe(false);
+    // A Graph window opened after the save, not yet loaded: not out of date either.
+    expect(runtime.alertResultsStale('mock-141', [{ id: 'graph-77', type: 'graph', metadata: { alert: { id: 'mock-141' } } }])).toBe(false);
+    // Saved and unchanged: closing its windows asks nothing.
+    expect(runtime.alertCloseWarning({ id: 'graph-9', type: 'graph', metadata: { alert: { id: 'mock-141' } } }, [])).toBeNull();
     expect(draft).toMatchObject({ verdict: 'suspicious', graphImage: 'data:image/png;base64,G', include: { graph: true, table: true, charts: true } });
     expect(draft.tables.map((table) => table.title)).toEqual(['Entities', 'Relationships']);
     expect(draft.charts.map((chart) => chart.title)).toEqual(['Degree Centrality']);
@@ -129,6 +142,57 @@ describe('STR alert workflow on the mock service', () => {
     expect(getAlertsSnapshot().drafts['mock-141'].counts).toEqual({ nodes: 4, links: 2 });
   });
 
+  it('keeps the windows with results saved from them, and brings them back on reopening (Modified)', async () => {
+    const { getGraphForRestore } = await import('../../graph/lib/graphRestore.js');
+    const { patchAlert } = await import('./alertStore.js');
+    await flush(0);
+    await withWindow();
+    const windows = [
+      { id: 'graph-9', type: 'graph', title: 'G', metadata: { alert: { id: 'mock-141' }, graphElementFilters: { links: false } } },
+      { id: 'table-3', type: 'table', title: 'Table', metadata: { tableGraph: 'graph-9', tableState: { tab: 'links', scope: 'all' } } },
+    ];
+    runtime.setAlertEnvironment({ getWindows: () => windows });
+    patchAlert('mock-141', { response: 'analysed', hasGraph: true, traceId: 'mock-141' });
+    const saved = await runtime.saveAlertResults('mock-141');
+    expect(saved.ok).toBe(true);
+    const draft = getAlertsSnapshot().drafts['mock-141'];
+    expect(draft.modified).toBe(true);
+    expect(draft.workspace.graph.nodes.map((node) => node.id)).toEqual(['a', 'b', 'c', 'd']);
+    expect(draft.workspace.view).toEqual({ graphElementFilters: { links: false } });
+    expect(draft.workspace.companions).toEqual([{ type: 'table', title: 'Table', customTitle: '', state: { tableState: { tab: 'links', scope: 'all' } } }]);
+    // Closed and reopened: the kept graph, its view settings, then its table.
+    windows.length = 0;
+    openWindow.mockClear();
+    runtime.openAlertGraph('mock-141');
+    expect(openWindow).toHaveBeenCalledWith('graph', expect.objectContaining({ metadata: expect.objectContaining({ graphRestore: 'alert:mock-141', graphElementFilters: { links: false } }) }));
+    expect(getGraphForRestore('alert:mock-141').nodes).toHaveLength(4);
+    expect(runtime.alertResultsStale('mock-141', [{ id: 'graph-10', type: 'graph', metadata: { alert: { id: 'mock-141' } } }])).toBe(false);
+    windows.push({ id: 'graph-10', type: 'graph', title: 'G', metadata: { alert: { id: 'mock-141' } } });
+    await flush(400);
+    expect(openWindow).toHaveBeenCalledWith('table', { title: 'Table', metadata: { tableGraph: 'graph-10', tableState: { tab: 'links', scope: 'all' } } });
+  });
+
+  it('Extract again (fresh) drops the modified results and what was kept with them', async () => {
+    const { getGraphForRestore } = await import('../../graph/lib/graphRestore.js');
+    const { patchAlert } = await import('./alertStore.js');
+    await flush(0);
+    await withWindow();
+    const windows = [{ id: 'graph-9', type: 'graph', title: 'G', metadata: { alert: { id: 'mock-141' } } }];
+    runtime.setAlertEnvironment({ getWindows: () => windows });
+    patchAlert('mock-141', { response: 'analysed', hasGraph: true, traceId: 'mock-141' });
+    await runtime.saveAlertResults('mock-141');
+    runtime.setAlertEnvironment({ getWindows: () => [] });
+    runtime.openAlertGraph('mock-141');
+    expect(getGraphForRestore('alert:mock-141')).toBeTruthy();
+    expect((await runtime.extractAlertResults('mock-141', { fresh: true })).ok).toBe(true);
+    const draft = getAlertsSnapshot().drafts['mock-141'];
+    expect(draft.modified).toBe(false);
+    expect(draft.workspace).toBeNull();
+    expect(draft.source).toMatch(/no Graph window open/);
+    expect(getGraphForRestore('alert:mock-141')).toBeFalsy();
+    expect(getAlertsSnapshot().events['mock-141'][0].text).toMatch(/modified results were dropped/);
+  });
+
   it.each([[{ state: 'loading' }], [{ state: 'error', message: 'x' }], [{ state: 'ready', partial: true }]])('refuses a graph that did not load in full: %j (audit A3)', async (status) => {
     await flush(0);
     await withWindow(status);
@@ -151,5 +215,20 @@ describe('STR alert workflow on the mock service', () => {
     expect(await verdictOf()).toBe('suspicious');
     setAlertDraft('mock-141', { verdict: 'undetermined', verdictEdited: true });
     expect(await verdictOf()).toBe('undetermined');
+  });
+
+  it('knows which STR alert a Graph, Table or Chart window works for', () => {
+    const windows = [
+      { id: 'graph-1', type: 'graph', metadata: { alert: { id: 'mock-141' } } },
+      { id: 'graph-2', type: 'graph', metadata: {} },
+      { id: 'table-1', type: 'table', metadata: { tableGraph: 'graph-1' } },
+      { id: 'chart-1', type: 'chart', metadata: { chartGraph: 'graph-1' } },
+      { id: 'chart-2', type: 'chart', metadata: { chartGraph: 'graph-2' } },
+    ];
+    expect(runtime.alertIdForWindow(windows[0], windows)).toBe('mock-141');
+    expect(runtime.alertIdForWindow(windows[2], windows)).toBe('mock-141');
+    expect(runtime.alertIdForWindow(windows[3], windows)).toBe('mock-141');
+    expect(runtime.alertIdForWindow(windows[1], windows)).toBe('');
+    expect(runtime.alertIdForWindow(windows[4], windows)).toBe('');
   });
 });

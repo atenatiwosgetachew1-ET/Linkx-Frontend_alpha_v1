@@ -752,4 +752,109 @@ Frontend for B-40 to B-48: built 2026-11-25, not run on the live Service. Next f
 
 **Frontend until then:** the chart counts what the app holds and carries the note. Asked 2026-11-26; not sent in a round yet.
 
-Next free number: **B-51**.
+---
+
+### B-51. Multi-language: the user's language and coded messages
+
+**Why:** the frontend is becoming multi-language (English, Amharic, Afaan Oromo, Tigrinya first; more later), chosen per user. Plan: `multi-language-delivery-plan.md`.
+
+**Asked:**
+1. A `preferred_language` on the user (BCP 47 tag, e.g. `am-ET`), returned with the signed-in user and changeable by the user themselves (for example `PATCH` on the user's own profile). The Service accepts only tags from a list it holds, so the two lists match.
+2. A `code` and named `params` on every message a user may see (refusals, `detail`, socket notices), so the frontend can translate it. The English text stays as a fallback.
+3. Display names that must be unique (domains, users) compared in a normalized form (NFKC, case-folded, look-alike characters treated as the same), so names that only look alike are refused.
+4. Exports and audit records keep locale-neutral values (ISO 8601 with time zone, codes, raw numbers).
+
+**Frontend until then:** the choice is kept per user in the browser; Service text that has no code is shown as it arrives under a translated generic line. Written 2026-11-27; not sent in a round yet.
+
+---
+
+### B-52. The Analyst note, kept by the Service (private to its user)
+
+**Why:** the Analyst note (a sticky note over the workspace, 300 words at most) must follow the user to any computer and come back at every sign-in. Keeping its text in the browser was refused: on a shared computer anyone could read it there, and it can hold names and account numbers. Owner's decisions 2026-11-27: it is a **private scratchpad**, not a record (only its user can read it; supervisors and auditors cannot), and it comes back on its own, not through the "Restore your last workspace?" question.
+
+**Asked:**
+1. `GET /api/v1/me/analyst-note` → `{ text, version, updated_at, expires_at }`; no note: `text: ""`, `version: 0` (200, not 404).
+2. `PUT /api/v1/me/analyst-note { text, version }` → `{ version, updated_at, expires_at }`. `version` is the one last read; another one answers **409 `version_conflict`** with `current: { text, version, updated_at }` (changed in another tab or on another computer; the user chooses which to keep).
+3. `DELETE /api/v1/me/analyst-note?version=<n>` (the note cleared); none there: 200 as well.
+4. One note per user, for the signed-in user only: no route reads another user's note, whatever the permission. A user removed or without access: their note is deleted.
+5. The Service checks the text itself: at most 300 words (`\S+` runs) and 6000 characters (**400 `note_too_long`** `{ limit_words }`); control characters but line break and tab removed.
+6. Encrypted at rest. **Deleted 30 days after its last change** (`expires_at`); the figure is the owner's to change.
+7. Audit: who read, saved or cleared their note, and when, **never the text**. The text is never written to logs or error reports.
+8. A rate limit per user (saves come about a second after typing stops; one a second is plenty), answered 429 as elsewhere.
+9. Saves may arrive with `keepalive` as the page closes: no other header than the usual ones.
+10. The shared auto-login account (and any other shared account): no note. All three routes answer **403 `note_not_available`**; the frontend then keeps the note in the tab only.
+
+**Sent:** the prompt for the Service is `backend-prompt-b52-analyst-note-2026-11-27.md` (2026-11-27); its answer is expected as `service-response-b52-2026-11-27.md`.
+
+**Answered 2026-11-27: Built** (Service `8efa11c`, live with the next API deployment; `service-response-b52-2026-11-27.md`). Differences, all already handled by the frontend: `DELETE` needs `version` and answers `409` too; `400 validation_error` for a bad version; `503 note_unavailable` without an encryption key (shown as not saved, retried); `429 rate_limited` at 5 saves per 5 seconds; `423 session_locked` while locked (retried after the unlock). Aligned the same day: a note that expired while shown (`409` with `current.version: 0`) is saved again as a new note instead of showing a conflict. **Note:** everyone on the shared auto-login `admin` account gets `note_not_available`, so their note stays in the tab until they sign in with their own account. Live test owed.
+
+**Frontend:** built 2026-11-27 against this proposal (`services/analystNoteApi.js`, `workspace/lib/analystNote.js`): saved about a second after typing stops, retried every 10 seconds when not saved, sent at once when the page closes or the user signs out, and leaving with an unsaved change is warned about. The browser keeps only where the note sits and whether it is open. **Until the routes exist (404):** the text is kept in that browser tab only, gone when the tab closes or the user signs out, and moved to the Service once the routes answer if the Service has none. Not run on the Service.
+
+---
+
+### B-53. Opening evidence from the parent, and evidence versions
+
+**Why:** the parent and sibling services see only a 25-node sample of an evidence graph. **Open app** on the parent must open LinkX in a new tab, sign the user in through the parent's single sign-on, and show that evidence with its whole graph open. Evidence is then changed the way STR results are: saved explicitly, as a new version, with a history; Reset can put back the original, saved the same way. Owner's decisions 2026-11-27: the original is never overwritten; the Evidence Report draws the current version marked and with its history; saving needs `evidence:edit`; the parent is told of each version; a launch only opens. Design: `parent-launch-and-evidence-versions-plan.md`.
+
+**Asked (full contract in `backend-prompt-b53-parent-launch-2026-11-27.md`):**
+1. `POST /api/v1/launch-tickets` (parent's service account only) → a single-use, 60-second ticket tied to one parent user and one record, and the URL `…/#launch=<ticket>`.
+2. `POST /auth/launch/redeem { ticket }` → the `/auth/sso/exchange` answer plus `target`; `launch_ticket_invalid` (used, expired or unknown alike), `no_linkx_account`, `target_not_available`.
+3. The parent user → LinkX user mapping (handoff §3 question 1).
+4. Evidence versions: `GET …/evidence/<id>/versions`, `POST …/evidence/<id>/versions { base_version, graph | from_version: 0, note }`, `409 version_conflict`, `403 evidence:edit`; `version` on the graph route; `current_version` and `modified` on the evidence list.
+5. The parent told of each version (`evidence_version_saved`).
+6. `Content-Security-Policy: frame-ancestors`, `Referrer-Policy: no-referrer` on the frontend's pages; audit of launches and versions; rate limits.
+
+**Frontend:** built 2026-11-27 against this proposal, dormant while the routes answer 404. Not run on the Service. Sent: the prompt above.
+
+**Answered 2026-11-27** (`service-response-b53-2026-11-27.md`): decided, **not built yet**; built once we confirm. **Refused:** sign-in by ticket. The ticket is a pointer, redeemed with the signed-in user's own token (`403 launch_wrong_user` keeps it for the right user), valid 5 minutes. **Changed:** ticket issued only to a service account with `launch:issue`; `get_graph` for evidence not chunked; save limits 20 000 nodes, 50 000 links, 16 MB (given as `limits` in the versions answer); `from_version` only 0; an archived original answers `410 graph_archived`; `evidence:edit` by role (analyst, manager, admin, superuser); `evidence_version_saved` off until the parent names its address. The SSO route is `POST /auth/exchange`; a parent user is `parent:<SSO subject>`. **Frontend aligned the same day** (owner: follow the Service), reply `frontend-reply-b53-2026-11-27.md`.
+
+**Built 2026-11-27** (`86f7504`, `service-built-b53-2026-11-27.md`), live with the next API deployment. Confirmed: `423 session_locked` on redeem does not use the ticket. **Changed:** `/auth/exchange` takes exactly `{ code, code_verifier, redirect_uri }` (PKCE; the state is checked in the browser); `503 parent_oauth_disabled` until single sign-on is on. Fixed while building: `413 graph_too_large { limits }` or `413 payload_too_large { max_bytes }`; version 0 says `archived`; `get_graph` results carry a saved version's `positions`, `run_settings`, `view`; `<id>` may be the report id, the trace id or the reference. **Frontend aligned the same day:** PKCE verifier and state made and checked in the tab (`auth/ssoPkce.js`), exchange body as built; `423`/`429` on redeem keep the ticket with Try again; a saved version opens with its positions and view; an archived original is not offered; both `413` read. **Still owed by the Service / owner:** the parent's authorize address and client id (nothing starts a single sign-on until then), the frontend's address for `url`, the A3 headers, a test ticket. Reply `frontend-reply-b53-built-2026-11-27.md`.
+
+---
+
+### B-54. Sessions and credentials that get lost (investigation, P0)
+
+**Reported by the owner 2026-11-29:** a session loses its configuration and its credentials (the Neo4j login) during work, mostly with several browsers, tabs or analyses.
+
+**Measured on the live Service the same day** (full list and how to repeat it: `backend-prompt-b54-session-credentials-2026-11-29.md`):
+1. A request without a valid token is answered as the default actor (`admin`, no permissions), never `401`; `/init` then hands out a new session, and `/api/v1/tasks` and the whole configuration are readable without a token.
+2. `/init` answers an `existing_session` it does not continue with a new session and `200 success`: no reason, nothing carried over.
+3. One main session per account: every browser of an account (every visitor of the auto-login account) gets the same one.
+4. `/init_source` on a window number already open answers `200`: two browsers share a Source session, and either one's close or disconnect removes the other's Neo4j login.
+5. The configuration shows a saved Neo4j password (`***` and a ref) that `/connect_to_tool` refuses (`password_required_for_new_host`) in every session.
+
+6. `/auth/lock` locks the account: one idle browser answers `423` to every browser and visitor of the account.
+
+**Asked:** `401` with a code for a dead token (E1); `/init` says why a session was not continued, and a replaced session keeps its content (E2, E3); a true saved-password marker (E4); `409 session_id_in_use` for an open Source session, or ids chosen by the Service (E5); where a typed Neo4j password is kept (E6); `session_ended` events and a status route (E7, E8); a renewal for password sign-ins (E9). Suspicions S1 to S6 and security concerns SEC1 to SEC8 are in the prompt.
+
+**Frontend, changed 2026-11-29** (F1 to F10 in the prompt): `auth/tokenLifetime.js` (a token's length on the browser's clock), `auth/AuthContext.jsx` (a network fault no longer ends the sign-in or drops the session id; a lapsed auto-login token is renewed in the same session), `shared/session/SessionProvider.jsx` (no `/init` with a dead token; the session in use is the one asked for; a replaced session is said; a renewal keeps the session ready; no stale `/init` without a socket id), `services/sourceApi.js` and `SourceWindowBody.jsx` (a refused saved password empties the field). Tests: `auth/tokenLifetime.test.js`, `auth/AuthContext.test.jsx`, `shared/session/SessionProvider.test.jsx`.
+
+`app/SessionLifecycle.jsx`: the shared auto-login account no longer sends `/auth/lock` (F10); a lock per browser is asked as E11.
+
+**Answered and deployed 2026-11-29** (`service-response-b54-2026-11-29.md`; live at 12:35 UTC, checked item by item). All measurements confirmed, with four causes behind them: a window's disconnect or close cleared the main session's login and the window's data; a sign-out or idle time-out ended every session of the account, which `/init` then handed back as reused; the saved-password mark was always `***`; the tokenless default actor owned nothing. Built: `401` with a token code; `previous_session`, `carried`, `dropped` on `/init`; `client_id` for a main session per browser; window numbers chosen by the Service; the Neo4j login kept for account and host, `active_tool_password_set`, `credential_source`; `409 session_ended` and its notification; `GET /session/<id>/status`; `POST /auth/refresh` (12 hours at most); lock, unlock, sign-out and idle time-out per session with `session_id`. Not changed: `/auth/auto-login` stays open until single sign-on (SEC2); TLS is the owner's to schedule (SEC7); ids stay short.
+
+**Aligned 2026-11-29** (`frontend-reply-b54-2026-11-29.md`): `client_id` on `/init` (`services/sessionApi.js`); no `window_id` for a new Source window, our own counter removed (`workspace/lib/sourceWindowIds.js` deleted, `openSourceSession.js`); `session_id` on the four auth calls, which the shared auto-login account sends again (`SessionProvider.jsx`, `SessionLifecycle.jsx`); `active_tool_password_set` (`source/lib/sourceConfig.js`); token codes on `401`, `session_ended` followed by `/init` and a notice of what was kept and dropped; `/auth/refresh` for a person's own sign-in (`AuthContext.jsx`). Run on the live Service with the frontend's own API functions: a session of its own, two windows numbered by the Service, Neo4j connected with the saved login, renewed, signed out per session.
+
+**Found while aligning:** `/disconnect_tool` refuses `session_id` (`400 unknown_field`), so Disconnect tool failed; the frontend now sends `{ tool_name, source_id }`. Asked in the reply, with three smaller questions.
+
+**Second round 2026-11-29** (`service-reply-b54-round-2-2026-11-29.md`, our answer `frontend-reply-b54-round-2-2026-11-29.md`): `/disconnect_tool` accepts `session_id` equal to `source_id` (`41d7beb`, live); `session_ended` is always the main session; a sign-out revokes only its own token; a session a browser keeps sending is continued however old. **Open:** the Service asks for the old window number on restore; we answered that the page closes its windows on leaving, that the number then answers `409` for some seconds and comes back empty, and that the stored layout keeps no number (owner's decision 2026-11-24), and asked which way it wants. **Owner's decision 2026-11-29: option A for now** (restored windows stay new sessions; nothing stored, nothing built). Production's Disconnect tool sends its whole form to `/disconnect_tool` and has most likely been failing; not changed.
+
+**Not built yet:** the status route on screen (E8). **Confirmed by the owner in the browser, 2026-11-29:** two browsers on the same auto-login account work apart; the three checks passed (one's close or disconnect, one's idle lock, one's sign-out leave the other working), the sign-out seen separated.
+
+---
+
+### B-55. Each user's own inactivity times (P3)
+
+**Owner's decision 2026-11-29:** the idle warning, lock and sign-out times are a personal preference, like the theme, that any signed-in user sets for themselves. The session policy (`/auth/session-policy`, `config:write`) stays the organisation's and is the **ceiling**: a user may choose shorter times, never longer, so an idle workstation still locks within the organisation's limits.
+
+**Today (frontend, built 2026-11-29):** Settings ▸ Preferences ▸ Inactivity; kept in the browser per user (`shared/session/personalIdle.js`), so it does not follow the user to another computer. The idle timer uses the user's times, each at most the policy's. Configuration ▸ System still edits the policy (with `config:write`) and says it is the ceiling.
+
+**Request:**
+1. `GET /api/v1/me/idle-preferences` → `{ idle_warning_ms, idle_lock_ms, max_idle_timeout_ms }`, each `null` when the user has set none (the policy's applies). Any signed-in user, for themselves only; never another user's.
+2. `PUT /api/v1/me/idle-preferences` with the same fields (`null` clears one). Refuse a value above the policy's (`400 { code: "above_policy", field, max }`) rather than lowering it silently; refuse values out of range like the policy route does.
+3. Say whether the Service itself acts on these times anywhere (it does not lock or sign out on its own today, as we understand round 2): if not, nothing else changes on your side.
+4. The shared auto-login account: one preference for every visitor would be wrong; answer `403 { code: "not_available" }` for it, and the frontend keeps the times in the browser as today.
+
+**Frontend once done:** read them at sign-in and save there instead of the browser; keep the browser copy only for the shared account.
+
+Next free number: **B-56**.

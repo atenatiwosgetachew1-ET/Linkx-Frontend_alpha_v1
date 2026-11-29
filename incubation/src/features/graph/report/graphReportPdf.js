@@ -252,7 +252,7 @@ export async function renderGraphReportPdf(report, { snapshot = null, logo = nul
     setColor(doc, COLOR.coverMuted);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
-    doc.text(`LINK ANALYSIS · ${kind.header}`, PAGE.width - PAGE.margin, 24, { align: 'right' });
+    doc.text(pdfText(`LINK ANALYSIS · ${kind.header}${report.cover.stamp ? ` · ${report.cover.stamp}` : ''}`), PAGE.width - PAGE.margin, 24, { align: 'right' });
     // Gold accent and the title block.
     setColor(doc, COLOR.gold, 'fill');
     doc.rect(PAGE.margin, 62, 18, 1.6, 'F');
@@ -849,7 +849,7 @@ export async function renderGraphReportPdf(report, { snapshot = null, logo = nul
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
     setColor(doc, COLOR.muted);
-    doc.text(`NBE · LINKX ${kind.header}`, PAGE.margin, 13);
+    doc.text(pdfText(`NBE · LINKX ${kind.header}${report.cover.stamp ? ` · ${report.cover.stamp}` : ''}`), PAGE.margin, 13);
     const casePart = caseId && caseId !== '—' ? `${/^case/i.test(caseId) ? '' : 'CASE '}${caseId} · ` : '';
     doc.text(pdfText(`${casePart}REF ${reference} · ${dateTime}`), PAGE.width - PAGE.margin, 13, { align: 'right' });
     setColor(doc, COLOR.border, 'draw');

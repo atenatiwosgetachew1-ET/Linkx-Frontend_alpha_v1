@@ -5,7 +5,10 @@
  * Errors (exit 1):
  *  - registry theme without a CSS file / not imported in themes/index.css
  *  - theme missing any semantic token (semantic tier = tokens of nbe-daylight.css :root block)
- *  - custom-property reference cycles
+ *  - custom-property reference cycles among declarations that apply to the
+ *    same element (one theme's root, or one scoped rule). A scoped rule may
+ *    re-alias a token the root defines from it: the root value is inherited
+ *    already resolved, so that is not a cycle.
  * Warnings:
  *  - var(--x) used without fallback and never defined
  *  - Theme Studio (themeCategories.js) keys that no CSS defines
@@ -59,17 +62,11 @@ const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (
 const sources = [...new Set([...cssFiles, ...walk(join(root, 'src'))])];
 
 const defined = new Set();
-const graph = new Map();
 const unresolved = new Map();
 const referenced = new Set();
 for (const file of sources) {
   const text = stripComments(read(file));
-  for (const [k, v] of declsOf(text)) {
-    defined.add(k);
-    const refs = graph.get(k) || new Set();
-    for (const m of v.matchAll(/var\((--[\w-]+)/g)) refs.add(m[1]);
-    graph.set(k, refs);
-  }
+  for (const k of declsOf(text).keys()) defined.add(k);
   // JS may set variables via setProperty('--x') / style objects (the Studio catalog itself doesn't count).
   if (!file.endsWith('themeCategories.js')) for (const m of text.matchAll(/['"`](--[\w-]+)['"`]\s*[:,)]/g)) defined.add(m[1]);
   for (const m of text.matchAll(/var\((--[\w-]+)/g)) referenced.add(m[1]);
@@ -83,18 +80,51 @@ if (undefinedVars.length) {
     undefinedVars.map(([k, f]) => `    ${k}  (${f})`).join('\n'));
 }
 
-// Cycle detection over custom-property references.
-const state = new Map();
-const cycles = [];
-const visit = (node, path) => {
-  state.set(node, 1);
-  for (const next of graph.get(node) || []) {
-    if (state.get(next) === 1) cycles.push([...path, next].join(' -> '));
-    else if (!state.has(next)) visit(next, [...path, next]);
-  }
-  state.set(node, 2);
+// Cycle detection, per scope: the root of each theme (`:root`, `html` and
+// `[data-theme="id"]` blocks together), and each other selector on its own.
+const scopes = new Map();
+const addToScope = (name, key, value) => {
+  const scope = scopes.get(name) || new Map();
+  const refs = scope.get(key) || new Set();
+  for (const m of value.matchAll(/var\((--[\w-]+)/g)) refs.add(m[1]);
+  scope.set(key, refs);
+  scopes.set(name, scope);
 };
-for (const node of graph.keys()) if (!state.has(node)) visit(node, [node]);
+const ROOT_SELECTOR = /^(?:html|:root)?(?:\[data-theme=["']?([\w-]+)["']?\]|:not\([^)]*\))*$/;
+for (const file of sources.filter((f) => f.endsWith('.css'))) {
+  for (const m of stripComments(read(file)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const decls = declsOf(m[2]);
+    if (!decls.size) continue;
+    for (const raw of m[1].replace(/^[\s\S]*?@[^{]*$/, '').split(',')) {
+      const selector = raw.trim().replace(/\s+/g, ' ');
+      if (!selector) continue;
+      const rootMatch = selector.match(ROOT_SELECTOR);
+      const name = rootMatch ? `root:${rootMatch[1] || '*'}` : selector;
+      for (const [k, v] of decls) addToScope(name, k, v);
+    }
+  }
+}
+// Every theme's root also has the declarations shared by all themes.
+const shared = scopes.get('root:*') || new Map();
+for (const theme of THEMES) {
+  const own = scopes.get(`root:${theme.id}`) || new Map();
+  const merged = new Map(shared);
+  for (const [k, refs] of own) merged.set(k, refs);
+  scopes.set(`root:${theme.id}`, merged);
+}
+const cycles = new Set();
+for (const [name, scope] of scopes) {
+  const state = new Map();
+  const visit = (node, path) => {
+    state.set(node, 1);
+    for (const next of scope.get(node) || []) {
+      if (state.get(next) === 1) cycles.add(`${[...path.slice(path.indexOf(next)), next].join(' -> ')}  (${name})`);
+      else if (!state.has(next)) visit(next, [...path, next]);
+    }
+    state.set(node, 2);
+  };
+  for (const node of scope.keys()) if (!state.has(node)) visit(node, [node]);
+}
 cycles.forEach((c) => errors.push(`custom property cycle: ${c}`));
 
 const studioKeys = THEME_COMPONENT_CATEGORIES.flatMap((c) => (c.tokens || []).map((t) => t.key));

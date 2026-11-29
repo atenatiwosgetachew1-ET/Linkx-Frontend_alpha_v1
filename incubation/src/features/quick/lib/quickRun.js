@@ -114,7 +114,7 @@ export const cancelQuickPreparation = () => {
 // getDefaults: the session configuration as it is now. A run uses what it was
 // started with, so a domain or rule changed meanwhile stops it before it is sent.
 // -> true when the run was accepted by the Service.
-export const startQuickRun = async ({ apiFetch, socket, mainSessionId, nextWindowNumber = 1, defaults, getDefaults = () => defaults, input, file = null }) => {
+export const startQuickRun = async ({ apiFetch, socket, mainSessionId, defaults, getDefaults = () => defaults, input, file = null }) => {
   if (isQuickRunGoing()) return false;
   const blocker = quickBlocker({ input, file, defaults });
   if (blocker) {
@@ -143,7 +143,7 @@ export const startQuickRun = async ({ apiFetch, socket, mainSessionId, nextWindo
   let streamWindowId = ''; // the start was sent: the Service may run it
   try {
     step('Opening a session…');
-    identity = await openSourceSession(apiFetch, mainSessionId, nextWindowNumber);
+    identity = await openSourceSession(apiFetch, mainSessionId);
     check();
     const sessionId = identity.sourceSessionId;
 

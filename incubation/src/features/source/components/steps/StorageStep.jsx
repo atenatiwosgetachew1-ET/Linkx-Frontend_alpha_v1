@@ -13,6 +13,7 @@ import {
 import { Field, SourceModeIcon, StatusPill, ToolbarToggle } from '../sourceUi.jsx';
 import SearchResultBrowser from '../SearchResultBrowser.jsx';
 import SearchResultTable from '../SearchResultTable.jsx';
+import { t } from '../../../../shared/i18n/index.js';
 import { SOURCE_FLOW } from '../../lib/sourceFrame.js';
 
 // The restyled search row and table, or the list it replaced.
@@ -42,12 +43,12 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
   const canSearch = storageConnected && !searching && !loadingMore && Boolean(String(state.storageSearchQuery || '').trim());
 
   const emptyMessage = !storageConnected
-    ? (storageBusy ? displaySourceMessage(state.sourceStatus) : 'Connect to the storage to search its files.')
+    ? (storageBusy ? displaySourceMessage(state.sourceStatus) : t('source.search.storage.connectFirst'))
     : searching
-      ? 'Searching…'
+      ? t('source.search.searching')
       : searchStatus === 'idle'
-        ? 'Type a keyword (and optionally a date) and press Enter to search the files.'
-        : state.storageSearchMessage || 'No files found.';
+        ? t('source.search.storage.idle')
+        : state.storageSearchMessage || t('source.search.storage.none');
 
   const toggleFile = (file) => {
     const key = storageFileKey(file);
@@ -156,24 +157,24 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
         </div>
 
         <ResultList
-          label="Storage file browser"
+          label={t('source.search.storage.label')}
           icon="storage"
           query={state.storageSearchQuery}
-          queryLabel="Search storage files by keyword"
-          queryPlaceholder={storageConnected ? 'Search files by keyword' : 'Connect to search'}
+          queryLabel={t('source.search.storage.queryLabel')}
+          queryPlaceholder={t(storageConnected ? 'source.search.storage.placeholder' : 'source.search.connectToSearch')}
           queryDisabled={!storageConnected}
           canSearch={canSearch}
           onQueryChange={(value) => onPatchModeState({ storageSearchQuery: sanitizeText(value, { maxLength: 500 }) })}
           onSearch={onSearch}
           date={state.storageSearchDate}
-          dateLabel="File date"
-          dateTitle="Only files from this date (optional)"
+          dateLabel={t('source.search.storage.dateLabel')}
+          dateTitle={t('source.search.storage.dateTitle')}
           dateDisabled={!storageConnected}
           onDateChange={(value) => onPatchModeState({ storageSearchDate: value })}
           selectedCount={selectedFiles.length}
           selectedKey="source.search.selectedFiles"
           onClearSelection={() => onPatchModeState({ selectedStorageFiles: [], ...STALE_DATAFRAME_PATCH })}
-          columns={['File name', 'Last modified Date', 'Size']}
+          columns={[t('source.search.storage.colName'), t('source.search.storage.colDate'), t('source.search.storage.colSize')]}
           rows={results.map((file, index) => ({
             key: storageFileKey(file) + index,
             file,

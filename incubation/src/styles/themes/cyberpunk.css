@@ -89,3 +89,10 @@
   --table-row-stripe: color-mix(in srgb, #8fb3e0 6%, transparent);
   --table-head-tint: #8fb3e0;
 }
+
+/* A node added from the canvas: production's dark default node colour. */
+[data-theme="cyberpunk"] {
+  --graph-added-node-border: #3e5775;
+  --graph-added-node-border-hover: #446082;
+  --graph-added-node-border-highlight: #4a6484;
+}

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 
 import { useAllowedDomains } from '../../../auth/useAllowedDomains.js';
 import { useCan } from '../../../auth/useCan.js';
+import { configurationAccess, visibleConfigurationTabs } from '../lib/configAccess.js';
 import { useSession } from '../../../shared/session/useSession.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { useWorkspaceActions } from '../../../workspace/hooks/useWorkspace.js';
@@ -43,16 +44,6 @@ import {
   verifyLxacFile,
 } from '../../../services/configurationApi.js';
 
-const TABS = [
-  { id: 'system', label: 'System', description: 'Domain pillar, session timeout policy and service toggles.' },
-  { id: 'connections', label: 'Connections', description: 'Broker, storage and search endpoints used by Source windows.' },
-  { id: 'tools', label: 'Tools', description: 'Graph tool (Neo4j) connection defaults.' },
-  { id: 'rules', label: 'Rules', description: 'Analysis rules, classified entities, profile mapping and formatting rules.' },
-  { id: 'domains', label: 'Domains', description: 'Each domain’s thresholds, sensitivity, score lineage, columns and column mapping.', permission: 'config:read' },
-  { id: 'profiles', label: 'Domain profiles', description: 'Create domains and change what each one is: rule set, graph shape, storage.', permission: 'domains:manage' },
-  { id: 'activity', label: 'Activity log', description: 'Session cleanup and cleanup audit trail.', permission: 'users:manage' },
-];
-// Tabs whose fields belong to the session configuration draft (Save/Reset).
 const DRAFT_TABS = new Set(['system', 'connections', 'tools', 'rules']);
 
 
@@ -82,19 +73,20 @@ export default function ConfigurationWindowBody({ windowItem }) {
   const workspace = useWorkspaceActions();
 
   const allowedDomains = useAllowedDomains();
-  const canRead = canAccess('config:read');
-  const canWrite = canAccess('config:write');
-  const canManageUsers = canAccess('users:manage');
-  // Analysts may switch domain without config:write (R2-18).
-  const canSwitchDomain = canWrite || (canRead && canAccess('analysis:run'));
-
-  // Every tab stays visible; tabs the account can't use explain why inside.
-  const visibleTabs = TABS;
+  // What this account may see and change (lib/configAccess.js): only the
+  // tabs it can read or act in are shown, and inside them only what it may
+  // change is offered for change.
+  const access = configurationAccess(canAccess);
+  const { canRead, canWrite, canManageUsers, canSwitchDomain } = access;
+  const visibleTabs = visibleConfigurationTabs(access);
   // 'sensitivity': what this tab was called in a kept workspace.
   const keptTab = windowItem?.metadata?.configurationUi?.activeTab;
   const storedTab = keptTab === 'sensitivity' ? 'domains' : keptTab;
-  const [activeTab, setActiveTab] = useState(visibleTabs.some((tab) => tab.id === storedTab) ? storedTab : 'system');
-  const activeTabMeta = visibleTabs.find((tab) => tab.id === activeTab) || visibleTabs[0];
+  const [chosenTab, setActiveTab] = useState(storedTab || 'system');
+  // A tab this account does not see (kept from another account, or its
+  // permissions changed): the first one it sees.
+  const activeTabMeta = visibleTabs.find((tab) => tab.id === chosenTab) || visibleTabs[0] || null;
+  const activeTab = activeTabMeta?.id || '';
 
   // Unsaved edits survive the body unmounting (docked tabs): they are kept per
   // window in configDraft.js and rebased onto the current session config.
@@ -155,6 +147,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
   }, [requestSeq]);
 
   const selectTab = (tabId) => {
+    if (!visibleTabs.some((tab) => tab.id === tabId)) return;
     setActiveTab(tabId);
     workspace.updateWindowMetadata(windowItem.id, { metadata: { configurationUi: { activeTab: tabId } } });
   };
@@ -521,7 +514,8 @@ export default function ConfigurationWindowBody({ windowItem }) {
 
   /* ── Render ── */
 
-  const showDraftActions = DRAFT_TABS.has(activeTab);
+  // Save and its notes: only for an account that may save (config:write).
+  const showDraftActions = canWrite && DRAFT_TABS.has(activeTab);
 
   let content = null;
   if (!canRead) {
@@ -554,7 +548,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
             sessionId={mainSessionId}
             domain={getActiveDomainKey(configuration)}
             configuration={configuration}
-            canOverride={canAccess('columns:override') && canAccess('analysis:run') && Boolean(mainSessionId)}
+            canOverride={access.canOverrideColumns && Boolean(mainSessionId)}
             notify={notify}
             requestConfirmation={requestConfirmation}
             onSaved={handleColumnsSaved}
@@ -569,7 +563,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
       <RulesPanel
         draft={draft}
         onChange={handleChange}
-        canEditEntities={canWrite && canManageUsers}
+        canEditEntities={access.canEditEntities}
         canWrite={canWrite}
         knownBuiltinRules={knownBuiltinRules}
         onManageRules={() => workspace.openWindow(WORKSPACE_WINDOW_TYPES.LIBRARIES, { metadata: { librariesUi: { activeTab: 'rules' }, librariesRequest: { tab: 'rules', seq: Date.now() } } })}
@@ -578,9 +572,9 @@ export default function ConfigurationWindowBody({ windowItem }) {
       />
     );
   } else if (activeTab === 'domains') {
-    content = <DomainsPanel windowId={windowId} apiFetch={apiFetch} domains={getRegisteredDomains(draft)} activeDomain={getActiveDomainKey(draft)} canManage={canManageUsers} notify={notify} requestConfirmation={requestConfirmation} />;
+    content = <DomainsPanel windowId={windowId} apiFetch={apiFetch} domains={getRegisteredDomains(draft)} activeDomain={getActiveDomainKey(draft)} canManage={access.canManageDomains} notify={notify} requestConfirmation={requestConfirmation} />;
   } else if (activeTab === 'profiles') {
-    content = <DomainProfilesPanel apiFetch={apiFetch} canManage={canAccess('domains:manage')} activeDomain={getActiveDomainKey(draft)} notify={notify} requestConfirmation={requestConfirmation} />;
+    content = <DomainProfilesPanel apiFetch={apiFetch} canManage={access.canManageProfiles} activeDomain={getActiveDomainKey(draft)} notify={notify} requestConfirmation={requestConfirmation} />;
   } else if (activeTab === 'activity') {
     content = <ActivityLogPanel apiFetch={apiFetch} canManage={canManageUsers} defaultSessionId={mainSessionId} />;
   }
@@ -622,8 +616,8 @@ export default function ConfigurationWindowBody({ windowItem }) {
                     <span className="source_window_timeline_marker" aria-hidden="true">
                       <i className="source_window_timeline_marker_dot" />
                     </span>
-                    <strong>{tab.label}{tab.permission && !canAccess(tab.permission) ? <span aria-hidden="true"> 🔒</span> : null}</strong>
-                    <small>{tab.permission && !canAccess(tab.permission) ? `Requires ${tab.permission}` : tab.description}</small>
+                    <strong>{tab.label}</strong>
+                    <small>{tab.description}</small>
                   </button>
                 </React.Fragment>
               ))}
@@ -648,9 +642,15 @@ export default function ConfigurationWindowBody({ windowItem }) {
           </span>
           <div className="settings_window_footer_actions">
             <button type="button" className="settings_button" disabled={!canRead || Boolean(busy)} onClick={() => reload()} title="Reload the saved session configuration">Reload</button>
-            <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={handleReset} title="Load the default configuration">Reset</button>
-            <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={openExport} title={canWrite ? 'Export an encrypted configuration file' : 'You need config:write to export the configuration.'}>Export</button>
-            <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={pickImportFile} title="Import an encrypted configuration file">Import</button>
+            {/* Reset, Export and Import change or carry out the whole
+                configuration: offered only with config:write. */}
+            {canWrite ? (
+              <>
+                <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={handleReset} title="Load the default configuration">Reset</button>
+                <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={openExport} title={canWrite ? 'Export an encrypted configuration file' : 'You need config:write to export the configuration.'}>Export</button>
+                <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={pickImportFile} title="Import an encrypted configuration file">Import</button>
+              </>
+            ) : null}
             {showDraftActions ? (
               <button type="button" className={`settings_button${isDirty ? ' is-primary' : ''}`} disabled={!canWrite || Boolean(busy)} onClick={handleSave}>Save</button>
             ) : null}

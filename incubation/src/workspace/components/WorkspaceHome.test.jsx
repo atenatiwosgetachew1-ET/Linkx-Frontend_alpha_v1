@@ -82,7 +82,7 @@ describe('Quick analysis panel', () => {
 
   it('shows the rows and flags of a live run while it goes on', async () => {
     const answers = {
-      '/init_source': { message: 'success', window_id: 7, source_session_id: '7_main' },
+      '/init_source': { message: 'success', results: { source_id: '7_main', window_id: 7, session_id: 'main', chosen_by_service: true } },
       '/connect_to_source': { message: 'Connection established!' },
       '/connect_to_tool': { message: 'Connected!' },
       '/live_batch_files': { message: 'success', results: { task_id: 'T9' } },
