@@ -1,5 +1,6 @@
 import React from 'react';
 
+import GraphCardRelationships from './GraphCardRelationships.jsx';
 import GraphCardNode from './GraphCardNode.jsx';
 import GraphOverlayPanel from './GraphOverlayPanel.jsx';
 
@@ -76,7 +77,7 @@ export default function GraphPinnedPanel({ items, elsewhere, summary, onFocus, o
                 <span className="graph_card_group_count">{group.length}</span>
               </h5>
               {group.map((entry, index) => (
-                <div key={entry.key} className={`graph_card_row has-action${entry.hidden ? ' is-hidden' : ''}`} style={{ '--i': Math.min(index, 12) }}>
+                <div key={entry.key} className={`graph_card_row has-action${entry.hidden ? ' is-hidden' : ''}${entry.outside ? ' is-outside' : ''}`} style={{ '--i': Math.min(index, 12) }}>
                   <button
                     type="button"
                     className="graph_card_row_main"
@@ -85,10 +86,13 @@ export default function GraphPinnedPanel({ items, elsewhere, summary, onFocus, o
                   >
                     <span className="graph_card_row_mark" aria-hidden="true"><PinSign /></span>
                     <span className="graph_card_row_body">
-                      <strong className="graph_card_row_name">{entry.name}</strong>
+                      <span className="graph_card_row_head">
+                        <strong className="graph_card_row_name">{entry.name}</strong>
+                        <GraphCardRelationships relationships={entry.relationships} outside={entry.outside} />
+                      </span>
                       <span className="graph_card_row_line">
                         <span className="graph_card_row_category">{entry.kind === 'node' ? 'Node' : 'Link'}</span>
-                        {entry.hidden ? <span className="graph_card_row_flag">not shown at this limit</span> : null}
+                        {entry.hidden && !entry.outside ? <span className="graph_card_row_flag">not shown at this limit</span> : null}
                         {entry.detail ? <span className="graph_card_row_detail">{entry.detail}</span> : null}
                       </span>
                     </span>

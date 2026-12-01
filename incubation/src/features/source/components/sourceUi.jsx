@@ -269,7 +269,8 @@ export function SourceWindowHeading({ icon, title, subtitle, tags = [], children
   );
 }
 
-export function SessionBadge({ sessionId, onCopySession }) {
+// graphLink: the Link to Graph Window button (SourceGraphLink), when given.
+export function SessionBadge({ sessionId, onCopySession, graphLink = null }) {
   const displaySessionId = sessionId || 'Pending';
 
   return (
@@ -288,15 +289,7 @@ export function SessionBadge({ sessionId, onCopySession }) {
           >
             <SourceModeIcon type="copy" />
           </button>
-          <button
-            type="button"
-            aria-label="Link to Graph Window"
-            className="source_window_tooltip_anchor"
-            data-tooltip="Link to Graph Window"
-            disabled
-          >
-            <SourceModeIcon type="link" />
-          </button>
+          {graphLink}
         </span>
       </div>
     </dl>

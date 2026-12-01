@@ -81,7 +81,7 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
   return (
     <SettingsPage className="config_page libraries_page libraries_rules">
       <Masthead>
-        {hero({ title: 'Rule sets', tone: active ? 'active' : 'inactive', pill: canWrite ? null : <Pill tone="neutral">Read-only</Pill> })}
+        {hero({ title: 'Rule sets', tone: active ? 'active' : 'inactive' })}
         <Stats label="Rule figures" columns={4}>
           <Stat lead icon="list" label="Loaded" value={rules.length.toLocaleString()} note="rule sets" />
           <Stat icon="lock" label="Built-in" value={(rules.length - customCount).toLocaleString()} note="kept by the Service" />
@@ -93,11 +93,12 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
       <Block
         title="Rule sets"
         description="Every rule set this session can apply."
-        actions={(
-          <button type="button" className="settings_button" onClick={onOpenConfiguration} title="Choose the active rule in Configuration → Rules">
+        // Configuration ▸ Rules is shown with config:write only (2026-11-29).
+        actions={canWrite ? (
+          <button type="button" className="settings_button" disabled={!canWrite} onClick={onOpenConfiguration} title="Choose the active rule in Configuration → Rules">
             Choose active rule
           </button>
-        )}
+        ) : null}
       >
         <label className="libraries_search">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS.search} /></svg>
@@ -113,16 +114,18 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
         <div className="config_window_table_wrap">
           <table className="config_window_table libraries_rules_table" aria-label="Rule sets">
             <thead>
-              <tr><th scope="col">Rule</th><th scope="col">Type</th><th scope="col">Status</th><th aria-label="Actions" /></tr>
+              <tr><th scope="col">Rule</th><th scope="col">Type</th><th scope="col">Status</th>{canWrite ? <th aria-label="Actions" /> : null}</tr>
             </thead>
             <tbody>
               {visible.length === 0 ? (
-                <tr><td colSpan={4} className="config_window_table_empty">{rules.length ? 'No rule matches the filter.' : 'No rules loaded for this session.'}</td></tr>
+                <tr><td colSpan={canWrite ? 4 : 3} className="config_window_table_empty">{rules.length ? 'No rule matches the filter.' : 'No rules loaded for this session.'}</td></tr>
               ) : visible.map((rule) => (
                 <tr key={rule.name}>
                   <td><strong>{rule.name}</strong></td>
                   <td><span className={`libraries_badge ${rule.builtin ? 'is-builtin' : 'is-custom'}`}>{rule.builtin ? 'Built-in' : 'Custom'}</span></td>
                   <td>{rule.active ? <span className="libraries_badge is-active">Active</span> : <span className="libraries_rule_available">Available</span>}</td>
+                  {/* Removing a rule needs config:write and users:manage: not offered without them. */}
+                  {canWrite ? (
                   <td className="config_window_table_actions">
                     <button
                       type="button"
@@ -134,6 +137,7 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
                       {armed === rule.name ? 'Confirm remove' : 'Remove'}
                     </button>
                   </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>
@@ -142,12 +146,13 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
         {armed ? <p className="settings_hint" role="status">Click “Confirm remove” to permanently remove “{armed}”.</p> : null}
       </Block>
 
+      {/* Uploading a rule (and its template) needs config:write and users:manage. */}
+      {canWrite ? (
       <Block
         title="Upload a rule"
         description="A JSON rule file. It becomes available to every Source window of this session."
         actions={<button type="button" className="settings_button settings_primary" disabled={!canWrite || !upload.file || Boolean(busy)} onClick={handleUpload}>Upload rule</button>}
       >
-        {!canWrite ? <p className="settings_hint config_window_readonly_hint">You need config:write to upload or remove rules.</p> : null}
         <div className="config_card">
           <div className="config_card_grid">
             <Field icon={ICONS.file} label="Rule file (JSON)">
@@ -171,9 +176,10 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
               />
             </Field>
           </div>
-          <button type="button" className="libraries_link settings_link_button" onClick={onTemplate}>Get the latest rule template</button>
+          <button type="button" className="libraries_link settings_link_button" disabled={!canWrite} onClick={onTemplate}>Get the latest rule template</button>
         </div>
       </Block>
+      ) : null}
     </SettingsPage>
   );
 }

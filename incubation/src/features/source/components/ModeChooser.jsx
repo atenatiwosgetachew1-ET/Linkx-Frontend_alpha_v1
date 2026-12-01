@@ -36,24 +36,50 @@ function StepOptions({ icon, title, children }) {
 
 // Reopens on the window's current input (initialMode / initialConnectionType)
 // so Continue without changes keeps the existing connection.
-export function ModeChooser({ sourceSessionId, initialMode, initialConnectionType, defaults = null, capacity = null, onSelectMode, onOpenConfiguration, onSetUpConnection, onCopySession }) {
-  const [selectedInputMode, setSelectedInputMode] = useState(
-    initialMode === SOURCE_MODES.REALTIME ? SOURCE_MODES.REALTIME : SOURCE_MODES.BATCH,
-  );
-  const [selectedConnectionType, setSelectedConnectionType] = useState(() => {
-    if (initialMode === SOURCE_MODES.REALTIME) return 'broker';
-    return CONNECTION_TYPES.includes(initialConnectionType) ? initialConnectionType : 'upload';
+// `access` (lib/sourceAccess.js): only the modes and inputs this account can
+// take to the end are offered (owner's rule 2026-11-29). Without it (isolated
+// tests) every one is.
+const ALL_ALLOWED = { modes: { [SOURCE_MODES.BATCH]: true, [SOURCE_MODES.REALTIME]: true }, connections: { upload: true, storage: true, search: true, broker: true } };
+const allowedConnection = (access, mode, id) => (mode === SOURCE_MODES.REALTIME
+  ? id === 'broker' && access.modes[SOURCE_MODES.REALTIME]
+  : access.connections[id] !== false);
+
+export function ModeChooser({ sourceSessionId, initialMode, initialConnectionType, defaults = null, capacity = null, access = ALL_ALLOWED, onSelectMode, onOpenConfiguration, onSetUpConnection, onCopySession }) {
+  const allowedModes = [SOURCE_MODES.BATCH, SOURCE_MODES.REALTIME].filter((mode) => access.modes[mode]);
+  const firstConnection = (mode) => SOURCE_CONNECTIONS.find((option) => !option.disabled && allowedConnection(access, mode, option.id))?.id || '';
+  const [selectedInputMode, setSelectedInputMode] = useState(() => {
+    const wanted = initialMode === SOURCE_MODES.REALTIME ? SOURCE_MODES.REALTIME : SOURCE_MODES.BATCH;
+    return allowedModes.includes(wanted) ? wanted : (allowedModes[0] || wanted);
   });
-  const selectableConnections = SOURCE_CONNECTIONS.map((option) => ({
-    ...option,
-    disabled: option.disabled || (selectedInputMode === SOURCE_MODES.REALTIME && option.id !== 'broker'),
-  }));
+  const [selectedConnectionType, setSelectedConnectionType] = useState(() => {
+    const mode = allowedModes.includes(initialMode === SOURCE_MODES.REALTIME ? SOURCE_MODES.REALTIME : SOURCE_MODES.BATCH)
+      ? (initialMode === SOURCE_MODES.REALTIME ? SOURCE_MODES.REALTIME : SOURCE_MODES.BATCH)
+      : (allowedModes[0] || SOURCE_MODES.BATCH);
+    if (mode === SOURCE_MODES.REALTIME) return 'broker';
+    const wanted = CONNECTION_TYPES.includes(initialConnectionType) ? initialConnectionType : 'upload';
+    return allowedConnection(access, mode, wanted) ? wanted : firstConnection(mode);
+  });
+  // An input the account cannot finish is not shown; one that is not built
+  // yet (Coming soon) stays shown, disabled.
+  const selectableConnections = SOURCE_CONNECTIONS
+    .filter((option) => option.disabled || allowedConnection(access, SOURCE_MODES.BATCH, option.id) || (option.id === 'broker' && access.modes[SOURCE_MODES.REALTIME]))
+    .map((option) => ({
+      ...option,
+      disabled: option.disabled || !allowedConnection(access, selectedInputMode, option.id),
+    }));
+  const canContinue = access.modes[selectedInputMode] && allowedConnection(access, selectedInputMode, selectedConnectionType);
 
   const handleInputModeChange = (mode) => {
+    if (!access.modes[mode]) return;
     setSelectedInputMode(mode);
     if (mode === SOURCE_MODES.REALTIME) {
       setSelectedConnectionType('broker');
+    } else if (!allowedConnection(access, mode, selectedConnectionType)) {
+      setSelectedConnectionType(firstConnection(mode));
     }
+  };
+  const selectConnection = (id) => {
+    if (allowedConnection(access, selectedInputMode, id)) setSelectedConnectionType(id);
   };
 
   return (
@@ -74,8 +100,9 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
           connections={selectableConnections}
           inputMode={selectedInputMode}
           connectionType={selectedConnectionType}
+          modes={allowedModes}
           onInputMode={handleInputModeChange}
-          onConnection={setSelectedConnectionType}
+          onConnection={selectConnection}
           onOpenConfiguration={onOpenConfiguration}
           defaults={defaults}
           capacity={capacity}
@@ -91,6 +118,7 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
           </div>
           <StepOptions icon="mode" title="Choose input mode">
             <div className="source_window_mode_grid source_window_input_mode_grid" role="group" aria-label="Input mode">
+              {access.modes[SOURCE_MODES.BATCH] ? (
               <button
                 type="button"
                 className={selectedInputMode === SOURCE_MODES.BATCH ? 'is-selected' : ''}
@@ -103,6 +131,8 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
                   <small>Import, search, or load data in batches. Best for historical data.</small>
                 </span>
               </button>
+              ) : null}
+              {access.modes[SOURCE_MODES.REALTIME] ? (
               <button
                 type="button"
                 className={selectedInputMode === SOURCE_MODES.REALTIME ? 'is-selected' : ''}
@@ -115,6 +145,7 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
                   <small>Ingest events in real time from APIs, brokers, or streaming sources.</small>
                 </span>
               </button>
+              ) : null}
             </div>
           </StepOptions>
         </div>
@@ -134,7 +165,7 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
                   className={selectedConnectionType === option.id ? 'is-selected' : ''}
                   aria-pressed={selectedConnectionType === option.id}
                   disabled={option.disabled}
-                  onClick={() => setSelectedConnectionType(option.id)}
+                  onClick={() => selectConnection(option.id)}
                 >
                   <SourceModeIcon type={option.icon} />
                   <strong>{option.label}</strong>
@@ -176,7 +207,7 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
         </span>
         <div>
           {/* The first page: nothing to go back to. */}
-          <button type="button" onClick={() => onSelectMode(selectedInputMode, selectedConnectionType)}>Continue</button>
+          <button type="button" disabled={!canContinue} onClick={() => { if (canContinue) onSelectMode(selectedInputMode, selectedConnectionType); }}>Continue</button>
         </div>
       </footer>
     </div>

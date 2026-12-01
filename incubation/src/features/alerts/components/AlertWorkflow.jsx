@@ -13,7 +13,7 @@ import { SOURCE_PERMISSIONS } from '../../../auth/permissions.js';
 import { settingsRemark } from '../../../shared/runSettings.js';
 import { requestTaskFocus } from '../../tasks/lib/taskRegistry.js';
 import { useWorkspaceActions } from '../../../workspace/hooks/useWorkspace.js';
-import { WORKSPACE_CONTEXT_TABS, WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
+import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 
 // An STR alert's procedure in its Reports detail (analysis-results-plan
 // Phase 4; analyst decision 2026-11-19): where the alert stands (data,
@@ -120,7 +120,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
   };
   const openTask = () => {
     requestTaskFocus(taskId);
-    openWindow(WORKSPACE_WINDOW_TYPES.TASKS, { title: 'Tasks', contextTab: WORKSPACE_CONTEXT_TABS.OVERVIEW });
+    openWindow(WORKSPACE_WINDOW_TYPES.TASKS, { title: 'Tasks' });
   };
 
   const step1 = analysed ? 'done' : alert.response === RESPONSE.ANALYSING ? 'active' : analyseNote ? 'locked' : 'current';
@@ -234,11 +234,15 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
           </p>
         ) : null}
         <div className="reports_alert_actions">
-          <button type="button" className={`graph_customize_button${step2 === 'current' ? ' is-primary' : ''}`} disabled={analysing || !analysed || sent || busy === 'extracting'} title={waitNote || (!analysed ? 'Run the analysis first' : undefined)} onClick={extract}>
-            {busy === 'extracting'
-              ? <><ButtonIcon name="again" spin />Extracting…</>
-              : draft?.extractedAt ? <><ButtonIcon name="again" />Extract again</> : <><ButtonIcon name="extract" />Extract results</>}
-          </button>
+          {/* Once the feedback is sent the alert is locked: nothing to extract
+              again, so the button goes (2026-12-01); Result still shows what was sent. */}
+          {sent ? null : (
+            <button type="button" className={`graph_customize_button${step2 === 'current' ? ' is-primary' : ''}`} disabled={analysing || !analysed || busy === 'extracting'} title={waitNote || (!analysed ? 'Run the analysis first' : undefined)} onClick={extract}>
+              {busy === 'extracting'
+                ? <><ButtonIcon name="again" spin />Extracting…</>
+                : draft?.extractedAt ? <><ButtonIcon name="again" />Extract again</> : <><ButtonIcon name="extract" />Extract results</>}
+            </button>
+          )}
           {draft?.extractedAt ? (
             <button type="button" className="graph_customize_button reports_alert_result_button" aria-haspopup="dialog" disabled={analysing} title={waitNote} onClick={() => setResultsOpen(true)}><ButtonIcon name="result" />Result</button>
           ) : null}

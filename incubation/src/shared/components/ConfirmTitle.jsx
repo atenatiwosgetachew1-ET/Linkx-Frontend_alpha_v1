@@ -14,6 +14,7 @@ const ICONS = {
   running: { d: ['M3 12h4l3-8 4 16 3-8h4'], tone: 'warning' },
   save: { d: ['M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z', 'M17 21v-8H7v8', 'M7 3v5h8'] },
   session: { d: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', 'M12 7v5l3 2'] },
+  lock: { d: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z', 'M7 11V7a5 5 0 0 1 10 0v4'] },
 };
 
 // A confirmation's title with its icon. Unknown icons ask a question.

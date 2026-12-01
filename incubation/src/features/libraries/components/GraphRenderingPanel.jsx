@@ -204,9 +204,6 @@ export default function GraphRenderingPanel() {
               </p>
             </>
           ) : null}
-          {import.meta.env.DEV ? (
-            <a className="libraries_link" href="?graph-bench" target="_blank" rel="noopener noreferrer">Open the graph benchmark (developer build only)</a>
-          ) : null}
         </div>
       </Block>
 

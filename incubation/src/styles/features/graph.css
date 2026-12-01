@@ -604,6 +604,14 @@
 	font-weight: 600;
 }
 
+/* A tab in the theme's colour (its links carry none): the drawn one is
+   filled with the theme's call-to-action gradient. */
+.graph_relationship_tab.is-active.is-theme {
+	border-color: var(--graph-relationship-tab);
+	background: linear-gradient(var(--graph-relationship-tab-angle), var(--graph-relationship-tab-end), var(--graph-relationship-tab));
+	color: var(--graph-relationship-tab-text);
+}
+
 .graph_relationship_tab.is-active[style]::after {
 	display: none;
 }
@@ -2937,6 +2945,56 @@
 	flex: none;
 	color: var(--graph-muted-text);
 	font-style: italic;
+}
+
+/* A row's relationships, and whether the drawn tab shows it (2026-11-30):
+   beside the entity's name, at the right end of its line; the date and
+   details stay on the line below. */
+.graph_card_row_main .graph_card_row_body {
+	flex: 1 1 auto;
+}
+
+.graph_card_row_head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.graph_card_row_head .graph_card_row_name {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.graph_card_relationships {
+	display: inline-flex;
+	flex: 0 1 auto;
+	flex-wrap: nowrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 3px;
+	min-width: 0;
+	margin-left: auto;
+	overflow: hidden;
+}
+
+/* In the card's own tone (Pinned: the pinned accent; Merged & Grouped: the
+   row's, group or merged), as the card's other chips. */
+.graph_card_relationship {
+	--badge-tone: var(--row-color, var(--card-accent, var(--graph-accent)));
+	padding: 0 5px;
+	border: 1px solid color-mix(in srgb, var(--badge-tone) 45%, var(--graph-border));
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--badge-tone) 10%, transparent);
+	color: color-mix(in srgb, var(--badge-tone) 80%, var(--graph-text));
+	font-size: 9.5px;
+	font-weight: 600;
+	line-height: 14px;
+	white-space: nowrap;
+}
+
+.graph_card_row.is-outside .graph_card_row_name {
+	opacity: 0.75;
 }
 
 .graph_card_elsewhere {

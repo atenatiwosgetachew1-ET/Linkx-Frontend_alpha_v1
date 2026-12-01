@@ -579,6 +579,113 @@ export const applyElementFilters = (graph, view, filters) => {
   return { ...view, nodeIds, edgeIds, filtered: true };
 };
 
+// A link's relationship type, as the Service names it (rel_type), else
+// what else it carries; 'Unspecified' when nothing.
+export const linkRelationship = (attributes) => {
+  const value = attributes?.rel_type ?? attributes?.relationship ?? attributes?.type ?? attributes?.label;
+  return String(value == null ? '' : value).trim().slice(0, 128) || 'Unspecified';
+};
+const CSS_COLOUR = /^#[0-9a-f]{3,8}$|^rgba?\([\d\s.,%]+\)$/i;
+const colourOf = (value) => (typeof value === 'string' && CSS_COLOUR.test(value.trim()) ? value.trim() : undefined);
+// The relationship's colour pair as the Service sends it on each link
+// (bgcolor / textcolor, as its live relationship list), else the link's own.
+const linkColour = (attributes) => {
+  const color = attributes?.color;
+  return colourOf(attributes?.bgcolor) || colourOf(typeof color === 'string' ? color : color?.color);
+};
+
+// The relationships of a graph already loaded (evidence, a finished run, an
+// imported or restored graph): the tabs of a window that no live stream
+// feeds (owner's request 2026-11-30). Theme lines are the analyst's drawing,
+// not relationships. -> [{ type, count, bgcolor }], most links first.
+export const relationshipsOf = (graph) => {
+  const found = new Map();
+  graph.forEachEdge((key, attributes) => {
+    if (isThemeLineEdge(attributes)) return;
+    const type = linkRelationship(attributes);
+    const entry = found.get(type);
+    if (entry) {
+      entry.count += 1;
+      if (!entry.bgcolor) entry.bgcolor = linkColour(attributes);
+      if (!entry.textcolor) entry.textcolor = colourOf(attributes?.textcolor);
+    } else {
+      found.set(type, { type, count: 1, bgcolor: linkColour(attributes), textcolor: colourOf(attributes?.textcolor) });
+    }
+  });
+  return [...found.values()]
+    .map((entry) => (entry.textcolor ? entry : { type: entry.type, count: entry.count, bgcolor: entry.bgcolor }))
+    .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type));
+};
+
+// The entities one relationship joins, in the order the view takes them,
+// then the analyst's annotations: what the view is drawn from under that tab,
+// so the drawing limit counts among them (not among the whole graph). null
+// for All.
+// The order keeps links drawable under any limit (owner's report 2026-11-30:
+// a hub-and-spoke tab took 25 spokes without their hub and drew nothing):
+// the entity with most links of the type first, then outwards from it, its
+// best-linked neighbours first; every entity after the first of its group
+// joins one taken before it.
+export const relationshipNodes = (graph, relationship) => {
+  if (!relationship || relationship === '*') return null;
+  const neighbours = new Map();
+  const link = (a, b) => {
+    if (!neighbours.has(a)) neighbours.set(a, new Set());
+    neighbours.get(a).add(b);
+  };
+  graph.forEachEdge((key, attributes, source, target) => {
+    if (isThemeLineEdge(attributes) || linkRelationship(attributes) !== relationship) return;
+    link(source, target);
+    link(target, source);
+  });
+  const degree = (id) => neighbours.get(id)?.size || 0;
+  const byDegree = (a, b) => degree(b) - degree(a) || String(a).localeCompare(String(b));
+  const order = [];
+  const seen = new Set();
+  [...neighbours.keys()].sort(byDegree).forEach((seed) => {
+    if (seen.has(seed)) return;
+    seen.add(seed);
+    const queue = [seed];
+    for (let at = 0; at < queue.length; at += 1) {
+      const id = queue[at];
+      order.push(id);
+      [...neighbours.get(id)].sort(byDegree).forEach((next) => {
+        if (seen.has(next)) return;
+        seen.add(next);
+        queue.push(next);
+      });
+    }
+  });
+  graph.forEachNode((id, attributes) => { if (isAnnotation(attributes) && !seen.has(id)) order.push(id); });
+  return order;
+};
+
+// The view narrowed to one relationship, as a live stream's tab would load
+// it: its links and the entities they join. The analyst's annotations stay;
+// theme lines stay with them. Returns `view` itself for All ('*' or none).
+export const applyRelationshipFilter = (graph, view, relationship) => {
+  if (!relationship || relationship === '*') return view;
+  const joined = new Set();
+  const edgeIds = view.edgeIds.filter((edgeId) => {
+    if (!graph.hasEdge(edgeId)) return false;
+    const attributes = graph.getEdgeAttributes(edgeId);
+    if (isThemeLineEdge(attributes)) return true;
+    if (linkRelationship(attributes) !== relationship) return false;
+    joined.add(graph.source(edgeId));
+    joined.add(graph.target(edgeId));
+    return true;
+  });
+  const nodeIds = view.nodeIds.filter((id) => joined.has(id) || (graph.hasNode(id) && isAnnotation(graph.getNodeAttributes(id))));
+  const kept = new Set(nodeIds);
+  return {
+    ...view,
+    nodeIds,
+    // A theme line stays only while both of its ends do.
+    edgeIds: edgeIds.filter((edgeId) => kept.has(graph.source(edgeId)) && kept.has(graph.target(edgeId))),
+    filtered: true,
+  };
+};
+
 // The backend link analysis rules (the report's "System rule"; analyst
 // decision 2026-11-17) as the graph carries them: a relationship the
 // analysis made is labelled with its rule (FUND_FLOW, SMURFING, ...) and

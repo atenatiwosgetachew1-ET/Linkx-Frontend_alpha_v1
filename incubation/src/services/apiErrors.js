@@ -142,6 +142,11 @@ const CODE_MESSAGES = {
   unattended_limit: 'You already have a run that keeps going.',
   unattended_not_allowed: 'Only a batch run can keep going without you.',
   quick_limit: 'This is over the limits of a quick analysis.',
+  // B-59 (live 2026-12-01): a storage quick batch that cannot keep to the last hour.
+  no_time_column: 'This domain’s storage has no date column with a time of day, so it cannot be kept to the last hour. Use a Source window.',
+  no_files_in_window: 'No storage file was written in the last hour, so there is nothing to read.',
+  storage_unavailable: 'The storage could not be listed or read. Check it in a Source window, or try again later.',
+  no_storage: 'This session has no storage address. Set the storage in Configuration first.',
   no_data: 'The source has no data for this run.',
   rule_not_available: 'The rule is not available for this data.',
   required_field_removed: 'The fetch columns no longer hold a field the rules need.',
@@ -273,6 +278,18 @@ const USER_CODES = {
   username_taken: { text: 'That username is already taken.' },
   client_id_taken: { text: 'That client ID is already taken.' },
   self_lockout: { text: 'That would lock you out of your own account.' },
+  // Privileges by hand (B-57, live 2026-11-30).
+  grants_disabled: { text: 'The Service does not allow privileges by hand.' },
+  invalid_grants: { text: 'The privileges by hand were not sent in a form the Service accepts.', detail: true },
+  grant_not_grantable: { text: 'That privilege cannot be given or taken by hand.', detail: true },
+  grant_role_only: { text: 'That privilege comes with a role only.', detail: true },
+  grant_not_held: { text: 'Your account cannot give or take a privilege it does not hold.', detail: true },
+  grant_self: { text: 'You cannot change your own privileges.' },
+  grant_redundant: { text: 'The role already gives that privilege, or does not give the one taken away.', detail: true },
+  grant_requires: { text: 'An added privilege needs another one the account would not hold.', detail: true },
+  reason_required: { text: 'Each privilege added or taken away needs a reason.', detail: true },
+  invalid_expiry: { text: 'The end date is not accepted.', detail: true },
+  grants_on_role_change: { text: 'The level changes: say whether to keep or drop the privileges by hand.' },
 };
 
 export const getUserAdminErrorMessage = (input, fallback = 'The user could not be saved.') => {

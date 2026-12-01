@@ -357,7 +357,9 @@ export const preserveDomainRegistry = (prev, next) => {
 // What only an administrator (users:manage) may save (R2-18): keys named like
 // secrets, and the entity lists. Left out, the Service keeps its own.
 const ADMIN_KEYS = /password|secret|token|credential|authorization|x-api-key/i;
-const ADMIN_LISTS = ['trusted_entities', 'risk_entities', 'trusted_list', 'trusted_catalog'];
+// The Service's four entity lists (round 2: "the four entity lists"; the
+// configuration carries pep_entities and sanction_entities too), and older names.
+const ADMIN_LISTS = ['trusted_entities', 'risk_entities', 'pep_entities', 'sanction_entities', 'trusted_list', 'trusted_catalog'];
 export const withoutAdminKeys = (payload) => Object.fromEntries(Object.entries(payload).filter(([key]) => !ADMIN_KEYS.test(key) && !ADMIN_LISTS.includes(key)));
 
 export const buildConfigurationSavePayload = (configuration) => {

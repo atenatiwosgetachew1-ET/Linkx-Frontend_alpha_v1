@@ -763,6 +763,10 @@
   --central-analyze-btn-hover-text: var(--app-text);
   --central-config-review-bg: rgba(0, 0, 0, 0.03);
   --central-config-review-border: var(--disabled-border);
+  /* The folded values' badges (Quick analysis ▸ Session configuration). */
+  --central-config-badge-text: var(--central-home-title-color, var(--app-text));
+  --central-config-badge-border: var(--central-config-review-border);
+  --central-config-badge-bg: transparent;
   /* Run in Background & Cancel Buttons Identity Variables */
   --central-bg-btn-bg: color-mix(in srgb, var(--accent-strong) 8%, transparent);
   --central-bg-btn-text: var(--app-text);
@@ -1315,6 +1319,13 @@
   --graph-customize-dot-amber: #f59e0b;
   --graph-customize-dot-blue: #3b82f6;
   --graph-badge-text: #fff;
+  /* A relationship tab whose links carry no colour: every such tab the same,
+     in the theme's own call-to-action gradient (NBE Daylight: 250deg,
+     bronze #7F5523 to gold #AE874F). */
+  --graph-relationship-tab: var(--central-analyze-btn-gradient-bottom, var(--graph-accent));
+  --graph-relationship-tab-end: var(--central-analyze-btn-gradient-top, var(--graph-accent));
+  --graph-relationship-tab-angle: var(--central-analyze-btn-gradient-angle, 250deg);
+  --graph-relationship-tab-text: var(--linkx-cta-text, var(--graph-accent-button-text));
   --graph-dot-shade: #000;
   --graph-accent-button-text: #fff;
   --graph-accent-button-shade: #000;

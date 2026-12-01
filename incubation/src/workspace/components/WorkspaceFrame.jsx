@@ -11,7 +11,9 @@ import { useWorkspace } from '../hooks/useWorkspace.js';
 import { useCan } from '../../auth/useCan.js';
 import { useViewOnly } from '../../auth/useViewOnly.js';
 import { canUse, getVisibleLauncherItems, launcherItems, permissionText, windowPermission } from './launcherItems.js';
-import { closeSourceWindow } from '../../services/sourceApi.js';
+import { attachSourceWindow, closeSourceWindow, readSessionStatus } from '../../services/sourceApi.js';
+import { attachedSourceState, attachedSummary, freshSourceState } from '../lib/sourceAttach.js';
+import { useSourceWindowSweep } from '../hooks/useSourceWindowSweep.js';
 import { useSession } from '../../shared/session/useSession.js';
 import { disposeAllSourceRuntimes, disposeSourceRuntime } from '../../features/source/lib/sourceRuntime.js';
 import { bindStreamLogSocket, disposeAllStreamLogs, disposeStreamLog, peekStreamLogLines } from '../../features/source/lib/streamLogs.js';
@@ -66,8 +68,8 @@ import { openSourceSession } from '../lib/openSourceSession.js';
 import { isRememberingWorkspace, windowOutcome, workspaceOwnerKey } from '../lib/workspaceCopy.js';
 import TaskEvidenceDialog from '../../features/tasks/components/TaskEvidenceDialog.jsx';
 import { canSaveAsEvidence, saveRunAsEvidence } from '../../features/tasks/lib/saveEvidence.js';
-import { VIEW_ONLY_WINDOW_TYPES, WORKSPACE_CONTEXT_TABS, WORKSPACE_ORIENTATIONS, WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../state/workspaceTypes.js';
-import { getServiceRefusalMessage } from '../../services/apiErrors.js';
+import { VIEW_ONLY_WINDOW_TYPES, WORKSPACE_ORIENTATIONS, WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../state/workspaceTypes.js';
+import { getServiceRefusalCode, getServiceRefusalMessage } from '../../services/apiErrors.js';
 import { createLogger } from '../../shared/logger.js';
 import { useParentAlerts } from '../../features/alerts/hooks/useParentAlerts.js';
 import { useServerTasks } from '../../features/tasks/hooks/useServerTasks.js';
@@ -254,7 +256,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   const handleOpenWindow = useCallback((type, options) => openWindow(type, options), [openWindow]);
   const openTask = useCallback((taskId) => {
     if (taskId) requestTaskFocus(taskId);
-    openWindow(WORKSPACE_WINDOW_TYPES.TASKS, { title: 'Tasks', contextTab: WORKSPACE_CONTEXT_TABS.OVERVIEW });
+    openWindow(WORKSPACE_WINDOW_TYPES.TASKS, { title: 'Tasks' });
   }, [openWindow]);
 
   // Finished analyses are announced with a shortcut to their task. Failures
@@ -440,6 +442,69 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   }, [token, can, closeWindow, closeAndStop, requestConfirmation]);
   closeWithCheckRef.current = handleCloseWindow;
 
+  // Ctrl+Shift+` closes every window (owner, 2026-12-01), floating or
+  // docked, after one confirmation that says what would be lost. Running
+  // analyses go on in the background (Tasks follows them); everything else
+  // closes as it does one by one, without asking again.
+  const closeAllWindows = useCallback(async () => {
+    const open = windowsRef.current;
+    if (!open.length) return;
+    const running = open.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.SOURCE && token && getActiveTaskForWindow(item.id) && getActiveStream(item.id)).length;
+    const unsavedRuns = open.filter((item) => {
+      if (item.type !== WORKSPACE_WINDOW_TYPES.SOURCE || !token) return false;
+      const latest = getLatestTaskForWindow(item.id);
+      return canSaveAsEvidence(latest, can) && isRunGraphAvailable(latest, open) && !isRunGraphKept(latest);
+    }).length;
+    const unsavedAlerts = open.filter((item) => alertCloseWarning(item, open)).length;
+    const unsavedEvidence = open.filter((item) => evidenceCloseWarning(item)).length;
+    const changedGraphs = open.filter((item) => {
+      if (item.type !== WORKSPACE_WINDOW_TYPES.GRAPH || !hasGraphStore(item.id) || evidenceWindowState(item)) return false;
+      const { nodes, history } = getGraphStore(item.id).getSnapshot();
+      return nodes > 0 && (history.canUndo || item.metadata?.graphBlank === true);
+    }).length;
+    const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
+    const lost = [
+      running && `${plural(running, 'running analysis goes', 'running analyses go')} on in the background (follow ${running === 1 ? 'it' : 'them'} in Tasks)`,
+      unsavedRuns && `${plural(unsavedRuns, 'finished run', 'finished runs')} not saved as evidence will lose ${unsavedRuns === 1 ? 'its' : 'their'} graph`,
+      unsavedAlerts && `${plural(unsavedAlerts, 'alert window has', 'alert windows have')} adjustments not saved to the STR results`,
+      unsavedEvidence && `${plural(unsavedEvidence, 'evidence graph has', 'evidence graphs have')} changes not saved as a version`,
+      changedGraphs && `${plural(changedGraphs, 'graph has', 'graphs have')} changes not saved or exported`,
+    ].filter(Boolean);
+    const ok = await requestConfirmation({
+      title: `Close all ${plural(open.length, 'window', 'windows')}?`,
+      message: lost.length ? `${lost.join('. ')}.` : 'Nothing open would be lost.',
+      confirmText: 'Close all',
+      cancelText: 'Keep open',
+      icon: lost.length ? 'warning' : 'question',
+    });
+    if (!ok) return;
+    windowsRef.current.forEach((item) => {
+      if (item.type === WORKSPACE_WINDOW_TYPES.SOURCE) {
+        if (token && getActiveTaskForWindow(item.id) && getActiveStream(item.id)) closeAndKeepRunning(item);
+        else closeAndStop(item);
+        return;
+      }
+      if (item.type === WORKSPACE_WINDOW_TYPES.GRAPH) {
+        disposeGraphStore(item.id);
+        forgetLayoutOwner(item.id);
+        forgetGraphState(item.id);
+        forgetEvidenceWindow(item.id);
+      }
+      closeWindow(item.id);
+    });
+  }, [can, closeAndKeepRunning, closeAndStop, closeWindow, requestConfirmation, token]);
+  const closeAllRef = useRef(closeAllWindows);
+  closeAllRef.current = closeAllWindows;
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.code !== 'Backquote' || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat) return;
+      event.preventDefault();
+      closeAllRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const closePendingSave = () => {
     const targetWindow = pendingSave && windowsRef.current.find((windowItem) => windowItem.id === pendingSave.windowId);
     setPendingSave(null);
@@ -488,18 +553,16 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   useEffect(() => { if (!viewOnly) loadAnalystNote(noteOwner, latestApiFetch); }, [noteOwner, latestApiFetch, viewOnly]);
   const analystNote = useAnalystNote();
   useEffect(() => {
-    const onPageHide = (event) => {
+    const onPageHide = () => {
       // Runs are left to the Service: it stops one without a seat 2 minutes
       // after its owner's last browser is gone, so a reload, or another tab,
-      // keeps it (R2-19). Their sessions stay; the others are closed: ids are never reused, so
-      // nothing could open them again.
+      // keeps it (R2-19).
       rememberAwayRuns(ownerRef.current);
       releaseAllTaskSessions({ keepalive: true });
       flushAnalystNote();
-      if (event.persisted) return;
-      windowsRef.current.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.SOURCE && !getActiveStream(item.id)).forEach((item) => {
-        releaseSourceSessionRef.current(item, 'page_closed', { keepalive: true });
-      });
+      // Source windows are left open on the Service: a reload attaches them
+      // again with their work (B-54 round 4, owner 2026-11-30). What no page
+      // shows any more is closed after the next load (useSourceWindowSweep).
     };
     window.addEventListener('pagehide', onPageHide);
     return () => {
@@ -532,14 +595,36 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   }, [token]);
 
   /* ── The last workspace (lib/workspaceCopy.js) ──────────────────────── */
-  const { offer: lastWorkspace, answered: lastWorkspaceAnswered } = useWorkspaceCopy({ user, workspace, configuration });
+  const { offer: lastWorkspace, answered: lastWorkspaceAnswered, settled: lastWorkspaceSettled } = useWorkspaceCopy({ user, workspace, configuration, mainSessionId });
   const [restoring, setRestoring] = useState(false);
+  // Source windows no page shows any more are closed once the offer is
+  // settled (B-54 round 4 §4). Held: this tab's windows, and those of an offer
+  // it has not answered yet (other tabs ask before they close anything).
+  const lastWorkspaceRef = useRef(lastWorkspace);
+  lastWorkspaceRef.current = lastWorkspace;
+  useSourceWindowSweep({
+    apiFetch,
+    mainSessionId,
+    enabled: Boolean(token) && lastWorkspaceSettled && !restoring,
+    held: () => {
+      const offer = lastWorkspaceRef.current;
+      return [
+        ...windowsRef.current.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.SOURCE).map((item) => item.sourceSessionId),
+        ...(offer?.mainSessionId ? offer.windows.filter((item) => item.windowNumber).map((item) => `${item.windowNumber}_${offer.mainSessionId}`) : []),
+      ];
+    },
+  });
   const restoreLastWorkspace = async () => {
     if (restoring || !lastWorkspace) return;
     setRestoring(true);
     const ready = [];
     const missing = [];
+    const gone = [];
     let sessions = sessionUsage.available;
+    // Its Source windows belong to this main session: each is attached to the
+    // same Source session, with its work (B-54 round 4). Another main session
+    // (signed in again, or ended): they open new, as before.
+    const attachable = Boolean(mainSessionId) && lastWorkspace.mainSessionId === mainSessionId;
     for (const item of lastWorkspace.windows) {
       if (!canUse(can, windowPermission(item.type)) || (viewOnly && !VIEW_ONLY_WINDOW_TYPES.includes(item.type))) {
         missing.push('a window you have no permission for');
@@ -548,11 +633,23 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
           missing.push('a Source window (all analysis sessions are in use)');
           continue;
         }
+        if (attachable && item.windowNumber) {
+          try {
+            const attached = await attachSourceWindow(apiFetch, { sessionId: mainSessionId, windowId: item.windowNumber });
+            sessions -= 1;
+            ready.push({ ...item, backendWindowId: attached.windowId, parentSessionId: attached.parentSessionId, sourceSessionId: attached.sourceSessionId, attachedRun: attached.run });
+            continue;
+          } catch (error) {
+            // Gone (ended, closed, cleaned up): opened new, and said so. Any
+            // other refusal (a Service without attach): opened new, as before.
+            if (getServiceRefusalCode(error) === 'source_session_closed') gone.push(item.customTitle || 'a Source window');
+          }
+        }
         try {
           // In order: each takes a session of its own.
           const identity = await openSourceSession(apiFetch, mainSessionId);
           sessions -= 1;
-          ready.push({ ...item, backendWindowId: identity.windowId, parentSessionId: identity.parentSessionId, sourceSessionId: identity.sourceSessionId });
+          ready.push({ ...item, sourceState: freshSourceState(item.sourceState), backendWindowId: identity.windowId, parentSessionId: identity.parentSessionId, sourceSessionId: identity.sourceSessionId });
         } catch (error) {
           missing.push(`a Source window (${getServiceRefusalMessage(error) || 'its session could not be opened'})`);
         }
@@ -563,9 +660,24 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
           : item);
       }
     }
-    workspace.restoreWindows({ ...lastWorkspace, windows: ready });
+    // Attached windows show what the Service still holds for them.
+    const attachedItems = ready.filter((item) => item.attachedRun);
+    const status = attachedItems.length ? await readSessionStatus(apiFetch, mainSessionId).catch(() => null) : null;
+    const said = [];
+    const restoredWindows = ready.map((item) => {
+      if (!item.attachedRun) return item;
+      const entry = status?.sourceSessions.find((session) => session.id === item.sourceSessionId) || null;
+      const summary = attachedSummary(entry);
+      said.push(`${item.customTitle || 'Source window'}${summary ? ` (${summary})` : ''}${item.attachedRun === 'live' ? ': its analysis is still running, follow it in Tasks' : ''}`);
+      const rest = { ...item };
+      delete rest.attachedRun;
+      return { ...rest, sourceState: attachedSourceState(item.sourceState, entry) };
+    });
+    workspace.restoreWindows({ ...lastWorkspace, windows: restoredWindows });
     setRestoring(false);
     lastWorkspaceAnswered();
+    if (said.length) notify({ title: 'Source windows kept', message: `Back with their work on the Service: ${said.join('; ')}.`, level: 'success', source: 'Workspace' });
+    if (gone.length) notify({ title: 'Source window data gone', message: `The Service no longer held ${gone.join(', ')}: opened as new windows with their setup. Connect and build the dataframe again.`, level: 'warning', source: 'Workspace', durationMs: 15000 });
     if (missing.length) notify({ title: 'Workspace restored in part', message: `Not restored: ${missing.join('; ')}.`, level: 'warning', source: 'Workspace' });
   };
 
@@ -735,13 +847,11 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
       try {
         const identity = await openSourceSession(apiFetch, mainSessionId);
         workspace.openWindow(item.windowType, {
-          contextTab: item.contextTab,
           title: item.label,
           backendWindowId: identity.windowId,
           parentSessionId: identity.parentSessionId,
           sourceSessionId: identity.sourceSessionId,
         });
-        workspace.setContextTab(item.contextTab);
       } catch (error) {
         setSourceOpenError(error?.status === 403
           ? 'Not allowed to open a source window (sign-in expired or missing source:create). Refresh and try again.'
@@ -752,11 +862,11 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
       return;
     }
 
+    // The right panel keeps the tab the analyst chose (and the last
+    // workspace brings it back): opening a window does not change it.
     workspace.openWindow(item.windowType, {
-      contextTab: item.contextTab,
       title: item.label,
     });
-    workspace.setContextTab(item.contextTab);
   };
 
   return (

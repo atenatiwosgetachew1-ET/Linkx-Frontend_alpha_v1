@@ -86,6 +86,7 @@ import {
   toolStatusFromMessage,
   UPLOAD_STATUSES,
 } from '../lib/sourceModel.js';
+import { sourceAccess } from '../lib/sourceAccess.js';
 import {
   abortSourceRequests,
   getSecret,
@@ -128,6 +129,7 @@ import {
   rowsFinished,
 } from '../../tasks/lib/taskRegistry.js';
 import { ModeChooser } from './ModeChooser.jsx';
+import SourceGraphLink from './SourceGraphLink.jsx';
 import { SessionBadge, SourceWindowHeading, WorkflowTimeline } from './sourceUi.jsx';
 import { WorkflowBody } from './steps/WorkflowBody.jsx';
 import DataframeFilterDialog from './DataframeFilterDialog.jsx';
@@ -155,6 +157,9 @@ export default function SourceWindowBody({ windowItem }) {
     () => getStreamLogLines(windowItem.id),
   );
   const can = useCan();
+  // What this account may do here (lib/sourceAccess.js): the start page offers
+  // only paths it can finish; actions it may not take are withheld below.
+  const access = sourceAccess(can);
   const [validationMessage, setValidationMessage] = useState('');
   // Dataframe ▸ Filter dataframe… open (analyst decision 2026-11-19).
   const [filterOpen, setFilterOpen] = useState(false);
@@ -417,14 +422,25 @@ export default function SourceWindowBody({ windowItem }) {
   // results; while live the left button becomes Terminate instead of Back.
   const isStreamDone = [STREAM_STATUSES.TERMINATED, STREAM_STATUSES.COMPLETED].includes(modeState.streamStatus);
   const hasStreamRun = isStreamStep && (isStreamRunning || isStreamTerminating || isStreamDone);
+  // Restart (owner, 2026-12-01): a terminated stream runs again from the stream
+  // page, on the dataframe still on screen; the same checks as Back ▸ Analyze.
+  const isStreamTerminated = isStreamStep && modeState.streamStatus === STREAM_STATUSES.TERMINATED;
+  const restartBlockedHint = !isStreamTerminated ? ''
+    : !access.canRun ? 'Your account cannot run analyses.'
+      : modeState.dataframeStatus !== DATAFRAME_STATUSES.READY ? 'The dataframe is no longer valid: go back to make it again.'
+        : otherDomainOf(modeState) ? dataframeNoticeOf(modeState)
+          : !canStream(modeState) ? 'Go back to choose what the run does.'
+            : '';
   const continueButtonLabel = isPreparing
     ? modeState.preparing
     : isStreamStep
       ? (hasStreamRun ? 'Show task' : runActionLabel)
       : isDataframeStep ? runActionLabel : 'Continue';
+  // Also off without the permission the step needs (analysis:run to analyse,
+  // batch:query for a dataframe): the start page already keeps such paths out.
   const primaryActionDisabled = isPreparing || (isStreamStep
-    ? !hasStreamRun && (!canStream(modeState) || modeState.dataframeStatus !== DATAFRAME_STATUSES.READY || Boolean(otherDomainOf(modeState)))
-    : !canContinueWorkflow || (isDataframeStep && Boolean(otherDomainOf(modeState))));
+    ? !hasStreamRun && (!access.canRun || !canStream(modeState) || modeState.dataframeStatus !== DATAFRAME_STATUSES.READY || Boolean(otherDomainOf(modeState)))
+    : !canContinueWorkflow || (isDataframeStep && (!access.canQuery || Boolean(otherDomainOf(modeState)))));
   const footerMessage = isStreamStep
     ? modeState.streamStatus === STREAM_STATUSES.STARTING
       ? 'The ingestion job is queued on the Service. The live log appears once it starts.'
@@ -435,7 +451,7 @@ export default function SourceWindowBody({ windowItem }) {
           : modeState.streamStatus === STREAM_STATUSES.COMPLETED
             ? 'Ingestion completed. Show the results, download the log, or go back to run it again.'
             : modeState.streamStatus === STREAM_STATUSES.TERMINATED
-              ? 'Streaming was terminated. Download the log, show the results, or go back to run it again.'
+              ? 'Streaming was terminated. Restart it, download the log, show the results, or go back to change it.'
             : modeState.streamStatus === STREAM_STATUSES.FAILED
               ? 'The stream could not start. Check the details in the log and try again.'
               : 'Ready to start. Run the analysis to begin streaming.'
@@ -1824,6 +1840,7 @@ export default function SourceWindowBody({ windowItem }) {
           onSetUpConnection={openConnectionSettings}
           defaults={sourceDefaults}
           capacity={<SourceCapacity />}
+          access={access}
           onCopySession={copySessionId}
         />
       </div>
@@ -1843,7 +1860,7 @@ export default function SourceWindowBody({ windowItem }) {
               { label: 'Step ' + (Math.max(activeStepIndex, 0) + 1) + ' of ' + workflowSteps.length, tone: 'muted' },
             ]}
           >
-            <SessionBadge sessionId={normalizeWindowSessionId(windowItem)} onCopySession={copySessionId} />
+            <SessionBadge sessionId={normalizeWindowSessionId(windowItem)} onCopySession={copySessionId} graphLink={<SourceGraphLink windowId={windowItem.id} />} />
           </SourceWindowHeading>
         </header>
         <div className={'source_window_workflow_shell' + (SOURCE_FLOW ? ' source_window_flow is-steps' : '')}>
@@ -1873,7 +1890,15 @@ export default function SourceWindowBody({ windowItem }) {
           toolValidationMessage={toolValidationMessage}
           toolOptions={sourceDefaults.tool.options}
           defaults={sourceDefaults}
-          handlers={{ onSourceAction: handleSourceAction, onToolAction: handleToolAction, onStorageSearch: runStorageSearch, onElasticSearch: runElasticSearch, onSwitchDomain: switchDomain }}
+          // A connect / disconnect the account may not do is withheld: its
+          // button is not shown (and disabled where it is).
+          handlers={{
+            onSourceAction: (modeState.sourceStatus === SOURCE_STATUSES.CONNECTED ? access.canDisconnect : access.canConnect) ? handleSourceAction : null,
+            onToolAction: (modeState.toolStatus === TOOL_STATUSES.CONNECTED ? access.canDisconnect : access.canConnect) ? handleToolAction : null,
+            onStorageSearch: runStorageSearch,
+            onElasticSearch: runElasticSearch,
+            onSwitchDomain: access.canSwitchDomain ? switchDomain : null,
+          }}
           sessionId={normalizeWindowSessionId(windowItem)}
           streamLogLines={streamLogLines}
           dataframeNotice={dataframeNoticeOf(modeState)}
@@ -1943,12 +1968,22 @@ export default function SourceWindowBody({ windowItem }) {
               </span>
             )}
             {isStreamStep && (isStreamRunning || isStreamTerminating) ? (
-              <button type="button" className="source_window_terminate_btn" disabled={isStreamTerminating} onClick={terminateStream}>
+              <button type="button" className="source_window_terminate_btn" disabled={isStreamTerminating || !access.canRun} onClick={terminateStream}>
                 {isStreamTerminating ? 'Terminating…' : 'Terminate'}
               </button>
             ) : (
               <button type="button" disabled={isPreparing} onClick={goBackInWorkflow}>Back</button>
             )}
+            {isStreamTerminated ? (
+              <span
+                className={restartBlockedHint ? 'source_window_continue_wrap linkx_tooltip_anchor' : 'source_window_continue_wrap'}
+                data-tooltip={restartBlockedHint || undefined}
+              >
+                <button type="button" className="source_window_restart_btn" disabled={isPreparing || Boolean(restartBlockedHint)} onClick={startStream}>
+                  Restart
+                </button>
+              </span>
+            ) : null}
             <span
               className={continueBlockedHint ? 'source_window_continue_wrap linkx_tooltip_anchor' : 'source_window_continue_wrap'}
               data-tooltip={continueBlockedHint || undefined}

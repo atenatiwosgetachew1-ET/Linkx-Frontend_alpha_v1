@@ -16,20 +16,23 @@ const hasNodes = (windowId) => hasGraphStore(windowId) && getGraphStore(windowId
 // - A new tab or a sign-in offers the user's last one, unless another tab of
 //   theirs is using it; that tab then keeps the user's copy, and this one
 //   takes over when it closes.
-// -> { offer (the copy, or null), answered() }.
+// -> { offer (the copy, or null), answered(), settled }. settled: no offer
+// is waiting any more (none came, or it was answered).
 // configuration: the session's, to tell its defaults from the analyst's values.
-export function useWorkspaceCopy({ user, workspace, configuration }) {
+// mainSessionId: kept with the copy, so its Source windows can be attached.
+export function useWorkspaceCopy({ user, workspace, configuration, mainSessionId = '' }) {
   const owner = workspaceOwnerKey(user);
   const [offer, setOffer] = useState(null);
+  const [settled, setSettled] = useState(false);
   const writingRef = useRef(false); // the offer was answered, or there was none
   const mainRef = useRef(false); // no other tab keeps the user's copy
-  const latestRef = useRef({ workspace, configuration });
-  latestRef.current = { workspace, configuration };
+  const latestRef = useRef({ workspace, configuration, mainSessionId });
+  latestRef.current = { workspace, configuration, mainSessionId };
 
   const save = useCallback(() => {
     if (!writingRef.current) return;
-    const { workspace: current, configuration: settings } = latestRef.current;
-    const copy = buildWorkspaceCopy(current, { hasNodes, sourceDefaults: resolveSourceDefaults(settings) });
+    const { workspace: current, configuration: settings, mainSessionId: main } = latestRef.current;
+    const copy = buildWorkspaceCopy(current, { hasNodes, sourceDefaults: resolveSourceDefaults(settings), mainSessionId: main });
     writeTabCopy(owner, copy);
     if (mainRef.current) writeWorkspaceCopy(owner, copy);
   }, [owner]);
@@ -39,12 +42,16 @@ export function useWorkspaceCopy({ user, workspace, configuration }) {
     let timer = null;
     writingRef.current = false;
     mainRef.current = false;
+    setSettled(false);
     const begin = (isMain) => {
       timer = null;
       mainRef.current = isMain;
       const copy = readTabCopy(owner) || (isMain ? readWorkspaceCopy(owner) : null);
       if (copy) setOffer(copy);
-      else writingRef.current = true;
+      else {
+        writingRef.current = true;
+        setSettled(true);
+      }
     };
     if (typeof BroadcastChannel !== 'function') {
       begin(true);
@@ -80,16 +87,17 @@ export function useWorkspaceCopy({ user, workspace, configuration }) {
   useEffect(() => {
     const timer = setTimeout(save, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [save, windows, activeWindowId, orientation, contextTab]);
+  }, [save, windows, activeWindowId, orientation, contextTab, mainSessionId]);
 
   // Restored, or started fresh (which forgets the copy).
   const answered = useCallback(() => {
     setOffer(null);
+    setSettled(true);
     writingRef.current = true;
     writeTabCopy(owner, null);
     if (mainRef.current) removeWorkspaceCopy(owner);
     save();
   }, [owner, save]);
 
-  return { offer, answered };
+  return { offer, answered, settled };
 }

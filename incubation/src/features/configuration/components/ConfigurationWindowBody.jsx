@@ -557,7 +557,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
       />
     );
   } else if (activeTab === 'tools') {
-    content = <ToolsPanel draft={draft} onChange={handleChange} canWrite={canWrite} />;
+    content = <ToolsPanel draft={draft} onChange={handleChange} canWrite={canWrite} canEditSecrets={canManageUsers} />;
   } else if (activeTab === 'rules') {
     content = (
       <RulesPanel

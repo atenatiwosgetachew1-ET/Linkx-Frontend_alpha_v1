@@ -135,8 +135,9 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
               title={storageUsesDefault
                 ? 'Not used: "Use Default" keeps the session domain. Untick it to pick another domain here.'
                 : (defaults.storage.path ? `Searches ${defaults.storage.path}` : undefined)}
-              disabled={storageUsesDefault || storageBusy || storageConnected || domains.length < 2}
-              onChange={(event) => onSwitchDomain(event.target.value)}
+              // Without the right to switch the domain: the one in use, not offered.
+              disabled={storageUsesDefault || storageBusy || storageConnected || domains.length < 2 || !onSwitchDomain}
+              onChange={(event) => onSwitchDomain?.(event.target.value)}
             >
               {!domains.some((item) => item.key === defaults.domain) ? (
                 <option value={defaults.domain}>{formatDomainOption(defaults.domain, defaults.storage.path)}</option>
@@ -146,14 +147,16 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
               ))}
             </select>
           </Field>
-          <button
-            type="button"
-            className="source_window_storage_connect_button"
-            disabled={storageBusy || searching || loadingMore}
-            onClick={onSourceAction}
-          >
-            {storageConnected ? 'Disconnect' : storageBusy ? displaySourceMessage(state.sourceStatus) : 'Connect'}
-          </button>
+          {onSourceAction ? (
+            <button
+              type="button"
+              className="source_window_storage_connect_button"
+              disabled={storageBusy || searching || loadingMore || !onSourceAction}
+              onClick={onSourceAction}
+            >
+              {storageConnected ? 'Disconnect' : storageBusy ? displaySourceMessage(state.sourceStatus) : 'Connect'}
+            </button>
+          ) : null}
         </div>
 
         <ResultList

@@ -39,7 +39,7 @@ import { WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../../../workspace/
 
 import { READ_ONLY_BLOCKED, READ_ONLY_HINT, allPairsLinked, contextMenuItems } from '../lib/graphContextMenu.js';
 import {
-  ALL_PATHS_LIMITS, ELEMENT_TYPES, PATH_MODES, applyElementFilters, degreeEncoding, detectCommunities, scoreEncoding,
+  ALL_PATHS_LIMITS, ELEMENT_TYPES, PATH_MODES, applyElementFilters, applyRelationshipFilter, isThemeLineEdge, linkRelationship, relationshipNodes, relationshipsOf, degreeEncoding, detectCommunities, scoreEncoding,
   findAllSimplePaths, findCutPoints, findShortestPath, inferNodeKeys, nodeColor, paletteColor, pathModeOf,
   propertyEncoding, separateCommunities,
 } from '../lib/graphAnalysis.js';
@@ -265,7 +265,46 @@ export default function GraphWindowBody({ windowItem }) {
   // limit or search starts from the plain view again (production applyLimit
   // rebuilds VISIBLE_STATE). A new cap does not: while there are edits, the
   // plain view keeps the size they were made on.
-  const viewKey = useMemo(() => viewKeyOf(settings.limit, search), [settings.limit, search]);
+  // A window no live stream feeds (evidence, a finished or terminated run,
+  // an imported or restored graph) takes its relationship tabs from the
+  // links it holds, and a tab narrows the view here, without the Service
+  // (owner's request 2026-11-30). A linked window asks the Service instead.
+  const liveTabs = source.kind === 'session';
+  const localRelationships = useMemo(
+    () => (liveTabs ? [] : relationshipsOf(store.graph())),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [liveTabs, store, snapshot.version],
+  );
+  const localRelationship = !liveTabs && localRelationships.some((item) => item.type === metadata.graphLocalRelationship)
+    ? metadata.graphLocalRelationship
+    : '*';
+  // Under a tab the view is drawn from that relationship's entities, so the
+  // drawing limit counts among them (owner's report 2026-11-30: a type
+  // beyond the first 25 nodes drew nothing).
+  const relationshipScope = useMemo(
+    () => relationshipNodes(store.graph(), localRelationship),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store, snapshot.version, localRelationship],
+  );
+  const pickLocalRelationship = useCallback((type) => {
+    updateWindowMetadata(windowId, { metadata: { graphLocalRelationship: type === '*' ? null : type } });
+  }, [updateWindowMetadata, windowId]);
+  // The relationships an entity's links belong to (Merged & Grouped and
+  // Pinned Evidence rows say them, owner's request 2026-11-30).
+  const nodeRelationships = useCallback((id) => {
+    const graph = store.graph();
+    if (!graph.hasNode(id)) return [];
+    const found = new Set();
+    graph.forEachEdge(id, (key, attributes) => { if (!isThemeLineEdge(attributes)) found.add(linkRelationship(attributes)); });
+    return [...found].sort();
+  }, [store]);
+  // Outside the drawn tab: the tab cannot show it.
+  const outsideTab = useCallback((relationships) => localRelationship !== '*' && !relationships.includes(localRelationship), [localRelationship]);
+  // Each tab is a view of its own: its expand / collapse edits stay with it.
+  const viewKey = useMemo(
+    () => `${viewKeyOf(settings.limit, search)}${localRelationship === '*' ? '' : `|relationship:${localRelationship}`}`,
+    [settings.limit, search, localRelationship],
+  );
   const plainCap = Math.min(cap, store.editedCap(viewKey) ?? cap);
   const heldBack = !capped && plainCap < Math.min(requested, cap);
   useLayoutEffect(() => store.setDrawingCap(plainCap), [store, plainCap]);
@@ -276,16 +315,17 @@ export default function GraphWindowBody({ windowItem }) {
   // Window state kept in the store, applied after the other filters.
   const [timeline, setTimeline] = useWindowUiState(store, 'timeline', { collapsed: true, key: '', from: null, to: null, hideUndated: false, speed: 0.5, slice: 'auto', autoReset: true, autoplay: false, playing: false });
   const baseView = useMemo(
-    () => applyElementFilters(store.graph(), store.applyVisibility(store.searchView({
+    () => applyRelationshipFilter(store.graph(), applyElementFilters(store.graph(), store.applyVisibility(store.searchView({
       ...settings.limit,
       max: settings.limit.min + Math.min(requested, plainCap),
       keyword: search?.keyword || '',
       includeLinked: Boolean(search?.includeLinked),
       keys: Array.isArray(search?.keys) ? search.keys : [],
-    }), viewKey, cap), elementFilters),
+      only: relationshipScope,
+    }), viewKey, cap), elementFilters), localRelationship),
     // `snapshot.version` changes whenever the data (or an edit) changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [store, snapshot.version, settings.limit, cap, plainCap, requested, search, viewKey, elementFilters],
+    [store, snapshot.version, settings.limit, cap, plainCap, requested, search, viewKey, elementFilters, localRelationship, relationshipScope],
   );
   // The timeline's applied period, shown as a title top-left of the canvas.
   const [timelinePeriod, setTimelinePeriod] = useState('');
@@ -620,20 +660,23 @@ export default function GraphWindowBody({ windowItem }) {
       if (node.isGroup) {
         const members = Array.isArray(node.members) ? node.members : [];
         const names = members.map((member) => (member.label != null && String(member.label).trim() ? String(member.label) : String(member.id)));
+        const relationships = nodeRelationships(id);
         cards.push({
           key: `group:${id}`, id, kind: 'group', name, count: `${members.length} members`, detail: names.join(', '), hidden: !visible.has(id),
+          relationships, outside: outsideTab(relationships),
           // Its inside, listed under it in the open card.
           members: members.map((member, index) => ({ id: String(member.id ?? index), name: names[index], type: nodeTypeOf(member) })),
         });
       } else {
         const count = Number(node.merge_count) || node.merged_from.length + 1;
-        cards.push({ key: `merged:${id}`, id, kind: 'merged', name, count: `${count} nodes merged`, detail: `Merged from ${node.merged_from.join(', ')}`, hidden: !visible.has(id) });
+        const relationships = nodeRelationships(id);
+        cards.push({ key: `merged:${id}`, id, kind: 'merged', name, count: `${count} nodes merged`, detail: `Merged from ${node.merged_from.join(', ')}`, hidden: !visible.has(id), relationships, outside: outsideTab(relationships) });
       }
     });
     return cards;
     // The graph changes with the store version.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store, snapshot.version, view.nodeIds, recheckTick]);
+  }, [store, snapshot.version, view.nodeIds, recheckTick, nodeRelationships, outsideTab]);
   useEffect(() => {
     const status = snapshot.status;
     if (status.state !== 'ready' || !snapshot.nodes || COMBINED_AUTO_OPENED.has(status)) return;
@@ -1261,21 +1304,52 @@ export default function GraphWindowBody({ windowItem }) {
     const visible = new Set(view.nodeIds);
     return pinnedHere.map((item) => {
       if (item.type === 'node') {
-        return { key: `node:${item.id}`, item, kind: 'node', name: alertNodeName(graph, item.id), detail: `${formatPinnedAt(item.pinnedAt)}${item.runRemark ? ` · ${item.runRemark.split('.')[0]}` : ''}`, hidden: !visible.has(item.id) };
+        const relationships = nodeRelationships(item.id);
+        return { key: `node:${item.id}`, item, kind: 'node', name: alertNodeName(graph, item.id), detail: `${formatPinnedAt(item.pinnedAt)}${item.runRemark ? ` · ${item.runRemark.split('.')[0]}` : ''}`, hidden: !visible.has(item.id), relationships, outside: outsideTab(relationships) };
       }
       const key = edgeKeyForPinned(graph, item.id);
       const [from, to] = [graph.source(key), graph.target(key)];
-      const relation = graph.getEdgeAttribute(key, 'label');
+      const relationships = [linkRelationship(graph.getEdgeAttributes(key))];
       return {
         key: `edge:${item.id}`,
         item,
         kind: 'edge',
         name: alertNodeName(graph, from),
-        detail: `→ ${alertNodeName(graph, to)}${relation ? ` · ${relation}` : ''}`,
+        detail: `→ ${alertNodeName(graph, to)}`,
         hidden: !visible.has(from) || !visible.has(to),
+        relationships,
+        outside: outsideTab(relationships),
       };
     });
-  }, [pinnedHere, store, view.nodeIds]);
+  }, [pinnedHere, store, view.nodeIds, nodeRelationships, outsideTab]);
+
+  // A row outside the drawn relationship tab: the window goes to All, where
+  // every entity is, and shows it there once All is drawn (owner's request
+  // 2026-11-30). { kind: 'node', id } | { kind: 'pinned', item } | { kind: 'pinnedAll' }
+  const [pendingFocus, setPendingFocus] = useState(null);
+  const viaAll = useCallback((outside, request) => {
+    if (!outside) return false;
+    setPendingFocus(request);
+    pickLocalRelationship('*');
+    return true;
+  }, [pickLocalRelationship]);
+  const focusCombined = useCallback((id) => {
+    if (!viaAll(outsideTab(nodeRelationships(id)), { kind: 'node', id })) focusNode(id);
+  }, [focusNode, nodeRelationships, outsideTab, viaAll]);
+  const focusPinnedCard = useCallback((item) => {
+    const card = pinnedCards.find((entry) => entry.item === item);
+    if (!viaAll(Boolean(card?.outside), { kind: 'pinned', item })) focusPinned(item);
+  }, [focusPinned, pinnedCards, viaAll]);
+  const showPinnedCards = useCallback(() => {
+    if (!viaAll(pinnedCards.some((entry) => entry.outside), { kind: 'pinnedAll' })) showPinnedEvidence();
+  }, [pinnedCards, showPinnedEvidence, viaAll]);
+  useEffect(() => {
+    if (!pendingFocus || localRelationship !== '*') return;
+    setPendingFocus(null);
+    if (pendingFocus.kind === 'node') focusNode(pendingFocus.id);
+    else if (pendingFocus.kind === 'pinned') focusPinned(pendingFocus.item);
+    else showPinnedEvidence();
+  }, [focusNode, focusPinned, localRelationship, pendingFocus, showPinnedEvidence]);
 
   // Production cleared at once; the list is shared by every graph on the
   // device, so this asks first.
@@ -1357,7 +1431,8 @@ export default function GraphWindowBody({ windowItem }) {
     }
     const filters = savedElementFilters(saved);
     updateWindowMetadata(windowId, {
-      metadata: { graphSettings: next, graphSearch: null, ...(filters ? { graphElementFilters: filters } : {}) },
+      // A saved view is of the whole graph: back to All.
+      metadata: { graphSettings: next, graphSearch: null, graphLocalRelationship: null, ...(filters ? { graphElementFilters: filters } : {}) },
     });
     // Once the view is drawn: camera and selection.
     requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -2641,10 +2716,17 @@ export default function GraphWindowBody({ windowItem }) {
             busy={busy}
             onPick={fetchRelationship}
           />
+        ) : hasData && localRelationships.length ? (
+          <GraphRelationshipTabs
+            relationships={localRelationships}
+            active={localRelationship}
+            onPick={pickLocalRelationship}
+          />
         ) : null}
         <div className="graph_window_stage">
           <GraphCanvas
             ref={canvasRef}
+            fitKey={localRelationship}
             windowId={windowId}
             store={store}
             view={view}
@@ -2720,7 +2802,7 @@ export default function GraphWindowBody({ windowItem }) {
                 onResized={(size) => store.setUi('combinedSize', size)}
                 collapsed={combinedPanel.collapsed}
                 onToggleCollapsed={() => setCombinedPanel((current) => ({ ...current, collapsed: !current.collapsed }))}
-                onFocus={focusNode}
+                onFocus={focusCombined}
                 onUngroup={(id) => runEditAction('ungroup', { id, selection: [id] })}
                 onRefresh={recheckCards}
                 front={frontCard === 'combined'}
@@ -2738,9 +2820,9 @@ export default function GraphWindowBody({ windowItem }) {
                 onResized={(size) => store.setUi('pinnedSize', size)}
                 collapsed={pinnedPanel.collapsed}
                 onToggleCollapsed={() => setPinnedPanel((current) => ({ ...current, collapsed: !current.collapsed }))}
-                onFocus={focusPinned}
+                onFocus={focusPinnedCard}
                 onUnpin={(item) => unpinEvidence([item])}
-                onShowAll={showPinnedEvidence}
+                onShowAll={showPinnedCards}
                 onRefresh={recheckCards}
                 front={frontCard === 'pinned'}
                 onActivate={() => setFrontCard('pinned')}

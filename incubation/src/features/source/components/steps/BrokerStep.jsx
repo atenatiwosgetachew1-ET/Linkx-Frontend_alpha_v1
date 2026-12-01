@@ -78,9 +78,11 @@ export function BrokerStep({ mode, state, windowId, toolOptions, validationMessa
               />
             </Field>
           )}
-          <button type="button" disabled={sourceDisabled} onClick={onSourceAction}>
-            {sourceConnected ? 'Disconnect' : isSourceBusy(state) ? displaySourceMessage(state.sourceStatus) : 'Connect'}
-          </button>
+          {onSourceAction ? (
+            <button type="button" disabled={sourceDisabled || !onSourceAction} onClick={onSourceAction}>
+              {sourceConnected ? 'Disconnect' : isSourceBusy(state) ? displaySourceMessage(state.sourceStatus) : 'Connect'}
+            </button>
+          ) : null}
         </div>
 
         {validationMessage && <p className="source_window_validation" role="status">{validationMessage}</p>}

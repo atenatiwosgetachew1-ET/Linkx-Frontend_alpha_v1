@@ -107,9 +107,11 @@ export function BrokerFlowStep({ state, defaults, windowId, validationMessage, t
               />
             </Field>
           ) : null}
-          <button type="button" className="source_window_storage_connect_button" disabled={disabled} onClick={onSourceAction}>
-            {connected ? 'Disconnect' : busy ? displaySourceMessage(state.sourceStatus) : 'Connect'}
-          </button>
+          {onSourceAction ? (
+            <button type="button" className="source_window_storage_connect_button" disabled={disabled || !onSourceAction} onClick={onSourceAction}>
+              {connected ? 'Disconnect' : busy ? displaySourceMessage(state.sourceStatus) : 'Connect'}
+            </button>
+          ) : null}
         </div>
 
         <div className="source_window_flow_results">

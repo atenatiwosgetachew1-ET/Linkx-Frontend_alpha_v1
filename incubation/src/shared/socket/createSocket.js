@@ -5,6 +5,8 @@ import { io } from 'socket.io-client';
 // socket must use the page origin with a prefixed engine path — passing
 // '/backend' straight to io() would be treated as a namespace.
 export const createBackendSocket = (apiUrl, token) => {
+  // The demo Service's quiet socket (dev server, `?demo`).
+  if (import.meta.env.DEV && typeof window !== 'undefined' && window.__LINKX_DEMO_SOCKET__) return window.__LINKX_DEMO_SOCKET__();
   const base = String(apiUrl || '').trim().replace(/\/$/, '');
   const options = {
     auth: token ? { token } : {},

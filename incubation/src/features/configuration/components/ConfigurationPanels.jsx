@@ -113,7 +113,7 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
                 role="radio"
                 aria-checked={key === activeDomain}
                 className={`config_system_domain${key === activeDomain ? ' is-on' : ''}${ready ? '' : ' is-unready'}`}
-                disabled={isSwitchingDomain}
+                disabled={isSwitchingDomain || !canSwitchDomain}
                 title={ready ? 'Ready' : 'Unconfigured'}
                 onClick={() => { if (key !== activeDomain) onSwitchDomain(key); }}
               >
@@ -131,7 +131,7 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
           account that may change them (config:write) only. */}
       {canWrite ? (
       <>
-      <fieldset className="config_window_write_gate">
+      <fieldset className="config_window_write_gate" disabled={!canWrite}>
         <Block
           title="Session timeout policy"
           description={`The organisation’s limits: each user may choose shorter times for themselves in Settings ▸ Preferences. Saved to the Service session policy. Source: ${idlePolicyMeta?.source || 'session'}.`}
@@ -141,7 +141,7 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
               <label key={name} className="config_system_timeout">
                 <span className="config_system_timeout_label">{label}<InfoTip text={info} /></span>
                 <span className="config_system_timeout_value">
-                  <DraftInput name={name} type="number" min={min} max={max} aria-label={`${label} (min)`} value={minutes(idleSettings?.[name], min)} disabled={!canEditPolicy(field)} onCommit={updateMinutes} />
+                  <DraftInput name={name} type="number" min={min} max={max} aria-label={`${label} (min)`} value={minutes(idleSettings?.[name], min)} disabled={!canWrite || !canEditPolicy(field)} onCommit={updateMinutes} />
                   <small>min</small>
                 </span>
               </label>
@@ -153,7 +153,7 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
               title="Require re-auth after lock"
               description="Ask for the password again to unlock the session."
               checked={idleSettings?.lockRequiresReauth !== false}
-              disabled={!canEditPolicy('lock_requires_reauth')}
+              disabled={!canWrite || !canEditPolicy('lock_requires_reauth')}
               onChange={(checked) => onIdleSettingsChange((previous) => ({ ...previous, lockRequiresReauth: checked }))}
             />
           </div>
@@ -163,7 +163,7 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
 
         <Block title="Services" description="Saved with the configuration.">
           <div className="settings_options" role="group" aria-label="Services">
-            {services.map((service) => <Option key={service.title} {...service} />)}
+            {services.map((service) => <Option key={service.title} {...service} disabled={!canWrite} />)}
           </div>
         </Block>
       </fieldset>
@@ -249,7 +249,7 @@ export function ConnectionsPanel({ draft, onChange, canWrite, columns = null }) 
         </Stats>
       </Masthead>
 
-      <fieldset className="config_window_write_gate">
+      <fieldset className="config_window_write_gate" disabled={!canWrite}>
         <Block title="Broker" description="Kafka addresses and topics offered to realtime Source windows.">
           <div className="config_card">
             <div className="config_card_grid">
@@ -371,11 +371,34 @@ export function ConnectionsPanel({ draft, onChange, canWrite, columns = null }) 
 
 // The saved password comes back masked ("***"): show an empty field with a
 // "saved" placeholder, so typing never appends to the mask. Clear is explicit.
-function ToolPasswordField({ draft, onChange }) {
+// Whether the Service holds a password: the masked value, its "set" flag, or a
+// reference. The field and the Account figure both read this (2026-12-01:
+// the figure read the raw value only and said "no password" beside "saved").
+const toolPasswordSaved = (draft) => {
   const raw = String(draft?.active_tool_password || '');
   const isMasked = /^\*+$/.test(raw.trim());
-  const isSaved = isMasked || Boolean(draft?.active_tool_password_ref);
+  return isMasked || Boolean(draft?.active_tool_password_set ?? Boolean(draft?.active_tool_password_ref));
+};
+
+function ToolPasswordField({ draft, onChange, canEdit = true }) {
+  const raw = String(draft?.active_tool_password || '');
+  const isMasked = /^\*+$/.test(raw.trim());
+  const isSaved = toolPasswordSaved(draft);
   const clearing = Boolean(draft?.active_tool_password_clear);
+  // Only an administrator (users:manage) may change a password (Service,
+  // `sensitive_keys`): others see whether one is saved, nothing to type.
+  if (!canEdit) {
+    return (
+      <div className="config_window_field">
+        <span className="config_window_field_label">
+          <svg className="config_window_field_icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={FIELD_ICONS.lock} /></svg>
+          Password
+        </span>
+        <input className="settings_input" type="text" aria-label="Tool password" value={isSaved ? 'Saved' : 'Not saved'} disabled readOnly />
+        <small className="config_window_field_hint">Changed by an administrator.</small>
+      </div>
+    );
+  }
   return (
     <div className="config_window_field">
       <span className="config_window_field_label">
@@ -407,12 +430,13 @@ function ToolPasswordField({ draft, onChange }) {
   );
 }
 
-export function ToolsPanel({ draft, onChange, canWrite }) {
+export function ToolsPanel({ draft, onChange, canWrite, canEditSecrets = canWrite }) {
   const databaseOptions = draft?.active_tool_database ? [draft.active_tool_database] : [];
   const rawPassword = String(draft?.active_tool_password || '');
+  const typedPassword = Boolean(rawPassword) && !/^\*+$/.test(rawPassword.trim());
   const passwordState = draft?.active_tool_password_clear
     ? 'password will be cleared'
-    : (rawPassword || draft?.active_tool_password_ref ? 'password saved' : 'no password');
+    : typedPassword ? 'new password on save' : toolPasswordSaved(draft) ? 'password saved' : 'no password';
   const tableCount = countOf(draft?.active_tool_tables);
   return (
     <SettingsPage className="config_page config_tools">
@@ -469,7 +493,7 @@ export function ToolsPanel({ draft, onChange, canWrite }) {
               <Field icon={FIELD_ICONS.user} label="Username">
                 <DraftInput name="active_tool_username" value={draft?.active_tool_username || ''} placeholder="Username" autoComplete="off" onCommit={onChange} />
               </Field>
-              <ToolPasswordField draft={draft} onChange={onChange} />
+              <ToolPasswordField draft={draft} onChange={onChange} canEdit={canWrite && canEditSecrets} />
             </div>
           </div>
         </Block>

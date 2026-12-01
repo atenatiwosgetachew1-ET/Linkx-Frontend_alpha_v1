@@ -22,7 +22,10 @@ import { cacheEvidenceGraph } from './evidenceGraphs.js';
 
 export { EVIDENCE_EDIT_PERMISSION };
 
-const VIEW_KEYS = ['graphSettings', 'graphElementFilters', 'graphSearch'];
+// What of the Graph window's view counts as a change and is saved with a
+// version. Not the search (owner, 2026-12-01): looking something up changes
+// nothing; an older version that kept one still opens with it.
+const VIEW_KEYS = ['graphSettings', 'graphElementFilters'];
 
 // records: { [evidenceId]: { state: loading | ready | missing | error, currentVersion, versions } }
 // windows: { [windowId]: { evidenceId, baseVersion, baseline, reverted, saving, conflict } }

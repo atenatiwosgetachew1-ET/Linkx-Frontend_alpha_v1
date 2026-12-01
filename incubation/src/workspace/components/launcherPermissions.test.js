@@ -15,6 +15,9 @@ describe('launcher permissions (production canAccess)', () => {
 
   it('uses the production permission per item', () => {
     const granted = new Set(['source:create', 'config:read']);
-    expect(ids((permission) => granted.has(permission))).toEqual(['source', 'chart', 'table', 'tasks', 'libraries', 'configuration', 'settings']);
+    // source:create alone opens no path to an analysis: no Source (2026-11-29).
+    expect(ids((permission) => granted.has(permission))).toEqual(['chart', 'table', 'tasks', 'libraries', 'configuration', 'settings']);
+    const analyst = new Set(['source:create', 'source:connect', 'analysis:run', 'config:read']);
+    expect(ids((permission) => analyst.has(permission))).toContain('source');
   });
 });

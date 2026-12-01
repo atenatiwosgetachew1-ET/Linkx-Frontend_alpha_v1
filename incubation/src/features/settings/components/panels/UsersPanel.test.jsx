@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
 import { UsersPanel } from './UsersPanel.jsx';
+import { resetDomainRegistry } from '../../../../shared/domains/domainRegistry.js';
 
 afterEach(cleanup);
 
@@ -200,9 +201,14 @@ describe('UsersPanel', () => {
 
 describe('domain access (C10)', () => {
   const people = [{ ...USERS[0], domains: null }, { ...USERS[1], domains: ['bank'] }];
-  const open = async (answer) => {
+  afterEach(() => resetDomainRegistry());
+  const open = async (answer, registry = null) => {
     const apiFetch = vi.fn(async (url, options) => {
       if (url === '/auth/admin/user-rules') return RULES;
+      if (url === '/domains') {
+        if (!registry) throw Object.assign(new Error('not found'), { status: 404 });
+        return registry;
+      }
       if (String(url).endsWith('/domains')) return options?.method === 'PUT' ? { domains: options.body.domains, unrestricted: false, enforced: true } : answer;
       return people;
     });
@@ -233,10 +239,126 @@ describe('domain access (C10)', () => {
     expect(screen.getByRole('button', { name: 'Domain access of ana' })).toHaveTextContent('1 domain');
   });
 
+  it('lists every domain the Service has, those a superuser created too', async () => {
+    const registry = { message: 'success', results: [
+      { domain_id: 'bank', display_name: 'Bank Transactions', active: true, origin: 'builtin' },
+      { domain_id: 'foreign_exchange', display_name: 'Foreign Exchange', active: true, origin: 'created' },
+      { domain_id: 'payment_issuer_01', display_name: 'Payment Issuer', active: false, origin: 'created' },
+    ] };
+    await open({ domains: ['bank'], unrestricted: false, enforced: true }, registry);
+    await userEvent.click(await screen.findByRole('button', { name: 'Domain access of ana' }));
+    const dialog = screen.getByRole('dialog', { name: 'Domain access' });
+    const group = await within(dialog).findByRole('group', { name: 'Domains' });
+    await waitFor(() => expect(within(group).getAllByRole('checkbox').map((box) => box.getAttribute('aria-label'))).toEqual(['Bank Transactions', 'Foreign Exchange', 'Payment Issuer']));
+    expect(group).toHaveTextContent('Inactive: takes no new work');
+  });
+
   it('is not offered where the Service does not list it', async () => {
     renderUsers();
     await userEvent.click(screen.getByRole('button', { name: /Existing users/ }));
     await screen.findByText('ana');
     expect(screen.queryByRole('button', { name: /Domain access/ })).toBeNull();
+  });
+});
+
+describe('privileges by hand (B-57)', () => {
+  const GRANTS = { enabled: true, grantable: ['batch:upload', 'graph:create', 'alerts:feedback'], reason: { min: 5, max: 200 } };
+  const BOSS = { id: 9, username: 'boss', permissions: ['users:manage', 'batch:upload', 'graph:create', 'graph:read'] };
+  const openPrivileges = async (username) => {
+    await userEvent.click(screen.getByRole('button', { name: /Existing users/ }));
+    const list = await within(screen.getByRole('dialog', { name: 'Existing users' })).findByRole('list', { name: 'Users' });
+    await userEvent.click(within(list).getByRole('button', { name: `Edit ${username}` }));
+    const modify = screen.getByRole('dialog', { name: 'Modify User' });
+    await userEvent.click(within(modify).getByRole('button', { name: 'Next' }));
+    return modify;
+  };
+
+  it('are not offered while the Service does not allow them', async () => {
+    renderUsers({ actor: BOSS });
+    const modify = await openPrivileges('ana');
+    await userEvent.click(within(modify).getByRole('button', { name: /Privileges/ }));
+    const popup = screen.getByRole('dialog', { name: 'Privileges' });
+    expect(within(popup).queryByLabelText('Privilege to add')).not.toBeInTheDocument();
+    expect(within(popup).getByText(/cannot be given one by one/)).toBeInTheDocument();
+  });
+
+  it('an addition with its reason is sent as grants, apart from the role', async () => {
+    const { apiFetch } = renderUsers({ actor: BOSS, rules: { ...RULES, grants: GRANTS } });
+    const modify = await openPrivileges('ana');
+    await userEvent.click(within(modify).getByRole('button', { name: /Privileges/ }));
+    const popup = screen.getByRole('dialog', { name: 'Privileges' });
+    // Only what the actor holds and the Service allows: not alerts:feedback.
+    const pick = within(popup).getByLabelText('Privilege to add');
+    expect(within(pick).getAllByRole('option').map((option) => option.value)).toEqual(['', 'batch:upload']);
+    // graph:create is the role's, and may be taken away.
+    expect(within(within(popup).getByLabelText('Privilege to take away')).getAllByRole('option').map((option) => option.value)).toEqual(['', 'graph:create']);
+    await userEvent.selectOptions(pick, 'batch:upload');
+    await userEvent.click(within(popup).getByRole('button', { name: 'Add' }));
+    await userEvent.type(within(popup).getByLabelText('Reason, batch:upload'), 'Case 12 files');
+    await userEvent.click(within(popup).getByRole('button', { name: 'Done' }));
+    await userEvent.click(within(modify).getByRole('button', { name: 'Update user' }));
+    const patch = apiFetch.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(patch[1].body).toEqual({
+      display_name: 'Ana Lyst',
+      roles: ['analyst'],
+      is_active: true,
+      grants: { added: [{ permission: 'batch:upload', reason: 'Case 12 files', expires_at: null }], removed: [] },
+    });
+  });
+
+  it('each card folds from its head; History starts folded', async () => {
+    renderUsers({ actor: BOSS, rules: { ...RULES, grants: { ...GRANTS, history: true } } });
+    const modify = await openPrivileges('ana');
+    await userEvent.click(within(modify).getByRole('button', { name: /Privileges/ }));
+    const popup = screen.getByRole('dialog', { name: 'Privileges' });
+    const added = within(popup).getByRole('region', { name: 'Added for this account' });
+    const head = within(added).getByRole('button', { name: /Added for this account/ });
+    expect(head).toHaveAttribute('aria-expanded', 'true');
+    expect(within(added).getByLabelText('Privilege to add')).toBeInTheDocument();
+    await userEvent.click(head);
+    expect(head).toHaveAttribute('aria-expanded', 'false');
+    expect(within(added).queryByLabelText('Privilege to add')).not.toBeInTheDocument();
+  });
+
+  it('a new entry without a reason is not sent', async () => {
+    const { apiFetch } = renderUsers({ actor: BOSS, rules: { ...RULES, grants: GRANTS } });
+    const modify = await openPrivileges('ana');
+    await userEvent.click(within(modify).getByRole('button', { name: /Privileges/ }));
+    const popup = screen.getByRole('dialog', { name: 'Privileges' });
+    await userEvent.selectOptions(within(popup).getByLabelText('Privilege to take away'), 'graph:create');
+    await userEvent.click(within(popup).getByRole('button', { name: 'Take away' }));
+    await userEvent.click(within(popup).getByRole('button', { name: 'Done' }));
+    await userEvent.click(within(modify).getByRole('button', { name: 'Update user' }));
+    expect(apiFetch.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false);
+    expect(within(modify).getByText(/graph:create: give a reason of at least 5 characters/)).toBeInTheDocument();
+  });
+
+  it('a level change on an account with grants asks to keep or drop them', async () => {
+    const users = [{ ...USERS[0], permissions: ['graph:read', 'graph:create', 'batch:upload'], grants: { added: [{ permission: 'batch:upload', reason: 'Case 12 files' }], removed: [] } }, USERS[1]];
+    const { apiFetch } = renderUsers({ users, actor: BOSS, rules: { ...RULES, grants: GRANTS } });
+    const modify = await openPrivileges('ana');
+    await userEvent.click(within(modify).getByRole('radio', { name: /Viewer/ }));
+    await userEvent.click(within(modify).getByRole('button', { name: 'Update user' }));
+    expect(apiFetch.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(false);
+    expect(within(modify).getByText(/choose to keep or drop them/)).toBeInTheDocument();
+    await userEvent.click(within(modify).getByRole('radio', { name: /Keep them/ }));
+    await userEvent.click(within(modify).getByRole('button', { name: 'Update user' }));
+    const patch = apiFetch.mock.calls.find(([, options]) => options?.method === 'PATCH');
+    expect(patch[1].body).toEqual({ display_name: 'Ana Lyst', roles: ['viewer'], is_active: true, on_role_change: 'keep' });
+  });
+
+  it('the list shows grants, and privileges neither the role nor a grant explains (B-56)', async () => {
+    const users = [
+      { ...USERS[0], permissions: ['graph:read', 'graph:create', 'config:write'] },
+      { ...USERS[1], permissions: ['graph:read', 'session:read', 'batch:upload'], grants: { added: [{ permission: 'batch:upload', reason: 'Case 12 files' }], removed: [] } },
+    ];
+    renderUsers({ users, actor: BOSS });
+    await userEvent.click(screen.getByRole('button', { name: /Existing users/ }));
+    const list = await within(screen.getByRole('dialog', { name: 'Existing users' })).findByRole('list', { name: 'Users' });
+    const [ana, vic] = within(list).getAllByRole('listitem').filter((row) => ['ana', 'vic'].includes(row.querySelector('strong').textContent));
+    expect(within(ana).getByRole('note')).toHaveTextContent('1 not from its level');
+    expect(within(ana).getByRole('note')).toHaveAttribute('title', expect.stringContaining('config:write'));
+    expect(within(vic).queryByRole('note')).not.toBeInTheDocument();
+    expect(within(vic).getByText('+ batch:upload')).toBeInTheDocument();
   });
 });

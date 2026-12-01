@@ -211,41 +211,6 @@ describe('profile mapping on the Service (B-23, B-24)', () => {
   });
 });
 
-describe('what only an administrator may save (R2-18)', () => {
-  const other = () => {
-    auth.hasPermission = (permission) => permission !== 'users:manage';
-    auth.hasRole = () => false;
-  };
-  afterEach(() => {
-    auth.hasPermission = () => true;
-    auth.hasRole = () => true;
-  });
-  it('an edit that cannot be saved is named, and the rest is saved', async () => {
-    other();
-    const apiFetch = vi.fn(async (path, options) => ({ status: 'success', configuration: options?.body?.configuration || BANK }));
-    render(<Harness apiFetch={apiFetch} />);
-    await editToolUrl('bolt://edited');
-    const password = screen.getByLabelText('Tool password');
-    await userEvent.type(password, 'S3cret!');
-    fireEvent.blur(password);
-    await userEvent.click(screen.getByRole('button', { name: /^save/i }));
-    expect(await screen.findByText(/Only an administrator can change: active tool password/)).toBeInTheDocument();
-    const body = apiFetch.mock.calls.find(([, options]) => options?.body?.id === 'save')[1].body;
-    expect(body.configuration.active_tool_url).toBe('bolt://edited');
-    expect(body.configuration).not.toHaveProperty('active_tool_password');
-  });
-  it('the entity lists are not editable for others', async () => {
-    auth.hasPermission = (permission) => permission !== 'users:manage';
-    auth.hasRole = () => false;
-    const apiFetch = vi.fn(async (path, options) => ({ status: 'success', configuration: options?.body?.configuration || BANK }));
-    render(<Harness apiFetch={apiFetch} initial={{ ...BANK, trusted_entities: [{ key: 'ACCOUNT', value: '1', category: 'Trusted' }] }} item={{ ...windowItem, metadata: { configurationUi: { activeTab: 'rules' } } }} />);
-    expect(screen.getByRole('combobox', { name: 'Category, row 1' })).toBeDisabled();
-    expect(screen.queryByRole('button', { name: 'Remove entity row 1' })).not.toBeInTheDocument();
-    auth.hasPermission = () => true;
-    auth.hasRole = () => true;
-  });
-});
-
 describe('columns and column mapping (round 3)', () => {
   const initial = { ...BANK, fetch_columns: ['A', 'B'], search_columns_strict: ['A'], columns_origins: { fetch_columns: 'admin' }, column_mapping: { ACC: 'ACCOUNTNO' }, column_mapping_origins: { ACC: 'profile' } };
   const at = (tab) => ({ ...windowItem, metadata: { configurationUi: { activeTab: tab } } });
@@ -326,6 +291,30 @@ describe('what an analyst sees (2026-11-29)', () => {
   });
 
   it('the footer offers Reload only', async () => {
+    auth.hasPermission = (permission) => analyst.has(permission);
+    render(<Harness apiFetch={vi.fn(async () => ({ message: 'success' }))} />);
+    ['Reset', 'Export', 'Import', 'Save'].forEach((name) => expect(screen.queryByRole('button', { name })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+  });
+});
+
+describe('config:write without users:manage, as the Service gives analysts (B-56, 2026-11-30)', () => {
+  // A save without users:manage may change only the self-service keys
+  // (R2-18, round 3 §3), so nothing shared is offered for change.
+  const analyst = new Set(['config:read', 'config:write', 'analysis:run', 'columns:override']);
+  afterEach(() => { auth.hasPermission = () => true; });
+
+  it('sees what a reader sees: no tool, rules or connection settings', () => {
+    auth.hasPermission = (permission) => analyst.has(permission);
+    render(<Harness apiFetch={vi.fn(async () => ({ message: 'success' }))} />);
+    const tabs = within(screen.getByRole('navigation', { name: 'Configuration tabs' })).getAllByRole('button').map((item) => item.querySelector('strong').textContent);
+    expect(tabs).toEqual(['System', 'Your columns', 'Domains']);
+    expect(screen.queryByLabelText('URL address')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Tool password')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Lock after (min)')).not.toBeInTheDocument();
+  });
+
+  it('the footer offers Reload only', () => {
     auth.hasPermission = (permission) => analyst.has(permission);
     render(<Harness apiFetch={vi.fn(async () => ({ message: 'success' }))} />);
     ['Reset', 'Export', 'Import', 'Save'].forEach((name) => expect(screen.queryByRole('button', { name })).not.toBeInTheDocument());

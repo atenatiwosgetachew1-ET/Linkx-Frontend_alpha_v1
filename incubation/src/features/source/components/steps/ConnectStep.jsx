@@ -97,9 +97,11 @@ export function ConnectStep({ mode, state, windowId, toolOptions, validationMess
           )}
         </div>
         <div className="source_window_actions">
-          <button type="button" disabled={sourceDisabled} onClick={onSourceAction}>
-            {sourceConnected ? 'Disconnect source' : isSourceBusy(state) ? displaySourceMessage(state.sourceStatus) : 'Connect source'}
-          </button>
+          {onSourceAction ? (
+            <button type="button" disabled={sourceDisabled || !onSourceAction} onClick={onSourceAction}>
+              {sourceConnected ? 'Disconnect source' : isSourceBusy(state) ? displaySourceMessage(state.sourceStatus) : 'Connect source'}
+            </button>
+          ) : null}
         </div>
       </section>
       <ToolConnectionPanel

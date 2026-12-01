@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 
+import GraphCardRelationships from './GraphCardRelationships.jsx';
 import GraphCardNode from './GraphCardNode.jsx';
 import GraphOverlayPanel from './GraphOverlayPanel.jsx';
 
@@ -97,7 +98,7 @@ export default function GraphCombinedPanel({ items, summary, onFocus, onUngroup,
                 const membersId = `members-${entry.key}`;
                 return (
                 <React.Fragment key={entry.key}>
-                <div className={`graph_card_row has-action is-${entry.kind}${entry.hidden ? ' is-hidden' : ''}`} style={{ '--i': Math.min(index, 12) }}>
+                <div className={`graph_card_row has-action is-${entry.kind}${entry.hidden ? ' is-hidden' : ''}${entry.outside ? ' is-outside' : ''}`} style={{ '--i': Math.min(index, 12) }}>
                   <button
                     type="button"
                     className="graph_card_row_main"
@@ -106,10 +107,13 @@ export default function GraphCombinedPanel({ items, summary, onFocus, onUngroup,
                   >
                     <span className="graph_card_row_mark" aria-hidden="true">{entry.kind === 'group' ? <GroupSign /> : <MergedSign />}</span>
                     <span className="graph_card_row_body">
-                      <strong className="graph_card_row_name">{entry.name}</strong>
+                      <span className="graph_card_row_head">
+                        <strong className="graph_card_row_name">{entry.name}</strong>
+                        <GraphCardRelationships relationships={entry.relationships} outside={entry.outside} />
+                      </span>
                       <span className="graph_card_row_line">
                         <span className="graph_card_row_category">{entry.count}</span>
-                        {entry.hidden ? <span className="graph_card_row_flag">not shown at this limit</span> : null}
+                        {entry.hidden && !entry.outside ? <span className="graph_card_row_flag">not shown at this limit</span> : null}
                         <span className="graph_card_row_detail">{entry.detail}</span>
                       </span>
                     </span>

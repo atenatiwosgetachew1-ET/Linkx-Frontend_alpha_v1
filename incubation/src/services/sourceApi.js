@@ -50,6 +50,89 @@ export const initializeSourceWindow = async (apiFetch, { sessionId, windowId = '
   return { data, sourceSessionId, parentSessionId: cleanSessionId, windowId: cleanWindowId };
 };
 
+// A window this page restores after a reload (B-54 round 4): attached to the
+// same Source session, with its source connection, dataframe, Neo4j login and
+// graph as they were. `attach` never opens a new window: one that is gone
+// answers 409 source_session_closed.
+// -> { sourceSessionId, parentSessionId, windowId, attached, run: 'live'|'none' }
+export const attachSourceWindow = async (apiFetch, { sessionId, windowId }) => {
+  const cleanSessionId = normalizeSessionId(sessionId);
+  const number = Number(windowId);
+  if (!cleanSessionId) throw new Error('Main session is not initialized.');
+  if (!Number.isInteger(number) || number < 1 || number > 999999) throw new Error('No window number to attach to.');
+  const data = await apiFetch('/init_source', {
+    method: 'POST',
+    // A refusal is handled by the caller (it opens a new window).
+    suppressForbiddenHandler: true,
+    body: { id: 'source_window', session_id: cleanSessionId, window_id: number, attach: true },
+  });
+  const results = data?.results && typeof data.results === 'object' ? data.results : {};
+  const sourceSessionId = normalizeSessionId(results.source_id ?? buildSourceSessionId(number, cleanSessionId));
+  if (results.attached !== true || !sourceSessionId) throw new Error('The Service did not attach the window.');
+  return {
+    data,
+    sourceSessionId,
+    parentSessionId: cleanSessionId,
+    windowId: String(results.window_id ?? number),
+    attached: true,
+    run: results.run === 'live' ? 'live' : 'none',
+  };
+};
+
+// A dataframe as the status describes it: what the Dataframe step shows (no
+// rows, no file names). -> { columns, totalColumns, totalRows, rules, actions, domain } | null
+const dataframeOutlineOf = (value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const names = (list, max) => (Array.isArray(list) ? list.slice(0, max).filter((item) => typeof item === 'string' || typeof item === 'number').map(String) : []);
+  const columns = names(value.columns, 500);
+  if (!columns.length) return null;
+  return {
+    columns,
+    totalColumns: Number.isFinite(Number(value.num_columns)) ? Number(value.num_columns) : columns.length,
+    totalRows: value.num_rows ?? 0,
+    rules: names(value.rules, 100),
+    actions: names(value.actions, 20),
+    domain: typeof value.domain === 'string' ? value.domain.slice(0, 60) : '',
+  };
+};
+
+// GET /session/<main>/status (B-54 E8): what the Service holds for the main
+// session and each of its Source sessions. -> null when it cannot be read.
+export const readSessionStatus = async (apiFetch, mainSessionId) => {
+  const cleanSessionId = normalizeSessionId(mainSessionId);
+  if (!cleanSessionId) return null;
+  const data = await apiFetch(`/session/${encodeURIComponent(cleanSessionId)}/status`, { method: 'GET', suppressForbiddenHandler: true });
+  const source = data?.results && typeof data.results === 'object' ? data.results : data;
+  if (!source || typeof source !== 'object') return null;
+  const sessions = Array.isArray(source.source_sessions) ? source.source_sessions : [];
+  return {
+    exists: source.exists !== false,
+    ended: source.ended === true,
+    sourceSessions: sessions
+      .filter((item) => item && typeof item === 'object' && normalizeSessionId(item.id))
+      .map((item) => ({
+        id: normalizeSessionId(item.id),
+        status: String(item.status || ''),
+        sourceConnected: item.source_connected === true,
+        sourceType: String(item.source_type || ''),
+        dataframeReady: item.dataframe_ready === true,
+        toolConnected: item.tool_connected === true,
+        toolCredentials: item.tool_credentials === true,
+        run: item.run === 'live' ? 'live' : 'none',
+        // The ready dataframe's outline (Service 93e3b4a): undefined from a
+        // Service without the field, null when no dataframe is ready.
+        ...('dataframe' in item ? { dataframe: dataframeOutlineOf(item.dataframe) } : {}),
+      })),
+  };
+};
+
+// The window number at the head of a Source session id ("2_500100" -> "2").
+export const windowNumberOf = (sourceSessionId, mainSessionId) => {
+  const id = normalizeSessionId(sourceSessionId);
+  const main = normalizeSessionId(mainSessionId);
+  return main && id.endsWith(`_${main}`) ? id.slice(0, -(main.length + 1)) : '';
+};
+
 export const closeSourceWindow = async (apiFetch, { sessionId, windowId, reason = 'user_closed_window', keepalive = false }) => {
   const cleanSessionId = normalizeSessionId(sessionId);
   const cleanWindowId = String(windowId || '').trim();

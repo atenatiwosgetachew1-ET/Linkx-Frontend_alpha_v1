@@ -1,4 +1,4 @@
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 
 import { createGraph, releaseGraph } from '../lib/cytoscapeInstance.js';
 import { graphPicture, pictureScale } from '../lib/graphPicture.js';
@@ -50,7 +50,7 @@ const capture = (cy, { full, scale, maxSide, format }) => {
 // A stable empty list (a default prop must not change every render).
 const EMPTY_LIST = [];
 
-const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, settings, renderer, isCdr, onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, expandedLinks = EMPTY_LIST, showMinimap = true, showGlyphs = true }, ref) {
+const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, settings, renderer, isCdr, onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, expandedLinks = EMPTY_LIST, showMinimap = true, showGlyphs = true, fitKey = '' }, ref) {
   const containerRef = useRef(null);
   const cyRef = useRef(null);
   // The same instance as state, for the minimap (follows renderer switches).
@@ -530,6 +530,17 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
     return () => observer.disconnect();
   }, [curve, renderer, fast, hideEdgesWhileMoving]);
+
+  // A new fitKey (another relationship tab) fits the view it brings, also
+  // when its nodes kept their positions: they may lie outside what was in
+  // view (owner's report 2026-11-30). Before the sync below, in the same commit.
+  const fitKeyRef = useRef(fitKey);
+  useLayoutEffect(() => {
+    if (fitKeyRef.current === fitKey) return;
+    fitKeyRef.current = fitKey;
+    needsFitRef.current = true;
+    fitCapRef.current = 1;
+  }, [fitKey]);
 
   // Sync the visible view: remove what left, add what came, update the rest;
   // lay out (in the worker) only when some visible node has no position yet.

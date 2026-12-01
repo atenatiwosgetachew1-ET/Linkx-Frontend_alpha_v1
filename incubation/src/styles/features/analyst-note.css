@@ -186,3 +186,13 @@
 	background: var(--launcher-active-bg);
 	color: var(--launcher-active-text);
 }
+
+/* Open, it still shows the hover like every other sidebar button: this file
+   loads after the sidebar's hover rule, so the hover is repeated here
+   (2026-12-01; the Dock button's pressed state already gave way to it). */
+.workspace_launcher_note[aria-pressed="true"]:hover,
+.workspace_launcher_note[aria-pressed="true"]:focus-visible {
+	border-color: var(--launcher-hover-border);
+	background: var(--launcher-hover-bg);
+	color: var(--launcher-hover-text);
+}

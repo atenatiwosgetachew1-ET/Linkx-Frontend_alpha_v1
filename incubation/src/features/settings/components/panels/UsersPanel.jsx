@@ -16,11 +16,26 @@ import {
 import {
   isUserDraftModified,
   normalizeAdminUserList,
+  sameList,
   userDraftFrom,
 } from '../../lib/settingsModel.js';
 import { normalizeUserRules } from '../../lib/userRules.js';
 import { userDomainsText } from '../../lib/userDomains.js';
+import {
+  effectivePermissions,
+  emptyGrants,
+  grantsPayload,
+  grantsProblem,
+  grantsSummary,
+  hasGrants,
+  normalizeGrantHistory,
+  normalizeGrantPolicy,
+  normalizeUserGrants,
+  permissionDrift,
+  sameGrants,
+} from '../../lib/userGrants.js';
 import UserDomainsPopup from '../UserDomainsPopup.jsx';
+import UserGrantsEditor from '../UserGrantsEditor.jsx';
 import { Masthead, PageHero, Pill, SettingsPage, SettingsPopup, Stat, Stats } from '../SettingsPage.jsx';
 
 // The privileges matrix is hidden for now (analyst decision 2026-11-20:
@@ -28,7 +43,9 @@ import { Masthead, PageHero, Pill, SettingsPage, SettingsPopup, Stat, Stats } fr
 const SHOW_PRIVILEGES = false;
 
 // Access levels: the Service's roles. What each gives is the Service's to say
-// (lib/userRules.js); privileges are never sent with a user (B-33).
+// (lib/userRules.js). Privileges are not sent one by one (B-33); once the
+// Service allows them by hand (B-57), additions and removals on top of the
+// role are sent apart from it, as grants (lib/userGrants.js).
 const ACCESS_LEVELS = [
   { role: 'viewer', label: 'Viewer', note: 'Reads graphs and reports; changes nothing.' },
   { role: 'analyst', label: 'Analyst', note: 'Connects sources, runs analyses, builds graphs and evidence.' },
@@ -352,6 +369,15 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
   const editableRoles = creatableRoles;
   // What each role gives, as the Service says it: null until it has.
   const [rolePermissions, setRolePermissions] = useState(null);
+  // Privileges by hand (B-57): the Service's rules, null while it allows none.
+  const [grantPolicy, setGrantPolicy] = useState(null);
+  // The grants of the account being created or modified, as typed.
+  const [grantsDraft, setGrantsDraft] = useState(emptyGrants);
+  // A modified account's level changes while it has grants: keep or drop them.
+  const [roleChangeChoice, setRoleChangeChoice] = useState('');
+  // The modified account's grant history, when the Service keeps one.
+  const [grantHistory, setGrantHistory] = useState(null);
+  const actorPermissions = useMemo(() => (Array.isArray(currentActor?.permissions) ? currentActor.permissions : []), [currentActor]);
   useEffect(() => {
     if (!canManageUsers) return undefined;
     let current = true;
@@ -360,6 +386,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
         if (!current) return;
         const rules = normalizeUserRules(data);
         setRolePermissions(rules.permissions);
+        setGrantPolicy(normalizeGrantPolicy(data));
         // Only levels this screen knows; empty: what it assumed stands.
         const known = (rules.assignable || []).filter((role) => ACCESS_LEVELS.some((item) => item.role === role));
         setAssignableRoles(known.length ? known : null);
@@ -425,6 +452,8 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
 
   const openCreateCard = () => {
     setError('');
+    setGrantsDraft(emptyGrants());
+    setRoleChangeChoice('');
     setCreateStep(0);
     setAccountChecked(false);
     setPasswordConfirm('');
@@ -437,6 +466,9 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
     if (createDraftStashRef.current) setDraft(createDraftStashRef.current);
     createDraftStashRef.current = null;
     setModifying(null);
+    setGrantsDraft(emptyGrants());
+    setRoleChangeChoice('');
+    setGrantHistory(null);
     setPasswordConfirm('');
     setExpandedUserId('');
     setIsExistingOpen(true);
@@ -455,6 +487,14 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
     createDraftStashRef.current = draft;
     setDraft({ username: user.username || '', password: '', display_name: user.display_name || '', roles: [initialRole], is_active: user.is_active !== false });
     setModifying({ user, initialRole });
+    setGrantsDraft(normalizeUserGrants(user));
+    setRoleChangeChoice('');
+    setGrantHistory(null);
+    if (grantPolicy?.history) {
+      Promise.resolve(apiFetch('/auth/admin/users/' + encodeURIComponent(user.id) + '/grants/history', { method: 'GET', suppressForbiddenHandler: true }))
+        .then((data) => setGrantHistory(normalizeGrantHistory(data)))
+        .catch(() => setGrantHistory(null));
+    }
     setError('');
     setCreateStep(0);
     setAccountChecked(false);
@@ -609,6 +649,33 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
     if (!chosen || chosen === modifying.initialRole) return [...saved];
     return [chosen, ...saved.filter((role) => !ACCESS_LEVELS.some((item) => item.role === role))];
   };
+  // What a role change leaves of the grants: an addition the new role gives,
+  // or a removal of what it does not give, means nothing any more.
+  const grantsFor = (roles, grants) => {
+    const given = permissionsOf(roles) || [];
+    return {
+      added: grants.added.filter((item) => !given.includes(item.permission)),
+      removed: grants.removed.filter((item) => given.includes(item.permission)),
+    };
+  };
+  // The grants part of a modified account's body (B-57), or what is missing.
+  // Sent only when they change; never for one's own account.
+  const grantsForUpdate = (user, roles) => {
+    if (!grantPolicy || isSelf(user)) return { body: {}, problem: '' };
+    const saved = normalizeUserGrants(user);
+    const rolesChanged = !sameList(user.roles || [], roles);
+    const body = {};
+    if (rolesChanged && hasGrants(saved)) {
+      if (!roleChangeChoice) return { body, problem: 'The level changes and the account has privileges by hand: choose to keep or drop them (Access level).' };
+      body.on_role_change = roleChangeChoice;
+    }
+    const grants = rolesChanged ? grantsFor(roles, grantsDraft) : grantsDraft;
+    const problem = grantsProblem(grantPolicy, grants, saved);
+    if (problem) return { body, problem };
+    const baseline = roleChangeChoice === 'drop' && rolesChanged ? emptyGrants() : saved;
+    if (!sameGrants(grants, baseline)) body.grants = grantsPayload(grants);
+    return { body, problem: '' };
+  };
   // PATCH /auth/admin/users/:id from the Modify User form.
   const updateUser = async () => {
     if (!modifying) return;
@@ -629,6 +696,12 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
       setError('You cannot deactivate yourself.');
       return;
     }
+    const grantsPart = grantsForUpdate(user, patch.roles);
+    if (grantsPart.problem) {
+      setError(grantsPart.problem);
+      return;
+    }
+    Object.assign(patch, grantsPart.body);
     setSaving(true);
     setError('');
     try {
@@ -650,15 +723,19 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
       password: sanitizeSecret(draft.password, { maxLength: 256 }),
       display_name: sanitizeText(draft.display_name, { maxLength: 120 }).trim(),
       roles: Array.from(new Set((draft.roles || []).filter((role) => creatableRoles.includes(role)))),
-      // (Privileges come from the role; the Service refuses them here.)
+      // (Privileges come from the role; additions and removals by hand go
+      // apart, as grants, once the Service allows them: B-57.)
       is_active: !!draft.is_active,
     };
+    const newGrants = grantPolicy ? grantsFor(payload.roles, grantsDraft) : emptyGrants();
+    if (hasGrants(newGrants)) payload.grants = grantsPayload(newGrants);
     const validationError = compactValidationErrors(
       validateRequiredIdentifier(payload.username, 'Username', { minLength: 3, maxLength: 120 }),
       validateNewPassword(payload.password, { required: true }),
       validateDisplayName(payload.display_name),
       confirmProblem,
       payload.roles.length ? '' : 'At least one allowed role is required.',
+      grantsProblem(grantPolicy, newGrants),
     );
     if (validationError) {
       if (accountError()) {
@@ -793,13 +870,22 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
         const role = (draft.roles || [])[0];
         const modifyingSelf = Boolean(modifying) && isSelf(modifying.user);
         const level = ACCESS_LEVELS.find((item) => item.role === role);
-        const given = permissionsOf(modifying ? modifiedRoles() : draft.roles);
+        const chosenRoles = modifying ? modifiedRoles() : draft.roles;
+        const roleGiven = permissionsOf(chosenRoles);
+        // Privileges by hand (B-57): on top of the role, never for oneself.
+        const savedGrants = modifying ? normalizeUserGrants(modifying.user) : emptyGrants();
+        const levelChanged = Boolean(modifying) && !sameList(modifying.user.roles || [], chosenRoles);
+        const mustChoose = Boolean(grantPolicy) && levelChanged && hasGrants(savedGrants);
+        // What the chosen level already gives, or does not, falls away.
+        const shownGrants = roleGiven ? grantsFor(chosenRoles, grantsDraft) : grantsDraft;
+        const given = roleGiven && grantPolicy ? effectivePermissions(roleGiven, shownGrants) : roleGiven;
+        const byHand = grantPolicy ? grantsSummary(shownGrants) : '';
         const username = draft.username.trim();
         // What each step holds, shown beside its name once it is behind you.
         const summaries = [
           [username, draft.display_name.trim(), draft.is_active ? 'active' : 'switched off'].filter(Boolean).join(' · '),
           level ? level.label : '',
-          given ? `${given.length} of ${allPermissions.length}` : '',
+          [given ? `${given.length} of ${allPermissions.length}` : '', byHand].filter(Boolean).join(' · '),
         ];
         // Each step's reset: back to how the step starts.
         const resetCreateStep = [
@@ -882,7 +968,8 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
               </span>
             </label>
           </div>,
-          <div className="users_levels" role="radiogroup" aria-label="Access level" key="level">
+          <div key="level">
+          <div className="users_levels" role="radiogroup" aria-label="Access level">
             {/* Every level stays visible; the ones this account may not
                 assign are locked and say why. */}
             {ACCESS_LEVELS.map((item) => {
@@ -912,6 +999,28 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                 </label>
               );
             })}
+          </div>
+          {mustChoose ? (
+            <fieldset className="users_section users_grant_choice">
+              <legend className="graph_customize_section_head">Privileges by hand: {grantsSummary(savedGrants)}</legend>
+              <small className="graph_customize_hint">The level changes. Keep these additions and removals on top of the new level, or drop them?</small>
+              {[['keep', 'Keep them', 'What the new level already gives, or does not give, falls away.'], ['drop', 'Drop them', 'The account gets exactly what the new level gives.']].map(([value, label, note]) => (
+                <label key={value} className="users_grant_choice_option">
+                  <input
+                    type="radio"
+                    name="grants_on_role_change"
+                    checked={roleChangeChoice === value}
+                    disabled={saving}
+                    onChange={() => {
+                      setRoleChangeChoice(value);
+                      setGrantsDraft(value === 'drop' ? emptyGrants() : savedGrants);
+                    }}
+                  />
+                  <span><strong>{label}</strong> <small>{note}</small></span>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
           </div>,
           null,
         ];
@@ -921,7 +1030,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
             narrow
             title={modifying ? 'Modify User' : 'Create user'}
             subtitle={modifying ? `${modifying.user.username} · step ${createStep + 1} of 2` : `Step ${createStep + 1} of 2`}
-            hint={saving ? (modifying ? 'Updating the account…' : 'Creating the account…') : modifying ? MODIFY_HINTS[createStep] : CREATE_STEPS[createStep].hint}
+            hint={saving ? (modifying ? 'Updating the account…' : 'Creating the account…') : modifying ? MODIFY_HINTS[createStep] : createStep === 1 && grantPolicy ? 'The level is the account’s role, and the role sets its privileges. Under Privileges, some can be added or taken away by hand.' : CREATE_STEPS[createStep].hint}
             busy={saving}
             onClose={closeCreate}
             footer={(
@@ -989,14 +1098,33 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
             <SettingsPopup
               title="Privileges"
               subtitle={[username, level ? level.label : ''].filter(Boolean).join(' · ')}
-              hint={given ? `${given.length} of ${allPermissions.length}, given by the role. They cannot be given one by one.` : 'Set by the role.'}
+              hint={grantPolicy
+                ? (given ? `${given.length} of ${allPermissions.length}: the role’s, with what is added or taken away by hand.` : 'Set by the role, with what is added or taken away by hand.')
+                : given ? `${given.length} of ${allPermissions.length}, given by the role. They cannot be given one by one.` : 'Set by the role.'}
               onClose={() => setPrivilegesOpen(false)}
               footer={(
                 <button type="button" className="graph_customize_button is-primary" onClick={() => setPrivilegesOpen(false)}>Done</button>
               )}
             >
           <section className="users_wizard_privileges" aria-label="Privileges">
-            {given ? (
+            {given && grantPolicy ? (
+              <UserGrantsEditor
+                policy={grantPolicy}
+                rolePermissions={roleGiven}
+                roleLabel={level ? `the ${level.label} level` : 'the role'}
+                grants={shownGrants}
+                savedGrants={mustChoose && roleChangeChoice === 'drop' ? emptyGrants() : savedGrants}
+                onChange={setGrantsDraft}
+                actorPermissions={actorPermissions}
+                self={modifyingSelf}
+                catalog={allPermissions}
+                history={grantHistory}
+                disabled={saving || (mustChoose && !roleChangeChoice)}
+              >
+                <PrivilegePicker readOnly groups={userPermissionDisplayGroups} all={allPermissions} value={given} />
+                {mustChoose && !roleChangeChoice ? <p className="users_empty" role="status">The level changes: choose under Access level whether to keep or drop the privileges by hand first.</p> : null}
+              </UserGrantsEditor>
+            ) : given ? (
               <PrivilegePicker readOnly groups={userPermissionDisplayGroups} all={allPermissions} value={given} />
             ) : (
               <p className="users_empty" role="status">The Service has not said which privileges this role gives.</p>
@@ -1067,6 +1195,9 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                       const active = user.is_active !== false;
                       const self = isSelf(user);
                       const above = outranks(user);
+                      const userGrants = normalizeUserGrants(user);
+                      // Privileges neither its role nor its grants explain (B-56).
+                      const drift = permissionDrift(user, permissionsOf(user.roles || []));
                       return (
                         <li key={user.id} className={'users_person' + (active ? '' : ' is-off')}>
                           <span className="users_level_icon users_person_initial" aria-hidden="true">{String(user.username || '?').trim().charAt(0).toUpperCase() || '?'}</span>
@@ -1077,6 +1208,16 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                           {modified ? <em className="users_row_modified" title="This user has unsaved changes">modified</em> : null}
                           {user.is_locked ? <span className="users_row_status"><i aria-hidden="true" />Locked</span> : null}
                           <span className="users_level_count" title="Privileges granted">{permissionCount} of {allPermissions.length}</span>
+                          {hasGrants(userGrants) ? <span className="users_person_grants" title={`By hand: ${grantsSummary(userGrants)}`}>{grantsSummary(userGrants)}</span> : null}
+                          {drift.extra.length || drift.missing.length ? (
+                            <span
+                              className="users_person_drift"
+                              role="note"
+                              title={[drift.extra.length ? `Holds without its role or a grant: ${drift.extra.join(', ')}` : '', drift.missing.length ? `Lacks what its role gives: ${drift.missing.join(', ')}` : ''].filter(Boolean).join('. ')}
+                            >
+                              {drift.extra.length + drift.missing.length} not from its level
+                            </span>
+                          ) : null}
                           {/* Its domains, where the Service lists them (B-45). */}
                           {'domains' in user && above ? (
                             <span className="users_person_domains" title={`Domain access: ${userDomainsText(user.domains)}`}>
@@ -1084,7 +1225,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                             </span>
                           ) : null}
                           {'domains' in user && !above ? (
-                            <button type="button" className="settings_link_button users_person_domains" title={`Domain access: ${userDomainsText(user.domains)}`} aria-label={`Domain access of ${user.username}`} disabled={saving} onClick={() => setDomainsOf(user)}>
+                            <button type="button" className="settings_link_button users_person_domains" title={`Domain access: ${userDomainsText(user.domains)}`} aria-label={`Domain access of ${user.username}`} disabled={saving || above} onClick={() => setDomainsOf(user)}>
                               {Array.isArray(user.domains) ? `${user.domains.length} domain${user.domains.length === 1 ? '' : 's'}` : 'All domains'}
                             </button>
                           ) : null}
@@ -1093,11 +1234,11 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                               without it they are not offered (2026-11-29). */}
                           {above ? null : (
                           <>
-                          <button type="button" className="users_person_edit linkx_tooltip_anchor" data-tooltip="Edit" aria-label={'Edit ' + user.username} disabled={saving} onClick={() => openModify(user)}>
+                          <button type="button" className="users_person_edit linkx_tooltip_anchor" data-tooltip="Edit" aria-label={'Edit ' + user.username} disabled={saving || above} onClick={() => openModify(user)}>
                             <LevelIcon d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" size={14} />
                           </button>
                           <label className={'settings_switch users_person_toggle' + (self ? ' is-restricted' : '')} title={self ? 'You cannot deactivate yourself.' : active ? 'Active: switch off to deactivate' : 'Inactive: switch on to activate'}>
-                            <input type="checkbox" role="switch" aria-label={(active ? 'Deactivate ' : 'Activate ') + user.username} aria-disabled={self || undefined} checked={active} disabled={saving} onChange={() => toggleUserActive(user)} />
+                            <input type="checkbox" role="switch" aria-label={(active ? 'Deactivate ' : 'Activate ') + user.username} aria-disabled={self || undefined} checked={active} disabled={saving || above} onChange={() => toggleUserActive(user)} />
                             <span aria-hidden="true">{active ? 'Active' : 'Inactive'}</span>
                           </label>
                           </>

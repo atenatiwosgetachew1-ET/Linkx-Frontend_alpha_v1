@@ -1,0 +1,236 @@
+// The manual's shots for Part 2 "Analysts", working with results: the
+// Graph window and its cards, Table and Chart, Reports and evidence, the
+// analyst note, STR alerts and the co-analyst (see ../manual-shots.mjs).
+// Placed by hand (owner, 2026-12-01), not taken here: graph-profile (an
+// actor profile needs domain settings the demo lacks) and co-analyst. The
+// manual shows them as templates until their files are in manual/images/.
+import { frontWindow, launch, openEvidenceGraph, settle } from './helpers.mjs';
+
+const away = (page) => page.mouse.move(1300, 880);
+// The hub of the demo evidence graph, as drawn in a docked Graph window.
+const HUB = { x: 569, y: 491 };
+
+// Reports ▸ Alert reports.
+const alertReports = async (page) => {
+  await launch(page, 'Reports');
+  await frontWindow(page).getByRole('tab', { name: /Alert reports/ }).first().click();
+  await away(page);
+  await settle(page, 1500);
+};
+
+// An alert's details (the nth row of the list), on a tab.
+const alertDetails = async (page, row, tab = 'Analysis') => {
+  await alertReports(page);
+  await frontWindow(page).locator('table tbody tr').nth(row).click();
+  await settle(page, 1000);
+  if (tab !== 'Overview') await page.getByRole('tab', { name: tab, exact: true }).click();
+  await away(page);
+  await settle(page, 1000);
+};
+
+export default [
+  {
+    file: 'alerts-list',
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 2500); await alertReports(page); },
+  },
+  {
+    file: 'alerts-overview',
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 2500); await alertDetails(page, 0, 'Overview'); },
+  },
+  {
+    file: 'alerts-analyse',
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 2500); await alertDetails(page, 0); },
+  },
+  {
+    file: 'alerts-extract',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await alertDetails(page, 1);
+      await page.getByRole('button', { name: 'Extract results' }).click();
+      await away(page);
+      await settle(page, 5000);
+    },
+  },
+  {
+    file: 'alerts-feedback',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await alertDetails(page, 1);
+      await page.getByRole('button', { name: 'Extract results' }).click();
+      await settle(page, 5000);
+      await page.getByRole('button', { name: 'Result' }).click();
+      await away(page);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'alerts-sent',
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 2500); await alertDetails(page, 3); },
+  },
+  {
+    file: 'alerts-supervisor',
+    url: '?demo=manager',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await alertReports(page);
+      await frontWindow(page).getByRole('combobox', { name: 'Assigned' }).selectOption('all');
+      await away(page);
+      await settle(page, 1500);
+    },
+  },
+  // The Graph window.
+  {
+    file: 'graph-context-menu',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await page.mouse.click(HUB.x, HUB.y, { button: 'right' });
+      await settle(page, 800);
+    },
+  },
+  {
+    file: 'graph-export-menu',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Export', exact: true }).click();
+      await settle(page, 800);
+    },
+  },
+  {
+    file: 'graph-overlay-menu',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'On-graph components' }).click();
+      await settle(page, 800);
+    },
+  },
+  {
+    file: 'graph-report-dialog',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Export', exact: true }).click();
+      await page.getByText('Generate report…').click();
+      await away(page);
+      await settle(page, 2000);
+    },
+  },
+  {
+    file: 'graph-filter',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await page.getByRole('tab', { name: 'Filter nodes' }).click();
+      await settle(page, 800);
+      await page.getByRole('textbox', { name: 'Find nodes' }).fill('Demo Trading');
+      await page.getByText('Include linked nodes').click();
+      await page.getByRole('button', { name: 'Search', exact: true }).click();
+      await away(page);
+      await settle(page, 2500);
+    },
+  },
+  {
+    file: 'graph-pinned',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await page.mouse.click(HUB.x, HUB.y, { button: 'right' });
+      await settle(page, 600);
+      await page.getByRole('menuitem', { name: /Evidence/ }).first().hover();
+      await settle(page, 400);
+      await page.getByRole('menuitem', { name: 'Pin Evidence', exact: true }).last().click();
+      await settle(page, 800);
+      await frontWindow(page).getByRole('button', { name: 'Expand Pinned Evidence' }).click().catch(() => {});
+      await away(page);
+      await settle(page, 1500);
+    },
+  },
+  // Table and Chart windows.
+  {
+    file: 'table-columns',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Open as table' }).click();
+      await settle(page, 3000);
+      await frontWindow(page).getByRole('button', { name: 'Columns' }).click();
+      await settle(page, 800);
+    },
+  },
+  {
+    file: 'chart-new-menu',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Open as chart' }).click();
+      await settle(page, 3500);
+      await frontWindow(page).getByRole('button', { name: /New chart/ }).click();
+      await settle(page, 1000);
+    },
+  },
+  // Reports: the evidence report form.
+  {
+    file: 'report-download',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      const reports = frontWindow(page);
+      await reports.getByRole('tab', { name: /Service evidence/ }).first().click();
+      await settle(page, 1200);
+      await reports.locator('table tbody tr').first().click();
+      await settle(page, 1200);
+      await page.getByRole('button', { name: 'Download report' }).click();
+      await settle(page, 1500);
+      await page.getByRole('button', { name: /^Version 2$/ }).click().catch(() => {});
+      await away(page);
+      await settle(page, 4000);
+    },
+  },
+  {
+    file: 'report-run-settings',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      const reports = frontWindow(page);
+      await reports.getByRole('tab', { name: /Service evidence/ }).first().click();
+      await settle(page, 1200);
+      await reports.locator('table tbody tr').nth(2).getByRole('button', { name: /^Run settings/ }).click();
+      await away(page);
+      await settle(page, 1200);
+    },
+  },
+  {
+    file: 'report-payload',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      const reports = frontWindow(page);
+      await reports.getByRole('tab', { name: /System reports/ }).first().click();
+      await settle(page, 1200);
+      await reports.locator('table tbody tr').first().click();
+      await settle(page, 1000);
+      await page.getByRole('tab', { name: 'Payload', exact: true }).click();
+      await away(page);
+      await settle(page, 1000);
+    },
+  },
+];

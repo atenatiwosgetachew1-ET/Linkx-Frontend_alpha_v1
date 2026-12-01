@@ -22,7 +22,11 @@ const GRAPH_BENCH_ENABLED = import.meta.env.DEV || import.meta.env.VITE_GRAPH_BE
 const showGraphBench = GRAPH_BENCH_ENABLED && new URLSearchParams(window.location.search).has('graph-bench')
 const GraphBench = GRAPH_BENCH_ENABLED ? lazy(() => import('./dev/graphBench/GraphBench.jsx')) : null
 
-createRoot(document.getElementById('root')).render(
+// The demo Service (src/dev/demo/demoService.js): `?demo` in the dev server
+// answers the app's requests with invented data, for the user manual's
+// screenshots. Never in a production build (the condition is false there).
+const DEMO = import.meta.env.DEV && new URLSearchParams(window.location.search).has('demo')
+const start = () => createRoot(document.getElementById('root')).render(
   showGraphBench ? (
     <Suspense fallback={null}><GraphBench /></Suspense>
   ) : (
@@ -31,3 +35,6 @@ createRoot(document.getElementById('root')).render(
   // </StrictMode>,
   ),
 )
+
+if (DEMO) import('./dev/demo/demoService.js').then(({ installDemoService }) => { installDemoService(); start() })
+else start()

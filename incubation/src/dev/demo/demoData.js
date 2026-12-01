@@ -1,0 +1,207 @@
+// Invented data for the demo Service (development only; owner, 2026-12-01:
+// the manual's screenshots never show real records). Every name, account
+// and number here is made up. Seeded, so every run draws the same pictures.
+import rules from './demoRules.json';
+
+export const DEMO_MAIN_SESSION = '700100';
+export const DEMO_ROLES = rules.roles;
+export const DEMO_PERMISSION_CATALOG = rules.permissions;
+export const DEMO_GRANTS = rules.grants;
+
+// Times are told relative to now (the minute the page opened), so a running
+// task reads its few minutes, whatever the hour of the screenshot.
+const NOW = Math.floor(Date.now() / 60000) * 60000;
+export const demoNow = () => NOW;
+const iso = (offsetMinutes) => new Date(NOW + offsetMinutes * 60000).toISOString();
+
+// A small seeded random source (mulberry32).
+export const seeded = (seed) => () => {
+  let t = (seed += 0x6d2b79f5);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
+const PEOPLE = {
+  superuser: { id: 1, username: 'demo.super', display_name: 'Demo Superuser' },
+  admin: { id: 2, username: 'demo.admin', display_name: 'Demo Administrator' },
+  manager: { id: 3, username: 'demo.manager', display_name: 'Demo Manager' },
+  analyst: { id: 4, username: 'demo.analyst', display_name: 'Demo Analyst' },
+  viewer: { id: 5, username: 'demo.viewer', display_name: 'Demo Viewer' },
+};
+
+export const demoActor = (role) => {
+  const person = PEOPLE[role] || PEOPLE.analyst;
+  const key = PEOPLE[role] ? role : 'analyst';
+  return { actor_type: 'user', is_active: true, ...person, roles: [key], permissions: [...(DEMO_ROLES.permissions[key] || [])] };
+};
+
+export const demoUsers = () => Object.entries(PEOPLE).map(([role, person]) => ({
+  ...person,
+  roles: [role],
+  permissions: [...(DEMO_ROLES.permissions[role] || [])],
+  role_permissions: [...(DEMO_ROLES.permissions[role] || [])],
+  grants: role === 'analyst'
+    ? { added: [{ permission: 'batch:upload', reason: 'Uploads the case files for the demo review', granted_by: 'demo.admin', granted_at: iso(-2880), expires_at: '2026-12-31' }], removed: [] }
+    : { added: [], removed: [] },
+  is_active: true,
+  is_locked: false,
+  domains: role === 'analyst' ? ['bank', 'microfinance'] : null,
+})).map((user) => (user.grants.added.length ? { ...user, permissions: [...new Set([...user.permissions, ...user.grants.added.map((item) => item.permission)])] } : user));
+
+export const DEMO_DOMAINS = [
+  { domain_id: 'bank', display_name: 'Bank Transactions', active: true, origin: 'builtin', rule_set: 'bank transactions', description: 'Banking and financial transaction monitoring.' },
+  { domain_id: 'microfinance', display_name: 'Microfinance', active: true, origin: 'builtin', rule_set: 'microfinance', description: 'Microfinance institution transactions.' },
+  { domain_id: 'insurance', display_name: 'Insurance', active: true, origin: 'builtin', rule_set: 'insurance', description: 'Insurance claims and payments.' },
+  { domain_id: 'cdr', display_name: 'Call Data Records', active: true, origin: 'builtin', rule_set: 'call data records', description: 'Telecom call patterns.' },
+  { domain_id: 'social_media', display_name: 'Social Media', active: true, origin: 'builtin', rule_set: 'social media', description: 'Social network links.' },
+];
+
+export const demoConfiguration = () => ({
+  active_domain: 'bank',
+  domain: 'bank',
+  active_kafka_adress: 'demo-broker:9092',
+  active_kafka_topic: 'demo.transactions',
+  kafka_addresses: ['demo-broker:9092'],
+  kafka_topics: ['demo.transactions'],
+  active_REST_API: 'https://demo-api.example/live',
+  active_storage_address: 'hdfs://demo-storage:9000',
+  storage_path: '/demo/landing',
+  active_tool: 'neo4j',
+  tools: ['neo4j'],
+  active_tool_url: 'bolt://demo-graph:7687',
+  active_tool_username: 'demo',
+  active_tool_database: 'linkx',
+  active_tool_password_set: true,
+  active_rule: 'FUND_FLOW',
+  rule_names: ['FUND_FLOW', 'SMURFING', 'HUB_AND_SPOKE', 'CIRCULAR_FLOW'],
+  builtin_rules: ['FUND_FLOW', 'SMURFING', 'HUB_AND_SPOKE'],
+  fetch_columns: ['ACCOUNTNO', 'BENACCOUNTNO', 'AMOUNT', 'TRANSACTIONDATE'],
+  search_columns_strict: ['ACCOUNTNO', 'BENACCOUNTNO'],
+  search_columns_fuzzy: ['ACCOWNERNAME', 'BENFULLNAME'],
+  quick_inputs: ['upload', 'batch_kafka', 'kafka', 'rest_api', 'batch_storage'],
+  idle_warning_ms: 13 * 60000,
+  idle_lock_ms: 15 * 60000,
+  max_idle_timeout_ms: 30 * 60000,
+});
+
+const FIRST = ['Hana', 'Dawit', 'Liya', 'Samuel', 'Meron', 'Yonas', 'Ruth', 'Kebede', 'Selam', 'Bereket', 'Tsion', 'Nahom'];
+const LAST = ['Demo', 'Sample', 'Example', 'Fictive', 'Testa', 'Placeholder'];
+const COMPANIES = ['Demo Trading PLC', 'Sample Imports Ltd', 'Example Logistics', 'Fictive Holdings', 'Placeholder Exports'];
+
+// An invented transaction graph: people and companies, their accounts and
+// the money between them, with the relationship types the screens show.
+export const demoGraph = ({ seed = 7, people = 26 } = {}) => {
+  const random = seeded(seed);
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  const nodes = [];
+  for (let i = 0; i < people; i += 1) {
+    const company = i % 6 === 0;
+    const account = `DEMO-${String(100200 + i * 37).padStart(7, '0')}`;
+    nodes.push({
+      id: account,
+      label: company ? COMPANIES[i % COMPANIES.length] : `${pick(FIRST)} ${pick(LAST)}`,
+      accountno: account,
+      node_identity: company ? 'Company' : 'Person',
+      amountinbirr: Math.round(random() * 900000 + 5000),
+      degree: 0,
+    });
+  }
+  const edges = [];
+  const link = (from, to, rel) => {
+    edges.push({ from: nodes[from].id, to: nodes[to].id, rel_type: rel, label: rel, amount: Math.round(random() * 250000 + 1000), transactiondate: `2026-11-${String(1 + Math.floor(random() * 28)).padStart(2, '0')}` });
+  };
+  // A hub and its spokes.
+  for (let i = 1; i <= 8; i += 1) link(0, i, 'HUB_AND_SPOKE');
+  // A chain of fund flows.
+  for (let i = 9; i < 16; i += 1) link(i, i + 1, 'FUND_FLOW');
+  // A circle.
+  [16, 17, 18, 19].forEach((at, index, list) => link(at, list[(index + 1) % list.length], 'CIRCULAR_FLOW'));
+  // Small splits.
+  for (let i = 20; i < people; i += 1) link(i, 20 + ((i + 3) % (people - 20)), 'SMURFING');
+  return { nodes, edges };
+};
+
+export const demoTasks = () => [
+  { task_id: 'demo-task-1', status: 'completed', lifecycle: 'finished', origin: 'analyst', quick: false, mode: 'batch', input: 'batch', action: 'Link Analysis', rule: 'FUND_FLOW', domain: 'bank', username: 'demo.analyst', user_id: '4', verdict: 'suspicious', flags: { FUND_FLOW: 7, HUB_AND_SPOKE: 2 }, rows_done: 18400, rows_total: 18400, started_at: iso(-95), ended_at: iso(-82), updated_at: iso(-82), ended_reason: 'finished', source_session_id: `1_${DEMO_MAIN_SESSION}`, window_id: `1_${DEMO_MAIN_SESSION}`, graph_saved: true, expires_at: iso(1340) },
+  { task_id: 'demo-task-2', status: 'running', lifecycle: 'active', origin: 'analyst', quick: true, mode: 'realtime', input: 'Kafka, live', action: 'Link Analysis', rule: 'FUND_FLOW', domain: 'bank', username: 'demo.analyst', user_id: '4', verdict: null, flags: { SMURFING: 1 }, rows_done: 1260, rows_total: null, started_at: iso(-6), updated_at: iso(-1), source_session_id: `2_${DEMO_MAIN_SESSION}`, window_id: `2_${DEMO_MAIN_SESSION}`, expires_at: iso(1434) },
+  { task_id: 'demo-task-3', status: 'completed', lifecycle: 'finished', origin: 'analyst', quick: true, mode: 'batch', input: 'File', action: 'Link Analysis', rule: 'SMURFING', domain: 'microfinance', username: 'demo.analyst', user_id: '4', verdict: 'clean', flags: {}, rows_done: 4200, rows_total: 4200, started_at: iso(-300), ended_at: iso(-296), updated_at: iso(-296), ended_reason: 'finished', expires_at: iso(1140) },
+  { task_id: 'demo-task-4', status: 'terminated', lifecycle: 'finished', origin: 'analyst', quick: false, mode: 'batch', input: 'storage', action: 'Link Analysis', rule: 'HUB_AND_SPOKE', domain: 'bank', username: 'demo.manager', user_id: '3', verdict: 'undetermined', flags: {}, rows_done: 2100, rows_total: 9000, started_at: iso(-600), ended_at: iso(-590), updated_at: iso(-590), ended_reason: 'user', expires_at: iso(840) },
+];
+
+// Reports as the Service lists them (same fields, invented values).
+const BANDS = [['critical', 92], ['high', 74], ['medium', 48], ['low', 18], ['fatal', 97], ['high', 66]];
+const RULES = ['FUND_FLOW', 'HUB_AND_SPOKE', 'SMURFING', 'CIRCULAR_FLOW', 'FUND_FLOW', 'HUB_AND_SPOKE'];
+const base = (kind, index) => {
+  const rule = RULES[index % RULES.length];
+  return {
+    id: `demo-${kind}-${index}`,
+    trace_id: `demo-trace-${kind}-${index}`,
+    external_reference_id: `DEMO-REF-${kind === 'parent' ? 3000 : kind === 'xvigilance' ? 2000 : 1000}-${index + 1}`,
+    created_at: iso(-(index + 1) * 170),
+    updated_at: iso(-(index + 1) * 160),
+    domain: 'bank',
+    has_graph: true,
+    include_graph: true,
+    graph_archived: false,
+    flags: { [rule]: 3 + index * 2 },
+    status: index === 1 ? 'reviewed' : 'open',
+    verdict: index === 3 ? 'clean' : 'suspicious',
+    settings_used: null,
+  };
+};
+// STR alerts (Reports ▸ Alert reports), one in each state of the procedure;
+// the last is assigned to the manager (seen by supervisors under All alerts).
+const DEMO_ALERTS = [
+  { subject: 'Rapid transfers through a new account', reason: 'Several deposits collected in a newly opened account were moved on within hours.', response_status: 'awaiting_analysis' },
+  { subject: 'Circular transfers between related accounts', reason: 'Funds returned to the first account after passing through three related accounts.', response_status: 'analysed', analysed_at: -150 },
+  { subject: 'Deposits just under the reporting limit', reason: 'Repeated cash deposits slightly below the reporting threshold across branches.', response_status: 'feedback_sent', analysed_at: -400, feedback_sent_at: -380 },
+  { subject: 'Payments to a flagged merchant', reason: 'Card payments to a merchant on the watch list.', response_status: 'acknowledged', analysed_at: -700, feedback_sent_at: -690, acknowledged_at: -640 },
+  { subject: 'Structured withdrawals at ATMs', reason: 'Many small withdrawals at different ATMs on the same day.', response_status: 'feedback_failed', analysed_at: -900, response_note: 'The parent service could not be reached.' },
+  { subject: 'Unusual cross-border remittances', reason: 'Remittances to several new beneficiaries abroad.', response_status: 'awaiting_analysis', intake_status: 'receiving', received: 120 },
+  { subject: 'Cash deposits by many people into one account', reason: 'Deposits by twelve different people into one account within a week.', response_status: 'awaiting_analysis', assignee: 'manager' },
+];
+export const demoAlert = (index) => {
+  const row = base('parent', index);
+  const alert = DEMO_ALERTS[index];
+  const account = `DEMO-${String(100200 + index * 37).padStart(7, '0')}`;
+  const assignee = PEOPLE[alert.assignee || 'analyst'];
+  const done = !['awaiting_analysis'].includes(alert.response_status);
+  const expected = 400 + index * 10;
+  return {
+    ...row, report_type: 'STR', source_system: 'Case system', requester_type: 'parent', requester_id: 'case-system', requester_name: 'Case system',
+    alert_id: `ALERT-${5100 + index}`, external_reference_id: `STR-2026-${String(5100 + index).padStart(5, '0')}`, title: alert.subject, fraud_score: null, score_band: null,
+    intake_status: alert.intake_status || 'complete', response_status: alert.response_status, response_note: alert.response_note || '',
+    assignee_username: assignee.username, assignee_user_id: String(assignee.id), assignee_name: assignee.display_name, assigned_by: 'Compliance desk', assigned_at: iso(-(index + 1) * 170 + 5),
+    expected_records: expected, received_records: alert.received ?? expected,
+    flags: done ? row.flags : {}, verdict: done ? 'suspicious' : '', task_id: done ? `demo-alert-task-${index}` : '', has_graph: done,
+    ...(alert.analysed_at ? { analysed_at: iso(alert.analysed_at) } : {}),
+    ...(alert.feedback_sent_at ? { feedback_sent_at: iso(alert.feedback_sent_at) } : {}),
+    ...(alert.acknowledged_at ? { acknowledged_at: iso(alert.acknowledged_at) } : {}),
+    payload: { subject: alert.subject, reason: alert.reason, amount: 185000 + index * 42500, currency: 'ETB', account_no: account, priority: index === 0 ? 'high' : 'normal' },
+  };
+};
+export const DEMO_ALERT_COUNT = DEMO_ALERTS.length;
+
+export const demoReports = (kind) => (kind === 'parent' ? Array.from({ length: DEMO_ALERT_COUNT }, (_, index) => demoAlert(index)) : Array.from({ length: 6 }, (_, index) => {
+  const row = base(kind, index);
+  const rule = Object.keys(row.flags)[0];
+  const account = `DEMO-${String(100200 + index * 37).padStart(7, '0')}`;
+  const [band, score] = BANDS[index % BANDS.length];
+  if (kind === 'xvigilance') {
+    return {
+      ...row, report_type: 'xvigilance', source_system: 'xvigilance', requester_type: 'system', requester_id: null, requester_name: null,
+      title: `${rule.replace(/_/g, ' ').toLowerCase()} around ${account}`, fraud_score: score, score_band: band,
+      payload: { anomaly_type: rule, entity_id: account, fraud_score: score, score_band: band, reason: `${rule.replace(/_/g, ' ').toLowerCase()} pattern across ${4 + index} linked accounts`, total_nodes: 18 + index * 3, total_edges: 24 + index * 4, top_5_accounts: [account], trace_id: row.trace_id },
+    };
+  }
+  return {
+    ...row, report_type: 'evidence', source_system: 'demo-service', requester_type: 'service', requester_id: 'demo-service', requester_name: 'Demo service',
+    title: `Evidence for ${account}`, fraud_score: score, score_band: band, current_version: index === 0 ? 2 : 0, modified: index === 0,
+    // What the run was made with (Reports ▸ Run settings): the domain's, or an analyst's own.
+    settings_used: index === 1 ? { domain: 'bank', versions: { thresholds: '4', preset: '2', mapping: '3', columns: '5' }, overridden: false }
+      : index === 2 ? { domain: 'bank', versions: { thresholds: '4', preset: '2', mapping: '3', columns: '5' }, overridden: true, overridden_by: 'demo.analyst', overrides: { dataframe_mapping: { SENDER_ACC: 'ACCOUNTNO', RECEIVER_ACC: 'BENACCOUNTNO' }, columns: { fetch_columns: { added: ['BRANCH'], removed: [] } } }, missing_fields: [] }
+        : null,
+    payload: { account_no: account, entity_id: account, flagged_rules: [rule], is_flagged: true, linked_accounts_count: 6 + index, all_relationships: 20 + index * 3, domain: 'bank', resolved_domain: 'bank', requester_type: 'service', requester_name: 'Demo service', trace_id: row.trace_id },
+  };
+}));

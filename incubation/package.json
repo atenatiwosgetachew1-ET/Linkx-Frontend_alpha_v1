@@ -10,7 +10,9 @@
     "preview": "vite preview --host 0.0.0.0 --port 7153 --strictPort",
     "theme:check": "node scripts/theme-check.mjs",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "manual:build": "node scripts/manual-build.mjs",
+    "manual:shots": "node scripts/manual-shots.mjs"
   },
   "dependencies": {
     "cytoscape": "3.34.4",
@@ -39,6 +41,7 @@
     "eslint-plugin-react-refresh": "^0.4.19",
     "globals": "^16.0.0",
     "jsdom": "^25.0.1",
+    "playwright": "^1.49.1",
     "vite": "^6.3.5",
     "vitest": "^3.2.4"
   }

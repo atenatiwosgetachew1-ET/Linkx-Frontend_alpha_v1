@@ -149,7 +149,9 @@ export const updateTask = (id, patch) => {
 export const markTaskRunning = (id) => {
   const task = getTask(id);
   if (!task || task.status !== TASK_STATUSES.STARTING) return;
-  updateTask(id, { status: TASK_STATUSES.RUNNING, hasResults: true });
+  // runningAt: when the Service began the run (a graph can be linked a
+  // moment after; SourceGraphLink).
+  updateTask(id, { status: TASK_STATUSES.RUNNING, hasResults: true, runningAt: Date.now() });
 };
 
 // Ends a task once; later calls are ignored (completion may be seen by both

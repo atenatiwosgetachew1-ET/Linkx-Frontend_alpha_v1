@@ -230,18 +230,21 @@ export function ReportDetailActions({ graph, download, framed = false }) {
     archived: 'Graph archived',
   }[graph.state];
   const graphBusy = graph.state === 'checking' || graph.state === 'loading';
+  // download.hidden: a view-only account takes no data out (2026-11-27).
   if (framed) {
     return (
       <>
-        <button
-          type="button"
-          className="graph_customize_button linkx_tooltip_anchor"
-          disabled={!download.available}
-          data-tooltip={download.hint}
-          onClick={download.onDownload}
-        >
-          {download.busy ? 'Preparing…' : 'Download report'}
-        </button>
+        {download.hidden ? null : (
+          <button
+            type="button"
+            className="graph_customize_button linkx_tooltip_anchor"
+            disabled={!download.available}
+            data-tooltip={download.hint}
+            onClick={download.onDownload}
+          >
+            {download.busy ? 'Preparing…' : 'Download report'}
+          </button>
+        )}
         <button
           type="button"
           className="graph_customize_button is-primary linkx_tooltip_anchor"
@@ -256,16 +259,18 @@ export function ReportDetailActions({ graph, download, framed = false }) {
   }
   return (
     <>
-      <button
-        type="button"
-        className="reports_action linkx_tooltip_anchor"
-        disabled={!download.available}
-        data-tooltip={download.hint}
-        onClick={download.onDownload}
-      >
-        <Icon d={download.busy ? ICONS.spinner : ICONS.download} className={download.busy ? 'reports_icon is-spinning' : undefined} />
-        {download.busy ? 'Preparing…' : 'Download report'}
-      </button>
+      {download.hidden ? null : (
+        <button
+          type="button"
+          className="reports_action linkx_tooltip_anchor"
+          disabled={!download.available}
+          data-tooltip={download.hint}
+          onClick={download.onDownload}
+        >
+          <Icon d={download.busy ? ICONS.spinner : ICONS.download} className={download.busy ? 'reports_icon is-spinning' : undefined} />
+          {download.busy ? 'Preparing…' : 'Download report'}
+        </button>
+      )}
       <button
         type="button"
         className="reports_action is-primary linkx_tooltip_anchor"
@@ -436,9 +441,11 @@ export default function ReportDetail({ record, isCdr, graph, onClose, onCopyPayl
             <section className="rdx_payload" aria-label="Payload">
               <div className="rdx_payload_bar">
                 <span className="rdx_payload_size"><Icon d={ICONS.code} />{jsonLines ? `${jsonLines.toLocaleString()} lines of JSON` : 'Empty'}</span>
-                <button type="button" className="reports_text_button" onClick={onCopyPayload} disabled={!jsonText}>
-                  <Icon d={ICONS.copy} /> Copy JSON
-                </button>
+                {onCopyPayload ? (
+                  <button type="button" className="reports_text_button" onClick={onCopyPayload} disabled={!jsonText}>
+                    <Icon d={ICONS.copy} /> Copy JSON
+                  </button>
+                ) : null}
               </div>
               <JsonView text={jsonText} />
             </section>
@@ -543,9 +550,11 @@ export default function ReportDetail({ record, isCdr, graph, onClose, onCopyPayl
               Payload data
               <span className="reports_section_meta">{jsonLines ? `${jsonLines} lines` : 'empty'}</span>
             </button>
-            <button type="button" className="reports_text_button" onClick={onCopyPayload} disabled={!jsonText}>
-              <Icon d={ICONS.copy} /> Copy JSON
-            </button>
+            {onCopyPayload ? (
+              <button type="button" className="reports_text_button" onClick={onCopyPayload} disabled={!jsonText}>
+                <Icon d={ICONS.copy} /> Copy JSON
+              </button>
+            ) : null}
           </div>
           {payloadOpen ? <JsonView text={jsonText} /> : null}
         </section>

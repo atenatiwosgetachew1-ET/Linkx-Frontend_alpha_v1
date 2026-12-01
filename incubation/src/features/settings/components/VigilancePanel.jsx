@@ -271,7 +271,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
           {canManage ? (
             <label className="settings_switch" title={checkpoint.is_paused ? 'Resume engine' : 'Pause engine'}>
               <span>{togglingPause ? 'Updating…' : checkpoint.is_paused ? 'Engine off' : 'Engine on'}</span>
-              <input type="checkbox" role="switch" checked={!checkpoint.is_paused} disabled={togglingPause} onChange={() => togglePause(!checkpoint.is_paused)} />
+              <input type="checkbox" role="switch" checked={!checkpoint.is_paused} disabled={togglingPause || !canManage} onChange={() => togglePause(!checkpoint.is_paused)} />
             </label>
           ) : null}
         </PageHero>
@@ -291,7 +291,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
             <span className="vigilance_log_live" title="Refreshes every 10 seconds."><i aria-hidden="true" />Live · 10s</span>
           </div>
           {canManage ? (
-            <button type="button" className="vigilance_action is-danger vigilance_log_rewind" onClick={() => setRewindOpen(true)}>
+            <button type="button" className="vigilance_action is-danger vigilance_log_rewind" disabled={!canManage} onClick={() => setRewindOpen(true)}>
               <ActionIcon d="M1 4v6h6M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
               {isCdr ? 'Re-analyze CDR history' : 'Re-analyze history'}
             </button>
@@ -303,7 +303,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
               {exporting ? 'Preparing…' : 'Download summary'}
             </button>
             {onOpenFindings ? (
-            <button type="button" className="vigilance_action is-primary" onClick={() => onOpenFindings({ tab: 'xvigilance' })}>
+            <button type="button" className="vigilance_action is-primary" disabled={!onOpenFindings} onClick={() => onOpenFindings({ tab: 'xvigilance' })}>
               Show findings
               <ActionIcon d="M5 12h14M12 5l7 7-7 7" />
             </button>

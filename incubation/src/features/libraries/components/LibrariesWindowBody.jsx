@@ -28,8 +28,11 @@ import IconSetsPanel from './IconSetsPanel.jsx';
 // Sections of the Libraries window (docs/libraries-plan.md §3). Only Rules is
 // live; the others arrive with the Graph / Chart windows and are shown so the
 // analyst knows where those settings will be.
+// `permission`: shown only to an account that holds it (owner's rule
+// 2026-11-29: what cannot be used is hidden). The device sections are each
+// user's own, like the theme.
 const SECTIONS = [
-  { id: 'rules', label: 'Rules', scope: 'System', description: 'Rule sets available to this session.' },
+  { id: 'rules', label: 'Rules', scope: 'System', description: 'Rule sets available to this session.', permission: 'config:read' },
   { id: 'graph_rendering', label: 'Graph rendering', scope: 'Device', description: 'GPU rendering for large graphs.' },
   { id: 'graph_defaults', label: 'Graph defaults', scope: 'Device', description: 'Default graph settings.' },
   { id: 'table_defaults', label: 'Table defaults', scope: 'Device', description: 'Default table settings.' },
@@ -42,7 +45,10 @@ export default function LibrariesWindowBody({ windowItem }) {
   const workspace = useWorkspace();
   const canAccess = useCan();
   const canRead = canAccess('config:read');
-  const canWrite = canAccess('config:write');
+  // System libraries change what everyone in the session uses, as heavy as
+  // the shared configuration: the same privileges as Configuration's shared
+  // writes, config:write and users:manage (owner, 2026-12-01: by weight).
+  const canWrite = canAccess('config:write') && canAccess('users:manage');
   const { apiFetch, mainSessionId, isSessionReady, configuration, setConfiguration } = useSession();
   const { notify } = useNotifications();
   const [activeTab, setActiveTab] = useState(() => windowItem?.metadata?.librariesUi?.activeTab || 'rules');
@@ -58,12 +64,15 @@ export default function LibrariesWindowBody({ windowItem }) {
     if (!requestSeq || requestSeq === lastRequestSeq.current) return;
     lastRequestSeq.current = requestSeq;
     const tab = windowItem?.metadata?.librariesRequest?.tab;
-    if (SECTIONS.some((section) => section.id === tab)) setActiveTab(tab);
+    if (SECTIONS.some((section) => section.id === tab && (!section.permission || canAccess(section.permission)))) setActiveTab(tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestSeq]);
 
-  const activeSection = SECTIONS.find((section) => section.id === activeTab) || SECTIONS[0];
+  const visibleSections = SECTIONS.filter((section) => !section.permission || canAccess(section.permission));
+  // A kept section this account does not see: the first one it sees.
+  const activeSection = visibleSections.find((section) => section.id === activeTab) || visibleSections[0];
   const selectTab = (tabId) => {
+    if (!visibleSections.some((section) => section.id === tabId)) return;
     setActiveTab(tabId);
     workspace.updateWindowMetadata(windowItem.id, { metadata: { librariesUi: { activeTab: tabId } } });
   };
@@ -123,7 +132,7 @@ export default function LibrariesWindowBody({ windowItem }) {
 
   const handleUpload = async ({ file, ruleName }) => {
     if (!canWrite) {
-      notify({ title: 'Permission denied', message: 'You need config:write to use rule uploads.', level: 'warning', source: 'RBAC' });
+      notify({ title: 'Permission denied', message: 'Uploading a rule needs config:write and users:manage.', level: 'warning', source: 'RBAC' });
       return false;
     }
     try {
@@ -144,7 +153,7 @@ export default function LibrariesWindowBody({ windowItem }) {
 
   const handleRemove = async (ruleName) => {
     if (!canWrite) {
-      notify({ title: 'Permission denied', message: 'You need config:write to use rule removal.', level: 'warning', source: 'RBAC' });
+      notify({ title: 'Permission denied', message: 'Removing a rule needs config:write and users:manage.', level: 'warning', source: 'RBAC' });
       return;
     }
     const warn = (message) => {
@@ -185,7 +194,7 @@ export default function LibrariesWindowBody({ windowItem }) {
     });
   };
 
-  const scopeNote = activeSection.scope === 'System' ? 'Applies to the whole session; changes need config:write.'
+  const scopeNote = activeSection.scope === 'System' ? (canWrite ? 'Applies to the whole session.' : 'Applies to the whole session; read only.')
     : activeSection.scope === 'Device' ? 'Applies to this browser on this device only.'
       : 'Applies to your account.';
 
@@ -265,13 +274,13 @@ export default function LibrariesWindowBody({ windowItem }) {
         <div className="settings_window_workflow_shell">
           <nav className="settings_window_timeline source_window_timeline is-tabs" aria-label="Library sections">
             <div className="source_window_timeline_steps">
-              {SECTIONS.map((section, index) => (
+              {visibleSections.map((section, index) => (
                 <React.Fragment key={section.id}>
                   {index > 0 && <span className="source_window_timeline_connector" aria-hidden="true" />}
                   <button
                     type="button"
-                    className={activeTab === section.id ? 'is-active' : 'is-inactive'}
-                    aria-current={activeTab === section.id ? 'page' : undefined}
+                    className={activeSection.id === section.id ? 'is-active' : 'is-inactive'}
+                    aria-current={activeSection.id === section.id ? 'page' : undefined}
                     onClick={() => selectTab(section.id)}
                   >
                     <span className="source_window_timeline_marker" aria-hidden="true">

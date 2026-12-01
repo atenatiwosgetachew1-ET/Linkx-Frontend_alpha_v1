@@ -1,0 +1,352 @@
+---
+id: graph
+title: The Graph window
+part: Analysts
+order: 20
+summary: Reading a graph, its relationships, the drawing limit, the toolbar, right-click tools, search, layouts, the timeline and saving.
+---
+
+The **Graph** window draws entities (people, companies, accounts) as nodes and the links between them as edges. It is where most link analysis happens: you read the network, look for hubs, chains and circles, mark what matters and keep it as evidence or a report.
+
+![A graph opened from evidence](images/graph-window.png "Relationship tabs, the graph, its legend, cards and timeline, and the right panel")
+
+## Who can use it
+
+Every account that can read graphs can open a Graph window. What you can do in it depends on your access:
+
+- With full graph access you can change the graph, style it, save it and export it.
+- A **view-only** account sees the same graph read-only. A **View only** flag shows in the toolbar, and the buttons that would change, save or export the graph are disabled. Their tooltip says: "Your account can view this graph, not change or export it." You can still move around, select, search, expand neighbours, find paths, use the timeline and open the same graph as a table or chart.
+- **Save to evidence** shows only for accounts allowed to edit evidence.
+
+## Opening a Graph window
+
+A Graph window opens in several ways:
+
+- From a **Source** window, with **Link to Graph Window** (see [The Source window](#source-window)).
+- From the **Tasks** window, with **Show graph** on a run (see [Tasks](#tasks)).
+- From **Reports**, with **Open graph** on Service evidence or a system report (see [Reports and evidence](#reports-and-evidence)).
+- From an STR alert's results (see [STR alerts](#alerts)).
+- Empty, from the launcher. An empty graph can be linked to a running Source window or filled with **Import graph**.
+
+### To link an empty Graph window to a Source window
+
+1. Open a Graph window from the launcher.
+2. In the toolbar, type the Source window's ID or session ID in **Enter source ID**. Running Source windows are suggested as you type.
+3. Choose **Link**. The relationships of that session appear as tabs above the canvas.
+4. Choose a relationship tab, or **All**, to load the graph.
+
+To stop following the session, choose **Unlink** in the toolbar.
+
+## The parts of the window
+
+| Part | Where | What it is for |
+| --- | --- | --- |
+| Counts | Toolbar, left | **Showing N of M nodes · n of m edges**: how much of the graph is drawn. During a search it reads **Search:** with the number of matches. |
+| Flags | Toolbar | Short warnings and states (see the table below). |
+| Tools | Toolbar, right | History, edit, file and view buttons (see The toolbar, below). |
+| Relationship tabs | Above the canvas | **All** and one tab per relationship. |
+| Canvas | Middle | The graph itself. |
+| Legend | Bottom left of the canvas | **Relationship Types**: what each line style means. |
+| Cards | Corners of the canvas | **Graph Alerts**, **Pinned Evidence**, **Merged & Grouped** (see [Alerts, pinned evidence and groups](#graph-cards)). |
+| Timeline | Foot of the window | Dates of the drawn nodes and links, with a player. |
+| Right panel | Right of the workspace | **Overview**, **Assistant**, **Info**, **Filter** and **Settings** for the window in front. |
+
+### Flags in the toolbar
+
+| Flag | Meaning |
+| --- | --- |
+| **Standard** or **GPU** | How the graph is drawn. GPU drawing is turned on in **Libraries ▸ Graph rendering**. |
+| **Limited to N** | You asked for more nodes than this computer may draw at once. |
+| **Kept at N** | Your changes were made on a smaller view; the view stays at that size. Change the range in **Settings** to start again. |
+| **Large view: may be slow** | More nodes are drawn than the warning level. |
+| **Incomplete** | The Service finished with part of the graph missing. Load it again before relying on it. |
+| **Run going: reload** / **Run finished: reload** | The graph was loaded while its run was still going. Click to load it again. |
+| **N links without ends** | Links whose entities were not in the data. They are not drawn or counted. |
+| **View only** | Your account can look but not change. |
+| Run settings flag | Whether the run behind the graph used the domain's settings or the analyst's own (for example **Settings not recorded**). |
+
+## Relationship tabs
+
+The tabs above the graph list its relationships, with **All** first. Hover a tab to see how many links it holds. Choose a tab to see only that relationship: its links and the entities they join. Your own notes and labels stay.
+
+- A tab's colour is the relationship's colour from the Service. Relationships without one share the theme's colour.
+- Under a tab, the drawing limit counts among that relationship's entities, starting from the best-linked one, so its links are drawn even in a large graph.
+- Each tab keeps its own expand and collapse changes.
+
+> **Note:** A graph opened from saved evidence, a finished run, a file or a restored workspace takes its tabs from its own links. A graph linked to a running Source window asks the Service for each relationship.
+
+## How much is drawn
+
+A large graph is drawn in part. Unless the graph defaults in **Libraries** say otherwise, the first **25** nodes are drawn. You choose more, and the order they are taken in, in the right panel's **Settings** tab under **Nodes shown** (**Order by**, **Direction**, and the **From** and **To** of the range).
+
+The most a window can draw at once depends on how it draws:
+
+| Drawing | Most nodes at once | "May be slow" from |
+| --- | --- | --- |
+| **Standard** | 2,000 | 300 |
+| **GPU**, before the benchmark | 5,000 | as measured |
+| **GPU**, after the benchmark | what this computer's benchmark allows, up to 20,000 | as measured |
+
+When a request would go past the limit, a notice says **Drawing limit reached** and how many nodes could not be shown.
+
+### To draw more of the graph
+
+1. Double-click a node to show its neighbours, or right-click it and choose **Expand Neighborhood**.
+2. To take neighbours away again, right-click the node and choose **Collapse Neighborhood**.
+3. To draw a larger slice, open the right panel's **Settings** tab and widen **Nodes shown**.
+4. To bring back nodes you hid, right-click the background and choose **Select ▸ Show Hidden Nodes**.
+
+## The toolbar
+
+Hover any button to see its tooltip. The buttons, left to right:
+
+| Button | Tooltip | What it does |
+| --- | --- | --- |
+| Undo | **Undo** | Steps back through your changes. |
+| Redo | **Redo** | Steps forward again. |
+| Reset graph | **Reset graph: its view back to the defaults** | Puts settings, formatting, filters, search, node styles and what is shown back to the defaults. Entities and links stay. You can undo it. |
+| Save to evidence | **Save to evidence** | Service evidence only: saves your changes as the evidence's next version. A dot marks unsaved changes. A search is not a change. |
+| Save to STR results | **Save to STR results** | An STR alert's graph only (see [STR alerts](#alerts)). |
+| Conditional formatting | **Conditional formatting: style nodes and links by rules** | Colours and sizes nodes and links by their values. |
+| Customize | **Customize: select a node or a link first** | Changes the look of the selected nodes or links. |
+| Import graph | **Import graph: a JSON graph file (replaces what is shown)** | Loads a graph file into this window. |
+| Export | **Export** | A menu: **Take a snap…**, **Print graph…**, **Export JSON**, **Generate report…** |
+| Zoom in / Zoom out | **Zoom in**, **Zoom out** | Zooms the view. |
+| Zoom to area | **Zoom to area: drag a box over the graph** | Drag a box; the view zooms to it. |
+| Fit graph | **Fit graph** | Fits everything drawn into the view. |
+| Switch layout | **Layout: (current). Click for (next)** | Moves to the next layout. |
+| Timeline | **Timeline: expand or collapse the date filter** | Opens or folds the timeline. It reads **Timeline (a period is applied)** while a period is kept. |
+| Open as table | **Open as table: this graph's nodes and links as rows, in their own window** | See [Table and Chart windows](#table-and-chart). |
+| Open as chart | **Open as chart: this graph's network metrics as charts, in their own window** | See [Table and Chart windows](#table-and-chart). |
+| On-graph components | **On-graph components** | Chooses what shows on the canvas. |
+
+![The Export menu](images/graph-export-menu.png "Export: a snap, a print, a JSON file or a PDF report")
+
+### Export
+
+| Item | What you get |
+| --- | --- |
+| **Take a snap…** | The current view on an A4 page (PNG), in the NBE frame. |
+| **Print graph…** | The current view on an A4 page, in the NBE frame, to print. |
+| **Export JSON** | What is drawn, as a graph file you can import again. |
+| **Generate report…** | A PDF report of this graph. |
+
+### To generate a graph report
+
+1. Choose **Export ▸ Generate report…**.
+2. Fill the **Cover**: **Case ID**, **Analysis Reference ID**, **Date & Time of Report**, **Analyst / Investigator Details**, **System Flagged Rule**, **Graph Alert**, **Report title**, **Purpose** and **Distribution marking**. Most fields are filled in from the graph; the preview on the right lists the sections the PDF will have.
+3. Under **Entities**, choose how entities are named in the report (**Identify entities by**).
+4. Under **Analyst**, edit **Key findings** (drafted from the graph), and write the **Assessment** and follow-up actions.
+5. Under **Charts and tables**, check what is taken: the Chart and Table windows linked to this graph, or the automatic charts and default tables when there are none.
+6. Under **Range**, choose **Brief**, **Standard**, **Full** or **Custom** for how much of each part goes in.
+7. Choose **Generate PDF**.
+
+![The report form](images/graph-report-dialog.png "Cover, entities, analyst's parts, charts and tables, and range")
+
+| Range | Subjects | Profiles | Strongest links | Table rows |
+| --- | --- | --- | --- | --- |
+| **Brief** (the default) | 10 | 4 | 10 | 25 |
+| **Standard** | 25 | 10 | 25 | 50 |
+| **Full** | all | all | all | all |
+
+### On-graph components
+
+![On-graph components](images/graph-overlay-menu.png "Choose what shows on the canvas")
+
+| Component | Where | What it shows |
+| --- | --- | --- |
+| **Minimap** | Corner | Shown while part of the graph is outside the view. |
+| **Relationship legend** | Bottom left | Line types. |
+| **Node badges** | On nodes | Alert, pinned, flag, note, group and merged badges. |
+| **Graph Alerts** | Bottom right | The alert card. |
+| **Pinned Evidence** | Top right | Pinned items card. |
+| **Merged & Grouped** | Top left | Merged and grouped nodes card. |
+
+Your choice is kept on this computer and applies to every Graph window.
+
+## Selecting
+
+- Click a node to select it. Its **Actor profile** card opens beside it, when profiles are on in **Settings**.
+- [[Ctrl]]-click or [[Shift]]-click adds a node to the selection, and its card too. Up to 4 cards show at once; the oldest makes way.
+- Click the background, or a link, to close the profile cards. The cards follow their nodes as the view moves.
+- [[Esc]] folds the open **Graph Alerts**, **Pinned Evidence** and **Merged & Grouped** cards of the window in front.
+- Right-click the background for the **Select** tools: **Select All**, **Invert Selection**, **Select by Type…**, **Select by Property…**, **Select Link Ends** and **Show Hidden Nodes**.
+- The right panel's **Info** tab shows the selected node's properties.
+
+![An actor profile](images/graph-profile.png "A click on a node shows its actor profile")
+
+## Right-click tools
+
+Right-click a node, a selection, a link or the background to see what you can do there. Items your account may not use are greyed, with the reason as their tooltip.
+
+![The right-click menu on a node](images/graph-context-menu.png "Select, Edit, Evidence and Analyze tools on a node")
+
+### On the background
+
+| Group | Items |
+| --- | --- |
+| (top) | **Paste**, when something was copied |
+| **Add** | **Add Node**, **Label**, **Comment Box**, **Text Block**, **Event Frame**, **Theme Line** (two or more nodes selected), **OLE Object** |
+| **Select** | **Select All**, **Invert Selection**, **Select by Type…**, **Select by Property…**, **Select Link Ends**, **Show Hidden Nodes** |
+| **Analyze** | **Visualize by Degree**, **Visualize by Betweenness** (3 or more nodes), **Visualize by Closeness**, **Visualize by Eigenvector** (2 or more nodes), **Conditional Formatting…**, **Visualize by Property**, **Filter Elements**, **Detect Communities**, **Link Traversal (5 degrees)** (something selected), **Cut Points**, **Reset Node Styles** |
+| **Open as** | **Table**, **Chart**, **New Table**, **New Chart** |
+| **Views** | **Save View**, **Load View**, **Remove Saved Views** |
+| **Edge Bundling** | **Enable Edge Bundling** (or **Disable**), **Configure Edge Bundling** |
+| **Alert Rules** | **Enable Alert Rules** (or **Disable**), **Configure Alert Rules**, **Run Alert Scan** |
+| **Pinned Evidence** | **Show Pinned Evidence**, **Clear Pinned Evidence** |
+| (bottom) | **Clear Path Highlight**, after a path search |
+
+### On one node
+
+| Group | Items |
+| --- | --- |
+| (top) | **Expand Neighborhood**, **Collapse Neighborhood** |
+| **Select** | **Select Linked**, **Select Same Type**, **Hide Node** |
+| **Edit** | **Copy**, **Delete Node**, **Ungroup** (a group), **Unlink Node** (a linked node), **Bring to Front** |
+| **Evidence** | **Pin Evidence**, **Unpin Evidence** |
+| **Analyze** | **Link Traversal (5 degrees)**, **Cut Points** |
+
+### On a selection of several nodes
+
+| Group | Items |
+| --- | --- |
+| **Select** | **Select Linked**, **Select Same Type**, **Hide Selected Nodes** |
+| **Edit** | **Copy Nodes/Edges**, **Link Nodes** (or **Unlink Nodes** when all are linked), **Group Nodes**, **Merge Nodes**, **Theme Line** |
+| **Paths** | **Find Shortest Path** and **Find All Paths** (exactly two nodes) |
+| **Evidence** | **Pin Evidence**, **Unpin Evidence** |
+| **Analyze** | **Link Traversal (5 degrees)**, **Cut Points** |
+
+### On a link
+
+Right-clicking a link shows its **Edge Information**: **Semantic**, **Financial Flow** (or **Call Session Flow** for call data), **Directed Display** and, when given, **Reason**. When links between the same two nodes are aggregated, it shows **Aggregated Links (n)** with their count and total, and offers **Expand Links (n)** or **Collapse Links**. Double-clicking an aggregated link expands it too.
+
+### To find the shortest path between two entities
+
+1. Click the first node, then [[Ctrl]]-click the second.
+2. Right-click one of them and choose **Paths ▸ Find Shortest Path**.
+3. The path is highlighted. To clear it, right-click and choose **Clear Path Highlight**.
+
+## Searching and filtering
+
+The right panel's **Filter** tab searches the graph. The matches replace what is drawn until you clear the search.
+
+![A search in the Filter tab](images/graph-filter.png "Matches replace what is drawn; the counts say how many")
+
+### To search the graph
+
+1. Bring the Graph window to the front, and open the right panel's **Filter** tab.
+2. Type in **Find nodes…** and press [[Enter]] (or choose **Search**).
+3. To search only some properties, switch them on under **Search in**. **All properties** goes back to all.
+4. Switch on **Include linked nodes** to draw the matches' neighbours too.
+5. Choose **Clear the search** (×) to draw the graph as before.
+
+| You type | It finds |
+| --- | --- |
+| Any text | Values that contain it, upper or lower case alike. |
+| A number, such as `42` | That exact number. |
+| A comparison, such as `>= 100`, `<5` or `=3` | Numbers that compare so. |
+| A range, such as `10-20` | Numbers in that range. A number property also shows a **Range** slider. |
+
+> **Note:** A long number such as an account number is read as text, not an amount. **Include linked nodes** is not used with comparisons and ranges.
+
+Right-click ▸ **Analyze ▸ Filter Elements** hides kinds of elements from the drawing.
+
+## Layouts
+
+**Switch layout** in the toolbar moves through the layouts in turn: **Concentric** (the default), **Hierarchical**, **Layered**, **Circle**, **Star**, **Radial**, **Grid**, **Spiral**, **Peacock** (hubs and their leaves) and **Grouped** (clusters by type or property). The layout's own options (direction, how levels are ordered, what to group by) are in the right panel's **Settings** tab under **Layout**.
+
+- **Hierarchical** needs fewer than 300 drawn nodes; with more it is skipped and **Layered** is used.
+- **Physics** stays off with 300 or more drawn nodes.
+- **Performance mode** (**Settings ▸ Drawing**) turns labels, titles, edge weights and physics off for speed.
+
+## The timeline
+
+![The timeline](images/graph-timeline.png "Choose the date field and the slicing, then play through it")
+
+The timeline at the foot of the window shows when things happened. It reads the dates on the drawn nodes and links and draws them as bars.
+
+| Control | What it does |
+| --- | --- |
+| **Date field** | Which date to use. A field is listed when at least 60% of its values are dates; **TRANSACTIONDATE** comes first. |
+| **Slice by** | **Auto**, **Hourly**, **Daily**, **Weekly**, **Monthly**, **Quarterly** or **Yearly**. Slices that would make too many bars are not offered. |
+| **Previous period** / **Next period** | One bar back or on. |
+| **Rewind** / **Fast forward** | Five bars back or on. |
+| **Play** / **Pause** | Steps through the bars in turn, focusing each period's nodes. |
+| **Speed** | 0.5× (the default), 1×, 2× or 4×. |
+| **Reset** | Shows every date again. |
+| Expand / Collapse | Opens or folds the strip. |
+| **Auto reset** | Shows all dates again when Play reaches the end. |
+| **Autoplay** | Starts Play whenever the timeline is expanded. |
+| **Hide undated** | Also hides nodes and links without this date. |
+
+### To keep one period
+
+1. Expand the timeline.
+2. Drag across the bars, or click one bar. Only that period stays drawn, and its dates show above the canvas.
+3. Choose **Reset** to show every date again.
+
+## The legend
+
+The **Relationship Types** legend at the bottom left explains the line styles:
+
+| Line | Meaning |
+| --- | --- |
+| Solid, with an arrow | An observed financial transfer (for call data: an observed call or session). |
+| Dotted, with an arrow | A time-ordered sequence, not a transfer. |
+| Dashed, no arrow | An analytical grouping: a shared property. |
+| Orange dotted | A node flag: a property of the transaction. |
+
+When conditional formatting rules are on, the legend lists them under **Formatting**.
+
+## Save to evidence
+
+A Graph window opened from **Service evidence** can save what you changed as the evidence's next version. The original is never overwritten.
+
+1. Change the graph: group, hide, add, style or pin.
+2. The save icon beside **Redo** shows a dot. Its tooltip reads **Changed since version n: save to evidence as version n+1**.
+3. Click it. A notice confirms **saved as version n+1**.
+
+What counts as a change: the graph's entities and links, its formatting, settings and filters. A search does not: looking something up changes nothing, so it shows no dot and is not saved with the version.
+
+If someone else saved a version while you worked, Linkx asks **Changed elsewhere**. **Keep mine** saves yours over it as the next version; theirs stays in the history. **No** asks **Take their version?**: **Take theirs** draws their version here instead, and your changes in this window are lost; **Not now** leaves things as they are.
+
+**Reset graph** in such a window offers **View only** or **Back to the original evidence**. Going back to the original draws it; it becomes the current version only when you save to evidence.
+
+Closing such a window with unsaved changes asks **Close without saving?** first.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Nodes drawn by default | 25, unless the graph defaults say otherwise |
+| Most nodes drawn, standard drawing | 2,000 |
+| Most nodes drawn, GPU before the benchmark | 5,000 |
+| Most nodes drawn, GPU after the benchmark | up to 20,000 |
+| Hierarchical layout, physics | fewer than 300 drawn nodes |
+| Actor profile cards open at once | 4 |
+| Automatic alert scan | up to 5,000 drawn nodes and 25,000 drawn links |
+| Search text | 200 characters |
+| Evidence version (by default) | 20,000 entities, 50,000 links, 16 MB |
+
+## Troubleshooting
+
+| Symptom | Cause | What to do |
+| --- | --- | --- |
+| **Drawing limit reached** | The view is at the most this computer may draw. | Narrow the view, use a relationship tab, or turn on GPU drawing in **Libraries ▸ Graph rendering**. |
+| **Incomplete** in the toolbar | The Service delivered only part of the graph. | Load it again before relying on it. |
+| **No graph data**: "This run has no relationships to draw." | The run's rows matched no rule. | Check the run's rules and data in the Source window. |
+| **Waiting for the linked session** | The linked Source window has not reported relationships yet. | Wait, or check that its run is going. |
+| Buttons greyed with "Your account can view this graph, not change or export it." | A view-only account. | Ask an administrator if you need to change graphs. |
+| **Customize: select a node or a link first** | Nothing is selected. | Select a node or link, then choose **Customize**. |
+| "… cannot be saved: … more than the … a version may hold" | The evidence graph is too large for a version. | Remove some of it, or save it as a file (**Export JSON**). |
+| "The graph has not loaded in full: it cannot be saved." | The evidence graph is still loading or partial. | Wait for it, or load it again. |
+| "The original evidence is archived (older than 180 days): it cannot be drawn or gone back to." | The original is in cold storage. | Work from the current version. |
+| "GPU drawing stopped working…" | The graphics card failed. | Graphs are drawn without it for now. Try **Libraries ▸ Graph rendering ▸ Check again**. |
+
+## Related
+
+- [Alerts, pinned evidence and groups](#graph-cards)
+- [Table and Chart windows](#table-and-chart)
+- [The co-analyst](#co-analyst)
+- [Reports and evidence](#reports-and-evidence)
+- [STR alerts](#alerts)

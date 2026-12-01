@@ -240,6 +240,16 @@ describe('ReportsWindowBody', () => {
     expect(screen.getByRole('tab', { name: 'Service evidence' })).toBeInTheDocument();
   });
 
+  it('view only: the graph opens, but no data goes out (no Download list, Download report or Copy JSON; 2026-11-27)', async () => {
+    renderReports({ auth: { hasPermission: (key) => ['graph:read', 'reports:read'].includes(key) } });
+    await userEvent.click(await screen.findByRole('tab', { name: 'Service evidence' }));
+    await userEvent.click(await screen.findByText('svc-aml'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open graph' })).toBeEnabled());
+    expect(screen.queryByRole('button', { name: 'Download report' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Download list/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copy JSON/ })).not.toBeInTheDocument();
+  });
+
   it('checks the evidence graph, then opens it in one Graph window', async () => {
     const { apiFetch } = renderReports();
     await screen.findByText('core-banking');

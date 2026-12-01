@@ -17,6 +17,7 @@ import { downloadGraphReport, evidenceReportContext } from '../../graph/report/g
 import { entityName, reportRangeCounts } from '../../graph/report/graphReportModel.js';
 import { cacheEvidenceGraph, getCachedEvidenceGraph } from '../lib/evidenceGraphs.js';
 import { cacheReportsPage, getCachedReportsPage } from '../lib/reportsPageCache.js';
+import { ALERT_DETAIL_HINT } from '../lib/reportActions.js';
 import {
   DEFAULT_FILTERS,
   REPORTS_PAGE_SIZE,
@@ -879,9 +880,12 @@ export default function ReportsWindowBody({ windowItem }) {
             <button type="button" className="reports_action" onClick={refresh} disabled={busy}>
               <Icon d={ICONS.refresh} className={`reports_icon${busy ? ' is-spinning' : ''}`} /> Refresh
             </button>
-            <button type="button" className="reports_action" onClick={downloadList} disabled={busy || exporting || !visible.length}>
-              <Icon d={ICONS.download} /> {exporting ? 'Preparing…' : 'Download list'}
-            </button>
+            {/* A view-only account takes no data out (2026-11-27). */}
+            {viewOnly ? null : (
+              <button type="button" className="reports_action" onClick={downloadList} disabled={busy || exporting || !visible.length}>
+                <Icon d={ICONS.download} /> {exporting ? 'Preparing…' : 'Download list'}
+              </button>
+            )}
             <span className="reports_pager">
               <button type="button" className="reports_icon_button linkx_tooltip_anchor" data-tooltip="Previous page" aria-label="Previous page" disabled={offset === 0 || loading} onClick={() => { setOffset((current) => Math.max(0, current - REPORTS_PAGE_SIZE)); setSelectedId(null); }}>
                 <Icon d={ICONS.prev} />
@@ -898,7 +902,8 @@ export default function ReportsWindowBody({ windowItem }) {
         {selected ? (() => {
           const graph = { state: graphState, onOpen: openGraph };
           const download = {
-            available: graphState === 'available' && !reportLoading,
+            hidden: viewOnly,
+            available: !viewOnly && graphState === 'available' && !reportLoading,
             busy: reportLoading,
             hint: graphState === 'available'
               ? 'The Evidence Report of this evidence, as the Service analysed it (PDF)'
@@ -906,7 +911,7 @@ export default function ReportsWindowBody({ windowItem }) {
             onDownload: openReport,
           };
           return (
-            <ReportDetailPopup record={selected} graph={graph} download={download} busy={Boolean(reportJob)} onClose={() => setSelectedId(null)}>
+            <ReportDetailPopup record={selected} graph={graph} download={download} hint={selected.alert ? ALERT_DETAIL_HINT : ''} busy={Boolean(reportJob)} onClose={() => setSelectedId(null)}>
               <ReportDetail
                 framed
                 workflow={selected.alert ? <AlertWorkflow alertId={selected.alert.id} resultsOpen={resultsOpen} onResultsOpenChange={setResultsOpen} /> : null}
@@ -918,7 +923,7 @@ export default function ReportsWindowBody({ windowItem }) {
                 onTabChange={setDetailTab}
                 onShowRunSettings={() => setSettingsId(selected.id)}
                 onClose={() => setSelectedId(null)}
-                onCopyPayload={copyPayload}
+                onCopyPayload={viewOnly ? null : copyPayload}
                 graph={graph}
                 download={download}
               />

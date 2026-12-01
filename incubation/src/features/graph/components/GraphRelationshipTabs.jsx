@@ -8,8 +8,17 @@ import React, { useEffect, useRef } from 'react';
 // tab's name and title. Arrow keys move along the tabs; the wheel scrolls
 // the row sideways when they do not fit; the drawn tab is scrolled into view.
 //
-// relationships: [{ type, bgcolor, textcolor }]; active: the drawn type
-// ('*' for all); busy: a graph is loading; onPick(type).
+// relationships: [{ type, bgcolor, textcolor, count }]; active: the drawn type
+// ('*' for all); busy: a graph is loading; onPick(type). Without a sessionId
+// the tabs are a graph's own (taken from the links it holds): there is no
+// stream to wait for, and each tab gives its number of links.
+// A relationship without a colour of its own (a graph's own tabs, when its
+// links carry none) takes the theme's: every such tab the same, and the
+// drawn one is filled with the theme's gradient (owner's request 2026-11-30).
+const THEME_CHIP = { bg: 'var(--graph-relationship-tab)', text: 'var(--graph-relationship-tab-text)' };
+const chipBg = (item) => item.bgcolor || THEME_CHIP.bg;
+const chipText = (item) => (item.bgcolor ? item.textcolor : item.textcolor || THEME_CHIP.text);
+
 const relationshipText = (type) => {
   if (type === '*') return 'All';
   const words = String(type).replace(/[_-]+/g, ' ').trim().toLowerCase();
@@ -66,14 +75,14 @@ export default function GraphRelationshipTabs({ sessionId, relationships, active
             aria-selected={selected}
             aria-label={all ? 'All (*)' : type}
             tabIndex={type === focusable ? 0 : -1}
-            className={`graph_relationship_tab${selected ? ' is-active' : ''}`}
-            title={all ? 'All relationships' : type}
-            style={all ? undefined : { '--chip-bg': item.bgcolor, '--chip-text': item.textcolor }}
+            className={`graph_relationship_tab${selected ? ' is-active' : ''}${!all && !item.bgcolor ? ' is-theme' : ''}`}
+            title={all ? 'All relationships' : Number.isFinite(item.count) ? `${type}: ${item.count.toLocaleString()} link${item.count === 1 ? '' : 's'}` : type}
+            style={all ? undefined : { '--chip-bg': chipBg(item), '--chip-text': chipText(item) }}
             onClick={() => onPick(type)}
           >
             {all ? (
               <span className="graph_relationship_stack" aria-hidden="true">
-                {relationships.slice(0, 3).map((entry) => <span key={entry.type} style={{ '--chip-bg': entry.bgcolor }} />)}
+                {relationships.slice(0, 3).map((entry) => <span key={entry.type} style={{ '--chip-bg': chipBg(entry) }} />)}
               </span>
             ) : (
               <span className={`graph_relationship_dot${loading ? ' is-loading' : ''}`} aria-hidden="true" />

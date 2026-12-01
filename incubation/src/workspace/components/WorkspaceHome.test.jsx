@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
 import WorkspaceHome from './WorkspaceHome.jsx';
+import { NotificationProvider } from '../../shared/notifications/NotificationContext.jsx';
 import { applyServerTask, getTasks, markTaskRunning, resetTasks } from '../../features/tasks/lib/taskRegistry.js';
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
 import { resetQuickRun, startQuickRun } from '../../features/quick/lib/quickRun.js';
@@ -92,6 +93,14 @@ describe('Quick analysis panel', () => {
     const panel = screen.getByRole('region', { name: 'Quick analysis' });
     await act(() => startQuickRun({ apiFetch: async (path) => answers[path] || { message: 'success' }, socket: null, mainSessionId: 'main', defaults, input: 'kafka' }));
     act(() => { applyServerTask({ task_id: 'T9', status: 'running', rows_done: 1200 }); });
+    // While it runs, its inputs are locked; Tasks and Reports stay (2026-11-30).
+    expect(within(panel).getByRole('radio', { name: 'Real-time Source' })).toBeDisabled();
+    expect(within(panel).getByRole('radio', { name: 'Batch Source (1hr)' })).toBeDisabled();
+    expect(panel.querySelector('#workspace-home-file-input')).toBeDisabled();
+    expect(within(panel).getByRole('radio', { name: /Reports/ })).not.toBeDisabled();
+    // Tasks has something to count: it shows in the second accent; Reports has none.
+    expect(within(panel).getByRole('radio', { name: /Tasks/ }).closest('label')).toHaveClass('is-counted');
+    expect(within(panel).getByRole('radio', { name: /Reports/ }).closest('label')).not.toHaveClass('is-counted');
     const status = () => within(panel).getByRole('status');
     expect(status()).toHaveTextContent('1,200 rows');
     act(() => { markTaskRunning(getTasks()[0].id); });
@@ -101,6 +110,12 @@ describe('Quick analysis panel', () => {
     expect(status()).toHaveTextContent('2,000 rows');
     act(() => { applyServerTask({ task_id: 'T9', status: 'completed', verdict: 'suspicious', flags: { FUND_FLOW: 11 }, quick: true, ended_reason: 'finished' }); });
     expect(status()).toHaveTextContent('Suspicious: FUND_FLOW (11)');
+    // Ended: unlocked again.
+    expect(within(panel).getByRole('radio', { name: 'Real-time Source' })).not.toBeDisabled();
+    // Its result can be dropped from the panel; the task stays.
+    await userEvent.click(within(panel).getByRole('button', { name: 'Drop analysis' }));
+    expect(within(panel).queryByText(/Suspicious/)).not.toBeInTheDocument();
+    expect(getTasks()).toHaveLength(1);
   });
 
   it('says when no analysis session is free', async () => {
@@ -121,6 +136,60 @@ describe('Quick analysis panel', () => {
     expect(panel).not.toHaveTextContent('95.8%');
   });
 
+  it('the session configuration folds to one line and opens on its header', async () => {
+    render(<WorkspaceHome />);
+    const panel = screen.getByRole('region', { name: 'Quick analysis' });
+    await userEvent.click(within(panel).getByText('Real-time Source'));
+    await userEvent.click(within(panel).getByRole('button', { name: /Kafka broker/ }));
+    const head = within(panel).getByRole('button', { name: /Session configuration/ });
+    expect(head).toHaveAttribute('aria-expanded', 'false');
+    expect(panel.querySelector('.workspace_home_configs_grid')).toBeNull();
+    await userEvent.click(head);
+    expect(head).toHaveAttribute('aria-expanded', 'true');
+    expect(panel.querySelector('.workspace_home_configs_grid')).toHaveTextContent('FUND_FLOW');
+    // Another input: folded again.
+    await userEvent.click(within(panel).getByRole('button', { name: /REST API/ }));
+    expect(within(panel).getByRole('button', { name: /Session configuration/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('says in a popup when a quick analysis ends, with View to open its task', async () => {
+    const answers = {
+      '/init_source': { message: 'success', results: { source_id: '7_main', window_id: 7, session_id: 'main', chosen_by_service: true } },
+      '/connect_to_source': { message: 'Connection established!' },
+      '/connect_to_tool': { message: 'Connected!' },
+      '/live_batch_files': { message: 'success', results: { task_id: 'T9' } },
+    };
+    const defaults = resolveSourceDefaults({ ...configuration, active_tool_username: 'neo' });
+    const onOpenTask = vi.fn();
+    render(<NotificationProvider><WorkspaceHome signedIn onOpenTask={onOpenTask} /></NotificationProvider>);
+    await act(() => startQuickRun({ apiFetch: async (path) => answers[path] || { message: 'success' }, socket: null, mainSessionId: 'main', defaults, input: 'kafka' }));
+    act(() => { applyServerTask({ task_id: 'T9', status: 'running', rows_done: 10 }); });
+    expect(screen.queryByText('Quick analysis finished')).not.toBeInTheDocument();
+    act(() => { applyServerTask({ task_id: 'T9', status: 'completed', verdict: 'suspicious', flags: { FUND_FLOW: 3 }, quick: true, ended_reason: 'finished' }); });
+    expect(await screen.findByText('Quick analysis finished')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'View' }));
+    expect(onOpenTask).toHaveBeenCalledWith(getTasks()[0].id);
+  });
+
+  it('the footer’s Privacy Policy opens in a popup, and closes (2026-12-01)', async () => {
+    const { container } = render(<WorkspaceHome />);
+    await userEvent.click(screen.getByRole('button', { name: 'Privacy Policy' }));
+    const popup = await screen.findByRole('dialog', { name: 'Privacy Policy' });
+    expect(popup).toHaveTextContent('What stays in your browser');
+    expect(popup).toHaveTextContent('To be completed');
+    expect(container.querySelector('.workspace_home .footer_document_backdrop')).not.toBeNull();
+    await userEvent.click(within(popup).getAllByRole('button', { name: 'Close' }).at(-1));
+    expect(screen.queryByRole('dialog', { name: 'Privacy Policy' })).not.toBeInTheDocument();
+  });
+
+  it('the footer’s Terms of Service opens the same way', async () => {
+    render(<WorkspaceHome />);
+    await userEvent.click(screen.getByRole('button', { name: 'Terms of Service' }));
+    const popup = await screen.findByRole('dialog', { name: 'Terms of Service' });
+    expect(popup).toHaveTextContent('Using it properly');
+    expect(popup).toHaveTextContent('up to 3 analysis sessions');
+  });
+
   it('opens Reports at any time', async () => {
     const onOpenWindow = vi.fn();
     render(<WorkspaceHome onOpenWindow={onOpenWindow} />);
@@ -138,5 +207,8 @@ describe('quickReview', () => {
 
   it('says what is not set', () => {
     expect(quickReview({ defaults: resolveSourceDefaults({}), input: 'kafka' }).map((item) => item.value)).toEqual(['Not set', 'Not set', 'Not set', 'Not set']);
+    // Each says which setting it is and whether it is missing (its mark and warning look).
+    expect(quickReview({ defaults: resolveSourceDefaults({}), input: 'kafka' }).map((item) => [item.id, item.missing])).toEqual([['input', true], ['domain', true], ['rule', true], ['tool', true]]);
+    expect(quickReview({ defaults: resolveSourceDefaults(configuration), input: 'upload' })[0]).toMatchObject({ id: 'file', missing: false });
   });
 });

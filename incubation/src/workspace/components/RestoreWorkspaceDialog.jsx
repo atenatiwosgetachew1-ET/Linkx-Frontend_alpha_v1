@@ -15,7 +15,9 @@ const Mark = ({ d, className }) => (
 );
 
 // Asked after a reload or a sign-in when a last workspace is kept (compact:
-// analyst decision 2026-11-24). Each window's pill says in its tooltip what
+// analyst decision 2026-11-24), laid out as the confirmation box (header
+// with its line, a sentence, then the windows, the same footer).
+// No × : it has no third answer. Each window's pill says in its tooltip what
 // comes back of it. Both answers are explicit: Escape and a click outside do
 // nothing. iconPaths: { [window type]: path }.
 export default function RestoreWorkspaceDialog({ copy, iconPaths = {}, busy = false, onRestore, onFresh }) {
@@ -23,12 +25,15 @@ export default function RestoreWorkspaceDialog({ copy, iconPaths = {}, busy = fa
   const when = new Date(copy.savedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   return createPortal(
     <div className="linkx_confirm_overlay" role="presentation">
-      <section className="linkx_confirm_box workspace_restore" role="dialog" aria-modal="true" aria-labelledby="workspace-restore-title">
-        <div className="workspace_restore_head">
+      <section className="linkx_confirm_box workspace_restore" role="dialog" aria-modal="true" aria-labelledby="workspace-restore-title" aria-describedby="workspace-restore-body">
+        <div className="linkx_confirm_header">
           <ConfirmTitle id="workspace-restore-title" icon="restore">Restore your last workspace?</ConfirmTitle>
-          <small>{count === 1 ? '1 window' : `${count} windows`} · {when}</small>
         </div>
-        <ul className="workspace_restore_list" aria-label="Windows">
+        <div id="workspace-restore-body" className="linkx_confirm_body workspace_restore_body">
+          <p className="workspace_restore_lead">
+            You left {count === 1 ? '1 window' : `${count} windows`} open ({when}). Point at one to see what comes back of it.
+          </p>
+          <ul className="workspace_restore_list" aria-label="Windows">
           {copy.windows.map((item) => {
             const { state, note } = windowOutcome(item, copy);
             const tooltip = `${STATES[state].label}. ${note}`;
@@ -52,7 +57,8 @@ export default function RestoreWorkspaceDialog({ copy, iconPaths = {}, busy = fa
               </li>
             );
           })}
-        </ul>
+          </ul>
+        </div>
         <div className="linkx_confirm_footer">
           <button type="button" className="linkx_confirm_btn_cancel" disabled={busy} onClick={onFresh}>Start fresh</button>
           <button type="button" className="linkx_confirm_btn_ok" autoFocus disabled={busy} onClick={onRestore}>{busy ? 'Restoring…' : 'Restore'}</button>

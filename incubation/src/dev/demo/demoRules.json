@@ -1,0 +1,582 @@
+{
+ "roles": {
+  "assignable": [
+   "analyst",
+   "viewer"
+  ],
+  "permissions": {
+   "admin": [
+    "alerts:feedback",
+    "alerts:read_all",
+    "analysis:run",
+    "batch:query",
+    "batch:upload",
+    "columns:override",
+    "config:read",
+    "config:write",
+    "evidence:create",
+    "evidence:edit",
+    "graph:create",
+    "graph:link",
+    "graph:read",
+    "mapping:override",
+    "reports:read",
+    "session:create",
+    "session:read",
+    "source:connect",
+    "source:create",
+    "source:disconnect",
+    "tasks:read_all",
+    "users:manage"
+   ],
+   "analyst": [
+    "alerts:feedback",
+    "analysis:run",
+    "batch:query",
+    "batch:upload",
+    "columns:override",
+    "config:read",
+    "evidence:create",
+    "evidence:edit",
+    "graph:create",
+    "graph:link",
+    "graph:read",
+    "mapping:override",
+    "reports:read",
+    "session:create",
+    "session:read",
+    "source:connect",
+    "source:create",
+    "source:disconnect"
+   ],
+   "manager": [
+    "alerts:feedback",
+    "alerts:read_all",
+    "analysis:run",
+    "batch:query",
+    "batch:upload",
+    "columns:override",
+    "config:read",
+    "evidence:create",
+    "evidence:edit",
+    "graph:create",
+    "graph:link",
+    "graph:read",
+    "mapping:override",
+    "reports:read",
+    "session:create",
+    "session:read",
+    "source:connect",
+    "source:create",
+    "source:disconnect",
+    "tasks:read_all"
+   ],
+   "superuser": [
+    "alerts:feedback",
+    "alerts:read_all",
+    "analysis:run",
+    "batch:query",
+    "batch:upload",
+    "columns:override",
+    "config:read",
+    "config:write",
+    "domains:manage",
+    "evidence:create",
+    "evidence:edit",
+    "graph:create",
+    "graph:link",
+    "graph:read",
+    "mapping:override",
+    "reports:read",
+    "session:create",
+    "session:read",
+    "source:connect",
+    "source:create",
+    "source:disconnect",
+    "superuser:manage",
+    "tasks:read_all",
+    "users:manage"
+   ],
+   "viewer": [
+    "config:read",
+    "graph:read",
+    "session:read",
+    "reports:read"
+   ]
+  }
+ },
+ "grants": {
+  "enabled": true,
+  "expiry_time_zone": "UTC",
+  "grantable": [
+   "alerts:feedback",
+   "alerts:read_all",
+   "batch:query",
+   "batch:upload",
+   "columns:override",
+   "mapping:override",
+   "source:disconnect",
+   "tasks:read_all"
+  ],
+  "history": true,
+  "max_days": 90,
+  "reason": {
+   "max": 300,
+   "min": 10
+  },
+  "requires": {
+   "batch:upload": [
+    "source:create"
+   ],
+   "columns:override": [
+    "config:read"
+   ],
+   "mapping:override": [
+    "config:read"
+   ],
+   "source:disconnect": [
+    "source:connect"
+   ]
+  },
+  "role_only": [
+   "users:manage",
+   "superuser:manage",
+   "domains:manage",
+   "config:write"
+  ]
+ },
+ "permissions": {
+  "message": "success",
+  "results": [
+   {
+    "description": null,
+    "key": "ai:artifact:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "ai:cleanup:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "ai:graph:metadata:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "ai:read",
+    "roles": [],
+    "service_accounts": 1
+   },
+   {
+    "description": null,
+    "key": "ai:session:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": "Send findings back to the parent for an alert",
+    "key": "alerts:feedback",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Forward parent alerts to the Service (parent system service account)",
+    "key": "alerts:ingest",
+    "roles": [],
+    "service_accounts": 2
+   },
+   {
+    "description": "See every parent alert, not only those assigned to you",
+    "key": "alerts:read_all",
+    "roles": [
+     "admin",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Run analyses",
+    "key": "analysis:run",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 2
+   },
+   {
+    "description": "Verify tokens",
+    "key": "auth:verify",
+    "roles": [],
+    "service_accounts": 2
+   },
+   {
+    "description": "Query batch data",
+    "key": "batch:query",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 2
+   },
+   {
+    "description": "Upload batch files",
+    "key": "batch:upload",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 1
+   },
+   {
+    "description": "Use your own columns instead of the domain's",
+    "key": "columns:override",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Read configuration",
+    "key": "config:read",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser",
+     "viewer"
+    ],
+    "service_accounts": 2
+   },
+   {
+    "description": "Change configuration",
+    "key": "config:write",
+    "roles": [
+     "admin",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Create domains, change their profile, deactivate and activate them (superuser)",
+    "key": "domains:manage",
+    "roles": [
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Save an analysis run as evidence",
+    "key": "evidence:create",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Save a changed evidence graph as a new version",
+    "key": "evidence:edit",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Create graphs",
+    "key": "graph:create",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 1
+   },
+   {
+    "description": "Run graph link analysis",
+    "key": "graph:link",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Read graphs",
+    "key": "graph:read",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser",
+     "viewer"
+    ],
+    "service_accounts": 3
+   },
+   {
+    "description": "Write graphs",
+    "key": "graph:write",
+    "roles": [],
+    "service_accounts": 1
+   },
+   {
+    "description": "Issue launch tickets that open LinkX from the parent (parent system service account)",
+    "key": "launch:issue",
+    "roles": [],
+    "service_accounts": 2
+   },
+   {
+    "description": "Map columns for one dataframe, to fill missing fields",
+    "key": "mapping:override",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "ml:artifact:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "ml:graph:metadata:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "ml:link_analysis",
+    "roles": [],
+    "service_accounts": 1
+   },
+   {
+    "description": null,
+    "key": "ml:read",
+    "roles": [],
+    "service_accounts": 1
+   },
+   {
+    "description": null,
+    "key": "ml:session:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": "Read reports",
+    "key": "reports:read",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 3
+   },
+   {
+    "description": "Write reports",
+    "key": "reports:write",
+    "roles": [],
+    "service_accounts": 1
+   },
+   {
+    "description": null,
+    "key": "risk_scoring:artifact:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "risk_scoring:graph:metadata:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "risk_scoring:kafka:consume",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "risk_scoring:kafka:produce",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "risk_scoring:link_analysis",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "risk_scoring:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "risk_scoring:session:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "rule_engine:artifact:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "rule_engine:graph:metadata:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "rule_engine:link_analysis",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "rule_engine:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "rule_engine:session:read",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": "Create analysis sessions",
+    "key": "session:create",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 2
+   },
+   {
+    "description": "Read analysis sessions",
+    "key": "session:read",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser",
+     "viewer"
+    ],
+    "service_accounts": 2
+   },
+   {
+    "description": "Change analysis sessions",
+    "key": "session:write",
+    "roles": [],
+    "service_accounts": 1
+   },
+   {
+    "description": "Connect to data sources",
+    "key": "source:connect",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 1
+   },
+   {
+    "description": "Create data sources",
+    "key": "source:create",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Disconnect data sources",
+    "key": "source:disconnect",
+    "roles": [
+     "admin",
+     "analyst",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "Manage superuser-only settings",
+    "key": "superuser:manage",
+    "roles": [
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": "See every analyst's analysis tasks",
+    "key": "tasks:read_all",
+    "roles": [
+     "admin",
+     "manager",
+     "superuser"
+    ],
+    "service_accounts": 0
+   },
+   {
+    "description": null,
+    "key": "unknown:permission",
+    "roles": [],
+    "service_accounts": 0
+   },
+   {
+    "description": "Manage users, roles and service accounts (admin)",
+    "key": "users:manage",
+    "roles": [
+     "admin",
+     "superuser"
+    ],
+    "service_accounts": 0
+   }
+  ]
+ }
+}

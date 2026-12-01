@@ -10,14 +10,15 @@ import { SettingsPopup } from '../../settings/components/SettingsPage.jsx';
 import { ReportDetailActions } from './ReportDetail.jsx';
 import { hasReportActions, reportGraphHint } from '../lib/reportActions.js';
 
-export default function ReportDetailPopup({ record, graph, download, busy = false, onClose, children }) {
+// hint: what the footer says instead (an STR alert: its graph is in its steps).
+export default function ReportDetailPopup({ record, graph, download, hint = '', busy = false, onClose, children }) {
   return (
     <SettingsPopup
       hostSelector=".reports_window"
       backdropClassName="reports_detail_backdrop"
       title={record.reportType || 'Report'}
       subtitle={`Report #${record.id}`}
-      hint={graph.state === 'available' ? download.hint : reportGraphHint(graph.state)}
+      hint={hint || (graph.state === 'available' ? download.hint : reportGraphHint(graph.state))}
       busy={busy}
       onClose={onClose}
       footer={hasReportActions(graph, download) ? <ReportDetailActions framed graph={graph} download={download} /> : null}

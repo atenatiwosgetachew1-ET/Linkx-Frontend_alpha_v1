@@ -97,7 +97,8 @@ export const ensureAlertGraph = async (alert) => {
 // they are saved from them: the graph itself (its data edits, new nodes and
 // positions), the Graph window's view settings, and each linked Table and
 // Chart window with its own state.
-const GRAPH_VIEW_KEYS = ['graphSettings', 'graphElementFilters', 'graphSearch'];
+// Not the search (owner, 2026-12-01): looking something up is no change.
+const GRAPH_VIEW_KEYS = ['graphSettings', 'graphElementFilters'];
 const keptWorkspace = (store, graphWindow, windows) => {
   const graph = store.graph();
   const file = buildGraphExport(store, { nodeIds: graph.nodes(), edgeIds: graph.edges() });

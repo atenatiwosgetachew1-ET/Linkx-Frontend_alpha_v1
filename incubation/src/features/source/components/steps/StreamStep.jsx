@@ -13,6 +13,10 @@ export function StreamStep({ state, sessionId, windowId = '', logLines = [], val
   // (green dot); other states keep the neutral title.
   const isHot = isLive || state.streamStatus === STREAM_STATUSES.STARTING;
   const isPassive = state.streamStatus === STREAM_STATUSES.COMPLETED;
+  // The dot follows the state (owner, 2026-12-01): grey once terminated (or
+  // while terminating, or before a start), red without the beat if it failed.
+  const isFailed = state.streamStatus === STREAM_STATUSES.FAILED;
+  const isStopped = !isHot && !isPassive && !isFailed;
   const title = isHot ? 'Live streaming...' : isPassive ? 'Cold streaming' : 'Streaming';
   const logEntries = logLines;
   const logRef = useRef(null);
@@ -40,7 +44,7 @@ export function StreamStep({ state, sessionId, windowId = '', logLines = [], val
   return (
     <div className="source_window_step_body source_window_step_body_stream">
       <section className="source_window_stream_card">
-        <header className={'source_window_stream_header' + (isLive ? ' is-live' : '') + (isHot ? ' is-hot' : '') + (isPassive ? ' is-passive' : '')}>
+        <header className={'source_window_stream_header' + (isLive ? ' is-live' : '') + (isHot ? ' is-hot' : '') + (isPassive ? ' is-passive' : '') + (isStopped ? ' is-stopped' : '') + (isFailed ? ' is-failed' : '')}>
           <span className="source_window_panel_title">
             <span className="source_window_stream_icon" aria-hidden="true">
               <span className="source_window_stream_dot" />

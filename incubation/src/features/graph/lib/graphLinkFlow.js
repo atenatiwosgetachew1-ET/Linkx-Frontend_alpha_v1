@@ -27,6 +27,19 @@ export const streamingSessionIds = (tasks = getTasks()) => new Set(
 
 export const isSessionStreaming = (sessionId) => streamingSessionIds().has(String(sessionId || ''));
 
+// A run's live graph is linked a moment after the Service began it (owner,
+// 2026-12-01): a link asked for while the run was queued, or the instant it
+// started, found no stream and the graph never came. -> ms still to wait
+// (0: linkable now; Infinity: not started yet). Source ▸ Link to Graph
+// Window and Tasks ▸ Show graph both wait.
+export const LINK_SETTLE_MS = 1500;
+export const runGraphLinkWait = (task, now = Date.now()) => {
+  if (!task || !isTaskActive(task)) return 0;
+  if (task.status !== TASK_STATUSES.RUNNING) return Infinity;
+  return Math.max(0, (task.runningAt || 0) + LINK_SETTLE_MS - now);
+};
+export const RUN_GRAPH_SETTLING_HINT = 'Starting… the graph can be linked in a moment';
+
 // A run's graph can be shown (Tasks ▸ Show graph) while it runs, and once it
 // has completed for as long as its Source window is open. Production has no
 // "completed" stream state (src/App.jsx STREAM_STATUSES): a finished run stays

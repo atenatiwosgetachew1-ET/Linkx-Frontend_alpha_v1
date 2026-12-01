@@ -15,8 +15,9 @@ const readSwitch = () => {
 let mockSwitch = readSwitch();
 
 // The switch is offered in development builds only (a production build
-// follows its setting).
-export const mockSwitchAvailable = () => appConfig.isDev && appConfig.parentAlerts !== 'live' && appConfig.parentAlerts !== 'off';
+// follows its setting), and not with the demo Service on (the manual's
+// screenshots).
+export const mockSwitchAvailable = () => appConfig.isDev && appConfig.parentAlerts !== 'live' && appConfig.parentAlerts !== 'off' && !globalThis.__LINKX_DEMO_SOCKET__;
 export const isMockSwitchOn = () => mockSwitch;
 
 // -> 'mock' | 'live' | 'off'

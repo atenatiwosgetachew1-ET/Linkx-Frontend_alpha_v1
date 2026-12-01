@@ -10,6 +10,18 @@ const NOTICE_LEVELS = new Set(['success', 'warning', 'error', 'info']);
 // as routine success/info notices. A caller's explicit durationMs still wins.
 const NOTICE_DURATIONS_MS = { error: 8000, warning: 8000, success: 4000, info: 4000 };
 
+// Settings ▸ Preferences ▸ Enable notifications (the key is settingsModel's
+// enableNotifications). Off hides routine notices (success, info); warnings
+// and errors always show, as they must not be missed (2026-12-01).
+const NOTICES_PREF_KEY = 'linkx_settings_enable_notifications';
+const routineNoticesOff = () => {
+  try {
+    return globalThis.localStorage?.getItem(NOTICES_PREF_KEY) === 'false';
+  } catch {
+    return false;
+  }
+};
+
 const NOTICE_ICONS = {
   success: <polyline points="5 12.5 10 17 19 7" />,
   warning: <><path d="M12 8v5" /><path d="M12 16.5v.01" /></>,
@@ -269,6 +281,7 @@ export function NotificationProvider({ children }) {
     const rawMessage = payload.message ?? payload.text ?? payload.detail ?? '';
     const message = sanitizeNoticeText(stringifyNoticeValue(rawMessage), { maxLength: 500 });
     if (!message) return null;
+    if ((level === 'success' || level === 'info') && routineNoticesOff()) return null;
 
     const id = 'notice_' + Date.now() + '_' + noticeSeqRef.current++;
     const fallbackTitle = level === 'error' ? 'Error' : level === 'warning' ? 'Warning' : level === 'success' ? 'Success' : 'Notice';

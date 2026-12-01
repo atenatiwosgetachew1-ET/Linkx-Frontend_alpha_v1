@@ -3,6 +3,10 @@
 // and enforces (`quick: true`; nothing here relaxes or sends them):
 //   upload        one file, 5 MB, 20,000 rows
 //   batch_kafka   the last hour of the configured topic, 20,000 rows
+//   batch_storage the files of the configured storage written in the last
+//                 hour, their rows kept to the last hour by the domain's date
+//                 column, 20,000 rows (B-59, live 2026-12-01; offered while the
+//                 Service lists it in `quick_inputs`)
 //   kafka, rest_api   the next 15 minutes of the configured live source,
 //                     analysed as it arrives (B-39: to be confirmed)
 // Rule and connections are the session configuration's. The run is a
@@ -28,11 +32,22 @@ export const QUICK_LIMITS = Object.freeze({ fileBytes: 5 * 1024 * 1024, rows: 20
 export const QUICK_INPUTS = Object.freeze({
   upload: { label: 'File', realtime: false },
   batch_kafka: { label: 'Kafka, last hour', realtime: false },
+  batch_storage: { label: 'Storage, last hour', realtime: false, offered: 'service' },
   kafka: { label: 'Kafka, live', realtime: true },
   rest_api: { label: 'REST API, live', realtime: true },
 });
 
 /* ── What it needs ──────────────────────────────────────────────────── */
+
+// Whether the Service runs this input as a quick run. Most always; storage
+// only once the session configuration lists it (`quick_inputs`, B-59).
+export const quickInputOffered = (input, configuration) => {
+  const entry = QUICK_INPUTS[input];
+  if (!entry) return false;
+  if (entry.offered !== 'service') return true;
+  const listed = configuration?.quick_inputs;
+  return Array.isArray(listed) && listed.includes(input);
+};
 
 // Why a file cannot be used ('' when it can).
 export const quickFileProblem = (file) => {
@@ -53,6 +68,7 @@ export const quickBlocker = ({ input, file = null, defaults }) => {
     if (problem) return problem;
   }
   if (['kafka', 'batch_kafka'].includes(input) && !(broker.address && broker.topic)) return 'Set the Kafka broker and topic in Configuration first.';
+  if (input === 'batch_storage' && !defaults?.storage?.address) return 'Set the storage in Configuration first.';
   if (input === 'rest_api' && !broker.apiAddress) return 'Set the REST API address in Configuration first.';
   if (!tool.url || !tool.username) return 'Set the graph tool’s address and user in Configuration first.';
   if (!dataframe.activeRule) return 'Choose the active rule in Configuration first.';
@@ -88,9 +104,25 @@ export const resetQuickRun = () => {
 /* ── Running ────────────────────────────────────────────────────────── */
 
 class QuickError extends Error {}
+
+// "From 13:00 to 14:00 UTC by TRANSACTIONDATE: 1,240 of 58,210 rows, 3 files."
+const clock = (value) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+};
+export const storageWindowText = (window) => {
+  const count = (value) => (Number.isFinite(Number(value)) ? Number(value).toLocaleString('en-GB') : '?');
+  const hour = clock(window.from) && clock(window.to) ? `From ${clock(window.from)} to ${clock(window.to)} UTC` : 'The last hour';
+  const by = window.time_column ? ` by ${String(window.time_column).slice(0, 60)}` : '';
+  return `${hour}${by}: ${count(window.rows_kept)} of ${count(window.rows_read)} rows kept, from ${count(window.files_read)} file${Number(window.files_read) === 1 ? '' : 's'}.`;
+};
 const withQuick = (payload, extra = {}) => ({ ...payload, value: { ...payload.value, quick: true, ...extra } });
 
 const sourcePayload = (input, defaults, sessionId) => {
+  if (input === 'batch_storage') {
+    const storage = sanitizeConnectionValue(defaults.storage.address);
+    return { addressType: 'storage', address: storage, broker: '', hdfs: storage, storage, topic: null, mode: 'batch', session_id: sessionId };
+  }
   const addressType = input === 'rest_api' ? 'api' : 'broker';
   const address = sanitizeConnectionValue(addressType === 'api' ? defaults.broker.apiAddress : defaults.broker.address);
   return {
@@ -176,15 +208,22 @@ export const startQuickRun = async ({ apiFetch, socket, mainSessionId, defaults,
     // A live source has no dataframe of its own.
     let info = null;
     if (!realtime) {
-      step(input === 'upload' ? 'Reading the file…' : 'Reading the last hour…');
+      step(input === 'upload' ? 'Reading the file…' : input === 'batch_storage' ? 'Reading the last hour from storage…' : 'Reading the last hour…');
       const payload = input === 'upload'
         ? buildArrayDataframePayload({ sourceSessionId: sessionId, kind: 'files', items: [file.name] })
-        : buildAddressDataframePayload({ sourceSessionId: sessionId, addressType: 'broker', address: sanitizeConnectionValue(defaults.broker.address), topic: sanitizeKafkaTopic(defaults.broker.topic) });
+        : input === 'batch_storage'
+          // No files are named: the Service takes the files written in the
+          // last hour under the configured storage and keeps the hour's rows (B-59).
+          ? { ...buildArrayDataframePayload({ sourceSessionId: sessionId, kind: 'hdfs', items: [] }), window: 'last_hour' }
+          : buildAddressDataframePayload({ sourceSessionId: sessionId, addressType: 'broker', address: sanitizeConnectionValue(defaults.broker.address), topic: sanitizeKafkaTopic(defaults.broker.topic) });
       const made = await createDataframe(apiFetch, { ...payload, quick: true }, { signal, onQueued: ({ jobId }) => { mine.jobId = jobId || ''; } });
       mine.jobId = '';
       check();
       if (!made.ok) throw new QuickError(formatDataframeFailureMessage(made.data, 'The data could not be read.'));
       info = made.info;
+      // What a storage batch read (B-59): its hour, files and rows.
+      const window = made.data?.results?.window;
+      if (window && typeof window === 'object') info = { ...info, window };
       if (info.rules.length && !info.rules.includes(defaults.dataframe.activeRule)) {
         throw new QuickError(`The active rule “${defaults.dataframe.activeRule}” does not fit this data. Choose another in Configuration, or use a Source window.`);
       }
@@ -222,9 +261,10 @@ export const startQuickRun = async ({ apiFetch, socket, mainSessionId, defaults,
       sourceSessionId: sessionId,
       domain: defaults.domain || '',
       rule,
-      dataframe: info ? { totalRows: info.totalRows, totalColumns: info.totalColumns, columns: [...info.columns], name: input === 'upload' ? file.name : label, tool: info.tool } : null,
+      dataframe: info ? { totalRows: info.totalRows, totalColumns: info.totalColumns, columns: [...info.columns], name: input === 'upload' ? file.name : label, tool: info.tool, ...(info.window ? { window: storageWindowText(info.window) } : {}) } : null,
     });
     appendStreamLog(windowId, `Session ${sessionId}: quick analysis (${label}), rule ${rule}.`);
+    if (info?.window) appendStreamLog(windowId, storageWindowText(info.window));
     if (started.logFile) {
       plugStreamLog(windowId, { socket, sessionId, filename: started.logFile });
       updateTask(taskId, { logFile: started.logFile });

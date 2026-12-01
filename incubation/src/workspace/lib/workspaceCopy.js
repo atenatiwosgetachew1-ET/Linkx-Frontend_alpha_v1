@@ -7,6 +7,11 @@
 // plain settings. Never passwords or their references, files, uploaded data,
 // graph contents, search words, filter values or formatting rules (they can
 // hold names and account numbers). What is read back is cleaned the same way.
+//
+// Since B-54 round 4 (owner, 2026-11-30) a Source window keeps its number and
+// the main session it belongs to, so a reload attaches it to the same Source
+// session on the Service. What its dataframe was comes back from the Service
+// (GET /session/<main>/status, `dataframe`): nothing of it is kept here.
 
 import { SOURCE_STATUSES, brokerUsesDefault } from '../../features/source/lib/sourceModel.js';
 import { WORKSPACE_CONTEXT_TABS, WORKSPACE_ORIENTATIONS, WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
@@ -170,10 +175,17 @@ const graphContent = (windowItem, hasNodes) => {
   return hasNodes(windowItem.id) ? GRAPH_CONTENT.DRAWN : GRAPH_CONTENT.EMPTY;
 };
 
+// A Source window's number on the Service (1 to 999999).
+const windowNumber = (windowItem) => {
+  const value = Number(windowItem.windowNumber ?? windowItem.backendWindowId);
+  return Number.isInteger(value) && value >= 1 && value <= 999999 ? value : undefined;
+};
+
 const windowOf = (windowItem, hasNodes, defaults) => {
   if (!isObject(windowItem) || !TYPES.has(windowItem.type) || !text(windowItem.id, 60)) return null;
   const custom = text(windowItem.customTitle, 120);
   return clean({
+    windowNumber: windowItem.type === SOURCE ? windowNumber(windowItem) : undefined,
     id: text(windowItem.id, 60),
     type: windowItem.type,
     customTitle: custom.toLowerCase() === 'placeholder' ? '' : custom,
@@ -185,9 +197,11 @@ const windowOf = (windowItem, hasNodes, defaults) => {
 
 // The workspace, as kept. hasNodes(windowId): its Graph window draws
 // something. sourceDefaults: the session configuration's (none when reading back).
-export const buildWorkspaceCopy = (workspace, { hasNodes = () => false, sourceDefaults = null, now = Date.now() } = {}) => ({
+// mainSessionId: the main session its Source windows belong to.
+export const buildWorkspaceCopy = (workspace, { hasNodes = () => false, sourceDefaults = null, now = Date.now(), mainSessionId = '' } = {}) => ({
   version: 1,
   savedAt: now,
+  mainSessionId: text(mainSessionId || workspace?.mainSessionId, 64) || undefined,
   orientation: Object.values(WORKSPACE_ORIENTATIONS).includes(workspace?.orientation) ? workspace.orientation : WORKSPACE_ORIENTATIONS.FLOATING,
   contextTab: Object.values(WORKSPACE_CONTEXT_TABS).includes(workspace?.contextTab) ? workspace.contextTab : WORKSPACE_CONTEXT_TABS.OVERVIEW,
   activeWindowId: text(workspace?.activeWindowId, 60),
@@ -196,7 +210,10 @@ export const buildWorkspaceCopy = (workspace, { hasNodes = () => false, sourceDe
 
 // What will come back of a kept window: 'full' | 'partial' | 'lost', and why.
 export const windowOutcome = (windowItem, copy) => {
-  if (windowItem.type === SOURCE) return { state: 'partial', note: 'Its setup returns in a new session. Choose its files again, and type any password that was not saved. A running analysis does not come back.' };
+  if (windowItem.type === SOURCE) {
+    if (windowItem.windowNumber && copy?.mainSessionId) return { state: 'full', note: 'The same window, with its connections, dataframe and graph, while the Service keeps them. If they are gone, its setup returns in a new session.' };
+    return { state: 'partial', note: 'Its setup returns in a new session. Choose its files again, and type any password that was not saved. A running analysis does not come back.' };
+  }
   if (windowItem.type === GRAPH) {
     if (windowItem.graph === GRAPH_CONTENT.SESSION) return { state: 'lost', note: 'It showed a run whose session has ended.' };
     if (windowItem.graph === GRAPH_CONTENT.DRAWN) return { state: 'lost', note: 'Its graph was not saved or exported.' };

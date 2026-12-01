@@ -158,4 +158,14 @@ describe('AlertWorkflow (analysis-results-plan Phase 4)', () => {
     expect(screen.queryByRole('button', { name: 'Send feedback' })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Step 3: Report back')).toHaveClass('is-done');
   });
+
+  it('sent: Extract again is gone (the alert is locked), Result still shows what was sent (2026-12-01)', () => {
+    show({ response_status: 'feedback_sent' });
+    act(() => {
+      setAlertDraft('a1', { extractedAt: Date.now(), source: 'G', counts: { nodes: 1, links: 0 }, tables: [], charts: [], findings: 'x', comments: '', verdict: 'suspicious', include: { graph: true, table: true, charts: true } });
+    });
+    const step2 = screen.getByLabelText('Step 2: Extract results');
+    expect(within(step2).queryByRole('button', { name: /Extract/ })).not.toBeInTheDocument();
+    expect(within(step2).getByRole('button', { name: 'Result' })).toBeInTheDocument();
+  });
 });

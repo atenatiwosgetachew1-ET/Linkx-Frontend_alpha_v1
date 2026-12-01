@@ -27,8 +27,10 @@ function ChevronIcon({ isCollapsed }) {
 }
 
 function RightWorkspace({ displayName, workspace, logoSrc, isRightCollapsed = false, onToggleCollapse }) {
-  // Independent user-controlled tab state
-  const [activeTab, setActiveTab] = useState('overview');
+  // The tab the analyst chose, kept in the workspace so the last workspace
+  // brings it back (owner, 2026-12-01). Only the panel changes it.
+  const activeTab = contextTabs.some((tab) => tab.id === workspace?.contextTab) ? workspace.contextTab : 'overview';
+  const setActiveTab = (tabId) => workspace?.setContextTab?.(tabId);
   const activeTabConfig = contextTabs.find((tab) => tab.id === activeTab) || contextTabs[0];
 
   // 1. The entire panel is disabled if NO Source, Graph, Chart or Table window is open
@@ -58,11 +60,12 @@ function RightWorkspace({ displayName, workspace, logoSrc, isRightCollapsed = fa
   }, [isPanelDisabled, isGraphOrChartActive]);
 
   // If active window changes and current activeTab becomes disabled, automatically fall back to 'overview'
+  const setContextTab = workspace?.setContextTab;
   useEffect(() => {
     if (!isPanelDisabled && disabledTabs.includes(activeTab)) {
-      setActiveTab('overview');
+      setContextTab?.('overview');
     }
-  }, [disabledTabs, activeTab, isPanelDisabled]);
+  }, [disabledTabs, activeTab, isPanelDisabled, setContextTab]);
 
   // A question to start the co-analyst with (Overview ▸ Co-analyst).
   const [assistantDraft, setAssistantDraft] = useState('');

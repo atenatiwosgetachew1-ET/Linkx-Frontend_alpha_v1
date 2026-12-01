@@ -5,7 +5,7 @@ import { taskFlagVerdict } from '../../tasks/lib/taskFlags.js';
 import { resolveSourceDefaults } from '../../source/lib/sourceConfig.js';
 import { disposeAllStreamLogs, getStreamLogLines } from '../../source/lib/streamLogs.js';
 import { forgetActiveStreams } from '../../source/lib/activeStreams.js';
-import { cancelQuickPreparation, clearQuickRun, getQuickRun, isQuickRunGoing, quickBlocker, quickFileProblem, resetQuickRun, startQuickRun } from './quickRun.js';
+import { cancelQuickPreparation, clearQuickRun, getQuickRun, isQuickRunGoing, quickBlocker, quickFileProblem, quickInputOffered, resetQuickRun, startQuickRun, storageWindowText } from './quickRun.js';
 
 const defaults = resolveSourceDefaults({
   active_domain: 'bank', active_kafka_adress: 'broker:9092', active_kafka_topic: 'tx', active_REST_API: 'http://api/live',
@@ -86,6 +86,34 @@ describe('startQuickRun', () => {
     expect(await start(api, { input: 'batch_kafka', file: null })).toBe(true);
     expect(api.sent('/connect_to_source')[0]).toMatchObject({ addressType: 'broker', broker: 'broker:9092', topic: 'tx', mode: 'batch' });
     expect(api.sent('create_DF')[0]).toMatchObject({ quick: true, kind: 'address', topic: 'tx' });
+  });
+
+  it('storage batch (B-59): offered only once the Service lists it; today’s files, kept to the last hour', async () => {
+    expect(quickInputOffered('batch_storage', {})).toBe(false);
+    expect(quickInputOffered('batch_storage', { quick_inputs: ['batch_storage'] })).toBe(true);
+    expect(quickInputOffered('batch_kafka', {})).toBe(true);
+    expect(quickBlocker({ input: 'batch_storage', defaults })).toMatch(/storage in Configuration/);
+    const withStorage = resolveSourceDefaults({
+      active_domain: 'bank', active_storage_address: 'hdfs://store:9000', storage_path: '/landing',
+      active_tool: 'neo4j', active_tool_url: 'bolt://tool:7687', active_tool_username: 'neo', active_tool_password_ref: 'ref-1', active_rule: 'FUND_FLOW',
+    });
+    const api = service();
+    expect(await start(api, { input: 'batch_storage', file: null, defaults: withStorage })).toBe(true);
+    expect(api.sent('/connect_to_source')[0]).toMatchObject({ addressType: 'storage', hdfs: 'hdfs://store:9000', storage: 'hdfs://store:9000', broker: '', mode: 'batch' });
+    expect(api.sent('create_DF')[0]).toMatchObject({ quick: true, kind: 'hdfs', value: [], window: 'last_hour' });
+  });
+
+  it('storage batch: says the hour, files and rows it read (Service answer to B-59)', async () => {
+    const window = { from: '2026-11-30T13:00:00Z', to: '2026-11-30T14:00:00Z', time_column: 'TRANSACTIONDATE', files_read: 3, rows_read: 58210, rows_kept: 1240 };
+    expect(storageWindowText(window)).toBe('From 13:00 to 14:00 UTC by TRANSACTIONDATE: 1,240 of 58,210 rows kept, from 3 files.');
+    const withStorage = resolveSourceDefaults({
+      active_domain: 'bank', active_storage_address: 'hdfs://store:9000',
+      active_tool: 'neo4j', active_tool_url: 'bolt://tool:7687', active_tool_username: 'neo', active_tool_password_ref: 'ref-1', active_rule: 'FUND_FLOW',
+    });
+    const api = service({ create_DF: { message: 'success', results: { rules: ['FUND_FLOW'], columns: ['a'], total_rows: 1240, tool: 'neo4j', window } } });
+    expect(await start(api, { input: 'batch_storage', file: null, defaults: withStorage })).toBe(true);
+    const task = getTask(getQuickRun().taskId);
+    expect(task.dataframe.window).toMatch(/1,240 of 58,210 rows kept/);
   });
 
   it('realtime: no dataframe, listen_realtime', async () => {

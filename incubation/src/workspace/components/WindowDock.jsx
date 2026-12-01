@@ -1,9 +1,9 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import WorkspaceWindowBody from './WorkspaceWindowBody.jsx';
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
 import { CHART_ICON, TABLE_ICON } from '../../shared/icons/windowIcons.js';
-import { windowDetail } from '../lib/windowSwitcher.js';
+import { isTypingTarget, windowDetail } from '../lib/windowSwitcher.js';
 
 const tabIconPaths = {
   [WORKSPACE_WINDOW_TYPES.SOURCE]: 'M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13Zm4 2h8M8 12h8M8 16h5',
@@ -32,6 +32,37 @@ export default function WindowDock({ workspace }) {
   const tabsRef = useRef(null);
   const activeWindow = workspace.activeWindow || workspace.windows.at(-1);
   const activeWindowId = activeWindow?.id;
+  // Ctrl+` minimizes every window, docked too (owner, 2026-12-01): the dock
+  // (its tabs and the window shown) is hidden, kept mounted with its state,
+  // until Ctrl+` again or a window is brought forward (from the launcher,
+  // the switcher or a link). Floating windows have it in WindowSwitcher.
+  const allMinimized = workspace.windows.length > 0 && workspace.windows.every((windowItem) => windowItem.minimized);
+  const toggleRef = useRef(workspace.toggleMinimizeAll);
+  toggleRef.current = workspace.toggleMinimizeAll;
+  // ` alone steps to the next tab, Shift+` to the one before, in the tabs'
+  // order, round at the ends (owner, 2026-12-01); never while typing.
+  const latestRef = useRef({ windows: workspace.windows, activeWindowId, focusWindow: workspace.focusWindow });
+  latestRef.current = { windows: workspace.windows, activeWindowId, focusWindow: workspace.focusWindow };
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.code !== 'Backquote' || event.altKey || event.metaKey || event.repeat) return;
+      if (event.ctrlKey) {
+        if (event.shiftKey || !toggleRef.current) return;
+        event.preventDefault();
+        toggleRef.current();
+        return;
+      }
+      if (isTypingTarget(event.target)) return;
+      const { windows: open, activeWindowId: current, focusWindow } = latestRef.current;
+      if (open.length < 2 || !focusWindow) return;
+      event.preventDefault();
+      const at = Math.max(0, open.findIndex((windowItem) => windowItem.id === current));
+      const next = open[(at + (event.shiftKey ? -1 : 1) + open.length) % open.length];
+      focusWindow(next.id);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useLayoutEffect(() => {
     if (!activeWindowId) return;
@@ -82,7 +113,12 @@ export default function WindowDock({ workspace }) {
   };
 
   return (
-    <section className="workspace_window_dock" aria-label="Docked workspace windows">
+    <section
+      className={'workspace_window_dock' + (allMinimized ? ' is-minimized' : '')}
+      aria-label="Docked workspace windows"
+      aria-hidden={allMinimized ? true : undefined}
+      inert={allMinimized ? true : undefined}
+    >
       <div className="workspace_window_dock_header">
         <div ref={tabsRef} className="workspace_window_dock_tabs" role="tablist" aria-label="Open windows">
           {workspace.windows.map((windowItem) => {

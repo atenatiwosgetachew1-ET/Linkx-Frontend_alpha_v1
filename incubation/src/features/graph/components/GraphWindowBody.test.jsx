@@ -2738,3 +2738,156 @@ describe('GraphWindowBody view only (no graph:create: the Viewer role)', () => {
     expect(screen.queryByRole('form', { name: 'Link to a source' })).not.toBeInTheDocument();
   });
 });
+
+describe('relationship tabs of a graph no stream feeds (2026-11-30)', () => {
+  it('an evidence graph lists its own relationships, and a tab narrows the view without a request', async () => {
+    cacheEvidenceGraph('tr-rel', {
+      data: {},
+      nodes: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }],
+      edges: [{ from: 1, to: 2, rel_type: 'OWNS' }, { from: 2, to: 3, rel_type: 'FUND_FLOW' }, { from: 3, to: 4, rel_type: 'FUND_FLOW' }],
+    });
+    const apiFetch = vi.fn();
+    function OpenGraphWindows() {
+      const workspace = useWorkspace();
+      workspaceRef = workspace;
+      return workspace.windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH)
+        .map((item) => <GraphWindowBody key={item.id} windowItem={item} />);
+    }
+    render(
+      <NotificationProvider>
+        <SessionContext.Provider value={{ apiFetch, configuration: { active_domain: 'bank' } }}>
+          <WorkspaceProvider>
+            <OpenGraphWindows />
+          </WorkspaceProvider>
+        </SessionContext.Provider>
+      </NotificationProvider>,
+    );
+    act(() => {
+      workspaceRef.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, { id: 'graph-rel', metadata: { evidence: { traceId: 'tr-rel' } } });
+    });
+    const tabs = await screen.findByRole('tablist', { name: 'Graph relationships' });
+    expect(within(tabs).getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual(['All (*)', 'FUND_FLOW', 'OWNS']);
+    expect(within(tabs).getByRole('tab', { name: 'FUND_FLOW' })).toHaveAttribute('title', 'FUND_FLOW: 2 links');
+    expect(within(tabs).getByRole('tab', { name: 'All (*)' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-edges', '3'));
+
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'OWNS' }));
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-edges', '1'));
+    expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '2');
+    expect(within(tabs).getByRole('tab', { name: 'OWNS' })).toHaveAttribute('aria-selected', 'true');
+
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'All (*)' }));
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-edges', '3'));
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+  it('a relationship beyond the drawing limit is drawn under its tab, and uncoloured tabs take the theme’s colour', async () => {
+    // 30 entities in a chain of links without a type; OWNS joins the last two,
+    // beyond the first 25 the window draws.
+    const nodes = Array.from({ length: 30 }, (_, i) => ({ id: i + 1 }));
+    const edges = [...Array.from({ length: 28 }, (_, i) => ({ from: i + 1, to: i + 2 })), { from: 29, to: 30, rel_type: 'OWNS' }];
+    cacheEvidenceGraph('tr-far', { data: {}, nodes, edges });
+    function OpenGraphWindows() {
+      const workspace = useWorkspace();
+      workspaceRef = workspace;
+      return workspace.windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH)
+        .map((item) => <GraphWindowBody key={item.id} windowItem={item} />);
+    }
+    render(
+      <NotificationProvider>
+        <SessionContext.Provider value={{ apiFetch: vi.fn(), configuration: { active_domain: 'bank' } }}>
+          <WorkspaceProvider>
+            <OpenGraphWindows />
+          </WorkspaceProvider>
+        </SessionContext.Provider>
+      </NotificationProvider>,
+    );
+    act(() => {
+      workspaceRef.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, { id: 'graph-far', metadata: { evidence: { traceId: 'tr-far' } } });
+    });
+    const tabs = await screen.findByRole('tablist', { name: 'Graph relationships' });
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '25'));
+    const owns = within(tabs).getByRole('tab', { name: 'OWNS' });
+    expect(owns.style.getPropertyValue('--chip-bg')).toBe('var(--graph-relationship-tab)');
+    expect(within(tabs).getByRole('tab', { name: 'Unspecified' }).style.getPropertyValue('--chip-bg')).toBe('var(--graph-relationship-tab)');
+    await userEvent.click(owns);
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '2'));
+    expect(screen.getByTestId('canvas')).toHaveAttribute('data-edges', '1');
+    // The canvas is told to fit the new view (its nodes may lie outside it).
+    expect(canvasProps.current.fitKey).toBe('OWNS');
+    // The drawn theme-coloured tab is filled with the theme's gradient.
+    expect(owns).toHaveClass('is-active', 'is-theme');
+  });
+  it('a hub-and-spoke evidence graph draws its links under the tab at the first limit (owner’s report 2026-11-30)', async () => {
+    // As the Service's: spokes first, their hub after them, isolated entities too.
+    const spokes = Array.from({ length: 40 }, (_, i) => ({ id: `s${i + 1}` }));
+    const nodes = [...Array.from({ length: 30 }, (_, i) => ({ id: `x${i + 1}` })), ...spokes, { id: 'hub' }];
+    const edges = spokes.map((spoke) => ({ from: 'hub', to: spoke.id, label: 'HUB_AND_SPOKE', bgcolor: '#6f42c1', textcolor: '#ffffff' }));
+    cacheEvidenceGraph('tr-hub', { data: {}, nodes, edges });
+    function OpenGraphWindows() {
+      const workspace = useWorkspace();
+      workspaceRef = workspace;
+      return workspace.windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH)
+        .map((item) => <GraphWindowBody key={item.id} windowItem={item} />);
+    }
+    render(
+      <NotificationProvider>
+        <SessionContext.Provider value={{ apiFetch: vi.fn(), configuration: { active_domain: 'bank' } }}>
+          <WorkspaceProvider>
+            <OpenGraphWindows />
+          </WorkspaceProvider>
+        </SessionContext.Provider>
+      </NotificationProvider>,
+    );
+    act(() => {
+      workspaceRef.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, { id: 'graph-hub', metadata: { evidence: { traceId: 'tr-hub' } } });
+    });
+    const tabs = await screen.findByRole('tablist', { name: 'Graph relationships' });
+    // All: the first 25 entities hold no link.
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '25'));
+    expect(screen.getByTestId('canvas')).toHaveAttribute('data-edges', '0');
+    const hub = within(tabs).getByRole('tab', { name: 'HUB_AND_SPOKE' });
+    // The Service's colour pair, as a live tab has it.
+    expect(hub.style.getPropertyValue('--chip-bg')).toBe('#6f42c1');
+    expect(hub).not.toHaveClass('is-theme');
+    await userEvent.click(hub);
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-edges', '24'));
+    expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '25');
+  });
+  it('Pinned Evidence says each row’s relationships; a row outside the tab is shown under All (2026-11-30)', async () => {
+    cacheEvidenceGraph('tr-pin-rel', {
+      data: {},
+      nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }, { id: 'c', label: 'C' }, { id: 'd', label: 'D' }],
+      edges: [{ from: 'a', to: 'b', rel_type: 'OWNS' }, { from: 'c', to: 'd', rel_type: 'FUND_FLOW' }],
+    });
+    pinEvidence([{ type: 'node', id: 'c' }]);
+    function OpenGraphWindows() {
+      const workspace = useWorkspace();
+      workspaceRef = workspace;
+      return workspace.windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH)
+        .map((item) => <GraphWindowBody key={item.id} windowItem={item} />);
+    }
+    render(
+      <NotificationProvider>
+        <SessionContext.Provider value={{ apiFetch: vi.fn(), configuration: { active_domain: 'bank' } }}>
+          <WorkspaceProvider>
+            <OpenGraphWindows />
+          </WorkspaceProvider>
+        </SessionContext.Provider>
+      </NotificationProvider>,
+    );
+    act(() => {
+      workspaceRef.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, { id: 'graph-pin-rel', metadata: { evidence: { traceId: 'tr-pin-rel' }, graphSettings: { alertRules: false } } });
+    });
+    const tabs = await screen.findByRole('tablist', { name: 'Graph relationships' });
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'OWNS' }));
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '2'));
+    const card = await screen.findByRole('region', { name: 'Pinned Evidence' });
+    if (card.classList.contains('is-collapsed')) await userEvent.click(screen.getByRole('button', { name: 'Expand Pinned Evidence' }));
+    expect(card.querySelector('.graph_card_row')).toHaveClass('is-outside');
+    expect(card).toHaveTextContent('Fund flow');
+    await userEvent.click(card.querySelector('.graph_card_row_main'));
+    await waitFor(() => expect(within(tabs).getByRole('tab', { name: 'All (*)' })).toHaveAttribute('aria-selected', 'true'));
+    await waitFor(() => expect(new Set(canvasProps.current.view.nodeIds).has('c')).toBe(true));
+    expect(card.querySelector('.graph_card_row')).not.toHaveClass('is-outside');
+  });
+});

@@ -5,7 +5,7 @@ import { useCan } from '../../../auth/useCan.js';
 import { SOURCE_PERMISSIONS } from '../../../auth/permissions.js';
 import { useSession } from '../../../shared/session/useSession.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
-import { isRunGraphAvailable, isRunGraphKept, linkGraphToSession, openLinkedGraphWindow, runGraphMissingReason } from '../../graph/lib/graphLinkFlow.js';
+import { RUN_GRAPH_SETTLING_HINT, isRunGraphAvailable, isRunGraphKept, linkGraphToSession, openLinkedGraphWindow, runGraphLinkWait, runGraphMissingReason } from '../../graph/lib/graphLinkFlow.js';
 import { getGraphStore } from '../../graph/lib/graphStore.js';
 import { openAlertGraph } from '../../alerts/lib/alertRuntime.js';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
@@ -658,6 +658,10 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
   // A finished run's graph the Service keeps (B-37) needs no window or session.
   const graphKept = isRunGraphKept(task);
   const canShowGraph = task.origin === TASK_ORIGINS.PARENT || graphKept || isRunGraphAvailable(task, windows);
+  // A live run's graph is linked a moment after the run began (as Source ▸
+  // Link to Graph Window): until then Show graph waits. `now` ticks, so it
+  // comes on by itself.
+  const graphSettling = task.origin === TASK_ORIGINS.SOURCE && !graphKept && runGraphLinkWait(task, now) > 0;
   const resultsHint = task.hasResults ? '' : 'Available once the analysis has started on the Service.';
   // Streams: only backend lines carry a verdict; quick tasks: their own log.
   const verdict = useMemo(
@@ -791,8 +795,8 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
             <button
               type="button"
               className="tasks_action is-primary linkx_tooltip_anchor"
-              disabled={!task.hasResults || !canCreateGraph}
-              data-tooltip={!canCreateGraph ? 'You need graph:create or graph:read to open graphs.' : (resultsHint || 'Open the analysis graph')}
+              disabled={!task.hasResults || !canCreateGraph || graphSettling}
+              data-tooltip={!canCreateGraph ? 'You need graph:create or graph:read to open graphs.' : graphSettling ? RUN_GRAPH_SETTLING_HINT : (resultsHint || 'Open the analysis graph')}
               onClick={() => openResultWindow(WORKSPACE_WINDOW_TYPES.GRAPH)}
             >
               <Icon d={ICONS.graph} /> Show graph

@@ -42,6 +42,8 @@ const ENDED = {
   signed_out: 'Its owner signed out.',
   account_deactivated: 'Its owner’s account was deactivated.',
   worker_lost: 'Its worker was lost. Run it again.',
+  // B-58: an open task whose job record is gone (the Service's reconciliation).
+  job_lost: 'Its outcome is unknown: its job record is gone. Run it again if you need it.',
   cancelled: 'It was cancelled.',
 };
 export const endedText = (task) => task?.message || ENDED[task?.endedReason] || '';

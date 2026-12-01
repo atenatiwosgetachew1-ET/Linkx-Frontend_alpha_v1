@@ -3201,6 +3201,8 @@
 /* Existing users: the list only, in the Create user popup's parts. */
 .users_existing {
 	display: grid;
+	/* One column the popup's width, never wider than it. */
+	grid-template-columns: minmax(0, 1fr);
 	gap: 12px;
 	padding: 16px 34px 22px 24px;
 }
@@ -4309,6 +4311,86 @@ div.service_target_advanced_toggle {
 	font-size: 11.5px;
 }
 
+/* The new client secret, compact (2026-12-01): a one-line head (key mark,
+   title, note, ×), then the secret with Copy beside it. */
+.settings_secret_notice.is-compact {
+	/* Never wider than what holds it: its one-line parts give way (cut
+	   with "…") instead of pushing out of the popup. */
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	gap: 6px;
+	padding: 8px 10px;
+	border-radius: 3px;
+}
+
+.settings_secret_notice_head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.settings_secret_notice_head svg {
+	flex: none;
+	color: var(--settings-secret-notice-strong-text);
+}
+
+.settings_secret_notice.is-compact .settings_secret_notice_head strong {
+	flex: none;
+	margin: 0;
+	font-size: 12px;
+}
+
+.settings_secret_notice.is-compact .settings_secret_notice_head p {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 11px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.settings_secret_notice_dismiss {
+	flex: none;
+	padding: 0 4px;
+	border: 0;
+	background: transparent;
+	color: var(--settings-text-secondary);
+	font-size: 15px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.settings_secret_notice_dismiss:hover {
+	color: var(--settings-secret-notice-strong-text);
+}
+
+.settings_secret_notice_value {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.settings_secret_notice.is-compact .settings_secret_notice_value code {
+	flex: 1;
+	min-width: 0;
+	padding: 5px 8px;
+	border-radius: 3px;
+	font-size: 11.5px;
+	overflow: hidden;
+	overflow-wrap: normal;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.settings_secret_notice_value .settings_button {
+	flex: none;
+}
+
 /* A field that cannot be changed (the username of an existing account). */
 .settings_popup .users_input_field.is-locked .graph_customize_input {
 	color: var(--settings-users-input-field-locked-text);
@@ -4453,22 +4535,488 @@ div.service_target_advanced_toggle {
 	--timeline-step-active-desc-color: var(--settings-frame-timeline-step-active-desc-color);
 }
 
-/* Users ▸ Domain access */
-.users_domains {
+/* Users ▸ Domain access (organised 2026-11-30): the All switch on its own
+   row, then one row per domain, name left and switch right, in a list
+   with hairlines; the list dims while All covers it. */
+.users_domains_popup {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-	gap: 8px;
+	gap: 10px;
+	padding: 12px 14px;
 }
 
-.users_domains label,
-.users_domains_all {
+.users_domains_row {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 10px;
+	cursor: pointer;
+}
+
+.users_domains_row.is-all {
+	border: 1px solid var(--users-line);
+	border-radius: 3px;
+	background: var(--users-soft);
+}
+
+.users_domains_text {
+	display: grid;
+	gap: 1px;
+	min-width: 0;
+}
+
+.users_domains_text strong {
 	font-size: 12.5px;
+	font-weight: 600;
+}
+
+.users_domains_text small,
+.users_domains_head small {
+	color: var(--graph-muted-text);
+	font-size: 11px;
+}
+
+.users_domains_head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 0 2px;
+}
+
+.users_domains_head strong {
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.users_domains {
+	display: grid;
+	border: 1px solid var(--users-line);
+	border-radius: 3px;
+}
+
+.users_domains .users_domains_row + .users_domains_row {
+	border-top: 1px solid var(--users-line);
+}
+
+.users_domains.is-covered .users_domains_row {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.users_domains_note {
+	margin: 0;
+	color: var(--graph-muted-text);
+	font-size: 12px;
+}
+
+.users_domains_note.is-alert {
+	color: var(--settings-users-input-state-bad-text);
+}
+
+.users_domains_hint {
+	margin: 0;
 }
 
 .users_person_domains {
 	white-space: nowrap;
 	font-size: 11.5px;
+}
+
+/* Privileges by hand (B-57): additions and removals on top of the role, as
+   a sum and compact cards that fold (2026-11-30). Corners 3px; the tone
+   (added: success, taken away: danger, from the theme) only on small marks. */
+.users_grants {
+	--grant-added: var(--settings-stat-icon-success-tone);
+	--grant-removed: var(--settings-stat-icon-danger-tone);
+	display: grid;
+	gap: 8px;
+}
+
+.users_grant_sum {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 8px;
+	padding: 6px 8px;
+	border: 1px solid var(--users-line);
+	border-radius: 3px;
+}
+
+.users_grant_sum span {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+}
+
+.users_grant_sum b {
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+.users_grant_sum small,
+.users_grant_sum i {
+	color: var(--settings-text-muted);
+	font-size: 11px;
+	font-style: normal;
+}
+
+.users_grant_sum .is-added b { color: var(--grant-added); }
+.users_grant_sum .is-removed b { color: var(--grant-removed); }
+.users_grant_sum .is-total b { color: var(--settings-accent); }
+
+.users_grant_cards {
+	display: grid;
+	gap: 6px;
+}
+
+.users_grant_card {
+	--grant-tone: var(--settings-accent);
+	border: 1px solid var(--users-line);
+	border-radius: 3px;
+}
+
+.users_grant_card.is-added { --grant-tone: var(--grant-added); }
+.users_grant_card.is-removed { --grant-tone: var(--grant-removed); }
+.users_grant_card.is-history { --grant-tone: var(--settings-text-muted); }
+
+.users_grant_card_head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.users_grant_card_head:hover {
+	background: color-mix(in srgb, var(--users-soft) 100%, transparent);
+}
+
+.users_grant_card_icon {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--grant-tone) 14%, transparent);
+	color: var(--grant-tone);
+}
+
+.users_grant_card_title {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 8px;
+	min-width: 0;
+}
+
+.users_grant_card_title strong {
+	font-size: 12px;
+}
+
+.users_grant_card_title small,
+.users_grant_empty,
+.users_grant_footnote {
+	color: var(--settings-text-muted);
+	font-size: 11px;
+}
+
+.users_grant_count {
+	flex: none;
+	min-width: 20px;
+	padding: 0 6px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--grant-tone) 14%, transparent);
+	color: var(--grant-tone);
+	font-size: 11px;
+	font-weight: 700;
+	text-align: center;
+}
+
+.users_grant_chevron {
+	display: inline-flex;
+	flex: none;
+	color: var(--settings-text-muted);
+	transition: transform 0.15s ease;
+	transform: rotate(-90deg);
+}
+
+.users_grant_chevron.is-open {
+	transform: none;
+}
+
+.users_grant_card_body {
+	display: grid;
+	gap: 6px;
+	padding: 0 8px 8px;
+}
+
+.users_grant_empty {
+	margin: 0;
+	padding: 6px;
+	border: 1px dashed var(--users-line);
+	border-radius: 3px;
+	text-align: center;
+}
+
+.users_grant_footnote {
+	margin: 0;
+}
+
+.users_grant_list,
+.users_grant_history {
+	display: grid;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.users_grant_row {
+	display: grid;
+	gap: 6px;
+	padding: 6px 8px;
+	border: 1px solid var(--users-line);
+	border-radius: 3px;
+}
+
+.users_grant_row.is-new {
+	border-style: dashed;
+}
+
+.users_grant_row_top {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 6px;
+}
+
+.users_grant_mark {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--grant-tone) 16%, transparent);
+	color: var(--grant-tone);
+}
+
+.users_grant_name {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 6px;
+	min-width: 120px;
+}
+
+.users_grant_key {
+	font-family: var(--linkx-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.users_grant_name small {
+	color: var(--settings-text-muted);
+	font-size: 11px;
+}
+
+.users_grant_tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 0 5px;
+	border: 1px solid var(--users-line);
+	border-radius: 3px;
+	color: var(--settings-text-secondary);
+	font-size: 10px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.users_grant_tag.is-new {
+	color: var(--grant-tone);
+}
+
+.users_grant_undo {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 1px 6px;
+	border: 1px solid var(--users-line);
+	border-radius: 3px;
+	background: transparent;
+	color: var(--settings-text-secondary);
+	font: inherit;
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.users_grant_undo:hover:not(:disabled) {
+	color: var(--grant-tone);
+}
+
+.users_grant_needs {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	margin: 0;
+	color: var(--grant-removed);
+	font-size: 11px;
+}
+
+.users_grant_row_fields {
+	display: grid;
+	gap: 6px;
+}
+
+.users_grant_row_fields.has-date {
+	grid-template-columns: minmax(0, 1fr) minmax(130px, 150px);
+}
+
+@media (max-width: 520px) {
+	.users_grant_row_fields.has-date {
+		grid-template-columns: 1fr;
+	}
+}
+
+.users_grant_field {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+
+.users_grant_field_name {
+	display: flex;
+	justify-content: space-between;
+	color: var(--settings-text-secondary);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.users_grant_field_name small {
+	color: var(--settings-text-muted);
+	font-weight: 400;
+}
+
+.users_grant_field_name small.is-short {
+	color: var(--grant-removed);
+}
+
+.users_grant_quote {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 2px 6px;
+	margin: 0;
+	padding: 4px 6px;
+	border-radius: 3px;
+	background: var(--users-soft);
+	color: var(--settings-text-secondary);
+	font-size: 12px;
+}
+
+.users_grant_quote svg {
+	margin-top: 2px;
+	color: var(--settings-text-muted);
+}
+
+.users_grant_quote small {
+	grid-column: 2;
+	color: var(--settings-text-muted);
+	font-size: 11px;
+}
+
+.users_grant_pick {
+	display: flex;
+	gap: 6px;
+}
+
+.users_grant_pick .users_input_wrap {
+	flex: 1;
+	min-width: 0;
+}
+
+/* The fields as the account's fields (Create user): the same wells, at the
+   popup's compact height, no room kept for a condition mark. */
+.settings_popup .users_grants .users_input_wrap .graph_customize_input {
+	width: 100%;
+	height: 30px;
+	padding-right: 9px;
+}
+
+.settings_popup .users_grants .users_input_wrap select.graph_customize_input {
+	padding-right: 24px;
+}
+
+.users_grant_history li {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 1px 8px;
+	padding-left: 8px;
+	border-left: 1px solid var(--users-line);
+	font-size: 12px;
+}
+
+.users_grant_history time {
+	color: var(--settings-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.users_grant_history li small {
+	grid-column: 2;
+	color: var(--settings-text-muted);
+}
+
+.users_grant_choice {
+	display: grid;
+	gap: 6px;
+	margin: 12px 0 0;
+	padding: 10px;
+	border: 1px solid var(--users-line);
+	border-radius: 3px;
+}
+
+.users_grant_choice_option {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	font-size: 12px;
+}
+
+.users_grant_choice_option small {
+	color: var(--settings-text-muted);
+}
+
+.users_person_grants,
+.users_person_drift {
+	flex: none;
+	max-width: 180px;
+	overflow: hidden;
+	padding: 1px 6px;
+	border-radius: 3px;
+	font-size: 10px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.users_person_grants {
+	border: 1px solid var(--users-line);
+	color: var(--settings-text-secondary);
+}
+
+.users_person_drift {
+	background: var(--settings-users-row-modified-bg);
+	color: var(--settings-users-row-modified-text);
 }

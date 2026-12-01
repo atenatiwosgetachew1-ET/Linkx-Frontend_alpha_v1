@@ -34,8 +34,11 @@ export const getWindowLimitBlock = (windows = [], type) => {
   return count >= group.limit ? { type, types: group.types, limit: group.limit, label: group.label, count } : null;
 };
 
+// The right panel's tabs. The one shown is kept in the workspace (and so in
+// the last workspace, owner 2026-12-01); only the panel sets it.
 export const WORKSPACE_CONTEXT_TABS = Object.freeze({
   OVERVIEW: 'overview',
+  ASSISTANT: 'assistant',
   INFO: 'info',
   FILTER: 'filter',
   SETTINGS: 'settings',

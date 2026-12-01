@@ -8,3 +8,6 @@ export const reportGraphHint = (state) => ({
     archived: 'The graph is older than 180 days and was moved to cold storage by the Service',
   }[state]);
 export const hasReportActions = (graph, download) => download.available || !['unsupported', 'unavailable'].includes(graph.state);
+// An STR alert's details: its graph is built and opened in its own steps, not
+// from the footer (2026-12-01: it said graphs were for evidence reports only).
+export const ALERT_DETAIL_HINT = 'This alert’s graph and results are in its steps above: analyse it to build them.';

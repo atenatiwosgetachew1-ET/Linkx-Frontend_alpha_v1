@@ -63,16 +63,19 @@ function ServiceSecretNotice({ secret, onClear }) {
     setCopied(true);
     setTimeout(() => setCopied(false), 2200);
   };
+  // Compact (2026-12-01): one line saying what it is, with Dismiss at its
+  // end; under it the secret, with Copy beside it.
   return (
-    <div className="settings_secret_notice">
-      <div>
-        <strong>New client secret generated</strong>
-        <p>Copy this secret now and update client applications. It cannot be retrieved again.</p>
+    <div className="settings_secret_notice is-compact" role="status">
+      <div className="settings_secret_notice_head">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" /></svg>
+        <strong>New client secret</strong>
+        <p>Copy it now and update the client: it cannot be shown again.</p>
+        <button type="button" className="settings_secret_notice_dismiss" aria-label="Dismiss" title="Dismiss" onClick={onClear}>×</button>
       </div>
-      <code>{secret}</code>
-      <div className="settings_secret_notice_actions">
+      <div className="settings_secret_notice_value">
+        <code>{secret}</code>
         <button type="button" className="settings_button" onClick={copy}>{copied ? '✓ Copied' : 'Copy'}</button>
-        <button type="button" className="settings_button is-danger" onClick={onClear}>Dismiss</button>
       </div>
     </div>
   );

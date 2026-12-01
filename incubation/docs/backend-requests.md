@@ -843,6 +843,9 @@ Frontend for B-40 to B-48: built 2026-11-25, not run on the live Service. Next f
 
 ---
 
+**Round 4 (2026-11-30):** the owner chose to keep Source windows through a reload: `attach: true` on `/init_source` (Service commit `e76c7ca`), no close on `pagehide`, unshown windows closed after the restore. Built; falls back to a new window until deployed. Request `service-request-b54-round-4-2026-11-30.md`, reply `frontend-reply-b54-round-4-2026-11-30.md` (asks for the dataframe outline in the status).
+Service reply (same day, `service-reply-b54-round-4-2026-11-30.md`): `attach` live 14:16; the status now carries each Source session's `dataframe` outline (commit `93e3b4a`, live once deployed). Frontend uses it when present; the tab-storage outline is only the fallback and is to be removed once `93e3b4a` is confirmed live. **Done 2026-11-30:** `93e3b4a` deployed (checked: the status carries `dataframe`); the browser keeps nothing of a dataframe any more.
+
 ### B-55. Each user's own inactivity times (P3)
 
 **Owner's decision 2026-11-29:** the idle warning, lock and sign-out times are a personal preference, like the theme, that any signed-in user sets for themselves. The session policy (`/auth/session-policy`, `config:write`) stays the organisation's and is the **ceiling**: a user may choose shorter times, never longer, so an idle workstation still locks within the organisation's limits.
@@ -857,4 +860,59 @@ Frontend for B-40 to B-48: built 2026-11-25, not run on the live Service. Next f
 
 **Frontend once done:** read them at sign-in and save there instead of the browser; keep the browser copy only for the shared account.
 
-Next free number: **B-56**.
+---
+
+### B-56. Analysts hold `config:write`, though their role does not (Done 2026-11-30)
+
+**Found 2026-11-29** (read-only calls with the admin token): `GET /auth/admin/user-rules` gives the `analyst` role 18 permissions, without `config:write`, as round 2 said ("The `analyst` role does not hold `config:write`"). But `GET /auth/admin/users` lists `analyst`, `analyst1` and `analyst2` with 19, **with** `config:write`. `user_permissions_assignable` is `false`, so it is not a per-user grant made on screen. `manager` has no `config:write` either way.
+
+**Effect:** an analyst who signs in sees Configuration as a writer (Tools, Rules, connection settings, Save). A save then carried the entity lists and was refused: `sensitive_keys` ("Only an administrator can change passwords and the trusted and risk lists. (pep_entities, sanction_entities)").
+
+**Fixed in the frontend the same day:** a save by an account without `users:manage` leaves out all four entity lists (only `trusted_entities` and `risk_entities` were left out before), and the tool password is shown as saved or not, never to type, without `users:manage`.
+
+**Request (2026-11-30):** please remove `config:write` from `analyst`, `analyst1` and `analyst2`, and from any other account that holds a privilege its roles do not give. The handoffs say analysts do not hold it: R2-18 ("The `analyst` role does not hold `config:write`, and neither does `manager`"; with `config:read` and `analysis:run` a save accepts only `domain`, `active_domain`, `fetch_columns`, `search_columns_strict`, `search_columns_fuzzy`), and round 3 (an analyst's own runs go through `columns:override` and `mapping:override`, D3/D4).
+
+**It cannot be fixed on screen:** privileges are not assignable per user (`permissions_not_assignable`), and the Users screen never sends them (B-33). The owner tried changing `analyst2` to Viewer and back to Analyst: the account still has 19 privileges with `config:write` (checked read-only on 2026-11-30, all three accounts, `extra: ["config:write"]`). So a role change does not rebuild an account's privileges from its role.
+
+**Please also say:** where the extra privilege is stored (a seed, a migration, a per-user field), and whether a role change should rebuild the privileges from the role. An account whose privileges differ from its roles' should not exist while `user_permissions_assignable` is `false`.
+
+### B-57. Privileges by hand, on top of the role (Live 2026-11-30)
+
+**Decided by the owner on 2026-11-30.** A `users:manage` holder may add a privilege the role does not give, or take away one it gives, for one account. Each change has a reason and is recorded; an addition may end on a date. The changes are kept apart from the role. Some privileges are never given by hand (`users:manage`, `superuser:manage`, `domains:manage`). No one gives what they do not hold, or changes their own. A role change says `keep` or `drop`.
+
+**Full request:** `backend-prompt-b57-user-privilege-grants-2026-11-30.md` (contract, refusal codes, history route, questions, checks).
+
+**Frontend:** built and tested (`lib/userGrants.js`, `UserGrantsEditor.jsx`, `UsersPanel.jsx`), switched off until `GET /auth/admin/user-rules` returns `grants.enabled: true`. Already live: the account list marks privileges that neither the role nor a grant explains (B-56's case).
+
+**Answered and live 2026-11-30** (`service-response-b57-2026-11-30.md`, commit `3460320`): built as asked, with `config:write` role-only, UTC end dates, `role_permissions` on users, `invalid_grants`. B-56 fixed the same day (roles now give exactly what the code lists; analysts lose `config:write`, viewers `reports:read`). Frontend aligned; reply: `frontend-reply-b57-and-b54-round-3-2026-11-30.md`. The write checks of §7 are the owner's.
+
+### B-58. A finished run's task stays "queued" for ever (Done 2026-12-01)
+
+**Found 2026-11-30** (read-only calls). `GET /api/v1/tasks?scope=mine` lists task `e4ca48b3f6e542dd98ab9e0965494349` (user `admin`, `origin: analyst`, Link Analysis, batch, `source_session_id: 1_166432`) with `status: "queued"`, `lifecycle: "active"`, `started_at` and `updated_at` 2026-11-20 06:39:29, `expires_at` 2026-11-21 06:39:29. But its job `0fe1ddbe-0654-4c41-ae54-c204d4f3f09c` (`GET /jobs/<id>`) ended with `job_succeeded` ("analysis completed") at 06:43:43 the same day. The task record was never updated from its job, and it is still listed ten days after its `expires_at`.
+
+**Effect:** every Tasks window (and its badge) shows one queued analysis that does not exist. The frontend shows the Service's status as it is; it is not a mock.
+
+**Please:**
+1. Correct this record: `completed`, with its `ended_at` from the job.
+2. Say why the job's success did not reach the task (a worker restart? the deployment of that day?), and whether other tasks are in the same state. Of the 34 tasks we can see, this is the only one.
+3. A task that is `queued` or `running` past its `expires_at`, or whose job has ended, should be reconciled from the job (or ended as `expired`) rather than listed as active.
+
+### B-59. A quick batch from storage, kept to the last hour (Live 2026-12-01)
+
+**Decided by the owner on 2026-11-30.** The quick panel should read the last hour from the session's configured storage (HDFS), as it does from Kafka. Proposal: today's files under the storage path, their rows kept to the last hour by the domain's date column, within the quick limits. The request is `create_DF { kind: "hdfs", value: [], quick: true, window: "last_hour" }`; the answer gains a `window` block; there are two new refusals (`no_time_column`, `no_files_in_window`); and the session configuration lists `quick_inputs`.
+
+**Full request:** `backend-prompt-b59-quick-storage-batch-2026-11-30.md` (it also carries B-58, §9).
+
+**Frontend:** built and tested; the Hadoop card stays disabled until `quick_inputs` lists `batch_storage`.
+
+**Answered and live 2026-12-01** (`service-response-b59-b58-2026-12-01.md`, commit `a11edc8`): the files written in the last hour (not today's), two more job-result codes (`storage_unavailable`, `no_storage`), and `window` in the job result. Frontend aligned the same day: wording, messages, and the hour, files and rows shown with the run. B-58 fixed by a reconciliation every minute; the frontend words `job_lost`.
+
+### B-60. Viewers read System reports and Service evidence; rule changes weigh as much as the shared configuration (Request, P1, 2026-12-01)
+
+**Decided by the owner on 2026-12-01.** (1) Since the B-56 fix the Viewer role has no `reports:read`, so view-only accounts can reach no graph. We ask for `reports:read` on the Viewer role, limited to System reports and Service evidence (not STR alerts), `get_graph` of those with `graph:read`, and the PDF and list exports refused to Viewers. (2) `remove_rule`, a rule upload and choosing the active rule should need `config:write` **and** `users:manage`, like a shared configuration save.
+
+**Full request:** `backend-prompt-b60-viewer-reports-and-rule-weight-2026-12-01.md`.
+
+**Frontend:** done the same day. View-only Reports shows only System reports and Service evidence, without Download list, Download report or Copy JSON. Libraries rule changes need both privileges. The demonstration Viewer holds `reports:read`.
+
+Next free number: **B-61**.

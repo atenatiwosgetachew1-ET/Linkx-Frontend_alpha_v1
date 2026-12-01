@@ -255,12 +255,18 @@ export const createGraphStore = () => {
   // Without a key nodes are taken in arrival order; with a key they are sorted
   // by it and nodes lacking it are left out, as in production (which ignored
   // the order above 10 000 nodes). Edges are visible when both ends are.
-  const visibleView = ({ key = '', sort = 'asc', min = 0, max = 25 } = {}) => {
+  // only: the node ids the view is drawn from (a relationship tab's
+  // entities), so the limit counts among them: an array is also the order
+  // they are taken in (unless sorted by a key), a Set only who; null: every node.
+  const scopeOf = (only) => (Array.isArray(only) ? new Set(only) : only || null);
+  const visibleView = ({ key = '', sort = 'asc', min = 0, max = 25, only = null } = {}) => {
     const range = normalizeLimitRange({ min, max });
     const nodeIds = [];
+    const member = scopeOf(only);
     if (!key) {
       let index = 0;
-      for (const id of graph.nodes()) {
+      for (const id of Array.isArray(only) ? only : graph.nodes()) {
+        if (member && (!member.has(id) || !graph.hasNode(id))) continue;
         if (index >= range.max) break;
         if (index >= range.min) nodeIds.push(id);
         index += 1;
@@ -274,8 +280,9 @@ export const createGraphStore = () => {
         });
         sorted = { key, sort, dataVersion, graph, ids: sortByValue(keyed, (entry) => entry.value, sort).map((entry) => entry.id) };
       }
-      const end = Math.min(range.max, sorted.ids.length);
-      for (let i = range.min; i < end; i += 1) nodeIds.push(sorted.ids[i]);
+      const ids = member ? sorted.ids.filter((id) => member.has(id)) : sorted.ids;
+      const end = Math.min(range.max, ids.length);
+      for (let i = range.min; i < end; i += 1) nodeIds.push(ids[i]);
     }
 
     return { nodeIds, ...edgesAmong(nodeIds) };
@@ -304,12 +311,13 @@ export const createGraphStore = () => {
 
   // Production graphSearch (graphSearch.js): the results replace the view.
   // An empty keyword is the normal limit view.
-  const searchView = ({ keyword = '', includeLinked = false, keys = [], key = '', sort = 'asc', min = 0, max = 25 } = {}) => {
-    if (!String(keyword || '').trim()) return { ...visibleView({ key, sort, min, max }), searched: false };
+  const searchView = ({ keyword = '', includeLinked = false, keys = [], key = '', sort = 'asc', min = 0, max = 25, only = null } = {}) => {
+    if (!String(keyword || '').trim()) return { ...visibleView({ key, sort, min, max, only }), searched: false };
     const range = normalizeLimitRange({ min, max });
+    const member = scopeOf(only);
     const { ids: nodeIds, matches } = searchNodes({
       nodes: (function* iterate() {
-        for (const id of graph.nodes()) yield [id, graph.getNodeAttributes(id)];
+        for (const id of graph.nodes()) if (!member || member.has(id)) yield [id, graph.getNodeAttributes(id)];
       }()),
       neighbours: (id) => graph.neighbors(id),
       keyword,

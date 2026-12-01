@@ -1422,7 +1422,8 @@ body{
 	margin: 0;
 	font-size: 12px;
 	line-height: 1.4;
-	color: var(--central-home-subtitle-color, #ae874f);
+	/* Its own setting; unset, the shared subtitle colour. */
+	color: var(--central-panel-subtitle-color, var(--central-home-subtitle-color, #ae874f));
 	padding: 0px 8px;
 }
 
@@ -2634,22 +2635,94 @@ body{
 }
 
 .workspace_home_configs_review {
+	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: 10px;
-	padding: 14px 16px;
-	border-radius: 6px;
-	background: var(--central-config-review-bg);
+	gap: 8px;
+	padding: 8px 12px;
+	border-radius: 3px;
+	/* Its own colour, unchanged (--central-config-review-bg), laid on the
+	   panel's colour made fully opaque, so nothing behind shows through
+	   (owner, 2026-11-30). */
+	background:
+		linear-gradient(var(--central-config-review-bg), var(--central-config-review-bg)),
+		var(--central-panel-solid-bg, #fff);
+	background:
+		linear-gradient(var(--central-config-review-bg), var(--central-config-review-bg)),
+		rgb(from var(--central-expanded-panel-gradient-top, #fff) r g b / 1);
 	border: 1px solid var(--central-config-review-border);
 }
 
 .workspace_home_configs_header {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 2px 0;
+	border: 0;
+	background: transparent;
+	font: inherit;
 	font-size: 12px;
 	color: var(--central-home-title-color, #131e2a);
+	text-align: left;
+	cursor: pointer;
 }
+
+.workspace_home_configs_header strong {
+	flex: none;
+}
+
+/* Folded: the values as badges between the title and the tag, one line,
+   cut where they do not fit; all in one neutral look. */
+.workspace_home_configs_badges {
+	display: flex;
+	flex: 1 1 auto;
+	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+	mask-image: linear-gradient(90deg, #000 85%, transparent);
+}
+
+.workspace_home_configs_badge {
+	flex: none;
+	max-width: 180px;
+	overflow: hidden;
+	padding: 1px 6px;
+	border: 1px solid var(--central-config-badge-border);
+	border-radius: 3px;
+	background: var(--central-config-badge-bg);
+	color: var(--central-config-badge-text);
+	font-size: 10.5px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.workspace_home_configs_review.is-open .workspace_home_configs_header strong {
+	flex: 1;
+}
+
+.workspace_home_configs_chevron {
+	box-sizing: content-box;
+	flex: none;
+	/* A subtle button of its own (2026-11-30). */
+	padding: 4px;
+	border: 1px solid var(--central-configs-toggle-border, color-mix(in srgb, var(--central-home-subtitle-color, #ae874f) 30%, transparent));
+	border-radius: 3px;
+	background: var(--central-configs-toggle-bg, color-mix(in srgb, var(--central-home-subtitle-color, #ae874f) 8%, transparent));
+	color: var(--central-configs-toggle-icon, var(--central-home-subtitle-color, #ae874f));
+	transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.workspace_home_configs_header:hover .workspace_home_configs_chevron {
+	border-color: var(--central-configs-toggle-hover-border, color-mix(in srgb, var(--central-home-subtitle-color, #ae874f) 55%, transparent));
+	background: var(--central-configs-toggle-hover-bg, color-mix(in srgb, var(--central-home-subtitle-color, #ae874f) 14%, transparent));
+}
+
+.workspace_home_configs_review.is-open .workspace_home_configs_chevron {
+	transform: rotate(90deg);
+}
+
 
 .workspace_home_configs_tag {
 	font-size: 10px;
@@ -2662,31 +2735,88 @@ body{
 	color: var(--central-home-subtitle-color, #ae874f);
 }
 
+/* The body (refactored 2026-11-30): the four settings side by side, each
+   with its mark, its name small above and its value as the main text;
+   hairlines between them, no boxes. A setting that is not set reads in the
+   warning colour. A long value is cut, the whole of it in its tooltip.
+   The body has theme settings of its own, apart from the card around it
+   (owner, 2026-12-01): background, top line, dividers, names, values. */
 .workspace_home_configs_grid {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 10px 18px;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 0;
+	margin: 0;
+	padding: var(--central-config-body-padding, 8px 0 2px);
+	border-top: 1px solid var(--central-config-body-top-line, color-mix(in srgb, var(--central-config-review-border) 60%, transparent));
+	border-radius: 0;
+	background: var(--central-config-body-bg, transparent);
+	list-style: none;
 }
 
 .workspace_home_config_item {
 	display: flex;
-	flex-direction: column;
-	gap: 2px;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 2px 10px;
+}
+
+.workspace_home_config_item + .workspace_home_config_item {
+	border-left: 1px solid var(--central-config-body-divider, color-mix(in srgb, var(--central-config-review-border) 60%, transparent));
+}
+
+.workspace_home_config_item:first-child {
+	padding-left: 0;
+}
+
+.workspace_home_config_icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	border-radius: 50%;
+	background: var(--central-config-card-bg, color-mix(in srgb, var(--central-home-subtitle-color, #ae874f) 14%, transparent));
+	color: var(--central-config-card-edge, var(--central-home-subtitle-color, #ae874f));
+}
+
+.workspace_home_config_text {
+	display: grid;
+	gap: 1px;
+	min-width: 0;
 }
 
 .workspace_home_config_label {
-	font-size: 10px;
+	overflow: hidden;
+	font-size: 9.5px;
 	font-weight: 600;
 	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	opacity: 0.7;
-	color: var(--central-home-subtitle-color, #ae874f);
+	letter-spacing: 0.05em;
+	opacity: 0.75;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--central-config-body-label, var(--central-home-subtitle-color, #ae874f));
 }
 
 .workspace_home_config_val {
+	min-width: 0;
+	overflow: hidden;
 	font-size: 12px;
+	font-weight: 700;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--central-config-body-value, var(--central-home-title-color, #131e2a));
+}
+
+.workspace_home_config_item.is-missing .workspace_home_config_icon {
+	background: color-mix(in srgb, var(--central-config-missing, var(--graph-warning-text, #b45309)) 14%, transparent);
+	color: var(--central-config-missing, var(--graph-warning-text, #b45309));
+}
+
+.workspace_home_config_item.is-missing .workspace_home_config_val {
+	color: var(--central-config-missing, var(--graph-warning-text, #b45309));
+	font-style: italic;
 	font-weight: 600;
-	color: var(--central-home-title-color, #131e2a);
 }
 
 .workspace_home_analyze_bar {
@@ -2720,7 +2850,8 @@ body{
 	height: 18px;
 	width: auto;
 	min-width: 14px;
-	fill: currentColor;
+	/* The theme's, else the button's text colour. */
+	fill: var(--central-analyze-btn-icon, currentColor);
 	color: inherit;
 	vertical-align: -2px;
 	flex-shrink: 0;
@@ -2733,23 +2864,25 @@ body{
 	align-items: center;
 	justify-content: center;
 	gap: 8px;
-	padding: 12px 20px;
+	/* Every look of it comes from the theme, enabled and disabled
+	   (owner, 2026-11-30); a 1px border, so the padding is 1px less. */
+	padding: 11px 19px;
 	border-radius: 3px;
 	font-size: 13px;
 	font-weight: 800;
 	letter-spacing: 0.02em;
 	cursor: pointer;
-	border: none;
+	border: 1px solid var(--central-analyze-btn-border, transparent);
 	background: var(--central-analyze-btn-bg-custom, linear-gradient(var(--central-analyze-btn-gradient-angle, 135deg), var(--central-analyze-btn-gradient-top, #FCC676), var(--central-analyze-btn-gradient-bottom, #fdb84d)));
 	color: var(--central-analyze-btn-text);
-	box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 35%, transparent);
+	box-shadow: var(--central-analyze-btn-shadow, 0 4px 16px color-mix(in srgb, var(--accent) 35%, transparent));
 	transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
 }
 
 .workspace_home_analyze_btn:hover:not(:disabled) {
 	opacity: var(--central-analyze-btn-hover-opacity, 0.85);
 	transform: translateY(-1px);
-	box-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 45%, transparent);
+	box-shadow: var(--central-analyze-btn-hover-shadow, 0 6px 20px color-mix(in srgb, var(--accent) 45%, transparent));
 }
 
 .workspace_home_bg_btn {
@@ -2802,14 +2935,14 @@ body{
 	background: var(--central-analyze-btn-disabled-bg, rgba(0, 0, 0, 0.12)) !important;
 	color: var(--central-analyze-btn-disabled-text, rgba(148, 163, 184, 0.9)) !important;
 	border: 1px solid var(--central-analyze-btn-disabled-border, rgba(0, 0, 0, 0.15)) !important;
-	box-shadow: none !important;
+	box-shadow: var(--central-analyze-btn-disabled-shadow, none) !important;
 	transform: none !important;
 }
 
 .workspace_home_analyze_btn:disabled .workspace_home_analyze_icon,
 .workspace_home_analyze_btn.is-disabled .workspace_home_analyze_icon {
-	color: var(--central-analyze-btn-disabled-text, rgba(148, 163, 184, 0.9)) !important;
-	fill: var(--central-analyze-btn-disabled-text, rgba(148, 163, 184, 0.9)) !important;
+	color: var(--central-analyze-btn-disabled-icon, var(--central-analyze-btn-disabled-text, rgba(148, 163, 184, 0.9))) !important;
+	fill: var(--central-analyze-btn-disabled-icon, var(--central-analyze-btn-disabled-text, rgba(148, 163, 184, 0.9))) !important;
 }
 
 .workspace_home_analyze_btn.is-analyzing {
@@ -2909,7 +3042,8 @@ body{
 }
 
 .workspace_home_upload_text small {
-	color: var(--central-home-subtitle-color, var(--central-text-muted));
+	/* Its own setting; unset, the shared subtitle colour. */
+	color: var(--central-upload-subtitle-color, var(--central-home-subtitle-color, var(--central-text-muted)));
 	font-size: 13px;
 	font-weight: 400;
 	line-height: 1.45;
@@ -2982,6 +3116,26 @@ body{
 	color: var(--central-option-active-text, #131e2a);
 	font-weight: 700;
 	box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Tasks and Reports with something to count (running tasks, unseen ones,
+   unseen reports): in the theme's second accent (NBE Daylight: navy, its
+   gold for the text), each customizable (owner, 2026-12-01). */
+.workspace_home_option.is-counted {
+	border-color: var(--central-counted-card-border, var(--primary-action-border, var(--central-option-card-border)));
+	background: var(--central-counted-card-bg, var(--primary-action-bg));
+	color: var(--central-counted-card-text, var(--primary-action-text));
+	font-weight: 700;
+}
+
+.workspace_home_option.is-counted:hover {
+	border-color: var(--central-counted-card-hover-border, var(--primary-action-border, var(--central-hover-border)));
+	background: var(--central-counted-card-hover-bg, var(--primary-action-bg-hover, var(--primary-action-bg)));
+	color: var(--central-counted-card-hover-text, var(--primary-action-text));
+}
+
+.workspace_home_option.is-counted input {
+	accent-color: var(--central-counted-card-radio, var(--primary-action-text));
 }
 
 .workspace_home_option.is-selected input {
@@ -9954,128 +10108,170 @@ body{
 	opacity: 0.85;
 }
 
-.workspace_lock_panel {
-	position: relative;
+/* The lock, as a confirmation box (owner's request 2026-11-30): the box
+   itself is .linkx_confirm_box; these are what the lock adds. */
+.workspace_lock_box {
 	z-index: 2;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	width: clamp(340px, 90vw, 460px);
-	padding: 32px 28px;
-	border-radius: 16px;
-	border: 1px solid var(--window-glass-border);
-	background: var(--panel-bg);
-	box-shadow: 0 16px 48px var(--panel-shadow), 0 0 0 1px var(--panel-border) inset;
-	backdrop-filter: blur(10px);
-	text-align: center;
-	animation: workspaceLockPop 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes workspaceLockPop {
-	from {
-		opacity: 0;
-		transform: scale(0.94) translateY(12px);
-	}
-	to {
-		opacity: 1;
-		transform: scale(1) translateY(0);
-	}
-}
-
-.workspace_lock_brand {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 12px;
-	margin-bottom: 16px;
+	width: clamp(320px, 90vw, 440px);
 }
 
 .workspace_lock_logo {
-	width: 56px;
-	height: 56px;
-	border-radius: 12px;
-	box-shadow: var(--lock-logo-shadow);
+	box-sizing: content-box;
+	width: 22px;
+	height: 22px;
+	padding: 4px;
+	border: 1px solid color-mix(in srgb, var(--accent-strong) 70%, transparent);
+	border-radius: 50%;
+	object-fit: contain;
+}
+
+.workspace_lock_body {
+	display: grid;
+	gap: 10px;
+	margin-bottom: 16px;
+}
+
+.workspace_lock_who {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.workspace_lock_who small {
+	display: block;
+	color: var(--muted-text);
+	font-size: 12px;
 }
 
 .workspace_lock_avatar {
-	width: 56px;
-	height: 56px;
-	border-radius: 50%;
-	background: var(--accent);
-	color: var(--primary-action-text);
-	font-size: 24px;
-	font-weight: 700;
 	display: grid;
+	flex: none;
 	place-items: center;
-}
-
-.workspace_lock_brand h2 {
-	margin: 0;
-	font-size: 24px;
+	width: 34px;
+	height: 34px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--accent-strong) 16%, transparent);
+	color: var(--accent-strong);
+	font-size: 15px;
 	font-weight: 700;
-	color: var(--app-text);
-	letter-spacing: -0.02em;
-}
-
-.workspace_lock_subtitle {
-	margin: 0 0 12px;
-	font-size: 14px;
-	color: var(--app-text);
-	line-height: 1.45;
 }
 
 .workspace_lock_hint {
-	margin: 0 0 24px;
-	font-size: 12px;
+	margin: 0;
 	color: var(--muted-text);
-	line-height: 1.5;
+	font-size: 12px;
 }
 
-.workspace_lock_form {
-	width: 100%;
+.workspace_lock_error_banner {
+	padding: 6px 10px;
+	border: 1px solid color-mix(in srgb, var(--status-error-text) 40%, transparent);
+	border-radius: 3px;
+	color: var(--status-error-text);
+	font-size: 12px;
 }
 
-.workspace_lock_actions {
-	display: flex;
-	flex-direction: column;
+.workspace_lock_footer {
 	gap: 10px;
-	width: 100%;
 }
 
-.workspace_lock_btn_primary {
-	width: 100%;
-	padding: 12px 18px;
-	border-radius: 8px;
-	border: 1px solid var(--primary-action-border);
+.workspace_lock_footer .linkx_confirm_btn_cancel {
+	flex: none;
+}
+
+/* Slide to unlock: a track the width of the footer's rest, the handle at
+   its start; dragged to the end it unlocks, let go before it slides back. */
+.workspace_lock_slider {
+	--handle: 34px;
+	position: relative;
+	flex: 1 1 auto;
+	min-width: 180px;
+	height: calc(var(--handle) + 4px);
+	/* Golden: the theme's accent (NBE Daylight: gold #AE874F). */
+	border: 1px solid color-mix(in srgb, var(--accent-strong) 70%, transparent);
+	/* Rounded to fit the round handle it carries. */
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--accent-strong) 10%, transparent);
+	overflow: hidden;
+	touch-action: none;
+	user-select: none;
+}
+
+.workspace_lock_slider_fill {
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: calc(var(--handle) + 2px + (100% - var(--handle) - 4px) * var(--slide));
+	border-radius: 999px;
+	/* The theme's call-to-action gold (NBE Daylight: bronze to gold), softened. */
+	background: linear-gradient(
+		var(--central-analyze-btn-gradient-angle, 250deg),
+		color-mix(in srgb, var(--central-analyze-btn-gradient-top, var(--accent-strong)) 45%, transparent),
+		color-mix(in srgb, var(--central-analyze-btn-gradient-bottom, var(--accent-strong)) 45%, transparent)
+	);
+	transition: width 0.25s ease;
+}
+
+.workspace_lock_slider_text {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding-left: var(--handle);
+	color: var(--muted-text);
+	font-size: 12.5px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	/* Fades as the handle moves, but stays readable, subtly, over the fill. */
+	opacity: max(0.4, calc(1 - var(--slide) * 1.4));
+	z-index: 1;
+	pointer-events: none;
+}
+
+.workspace_lock_slider_handle {
+	position: absolute;
+	z-index: 2;
+	top: 1px;
+	left: calc(1px + (100% - var(--handle) - 4px) * var(--slide));
+	display: grid;
+	place-items: center;
+	width: var(--handle);
+	height: var(--handle);
+	border-radius: 50%;
 	background: var(--primary-action-bg);
 	color: var(--primary-action-text);
-	font-weight: 600;
-	font-size: 14px;
-	cursor: pointer;
-	transition: background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.2s, opacity 0.2s;
+	cursor: grab;
+	transition: left 0.25s ease;
 }
 
-.workspace_lock_btn_primary:hover:not(:disabled) {
-	background: var(--primary-action-bg-hover);
-	transform: translateY(-1px);
+.workspace_lock_slider.is-dragging .workspace_lock_slider_handle,
+.workspace_lock_slider.is-dragging .workspace_lock_slider_fill {
+	transition: none;
 }
 
-.workspace_lock_btn_secondary {
-	width: 100%;
-	padding: 10px 18px;
-	border-radius: 8px;
-	border: 1px solid var(--panel-border);
-	background: transparent;
-	color: var(--muted-text);
-	font-weight: 500;
-	font-size: 13px;
-	cursor: pointer;
-	transition: background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s, transform 0.2s, opacity 0.2s;
+.workspace_lock_slider.is-dragging .workspace_lock_slider_handle {
+	cursor: grabbing;
 }
 
-.workspace_lock_btn_secondary:hover:not(:disabled) {
-	color: var(--app-text);
-	border-color: var(--accent);
+.workspace_lock_slider_handle:focus-visible {
+	outline: 2px solid var(--accent-strong);
+	outline-offset: 2px;
+}
+
+.workspace_lock_slider.is-locked .workspace_lock_slider_handle {
+	cursor: default;
+}
+
+.workspace_lock_slider.is-busy .workspace_lock_slider_text {
+	opacity: 1;
+	padding: 0 var(--handle) 0 0;
+	color: var(--primary-action-text);
+}
+
+.workspace_lock_slider.is-busy .workspace_lock_slider_handle svg {
+	animation: workspaceLockSpin 0.9s linear infinite;
+}
+
+@keyframes workspaceLockSpin {
+	to { transform: rotate(360deg); }
 }
 
 /* Notification toasts: compact and flat like the workspace windows (small
@@ -10358,8 +10554,7 @@ body{
 }
 
 /* A subtle line under a confirmation's header. */
-.linkx_confirm_header,
-.workspace_restore_head {
+.linkx_confirm_header {
 	padding-bottom: 10px;
 	border-bottom: 1px solid color-mix(in srgb, var(--panel-border) 70%, transparent);
 }
@@ -10407,10 +10602,6 @@ body{
 	stroke-width: 1.9;
 	stroke-linecap: round;
 	stroke-linejoin: round;
-}
-
-.workspace_restore_head small {
-	padding-left: 30px;
 }
 
 .linkx_message_close,
@@ -10471,26 +10662,21 @@ body{
 	background: var(--primary-action-bg-hover);
 }
 
-/* Restore the last workspace (compact), and what leaving would lose. */
+/* Restore the last workspace: the confirmation box, its body holding a
+   sentence and the windows (scrolling when many). */
 .workspace_restore {
-	gap: 12px;
-	width: clamp(300px, 90vw, 400px);
 	max-height: calc(100dvh - 40px);
-	padding: 16px 18px;
 }
 
-.workspace_restore_head {
-	display: grid;
-	gap: 2px;
+.workspace_restore_body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-height: 0;
 }
 
-.workspace_restore_head .linkx_confirm_title {
-	font-size: 15px;
-}
-
-.workspace_restore_head small {
-	color: var(--muted-text);
-	font-size: 11px;
+.workspace_restore_lead {
+	margin: 0;
 }
 
 /* One pill per window, two to a row: its icon, its name, and a mark for what
@@ -11633,6 +11819,28 @@ html.is-element-picking *:not(.element_picker_panel *):not(.element_picker_badge
 	transform: translateY(0);
 }
 /* Sub-Menu Card Disabled State Rules */
+/* Locked while a quick analysis runs (2026-11-30): the dropzone, and the
+   source cards (their own selected look kept, dimmed). */
+.workspace_home_upload.is-locked {
+	opacity: var(--central-realtime-card-disabled-opacity, 0.55);
+	cursor: not-allowed;
+}
+
+.workspace_home_upload.is-locked input {
+	cursor: not-allowed;
+}
+
+.workspace_home_realtime_card:disabled {
+	opacity: var(--central-realtime-card-disabled-opacity, 0.55);
+	cursor: not-allowed !important;
+	transform: none !important;
+}
+
+.workspace_home_file_remove:disabled {
+	opacity: 0.4;
+	cursor: not-allowed;
+}
+
 .workspace_home_realtime_card.is-disabled {
 	opacity: var(--central-realtime-card-disabled-opacity, 0.55);
 	cursor: not-allowed !important;
@@ -11714,7 +11922,7 @@ html:not([data-glass="on"]) :is(
 	.workspace_window_dock,
 	.linkx_notice,
 	.linkx_message_box,
-	.workspace_lock_panel,
+	.workspace_lock_box,
 	.linkx_confirm_overlay
 ) {
 	backdrop-filter: none !important;
@@ -11830,6 +12038,10 @@ html:not([data-glass="on"]) :is(
 
 .workspace_home_panel.is-expanded > .workspace_home_panel_body.is-fill {
 	flex: 0 1 auto;
+	/* Never taller than the panel: what does not fit scrolls inside it
+	   instead of spilling over what is below (owner, 2026-11-30). */
+	min-height: 0;
+	overflow-y: auto;
 }
 
 .workspace_home_panel_body.is-fill .workspace_home_options,
@@ -11839,8 +12051,22 @@ html:not([data-glass="on"]) :is(
 }
 
 .workspace_home_panel_body.is-fill .workspace_home_configs_grid {
-	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-	gap: 8px 18px;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 0;
+}
+
+/* Narrow screens: two columns. */
+@media (max-width: 560px) {
+	.workspace_home_configs_grid,
+	.workspace_home_panel_body.is-fill .workspace_home_configs_grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		row-gap: 8px;
+	}
+
+	.workspace_home_config_item:nth-child(odd) {
+		padding-left: 0;
+		border-left: 0;
+	}
 }
 
 /* Results: the panel hugs its content (compact) and is only capped at the
@@ -11960,48 +12186,657 @@ html[data-glass="on"] .linkx_tooltip {
 }
 
 /* Quick panel: what it is doing, its result, or why it cannot start. */
+/* The quick run's status (2026-11-30): a status line with a mark in its
+   tone (busy: the accent, pulsing; flags found: warning; clean: success;
+   failed: error; a note: muted), the details under it, and its actions as
+   small buttons. */
 .workspace_home_quick_status {
+	/* Every colour from the theme (Quick Run Status in the theme studio). */
+	--status-tone: var(--central-quick-status-note, var(--central-secondary-box-text, var(--muted-text)));
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+	padding: 8px 10px;
+	border: 1px solid var(--central-quick-status-border, color-mix(in srgb, var(--status-tone) 28%, transparent));
+	border-radius: 3px;
+	background: var(--central-quick-status-bg, color-mix(in srgb, var(--status-tone) 6%, transparent));
+}
+
+.workspace_home_quick_status.is-busy { --status-tone: var(--central-quick-status-busy, var(--accent-strong)); }
+.workspace_home_quick_status.is-warning { --status-tone: var(--central-quick-status-flagged, var(--graph-warning-text, #b45309)); }
+.workspace_home_quick_status.is-ok { --status-tone: var(--central-quick-status-clean, var(--status-success-text, #15803d)); }
+.workspace_home_quick_status.is-error { --status-tone: var(--central-quick-status-failed, var(--status-error-text, #b91c1c)); }
+
+/* A run, going or ended (and getting ready): all on one line: the state,
+   the input and rows, the flags, then the buttons (2026-11-30). */
+.workspace_home_quick_status.is-inline {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.workspace_home_quick_status.is-inline .workspace_home_quick_status_head {
+	/* Never squeezed: the state and the count keep their width, and the flags
+	   after them give way (cut with "…") instead of running under them. */
+	flex: none;
+	min-width: auto;
+}
+
+.workspace_home_quick_status.is-inline .workspace_home_quick_status_head p {
+	flex: none;
+	white-space: nowrap;
+}
+
+.workspace_home_quick_status.is-inline .workspace_home_quick_status_meta {
+	margin-left: 0;
+}
+
+.workspace_home_quick_status.is-inline .workspace_home_quick_status_row {
+	flex: 1 1 0;
+	min-width: 0;
+	gap: 10px;
+	/* The count and the flags: an even 10px either side of a hairline. */
+	padding-left: 10px;
+	border-left: 1px solid color-mix(in srgb, var(--status-tone) 30%, transparent);
+}
+
+.workspace_home_quick_status.is-inline .workspace_home_quick_status_row:not(:has(.workspace_home_quick_status_detail)) {
+	padding-left: 0;
+	border-left: 0;
+}
+
+.workspace_home_quick_status.is-inline > .workspace_home_quick_status_actions {
+	margin-left: auto;
+}
+
+.workspace_home_quick_status.is-note {
+	border-color: transparent;
+	background: transparent;
+	padding: 2px 0;
+}
+
+.workspace_home_quick_status_head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
 	min-width: 0;
 }
 
+.workspace_home_quick_status_mark {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--status-tone);
+}
+
+.workspace_home_quick_status.is-busy .workspace_home_quick_status_mark {
+	animation: quickStatusPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes quickStatusPulse {
+	0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--status-tone) 55%, transparent); }
+	70% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--status-tone) 0%, transparent); }
+	100% { box-shadow: 0 0 0 0 transparent; }
+}
+
 .workspace_home_quick_status p {
-	margin: 8px 0 0;
-	color: var(--central-secondary-box-text, var(--muted-text));
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	color: var(--central-quick-status-text, var(--central-secondary-box-text, var(--muted-text)));
 	font-size: 11.5px;
 	line-height: 1.45;
 }
 
-.workspace_home_quick_status button {
-	margin-right: 10px;
-	padding: 0;
-	border: 0;
-	background: none;
-	color: var(--accent-strong);
-	font: inherit;
+.workspace_home_quick_status_head strong {
+	color: var(--status-tone);
+	font-size: 12px;
 	font-weight: 700;
-	text-decoration: underline;
+}
+
+.workspace_home_quick_status.is-note .workspace_home_quick_status_mark {
+	opacity: 0.6;
+}
+
+.workspace_home_quick_status_meta {
+	flex: none;
+	margin-left: auto;
+	color: var(--central-secondary-box-text, var(--muted-text));
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.workspace_home_quick_status_row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	padding-left: 16px;
+}
+
+.workspace_home_quick_status_detail {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The flag names, smaller than the state they follow. */
+.workspace_home_quick_status .workspace_home_quick_status_detail,
+.workspace_home_quick_status_flags {
+	font-size: 10.5px;
+}
+
+.workspace_home_quick_status_flags {
+	font-weight: 500;
+}
+
+/* An ended run's verdict and flags may be long: cut with "…", not wrapped. */
+.workspace_home_quick_status.is-inline:not(.is-busy) .workspace_home_quick_status_head {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.workspace_home_quick_status.is-inline:not(.is-busy) .workspace_home_quick_status_head p {
+	flex: 0 1 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.workspace_home_quick_status_actions {
+	display: flex;
+	flex: none;
+	gap: 6px;
+	margin-left: auto;
+}
+
+/* Each button themeable (2026-11-30): its text, border, background and
+   hover background; unset, a tint of its own colour (View: the accent,
+   Stop: the error colour, Drop: muted, Cancel: muted). */
+.workspace_home_quick_status_actions button {
+	--status-button: var(--central-quick-status-button, var(--accent-strong));
+	--qs-text: var(--central-quick-status-button-text, var(--status-button));
+	--qs-border: var(--central-quick-status-button-border, color-mix(in srgb, var(--status-button) 45%, transparent));
+	--qs-bg: var(--central-quick-status-button-bg, transparent);
+	--qs-hover-bg: var(--central-quick-status-button-hover-bg, color-mix(in srgb, var(--status-button) 10%, transparent));
+	--qs-hover-border: var(--central-quick-status-button-hover-border, var(--status-button));
+	padding: 3px 10px;
+	border: 1px solid var(--qs-border);
+	border-radius: 3px;
+	background: var(--qs-bg);
+	color: var(--qs-text);
+	font: inherit;
+	font-size: 11.5px;
+	font-weight: 600;
 	cursor: pointer;
+	transition: background 0.15s ease, border-color 0.15s ease;
 }
 
-.workspace_home_quick_status button:hover:not(:disabled) {
-	text-decoration-thickness: 2px;
+.workspace_home_quick_status_actions button:hover:not(:disabled) {
+	border-color: var(--qs-hover-border);
+	background: var(--qs-hover-bg);
 }
 
-.workspace_home_quick_status button:focus-visible {
+.workspace_home_quick_status_actions button.is-view {
+	--status-button: var(--central-quick-status-view, var(--central-quick-status-button, var(--accent-strong)));
+	--qs-text: var(--central-quick-status-view-text, var(--status-button));
+	--qs-border: var(--central-quick-status-view-border, color-mix(in srgb, var(--status-button) 45%, transparent));
+	--qs-bg: var(--central-quick-status-view-bg, var(--central-quick-status-button-bg, transparent));
+	--qs-hover-bg: var(--central-quick-status-view-hover-bg, color-mix(in srgb, var(--status-button) 10%, transparent));
+}
+
+.workspace_home_quick_status_actions button.is-drop {
+	--status-button: var(--central-quick-status-drop, var(--central-quick-status-text, var(--muted-text)));
+	--qs-text: var(--central-quick-status-drop-text, var(--status-button));
+	--qs-border: var(--central-quick-status-drop-border, color-mix(in srgb, var(--status-button) 45%, transparent));
+	--qs-bg: var(--central-quick-status-drop-bg, var(--central-quick-status-button-bg, transparent));
+	--qs-hover-bg: var(--central-quick-status-drop-hover-bg, color-mix(in srgb, var(--status-button) 10%, transparent));
+}
+
+.workspace_home_quick_status_actions button.is-cancel {
+	--status-button: var(--central-quick-status-cancel, var(--central-quick-status-text, var(--muted-text)));
+	--qs-text: var(--central-quick-status-cancel-text, var(--status-button));
+	--qs-border: var(--central-quick-status-cancel-border, color-mix(in srgb, var(--status-button) 45%, transparent));
+	--qs-bg: var(--central-quick-status-cancel-bg, var(--central-quick-status-button-bg, transparent));
+	--qs-hover-bg: var(--central-quick-status-cancel-hover-bg, color-mix(in srgb, var(--status-button) 10%, transparent));
+}
+
+.workspace_home_quick_status_actions button.is-stop {
+	--status-button: var(--central-quick-status-stop, var(--status-error-text, #b91c1c));
+	--qs-text: var(--central-quick-status-stop-text, var(--status-button));
+	--qs-border: var(--central-quick-status-stop-border, color-mix(in srgb, var(--status-button) 45%, transparent));
+	--qs-bg: var(--central-quick-status-stop-bg, var(--central-quick-status-button-bg, transparent));
+	--qs-hover-bg: var(--central-quick-status-stop-hover-bg, color-mix(in srgb, var(--status-button) 10%, transparent));
+}
+
+.workspace_home_quick_status_actions button:focus-visible {
 	outline: 2px solid var(--accent-strong);
 	outline-offset: 2px;
-	border-radius: 2px;
 }
 
-.workspace_home_quick_status button:disabled {
+.workspace_home_quick_status_actions button:disabled {
 	opacity: 0.5;
-	text-decoration: none;
 	cursor: default;
 }
 
 /* Ctrl+`: a minimized window stays mounted (its state, size and graph
    kept), only hidden until it is switched to or Ctrl+` is pressed again. */
+/* Docked, Ctrl+` hides the whole dock the same way (2026-12-01). */
+.workspace_window_dock.is-minimized,
 .workspace_window.is-minimized {
 	visibility: hidden;
 	pointer-events: none;
+}
+
+/* A footer link's document (Privacy Policy, …) in the window popup
+   (2026-12-01): over the whole central panel, its text readable. */
+.footer_document_backdrop {
+	z-index: 40;
+}
+
+/* The mark before a popup's title (SettingsPopup `icon`): the accent's
+   stroke alone, no background (owner, 2026-12-01). */
+.settings_popup_title_icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	color: var(--settings-popup-accent, var(--accent-strong));
+}
+
+.settings_popup_title_icon svg {
+	width: 18px;
+	height: 18px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.9;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* The footer links' popups (Privacy Policy, Terms of Service, Contact Us,
+   Help): a navy wash from the top-left corner over the toolbar tone
+   (owner, 2026-12-01). */
+.footer_document_backdrop .graph_customize.settings_popup {
+	background:
+		radial-gradient(140% 90px at 0 0, color-mix(in srgb, #131e2a 11%, transparent), transparent 70%),
+		var(--graph-toolbar-bg);
+}
+
+.footer_document {
+	display: grid;
+	gap: 14px;
+	max-height: min(62vh, 560px);
+	overflow-y: auto;
+	padding: 14px 18px 16px;
+	color: var(--settings-popup-text, var(--app-text));
+	font-size: 12.5px;
+	line-height: 1.55;
+}
+
+.footer_document_draft {
+	margin: 0;
+	padding: 6px 10px;
+	border-left: 3px solid var(--graph-warning-text, #b45309);
+	background: color-mix(in srgb, var(--graph-warning-text, #b45309) 8%, transparent);
+	color: var(--graph-warning-text, #b45309);
+	font-size: 11.5px;
+}
+
+.footer_document_section {
+	display: grid;
+	gap: 4px;
+}
+
+.footer_document_section h4 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	color: var(--settings-popup-accent, var(--accent-strong));
+	font-size: 13px;
+	font-weight: 700;
+}
+
+.footer_document_section p,
+.footer_document_section ul {
+	margin: 0;
+}
+
+.footer_document_section ul {
+	display: grid;
+	gap: 3px;
+	padding-left: 18px;
+}
+
+.footer_document_tag {
+	padding: 0 6px;
+	border: 1px solid color-mix(in srgb, var(--graph-warning-text, #b45309) 45%, transparent);
+	border-radius: 3px;
+	color: var(--graph-warning-text, #b45309);
+	font-size: 10px;
+	font-weight: 600;
+}
+
+.footer_document_section.is-to-confirm p {
+	color: color-mix(in srgb, var(--settings-popup-text, var(--app-text)) 75%, transparent);
+	font-style: italic;
+}
+
+/* The in-app Help (2026-12-01): topics by part on the left, the chapter on
+   the right; the same chapters as the user manual. */
+.help_popup {
+	display: grid;
+	grid-template-columns: minmax(170px, 220px) minmax(0, 1fr);
+	/* A fixed height, so a topic scrolls in its own area and not the popup. */
+	grid-template-rows: minmax(0, 1fr);
+	height: min(66vh, 600px);
+}
+
+.help_topics {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 12px;
+	border-right: 1px solid var(--settings-popup-line, var(--panel-border));
+}
+
+.help_part h5 {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 0 4px;
+	color: var(--settings-popup-accent, var(--accent-strong));
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+/* A rule running from the part's name to the right edge. */
+.help_part h5::after {
+	content: '';
+	flex: 1;
+	height: 1px;
+	margin-left: 4px;
+	background: color-mix(in srgb, var(--settings-popup-accent, var(--accent-strong)) 28%, transparent);
+}
+
+/* The part's icon, beside its name (owner, 2026-12-01). */
+.help_part_icon {
+	flex: none;
+	width: 13px;
+	height: 13px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.help_part ul {
+	display: grid;
+	gap: 1px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.help_part button {
+	width: 100%;
+	padding: 7px 8px;
+	border: 0;
+	border-left: 2px solid transparent;
+	background: transparent;
+	color: var(--settings-popup-text, var(--app-text));
+	font: inherit;
+	font-size: 12px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.help_part button:hover {
+	background: color-mix(in srgb, var(--settings-popup-accent, var(--accent-strong)) 8%, transparent);
+}
+
+.help_part button.is-current {
+	border-left-color: var(--settings-popup-accent, var(--accent-strong));
+	background: color-mix(in srgb, var(--settings-popup-accent, var(--accent-strong)) 12%, transparent);
+	font-weight: 600;
+}
+
+.help_empty {
+	margin: 0;
+	color: var(--graph-muted-text, var(--muted-text));
+	font-size: 12px;
+}
+
+/* The topic and the space its scroll-on bar takes (help_pull). */
+.help_chapter_wrap {
+	position: relative;
+	display: grid;
+	grid-template-rows: minmax(0, 1fr);
+	min-height: 0;
+}
+
+.help_chapter {
+	min-height: 0;
+	overflow-y: auto;
+	/* Room at the top and foot for the scroll-on bar, kept always, so the
+	   bar never changes the page's height. */
+	padding: 40px 20px 52px;
+	color: var(--settings-popup-text, var(--app-text));
+}
+
+/* A chapter's Linkx logo (`logo: true`), at the top right (owner, 2026-12-01). */
+.help_chapter > h3 {
+	margin: 0;
+	font-size: 17px;
+}
+
+/* Scrolling on past an edge: the topic it leads to, and how far to go.
+   Drawn over the topic's reserved top or foot (help_chapter's padding). */
+.help_pull {
+	position: absolute;
+	left: 20px;
+	right: 20px;
+	z-index: 1;
+	display: grid;
+	gap: 5px;
+	justify-items: center;
+	padding: 6px 10px;
+	border-radius: 3px;
+	background: none;
+	color: var(--settings-popup-text, var(--app-text));
+	font-size: 11.5px;
+	opacity: 0.75;
+	pointer-events: none;
+}
+
+/* Its words, fainter than the bar (about half strength in all). */
+.help_pull > span:first-child {
+	opacity: 0.65;
+}
+
+.help_pull.is-next {
+	bottom: 6px;
+}
+
+.help_pull.is-previous {
+	top: 2px;
+}
+
+.help_pull_track {
+	width: min(220px, 70%);
+	height: 3px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--settings-popup-accent, var(--accent-strong)) 18%, transparent);
+	overflow: hidden;
+}
+
+.help_pull_track > span {
+	display: block;
+	height: 100%;
+	background: var(--settings-popup-accent, var(--accent-strong));
+	transition: width 80ms linear;
+}
+
+.help_summary {
+	margin: 2px 0 10px;
+	color: var(--graph-muted-text, var(--muted-text));
+	font-size: 12px;
+}
+
+/* A chapter's text (shared/markdown/MarkdownView.jsx). */
+.md_view {
+	display: grid;
+	gap: 10px;
+	font-size: 12.5px;
+	line-height: 1.6;
+}
+
+.md_view h3,
+.md_view h4,
+.md_view h5 {
+	margin: 6px 0 0;
+	color: var(--settings-popup-accent, var(--accent-strong));
+	font-size: 13.5px;
+}
+
+.md_view p,
+.md_view ul,
+.md_view ol {
+	margin: 0;
+}
+
+.md_view ul,
+.md_view ol {
+	display: grid;
+	gap: 3px;
+	padding-left: 20px;
+}
+
+.md_view code {
+	padding: 0 4px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--settings-popup-text, var(--app-text)) 8%, transparent);
+	font-size: 11.5px;
+}
+
+.md_view kbd {
+	display: inline-block;
+	min-width: 18px;
+	padding: 0 5px;
+	border: 1px solid var(--settings-popup-line, var(--panel-border));
+	border-bottom-width: 2px;
+	border-radius: 3px;
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 17px;
+	text-align: center;
+}
+
+.md_keys {
+	white-space: nowrap;
+}
+
+.md_note {
+	padding: 6px 10px;
+	border-left: 3px solid var(--settings-popup-accent, var(--accent-strong));
+	background: color-mix(in srgb, var(--settings-popup-accent, var(--accent-strong)) 8%, transparent);
+}
+
+.md_note.is-warning {
+	border-left-color: var(--graph-warning-text, #b45309);
+	background: color-mix(in srgb, var(--graph-warning-text, #b45309) 8%, transparent);
+}
+
+.md_table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 12px;
+}
+
+.md_table th,
+.md_table td {
+	padding: 5px 8px;
+	border-bottom: 1px solid var(--settings-popup-line, var(--panel-border));
+	text-align: left;
+	vertical-align: top;
+}
+
+.md_table th {
+	font-weight: 700;
+}
+
+.md_figure {
+	display: grid;
+	justify-items: center;
+	gap: 4px;
+	margin: 0;
+	text-align: center;
+}
+
+.md_figure img {
+	max-width: 100%;
+	border: 1px solid var(--settings-popup-line, var(--panel-border));
+	border-radius: 3px;
+}
+
+.md_figure figcaption {
+	color: var(--graph-muted-text, var(--muted-text));
+	font-size: 11px;
+}
+
+/* An image not placed yet: a frame the shape of a screenshot (16:10) that
+   names the file to drop into manual/images/. */
+.md_shot_to_come {
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: 4px;
+	width: 100%;
+	aspect-ratio: 16 / 10;
+	max-height: 360px;
+	padding: 12px;
+	box-sizing: border-box;
+	border: 1px dashed var(--settings-popup-line, var(--panel-border));
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--settings-popup-text, var(--app-text)) 3%, transparent);
+	color: var(--graph-muted-text, var(--muted-text));
+	font-size: 11.5px;
+	text-align: center;
+}
+
+.md_shot_to_come strong {
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.md_link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--accent-strong);
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+@media (max-width: 640px) {
+	.help_popup {
+		grid-template-columns: 1fr;
+		grid-template-rows: auto minmax(0, 1fr);
+		height: min(80vh, 640px);
+	}
+
+	.help_topics {
+		max-height: 30vh;
+		border-right: 0;
+		border-bottom: 1px solid var(--settings-popup-line, var(--panel-border));
+	}
 }

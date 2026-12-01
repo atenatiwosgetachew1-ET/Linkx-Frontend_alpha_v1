@@ -11,8 +11,12 @@ export const CONFIG_READ = 'config:read';
 // `can`: the signed-in actor's permission check (auth/useCan.js).
 export const configurationAccess = (can) => {
   const canRead = can(CONFIG_READ);
-  const canWrite = canRead && can('config:write');
   const canManageUsers = can('users:manage');
+  // A save without users:manage may change only the five self-service keys
+  // (domain, active_domain, the three column lists: R2-18, round 3 §3); every
+  // other key, endpoints included, is refused. So config:write alone changes
+  // nothing shared, and such an account sees what a reader sees (B-56).
+  const canWrite = canRead && can('config:write') && canManageUsers;
   // Analysts switch the domain without config:write (Service R2-18).
   const canSwitchDomain = canWrite || (canRead && can('analysis:run'));
   // One's own search and fetch columns (B-43).
@@ -24,7 +28,7 @@ export const configurationAccess = (can) => {
     canSwitchDomain,
     canOverrideColumns,
     // Classified entities: config:write and users:manage (B-1).
-    canEditEntities: canWrite && canManageUsers,
+    canEditEntities: canWrite,
     canManageDomains: canRead && canManageUsers,
     canManageProfiles: canRead && can('domains:manage'),
   };

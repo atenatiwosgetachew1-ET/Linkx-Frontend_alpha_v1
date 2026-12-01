@@ -1,0 +1,341 @@
+// Takes the user manual's screenshots (owner, 2026-12-01): the app in the dev
+// server's demo mode (invented data only, src/dev/demo/), a fresh browser per
+// shot, a fixed size, the NBE Daylight theme. One command retakes them all
+// after UI changes:
+//   npm run dev                 (in another terminal; or MANUAL_BASE_URL=…)
+//   npm run manual:shots        every shot
+//   npm run manual:shots -- welcome-workspace   only the shots named
+// Each shot is saved as manual/images/<file>.png, the name a chapter uses.
+// Shots are taken with docked windows, except those marked `floating`.
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { chromium } from 'playwright';
+
+const BASE = process.env.MANUAL_BASE_URL || 'http://localhost:7153/';
+const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'manual', 'images');
+const VIEWPORT = { width: 1440, height: 900 };
+
+import { readdirSync } from 'node:fs';
+
+import { existingUsers, frontWindow, launch, openEvidenceGraph, settingsTab, settle, sourceTo } from './manual-shots/helpers.mjs';
+
+// The shot list. url: the demo's address part (role, sign-in); setup(page):
+// what to click before the picture; clip: a part of the screen ({ selector }).
+const SHOTS = [
+  {
+    file: 'welcome-sign-in',
+    url: '?demo=analyst&signin',
+    setup: async (page) => { await settle(page, 2500); },
+  },
+  {
+    file: 'welcome-workspace',
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 3000); },
+  },
+  {
+    file: 'windows-floating',
+    url: '?demo=analyst',
+    floating: true,
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      await launch(page, 'Tasks');
+      // Tasks smaller and aside, so Reports shows behind it.
+      const tasks = page.locator('article.workspace_window', { hasText: 'Analysis tasks' }).first();
+      const handle = tasks.locator('.workspace_window_resize_handle.is-bottom-right').first();
+      const box = await handle.boundingBox();
+      if (box) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(box.x - 380, box.y - 260, { steps: 8 });
+        await page.mouse.up();
+      }
+      const bar = await tasks.locator('.workspace_window_header').first().boundingBox();
+      if (bar) {
+        await page.mouse.move(bar.x + 60, bar.y + 12);
+        await page.mouse.down();
+        await page.mouse.move(bar.x + 360, bar.y + 260, { steps: 10 });
+        await page.mouse.up();
+      }
+      await settle(page, 800);
+    },
+  },
+  {
+    file: 'windows-docked',
+    url: '?demo=analyst',
+    floating: true,
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      await launch(page, 'Tasks');
+      await launch(page, 'Switch to docked tabs');
+    },
+  },
+  {
+    file: 'windows-restore',
+    url: '?demo=analyst',
+    floating: true,
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      await launch(page, 'Tasks');
+      await settle(page, 1500); // the workspace is kept a moment after each change
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.getByRole('dialog', { name: 'Restore your last workspace?' }).waitFor();
+      await settle(page, 800);
+    },
+  },
+  {
+    file: 'lock-screen',
+    url: '?demo=analyst',
+    clock: true,
+    setup: async (page) => {
+      await settle(page, 2500);
+      // Past the demo's 15 minutes without activity.
+      await page.clock.fastForward('16:00');
+      await page.getByRole('dialog', { name: 'Workspace locked' }).waitFor();
+      await settle(page, 800);
+    },
+  },
+  ...['start', 'storage', 'dataframe', 'stream'].map((step) => ({
+    file: `source-${step}`,
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 2500); await sourceTo(page, step); },
+  })),
+  {
+    file: 'quick-panel',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      const panel = page.getByRole('region', { name: 'Quick analysis' });
+      await panel.getByText('Batch Source (1hr)').click();
+      await panel.getByRole('button', { name: /Kafka Broker/ }).click();
+      await page.mouse.move(1300, 880);
+      await settle(page, 1000);
+    },
+  },
+  {
+    file: 'quick-running',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      const panel = page.getByRole('region', { name: 'Quick analysis' });
+      await panel.getByText('Batch Source (1hr)').click();
+      await panel.getByRole('button', { name: /Kafka Broker/ }).click();
+      await panel.getByRole('button', { name: /Analyze/ }).click();
+      await page.mouse.move(1300, 880);
+      await settle(page, 3500);
+    },
+  },
+  {
+    file: 'graph-window',
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 2500); await openEvidenceGraph(page); },
+  },
+  {
+    file: 'graph-timeline',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      const graph = frontWindow(page);
+      await graph.getByRole('button', { name: 'Expand timeline' }).click().catch(() => {});
+      await page.mouse.move(1300, 880);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'graph-cards',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      const graph = frontWindow(page);
+      await graph.getByRole('button', { name: 'Expand Graph Alerts' }).click().catch(() => {});
+      await page.mouse.move(1300, 880);
+      await settle(page, 1500);
+    },
+  },
+  ...[['table-window', 'Open as table'], ['chart-window', 'Open as chart']].map(([file, button]) => ({
+    file,
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: button }).click();
+      await page.mouse.move(1300, 880);
+      await settle(page, 3500);
+    },
+  })),
+  {
+    file: 'tasks-window',
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 2500); await launch(page, 'Tasks'); await settle(page, 1500); },
+  },
+  {
+    file: 'reports-window',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      await frontWindow(page).getByRole('tab', { name: /Service evidence/ }).first().click();
+      await page.mouse.move(1300, 880);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'report-details',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      const reports = frontWindow(page);
+      await reports.getByRole('tab', { name: /Service evidence/ }).first().click();
+      await settle(page, 1200);
+      await reports.locator('table tbody tr').first().click();
+      await page.mouse.move(1300, 880);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'analyst-note',
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 2500); await launch(page, 'Analyst note'); await settle(page, 1000); },
+  },
+  {
+    file: 'team-tasks',
+    url: '?demo=manager',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Tasks');
+      await frontWindow(page).locator('.tasks_scope_owner select').selectOption('all');
+      await page.mouse.move(1300, 880);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'users-existing',
+    url: '?demo=admin',
+    setup: async (page) => { await settle(page, 2500); await existingUsers(page); },
+  },
+  {
+    file: 'users-privileges',
+    url: '?demo=admin',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await existingUsers(page);
+      await page.getByRole('button', { name: 'Edit demo.analyst' }).click();
+      await settle(page, 800);
+      const modify = page.getByRole('dialog', { name: 'Modify User' });
+      await modify.getByRole('button', { name: 'Next' }).click();
+      await settle(page, 800);
+      await modify.getByRole('button', { name: /Privileges/ }).click();
+      await page.mouse.move(1300, 880);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'users-domains',
+    url: '?demo=admin',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await existingUsers(page);
+      await page.getByRole('button', { name: 'Domain access of demo.analyst' }).click();
+      await page.mouse.move(1300, 880);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'service-accounts',
+    url: '?demo=admin',
+    setup: async (page) => { await settle(page, 2500); await settingsTab(page, 'Service Accounts'); },
+  },
+  {
+    file: 'configuration-system',
+    url: '?demo=admin',
+    setup: async (page) => { await settle(page, 2500); await launch(page, 'Configuration'); await settle(page, 1500); },
+  },
+  {
+    file: 'configuration-domains',
+    url: '?demo=admin',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Configuration');
+      await frontWindow(page).getByRole('button', { name: /^Domains/ }).first().click();
+      await page.mouse.move(1300, 880);
+      await settle(page, 2000);
+    },
+  },
+  {
+    file: 'libraries-rules',
+    url: '?demo=admin',
+    setup: async (page) => { await settle(page, 2500); await launch(page, 'Libraries'); await settle(page, 1500); },
+  },
+  {
+    file: 'preferences',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Settings');
+      await page.getByRole('button', { name: /^Preferences/ }).first().click();
+      await settle(page, 1200);
+    },
+  },
+];
+
+// More shots, one file per chapter group: scripts/manual-shots/<group>.mjs.
+const groupDir = join(dirname(fileURLToPath(import.meta.url)), 'manual-shots');
+for (const name of readdirSync(groupDir).filter((file) => file.endsWith('.mjs') && file !== 'helpers.mjs').sort()) {
+  const { default: more } = await import(join(groupDir, name));
+  for (const shot of more) {
+    const at = SHOTS.findIndex((known) => known.file === shot.file);
+    if (at >= 0) SHOTS[at] = shot; else SHOTS.push(shot);
+  }
+}
+
+const only = process.argv.slice(2);
+const chosen = only.length ? SHOTS.filter((shot) => only.includes(shot.file)) : SHOTS;
+if (!chosen.length) {
+  console.error(`No such shot. Known: ${SHOTS.map((shot) => shot.file).join(', ')}`);
+  process.exit(1);
+}
+
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch();
+const failures = [];
+for (const shot of chosen) {
+  const context = await browser.newContext({ viewport: shot.viewport || VIEWPORT, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  // A shot that needs time to pass (the idle lock) runs on a clock it moves.
+  if (shot.clock) await page.clock.install();
+  const unanswered = new Set();
+  page.on('console', (message) => {
+    const match = message.text().match(/^\[demo\] no answer for (.+)$/);
+    if (match) unanswered.add(match[1]);
+  });
+  try {
+    await page.goto(new URL(shot.url, BASE).toString(), { waitUntil: 'networkidle', timeout: 60000 });
+    // Docked, so each window has the room its screen is made for (owner,
+    // 2026-12-01); the Windows chapter's floating shots stay floating.
+    if (!shot.floating && !shot.url.includes('signin')) {
+      const dock = page.getByRole('navigation', { name: 'Workspace launcher' }).getByRole('button', { name: 'Switch to docked tabs', exact: true });
+      if (await dock.count()) {
+        await dock.first().click();
+        await page.mouse.move(1300, 880);
+      }
+    }
+    await shot.setup?.(page);
+    const path = join(out, `${shot.file}.png`);
+    if (shot.clip?.selector) await page.locator(shot.clip.selector).first().screenshot({ path });
+    else await page.screenshot({ path });
+    console.log(`✓ ${shot.file}${unanswered.size ? `  (demo had no answer for: ${[...unanswered].join(', ')})` : ''}`);
+  } catch (error) {
+    failures.push(shot.file);
+    console.error(`✗ ${shot.file}: ${String(error.message).split('\n')[0]}`);
+  }
+  await context.close();
+}
+await browser.close();
+if (failures.length) process.exit(1);

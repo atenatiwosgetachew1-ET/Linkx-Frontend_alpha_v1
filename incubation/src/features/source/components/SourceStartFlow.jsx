@@ -36,7 +36,8 @@ const Link = () => <span className="source_window_flow_link"><i /><i /><i /></sp
 
 // defaults: the resolved configuration (lib/sourceConfig.js); with it, what
 // the connection needs is shown in a side panel. capacity: a line for its foot.
-export function SourceStartFlow({ connections, inputMode, connectionType, defaults = null, capacity = null, onInputMode, onConnection, onOpenConfiguration, onSetUpConnection }) {
+// `modes`: the input modes this account may use (ModeChooser); every one by default.
+export function SourceStartFlow({ connections, inputMode, connectionType, modes = null, defaults = null, capacity = null, onInputMode, onConnection, onOpenConfiguration, onSetUpConnection }) {
   // The dots on the path move only with Settings ▸ Preferences ▸ background
   // animations on; otherwise they stand still.
   const { areBackgroundAnimationsEnabled } = useBackgroundAnimations();
@@ -61,7 +62,7 @@ export function SourceStartFlow({ connections, inputMode, connectionType, defaul
             <p className="source_window_flow_note">How your data will arrive</p>
           </header>
           <div className="source_window_flow_modes" role="group" aria-label="Input mode">
-            {MODES.map((mode) => {
+            {MODES.filter((mode) => !modes || modes.includes(mode.id)).map((mode) => {
               const on = inputMode === mode.id;
               return (
                 <button key={mode.id} type="button" className={'source_window_flow_mode' + (on ? ' is-selected' : '')} aria-pressed={on} onClick={() => onInputMode(mode.id)}>

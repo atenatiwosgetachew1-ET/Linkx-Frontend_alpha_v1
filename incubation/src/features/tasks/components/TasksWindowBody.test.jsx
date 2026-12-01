@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
@@ -106,6 +106,11 @@ describe('TasksWindowBody', () => {
     expect(graphButton).toBeDisabled();
 
     act(() => markTaskRunning(id));
+    // A moment after the run starts, so the link finds the stream (owner,
+    // 2026-12-01); the button says so meanwhile and then comes on by itself.
+    expect(graphButton).toBeDisabled();
+    expect(graphButton).toHaveAttribute('data-tooltip', 'Starting… the graph can be linked in a moment');
+    await waitFor(() => expect(graphButton).toBeEnabled(), { timeout: 4000 });
     await userEvent.click(graphButton);
     await userEvent.click(graphButton);
     const graphs = workspaceRef.windows.filter((windowItem) => windowItem.type === 'graph');
@@ -243,6 +248,8 @@ describe('TasksWindowBody', () => {
       act(() => {
         id = createTask({ title: 'Link Analysis', windowId: 'source-1', sourceSessionId: '1_111378', action: 'Link Analysis', ...fields });
         markTaskRunning(id);
+        // Running for a while: past the moment a live graph waits for.
+        updateTask(id, { runningAt: Date.now() - 60000 });
         requestTaskFocus(id);
       });
       return id;

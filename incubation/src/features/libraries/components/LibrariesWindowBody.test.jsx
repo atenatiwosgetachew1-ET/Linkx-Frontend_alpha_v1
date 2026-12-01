@@ -113,13 +113,25 @@ describe('LibrariesWindowBody: rules library (moved from Configuration)', () => 
     expect(screen.queryByText('Loading rules…')).not.toBeInTheDocument();
   });
 
-  it('is read-only without config:write and hidden without config:read', () => {
+  it('config:write without users:manage reads the rules only, as in Configuration (owner, 2026-12-01: by weight)', () => {
+    render(<Harness apiFetch={vi.fn()} permissions={['config:read', 'config:write']} />);
+    expect(rowOf('my_rule')).toBeInTheDocument();
+    expect(within(rowOf('my_rule')).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Rule file (JSON)')).not.toBeInTheDocument();
+  });
+
+  it('config:read only: the rules to read, no remove, upload or active-rule link; no config:read: no Rules section (2026-11-29)', () => {
     const { unmount } = render(<Harness apiFetch={vi.fn()} permissions={['config:read']} />);
-    expect(within(rowOf('my_rule')).getByRole('button', { name: 'Remove' })).toBeDisabled();
-    expect(screen.getByLabelText('Rule file (JSON)')).toBeDisabled();
+    expect(rowOf('my_rule')).toBeInTheDocument();
+    expect(within(rowOf('my_rule')).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Rule file (JSON)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Choose active rule' })).not.toBeInTheDocument();
     unmount();
     render(<Harness apiFetch={vi.fn()} permissions={[]} />);
-    expect(screen.getByText('You need config:read to view the rules library.')).toBeInTheDocument();
+    const sections = within(screen.getByRole('navigation', { name: 'Library sections' })).getAllByRole('button').map((item) => item.querySelector('strong').textContent);
+    expect(sections).not.toContain('Rules');
+    expect(sections[0]).toBe('Graph rendering');
+    expect(screen.queryByRole('table', { name: 'Rule sets' })).not.toBeInTheDocument();
   });
 
   it('lists the built-in report template with its preview (Report templates)', async () => {

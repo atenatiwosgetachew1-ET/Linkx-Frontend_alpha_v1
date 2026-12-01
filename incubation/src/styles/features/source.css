@@ -48,6 +48,19 @@
 	box-shadow: 0 0 0 2px color-mix(in srgb, var(--stream-hot-dot-color, #dc2626) 25%, transparent);
 }
 
+/* Terminated, terminating or not started: grey. Failed: its own red, still. */
+.source_window_stream_header.is-stopped .source_window_stream_dot {
+	background: var(--stream-stopped-dot-color, #9aa3ad);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--stream-stopped-dot-color, #9aa3ad) 25%, transparent);
+	opacity: 1;
+}
+
+.source_window_stream_header.is-failed .source_window_stream_dot {
+	background: var(--stream-failed-dot-color, #b91c1c);
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--stream-failed-dot-color, #b91c1c) 25%, transparent);
+	opacity: 1;
+}
+
 .source_window_stream_header.is-live .source_window_stream_dot {
 	opacity: 1;
 	animation: streamLiveBeat 1.8s ease-in-out infinite;

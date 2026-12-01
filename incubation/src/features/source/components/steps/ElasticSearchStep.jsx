@@ -137,9 +137,11 @@ export function ElasticSearchStep({ state, defaults, windowId, validationMessage
               {columns.map((item) => <option key={item} value={item}>{item.replace(/_/g, ' ')}</option>)}
             </select>
           </Field>
-          <button type="button" className="source_window_storage_connect_button" disabled={busy || searching || loadingMore} onClick={onSourceAction}>
-            {connected ? 'Disconnect' : busy ? displaySourceMessage(state.sourceStatus) : 'Connect'}
-          </button>
+          {onSourceAction ? (
+            <button type="button" className="source_window_storage_connect_button" disabled={busy || searching || loadingMore || !onSourceAction} onClick={onSourceAction}>
+              {connected ? 'Disconnect' : busy ? displaySourceMessage(state.sourceStatus) : 'Connect'}
+            </button>
+          ) : null}
         </div>
 
         <ResultList

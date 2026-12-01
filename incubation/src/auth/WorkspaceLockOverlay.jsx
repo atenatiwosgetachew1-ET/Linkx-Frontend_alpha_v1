@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useBackgroundAnimations } from '../utils/backgroundAnimations.js';
+import ConfirmTitle from '../shared/components/ConfirmTitle.jsx';
+import SlideToUnlock from './SlideToUnlock.jsx';
 
 const workspaceBackgroundVideo = import.meta.env.BASE_URL + 'site_videos/background.mp4';
 const fallbackWorkspaceBackgroundVideo = '/site_videos/background.mp4';
@@ -29,12 +31,6 @@ export default function WorkspaceLockOverlay({
     setIsVideoUnavailable(true);
   };
 
-  const handleUnlockSubmit = (event) => {
-    event.preventDefault();
-    setUnlockError('');
-    onUnlock?.();
-  };
-
   return (
     <div className="workspace_lock_overlay" role="dialog" aria-modal="true" aria-label="Workspace locked">
       {areBackgroundAnimationsEnabled && !isVideoUnavailable ? (
@@ -61,46 +57,33 @@ export default function WorkspaceLockOverlay({
       )}
       <div className="workspace_lock_scene_overlay" aria-hidden="true" />
 
-      <div className="workspace_lock_panel">
-        <div className="workspace_lock_brand">
-          {logoSrc ? (
-            <img className="workspace_lock_logo" src={logoSrc} alt="Linkx logo" />
-          ) : (
-            <div className="workspace_lock_avatar">{avatarLetter}</div>
-          )}
-          <h2>Workspace Locked</h2>
+      {/* The confirmation box's look (owner's request 2026-11-30): title with
+          its icon, what it says, and its actions in the footer. The
+          workspace stays hidden behind the blurred scene. Unlocking is a
+          slide, never a click (SlideToUnlock). */}
+      <section className="linkx_confirm_box workspace_lock_box" aria-labelledby="workspace-lock-title" aria-describedby="workspace-lock-body">
+        <div className="linkx_confirm_header">
+          <ConfirmTitle id="workspace-lock-title" icon="lock">Workspace locked</ConfirmTitle>
+          {logoSrc ? <img className="workspace_lock_logo" src={logoSrc} alt="Linkx logo" /> : null}
         </div>
-
-        <p className="workspace_lock_subtitle">
-          Welcome back, <strong>{displayName}</strong>. Your active windows and state are preserved.
-        </p>
-
-        <p className="workspace_lock_hint">
-          Locked after {lockMinutes} minute{lockMinutes === 1 ? '' : 's'} of inactivity. Automatic logout occurs after {logoutMinutes} minute{logoutMinutes === 1 ? '' : 's'}.
-        </p>
-
-        {unlockError && <div className="workspace_lock_error_banner">{unlockError}</div>}
-
-        <form className="workspace_lock_form" onSubmit={handleUnlockSubmit}>
-          <div className="workspace_lock_actions">
-            <button
-              type="submit"
-              className="workspace_lock_btn_primary"
-              disabled={isUnlocking}
-            >
-              {isUnlocking ? 'Unlocking Workspace...' : 'Unlock Workspace'}
-            </button>
-            <button
-              type="button"
-              className="workspace_lock_btn_secondary"
-              disabled={isUnlocking}
-              onClick={onLogout}
-            >
-              Sign Out
-            </button>
+        <div id="workspace-lock-body" className="linkx_confirm_body workspace_lock_body">
+          <div className="workspace_lock_who">
+            <span className="workspace_lock_avatar" aria-hidden="true">{avatarLetter}</span>
+            <span>
+              Welcome back, <strong>{displayName}</strong>.
+              <small>Your windows and their work are kept as they were.</small>
+            </span>
           </div>
-        </form>
-      </div>
+          <p className="workspace_lock_hint">
+            Locked after {lockMinutes} minute{lockMinutes === 1 ? '' : 's'} without activity. You are signed out after {logoutMinutes} minute{logoutMinutes === 1 ? '' : 's'}.
+          </p>
+          {unlockError ? <div className="workspace_lock_error_banner" role="alert">{unlockError}</div> : null}
+        </div>
+        <div className="linkx_confirm_footer workspace_lock_footer">
+          <button type="button" className="linkx_confirm_btn_cancel" disabled={isUnlocking} onClick={onLogout}>Sign out</button>
+          <SlideToUnlock busy={isUnlocking} onUnlock={() => { setUnlockError(''); onUnlock?.(); }} />
+        </div>
+      </section>
     </div>
   );
 }

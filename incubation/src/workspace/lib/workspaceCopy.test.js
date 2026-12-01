@@ -40,6 +40,21 @@ describe('what is kept', () => {
     expect(settings.metadata).toEqual({ settingsUi: { activeTab: 'users' } });
   });
 
+  it('keeps a Source window’s number and main session, and nothing of its dataframe (B-54 round 4)', () => {
+    const item = {
+      id: 'source-1', type: 'source', backendWindowId: '4', sourceSessionId: '4_9',
+      sourceState: { mode: 'batch', batch: { dataframeStatus: 'ready', dataframeDomain: 'bank', dataframeInfo: { columns: ['ACCOUNT', 'AMOUNT'], totalRows: 120, source: 'customers.csv' }, selectedFiles: ['customers.csv'] } },
+    };
+    const copy = buildWorkspaceCopy(workspace([item]), { mainSessionId: '9' });
+    expect(copy.mainSessionId).toBe('9');
+    expect(copy.windows[0].windowNumber).toBe(4);
+    expect(JSON.stringify(copy)).not.toMatch(/ACCOUNT|customers\.csv|dataframe/);
+    // An outline an earlier build kept is dropped when read back.
+    const old = { ...copy, windows: [{ ...copy.windows[0], sourceState: { mode: 'batch', batch: { dataframe: { columns: ['ACCOUNT'] } } } }] };
+    expect(JSON.stringify(buildWorkspaceCopy(old))).not.toContain('ACCOUNT');
+    expect(windowOutcome(copy.windows[0], copy).state).toBe('full');
+  });
+
   it('keeps the analyst’s values, not the defaults of the day', () => {
     const sourceDefaults = resolveSourceDefaults({ active_kafka_adress: 'kafka:9092', active_kafka_topic: 'tx', active_tool_url: 'bolt://t', active_tool_username: 'neo' });
     const kept = (batch) => buildWorkspaceCopy(workspace([{ id: 's', type: 'source', sourceState: { mode: 'batch', batch } }]), { sourceDefaults }).windows[0].sourceState.batch;

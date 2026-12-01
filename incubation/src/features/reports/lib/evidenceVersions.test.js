@@ -63,13 +63,17 @@ describe('evidence versions (B-53)', () => {
     settleEvidenceWindow(windowItem);
     expect(evidenceWindowState(windowItem).dirty).toBe(false);
     expect(evidenceCloseWarning(windowItem)).toBeNull();
+    // A search alone is no change (owner, 2026-12-01).
+    expect(evidenceWindowState({ ...windowItem, metadata: { ...windowItem.metadata, graphSearch: { text: 'a' } } }).dirty).toBe(false);
     store.replace({ nodes: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], edges: [{ from: 'a', to: 'b' }] });
     expect(evidenceWindowState(windowItem).dirty).toBe(true);
     expect(evidenceCloseWarning(windowItem)).toEqual({ reference: 'EV-1' });
-    // The view counts too (formatting, filters, search).
-    const result = await saveEvidenceWindow(apiFetch, { ...windowItem, metadata: { ...windowItem.metadata, graphSearch: 'x' } });
+    // The view counts too (formatting, filters), but not a search (owner,
+    // 2026-12-01): it is neither a change nor saved.
+    const result = await saveEvidenceWindow(apiFetch, { ...windowItem, metadata: { ...windowItem.metadata, graphSearch: 'x', graphElementFilters: { hidden: ['b'] } } });
     expect(result).toMatchObject({ ok: true, message: 'EV-1: saved as version 1.' });
-    expect(posts[0]).toMatchObject({ base_version: 0, graph: { view: { graphSearch: 'x' } } });
+    expect(posts[0]).toMatchObject({ base_version: 0, graph: { view: { graphElementFilters: { hidden: ['b'] } } } });
+    expect(posts[0].graph.view).not.toHaveProperty('graphSearch');
     expect(posts[0].graph.nodes.map((node) => node.id)).toEqual(['a', 'b', 'c']);
     // The Service takes run_settings as an object or null, never a list.
     const sent = posts[0].graph.run_settings;

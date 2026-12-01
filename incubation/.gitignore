@@ -2,3 +2,5 @@ node_modules/
 dist/
 .vite/
 *.local
+manual/dist/
+manual/.pdf-images/

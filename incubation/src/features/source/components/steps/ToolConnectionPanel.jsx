@@ -93,9 +93,11 @@ export function ToolConnectionPanel({ state, windowId, mode, toolOptions = ['neo
         </Field>
       </div>
       <div className="source_window_actions">
-        <button type="button" disabled={toolDisabled} onClick={onToolAction}>
-          {toolConnected ? 'Disconnect tool' : isToolBusy(state) ? displayToolMessage(state.toolStatus) : 'Connect tool'}
-        </button>
+        {onToolAction ? (
+          <button type="button" disabled={toolDisabled || !onToolAction} onClick={onToolAction}>
+            {toolConnected ? 'Disconnect tool' : isToolBusy(state) ? displayToolMessage(state.toolStatus) : 'Connect tool'}
+          </button>
+        ) : null}
       </div>
       {validationMessage && <p className="source_window_validation" role="status">{validationMessage}</p>}
     </section>

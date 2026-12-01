@@ -255,10 +255,11 @@ describe('a domain switch', () => {
     const service = await pick((permission) => permission !== 'config:write');
     expect(service.of('/configuration')[0]).toEqual({ id: 'save', session_id: '9', domain: 'cdr' });
   });
-  it('is refused to a viewer', async () => {
+  it('is not offered without the right to switch (2026-11-29): the domain list is disabled, nothing is sent', async () => {
     const service = await pick((permission) => !['config:write', 'analysis:run'].includes(permission));
     expect(service.of('/configuration')).toEqual([]);
-    expect(screen.getAllByText(/You need config:write to switch the domain/).length).toBeGreaterThan(0);
+    const domainList = screen.getAllByRole('combobox', { hidden: true }).find((select) => [...select.options].some((option) => option.value === 'cdr'));
+    expect(domainList).toBeDisabled();
   });
 });
 
@@ -320,5 +321,39 @@ describe('a column mapping for one dataframe (B-41)', () => {
     await press('Back');
     await press('Continue');
     expect(service.of('create_DF')[0]).not.toHaveProperty('dataframe_mapping');
+  });
+});
+
+describe('Restart a terminated stream (owner, 2026-12-01)', () => {
+  it('only for a terminated stream, on the stream page, between Back and Show task; it runs the same again there', async () => {
+    const service = await mount(batch({ ...READY, dataframeDomain: 'bank', step: 'stream', streamStatus: 'terminated' }));
+    const footer = screen.getByRole('button', { name: 'Restart' }).closest('div');
+    expect(within(footer).getAllByRole('button').map((button) => button.textContent)).toEqual(['Back', 'Restart', 'Show task']);
+    await press('Restart');
+    expect(service.streams()).toHaveLength(1);
+    expect(service.streams()[0]).toMatchObject({ rule: 'R1' });
+    expect(service.streams()[0].dataframe_filter).toBeTruthy();
+    expect(state()).toMatchObject({ step: 'stream' });
+    expect(state().streamStatus).not.toBe('terminated');
+    expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
+  });
+
+  it('not for a completed stream, nor on the dataframe page', async () => {
+    await mount(batch({ ...READY, step: 'stream', streamStatus: 'completed' }));
+    expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
+    cleanup();
+    disposeAllSourceRuntimes();
+    await mount(batch({ ...READY, step: 'dataframe', streamStatus: 'terminated' }));
+    expect(screen.queryByRole('button', { name: 'Restart' })).not.toBeInTheDocument();
+  });
+
+  it('waits, and says why, when the dataframe is no longer valid or the account may not run', async () => {
+    await mount(batch({ ...READY, step: 'stream', streamStatus: 'terminated', dataframeStatus: 'none' }));
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Restart' }).parentElement).toHaveAttribute('data-tooltip', 'The dataframe is no longer valid: go back to make it again.');
+    cleanup();
+    disposeAllSourceRuntimes();
+    await mount(batch({ ...READY, step: 'stream', streamStatus: 'terminated' }), { can: (permission) => permission !== 'analysis:run' });
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeDisabled();
   });
 });

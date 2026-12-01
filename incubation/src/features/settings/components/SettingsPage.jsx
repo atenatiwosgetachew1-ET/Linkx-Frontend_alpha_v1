@@ -155,7 +155,8 @@ export function Option({ title, description, icon, checked, disabled = false, on
 // window rather than the scrolling tab area. `hostSelector`: another
 // window's frame to cover (the Reports window's popups use it);
 // `backdropClassName`: a class of its own for the backdrop.
-export function SettingsPopup({ title, subtitle, hint, footer, wide = false, narrow = false, busy = false, hostSelector = '.settings_window_workspace', backdropClassName = '', onClose, children }) {
+// icon: an optional mark before the title (the footer links' popups).
+export function SettingsPopup({ title, subtitle, icon = null, hint, footer, wide = false, narrow = false, busy = false, hostSelector = '.settings_window_workspace', backdropClassName = '', onClose, children }) {
   const anchorRef = useRef(null);
   const cardRef = useRef(null);
   const [host, setHost] = useState(null);
@@ -185,6 +186,7 @@ export function SettingsPopup({ title, subtitle, hint, footer, wide = false, nar
     <div className={`graph_customize_backdrop settings_popup_backdrop${backdropClassName ? ` ${backdropClassName}` : ''}`} onPointerDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <div ref={cardRef} className={`graph_customize is-report settings_popup${wide ? ' is-wide' : ''}${narrow ? ' is-narrow' : ''}`} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="graph_customize_header">
+          {icon ? <span className="settings_popup_title_icon" aria-hidden="true">{icon}</span> : null}
           <div className="graph_customize_heading">
             <strong id={titleId}>{title}</strong>
             {subtitle ? <span>{subtitle}</span> : null}

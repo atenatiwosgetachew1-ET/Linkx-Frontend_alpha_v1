@@ -47,4 +47,33 @@ describe('WindowDock', () => {
     expect(mounts['graph-1']).toBe(2);
     expect(mounts['table-1']).toBe(1);
   });
+
+  it('Ctrl+` minimizes the docked windows: the dock is hidden, kept mounted, until it is pressed again (2026-12-01)', async () => {
+    const toggleMinimizeAll = vi.fn();
+    const view = render(<WindowDock workspace={{ ...workspaceOf('graph-1'), toggleMinimizeAll }} />);
+    const dock = () => document.querySelector('.workspace_window_dock');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`', ctrlKey: true }));
+    expect(toggleMinimizeAll).toHaveBeenCalledTimes(1);
+    // A plain ` does not.
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`' }));
+    expect(toggleMinimizeAll).toHaveBeenCalledTimes(1);
+    const minimized = windows.map((item) => ({ ...item, minimized: true }));
+    view.rerender(<WindowDock workspace={{ ...workspaceOf('graph-1'), windows: minimized, activeWindow: minimized[0], toggleMinimizeAll }} />);
+    expect(dock()).toHaveClass('is-minimized');
+    expect(screen.getByTestId('body-graph-1')).toBeInTheDocument();
+    view.rerender(<WindowDock workspace={{ ...workspaceOf('graph-1'), toggleMinimizeAll }} />);
+    expect(dock()).not.toHaveClass('is-minimized');
+  });
+
+  it('` alone steps through the tabs, Shift+` back, round at the ends; not while typing', () => {
+    const focusWindow = vi.fn();
+    render(<WindowDock workspace={{ ...workspaceOf('chart-1'), focusWindow, toggleMinimizeAll: vi.fn() }} />);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`' }));
+    expect(focusWindow).toHaveBeenLastCalledWith('table-1');
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '~', shiftKey: true }));
+    expect(focusWindow).toHaveBeenLastCalledWith('graph-1');
+    const label = screen.getByRole('textbox', { name: 'Chart 1 custom title' });
+    label.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`', bubbles: true }));
+    expect(focusWindow).toHaveBeenCalledTimes(2);
+  });
 });

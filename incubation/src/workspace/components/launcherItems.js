@@ -1,4 +1,5 @@
 import { SOURCE_PERMISSIONS } from '../../auth/permissions.js';
+import { canUseSourceWindow } from '../../features/source/lib/sourceAccess.js';
 import { VIEW_ONLY_LAUNCHER_TYPES, WORKSPACE_CONTEXT_TABS, WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
 import { CHART_ICON, TABLE_ICON } from '../../shared/icons/windowIcons.js';
 
@@ -8,6 +9,8 @@ export const launcherItems = [
     label: 'Source',
     windowType: WORKSPACE_WINDOW_TYPES.SOURCE,
     permission: SOURCE_PERMISSIONS.SOURCE_CREATE,
+    // And at least one path it can finish (lib/sourceAccess.js, 2026-11-29).
+    usable: canUseSourceWindow,
     contextTab: WORKSPACE_CONTEXT_TABS.OVERVIEW,
     path: 'M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13Zm4 2h8M8 12h8M8 16h5',
   },
@@ -97,4 +100,5 @@ export const windowPermission = (type) => (type === WORKSPACE_WINDOW_TYPES.GRAPH
 // (canAccess around the toggle menu entries).
 // viewOnly (the Viewer role): Reports, Settings and Libraries only.
 export const getVisibleLauncherItems = (can, viewOnly = false) => launcherItems.filter((item) => canUse(can, item.permission)
+  && (!item.usable || item.usable(can))
   && (!viewOnly || VIEW_ONLY_LAUNCHER_TYPES.includes(item.windowType)));
