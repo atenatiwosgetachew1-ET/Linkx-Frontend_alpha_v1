@@ -1,10 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
+import { settingsTabsFor } from './settingsModel.js';
 
-describe('settingsTabsFor (view only: the Viewer role)', () => {
-  it('leaves out Linkx Vigilance, Users and Service Accounts', async () => {
-    const { settingsTabsFor, settingsTabs } = await import('./settingsModel.js');
-    expect(settingsTabsFor(true).map((tab) => tab.id)).toEqual(['profile', 'preferences', 'integration']);
-    expect(settingsTabsFor(false)).toBe(settingsTabs);
+const ids = (tabs) => tabs.map((tab) => tab.id);
+const holds = (...keys) => (key) => keys.includes(key);
+
+describe('settingsTabsFor (owner’s rule 2026-11-29: what cannot be used is hidden)', () => {
+  it('users:manage: every tab', () => {
+    expect(ids(settingsTabsFor(false, holds('users:manage')))).toEqual(['profile', 'preferences', 'vigilance', 'users', 'service_accounts', 'integration']);
+  });
+
+  it('an analyst: their profile, preferences and Linkx Vigilance', () => {
+    expect(ids(settingsTabsFor(false, holds('config:read', 'analysis:run')))).toEqual(['profile', 'preferences', 'vigilance']);
+  });
+
+  it('view only (the Viewer role): profile and preferences', () => {
+    expect(ids(settingsTabsFor(true, holds('reports:read')))).toEqual(['profile', 'preferences']);
+  });
+
+  it('without a permission check (isolated tests): every tab not hidden for view only', () => {
+    expect(ids(settingsTabsFor(true))).toEqual(['profile', 'preferences', 'integration']);
   });
 });

@@ -50,13 +50,21 @@ export const settingsTabs = [
   { id: 'vigilance', label: 'Linkx Vigilance' },
   { id: 'users', label: 'Users', permission: 'users:manage' },
   { id: 'service_accounts', label: 'Service Accounts', permission: 'users:manage' },
-  { id: 'integration', label: 'Integration' },
+  // Service contract notes for administrators and sibling-service developers.
+  { id: 'integration', label: 'Integration', permission: 'users:manage' },
 ];
 
 // View only (the Viewer role): Linkx Vigilance, Users and Service Accounts
 // are not shown at all (nothing there is theirs).
 const VIEW_ONLY_HIDDEN_SETTINGS = ['vigilance', 'users', 'service_accounts'];
-export const settingsTabsFor = (viewOnly = false) => (viewOnly ? settingsTabs.filter((tab) => !VIEW_ONLY_HIDDEN_SETTINGS.includes(tab.id)) : settingsTabs);
+// The tabs an account sees (owner's rule 2026-11-29: what it cannot use is
+// hidden, not shown locked). `can`: the actor's permission check; without it
+// (isolated tests) every permission is taken as held. View only (the Viewer
+// role): some tabs are not shown at all.
+export const settingsTabsFor = (viewOnly = false, can = null) => settingsTabs.filter((tab) => (
+  (!viewOnly || !VIEW_ONLY_HIDDEN_SETTINGS.includes(tab.id))
+  && (!tab.permission || !can || can(tab.permission))
+));
 
 export const settingsTabDescriptions = {
   profile: 'Review identity, access, and current session details.',

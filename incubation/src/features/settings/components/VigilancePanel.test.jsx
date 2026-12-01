@@ -64,3 +64,13 @@ describe('VigilancePanel', () => {
     expect(screen.queryByRole('button', { name: /Re-analyze/ })).not.toBeInTheDocument();
   });
 });
+
+describe('findings need Reports (owner’s rule 2026-11-29)', () => {
+  it('without the right to open Reports: no Show findings, and runs do not open', async () => {
+    renderPanel({ canManage: false, onOpenFindings: null });
+    await screen.findByText('r1');
+    expect(screen.queryByRole('button', { name: /Show findings/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Open findings for run r1')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+});

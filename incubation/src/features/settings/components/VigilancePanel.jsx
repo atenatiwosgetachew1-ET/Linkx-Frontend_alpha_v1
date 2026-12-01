@@ -296,16 +296,18 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
               {isCdr ? 'Re-analyze CDR history' : 'Re-analyze history'}
             </button>
           ) : null}
-          <p className="vigilance_log_note">Click a run to open its findings. Refreshes every 10 seconds.</p>
+          <p className="vigilance_log_note">{onOpenFindings ? 'Click a run to open its findings. ' : ''}Refreshes every 10 seconds.</p>
           <div className="vigilance_log_actions">
             <button type="button" className="vigilance_action" disabled={exporting} onClick={exportSummary}>
               <ActionIcon d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
               {exporting ? 'Preparing…' : 'Download summary'}
             </button>
+            {onOpenFindings ? (
             <button type="button" className="vigilance_action is-primary" onClick={() => onOpenFindings({ tab: 'xvigilance' })}>
               Show findings
               <ActionIcon d="M5 12h14M12 5l7 7-7 7" />
             </button>
+            ) : null}
           </div>
         </header>
         <div className="config_window_table_wrap is-scroll vigilance_runs">
@@ -331,16 +333,18 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
                   <tr
                     key={run.run_id}
                     className={`vigilance_run is-${tone}${checkingRunId === run.run_id ? ' is-checking' : ''}`}
-                    onClick={() => openRunFindings(run)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        openRunFindings(run);
-                      }
-                    }}
-                    tabIndex={0}
-                    aria-label={`Open findings for run ${run.run_id}`}
-                    title="View findings for this run"
+                    {...(onOpenFindings ? {
+                      onClick: () => openRunFindings(run),
+                      onKeyDown: (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          openRunFindings(run);
+                        }
+                      },
+                      tabIndex: 0,
+                      'aria-label': `Open findings for run ${run.run_id}`,
+                      title: 'View findings for this run',
+                    } : {})}
                   >
                     <td className="vigilance_run_id">{run.run_id}</td>
                     <td className="vigilance_run_window">

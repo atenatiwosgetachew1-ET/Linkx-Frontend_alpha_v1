@@ -892,6 +892,9 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
               const isCurrent = modifying ? role === item.role : creatableRoles.includes(item.role) && role === item.role;
               const allowed = fixed ? isCurrent : creatableRoles.includes(item.role) || (Boolean(modifying) && item.role === modifying.initialRole);
               const why = fixed ? 'You cannot change your own access level.' : 'Assigning this level needs the superuser:manage permission.';
+              // A level this account may not give is not offered (owner's rule
+              // 2026-11-29); the current one is shown, as it is.
+              if (!allowed && !isCurrent) return null;
               return (
                 <label
                   key={item.role}
@@ -1075,19 +1078,30 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                           {user.is_locked ? <span className="users_row_status"><i aria-hidden="true" />Locked</span> : null}
                           <span className="users_level_count" title="Privileges granted">{permissionCount} of {allPermissions.length}</span>
                           {/* Its domains, where the Service lists them (B-45). */}
-                          {'domains' in user ? (
-                            <button type="button" className="settings_link_button users_person_domains" title={`Domain access: ${userDomainsText(user.domains)}`} aria-label={`Domain access of ${user.username}`} disabled={saving || above} onClick={() => setDomainsOf(user)}>
+                          {'domains' in user && above ? (
+                            <span className="users_person_domains" title={`Domain access: ${userDomainsText(user.domains)}`}>
+                              {Array.isArray(user.domains) ? `${user.domains.length} domain${user.domains.length === 1 ? '' : 's'}` : 'All domains'}
+                            </span>
+                          ) : null}
+                          {'domains' in user && !above ? (
+                            <button type="button" className="settings_link_button users_person_domains" title={`Domain access: ${userDomainsText(user.domains)}`} aria-label={`Domain access of ${user.username}`} disabled={saving} onClick={() => setDomainsOf(user)}>
                               {Array.isArray(user.domains) ? `${user.domains.length} domain${user.domains.length === 1 ? '' : 's'}` : 'All domains'}
                             </button>
                           ) : null}
-                          {/* The card's two actions: edit, and active / inactive. */}
-                          <button type="button" className="users_person_edit linkx_tooltip_anchor" data-tooltip={above ? 'Changing an admin or superuser needs superuser:manage' : 'Edit'} aria-label={'Edit ' + user.username} disabled={saving || above} onClick={() => openModify(user)}>
+                          {/* The card's two actions: edit, and active / inactive. An
+                              admin or superuser is changed only with superuser:manage:
+                              without it they are not offered (2026-11-29). */}
+                          {above ? null : (
+                          <>
+                          <button type="button" className="users_person_edit linkx_tooltip_anchor" data-tooltip="Edit" aria-label={'Edit ' + user.username} disabled={saving} onClick={() => openModify(user)}>
                             <LevelIcon d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" size={14} />
                           </button>
-                          <label className={'settings_switch users_person_toggle' + (self ? ' is-restricted' : '')} title={self ? 'You cannot deactivate yourself.' : above ? 'Changing an admin or superuser needs superuser:manage.' : active ? 'Active: switch off to deactivate' : 'Inactive: switch on to activate'}>
-                            <input type="checkbox" role="switch" aria-label={(active ? 'Deactivate ' : 'Activate ') + user.username} aria-disabled={self || undefined} checked={active} disabled={saving || above} onChange={() => toggleUserActive(user)} />
+                          <label className={'settings_switch users_person_toggle' + (self ? ' is-restricted' : '')} title={self ? 'You cannot deactivate yourself.' : active ? 'Active: switch off to deactivate' : 'Inactive: switch on to activate'}>
+                            <input type="checkbox" role="switch" aria-label={(active ? 'Deactivate ' : 'Activate ') + user.username} aria-disabled={self || undefined} checked={active} disabled={saving} onChange={() => toggleUserActive(user)} />
                             <span aria-hidden="true">{active ? 'Active' : 'Inactive'}</span>
                           </label>
+                          </>
+                          )}
                         </li>
                       );
                     })}

@@ -100,14 +100,13 @@ describe('UsersPanel', () => {
     await userEvent.type(within(dialog).getByLabelText(/^Confirm password/), 'Str0ng!Passw0rd#2026');
     await next();
 
-    // Step 2, the access level: Analyst by default; Admin and Superuser are
-    // locked without superuser:manage.
+    // Step 2, the access level: Analyst by default; without superuser:manage
+    // Manager, Admin and Superuser are not offered.
     expect(dialog).toHaveTextContent('Step 2 of 2');
     const levels = within(dialog).getByRole('radiogroup', { name: 'Access level' });
-    expect(within(levels).getAllByRole('radio').map((radio) => radio.closest('label').querySelector('strong').textContent)).toEqual(['Viewer', 'Analyst', 'Manager', 'Admin', 'Superuser']);
+    // Only the levels this account may give (owner's rule 2026-11-29).
+    expect(within(levels).getAllByRole('radio').map((radio) => radio.closest('label').querySelector('strong').textContent)).toEqual(['Viewer', 'Analyst']);
     expect(within(levels).getByRole('radio', { name: /Analyst/ })).toBeChecked();
-    expect(within(levels).getByRole('radio', { name: /Admin/ })).toBeDisabled();
-    expect(within(levels).getByRole('radio', { name: /Superuser/ })).toBeDisabled();
     await userEvent.click(within(levels).getByRole('radio', { name: /Viewer/ }));
     // The level is enough to create the account.
     expect(within(dialog).getByRole('button', { name: 'Create user' })).toBeInTheDocument();
@@ -146,7 +145,7 @@ describe('UsersPanel', () => {
     expect(screen.getByRole('dialog', { name: 'Privileges' })).toHaveTextContent('has not said which privileges');
   });
 
-  it('keeps an empty display name empty, and locks admins without superuser:manage', async () => {
+  it('keeps an empty display name empty, and offers no change of an admin without superuser:manage', async () => {
     const users = [
       { id: 5, username: 'nodn', roles: ['analyst'], permissions: [], is_active: true },
       { id: 6, username: 'adm', display_name: 'Ad Min', roles: ['admin'], permissions: [], is_active: true },
@@ -154,8 +153,9 @@ describe('UsersPanel', () => {
     const { apiFetch } = renderUsers({ users });
     await userEvent.click(screen.getByRole('button', { name: /Existing users/ }));
     const list = await screen.findByRole('list', { name: 'Users' });
-    expect(within(list).getByRole('button', { name: 'Edit adm' })).toBeDisabled();
-    expect(within(list).getByRole('switch', { name: 'Deactivate adm' })).toBeDisabled();
+    expect(within(list).queryByRole('button', { name: 'Edit adm' })).not.toBeInTheDocument();
+    expect(within(list).queryByRole('switch', { name: 'Deactivate adm' })).not.toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: 'Edit nodn' })).toBeEnabled();
     await userEvent.click(within(list).getByRole('switch', { name: 'Deactivate nodn' }));
     const patch = apiFetch.mock.calls.find(([, options]) => options?.method === 'PATCH');
     expect(patch[1].body).toEqual({ display_name: '', roles: ['analyst'], is_active: false });
@@ -175,7 +175,7 @@ describe('UsersPanel', () => {
     const users = [{ id: 7, username: 'sam', roles: ['viewer', 'auditor'], is_active: true }];
     const { apiFetch, dialog, levels } = await openLevel('sam', { users });
     expect(within(levels).getByRole('radio', { name: /Viewer/ })).toBeChecked();
-    expect(within(levels).getByRole('radio', { name: /Admin/ })).toBeDisabled();
+    expect(within(levels).queryByRole('radio', { name: /Admin/ })).not.toBeInTheDocument();
     await userEvent.click(within(levels).getByRole('radio', { name: /Analyst/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Update user' }));
     expect(patched(apiFetch)).toEqual({ display_name: '', roles: ['analyst', 'auditor'], is_active: true });
@@ -191,8 +191,10 @@ describe('UsersPanel', () => {
   it('one’s own level cannot be changed', async () => {
     const users = [{ id: 9, username: 'boss', roles: ['analyst'], is_active: true }];
     const { levels } = await openLevel('boss', { users });
-    within(levels).getAllByRole('radio').forEach((radio) => expect(radio).toBeDisabled());
+    // Only its own level, and that one fixed.
+    expect(within(levels).getAllByRole('radio')).toHaveLength(1);
     expect(within(levels).getByRole('radio', { name: /Analyst/ })).toBeChecked();
+    expect(within(levels).getByRole('radio', { name: /Analyst/ })).toBeDisabled();
   });
 });
 

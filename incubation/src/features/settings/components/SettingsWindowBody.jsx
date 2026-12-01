@@ -56,9 +56,9 @@ export default function SettingsWindowBody({ windowItem }) {
       metadata: { reportsTab: detail.tab || 'xvigilance', vigilanceRun: detail.run_id ? detail : null, openSeq: Date.now() },
     });
   }, [workspace, canOpenReports, notify]);
-  // Every tab stays visible; tabs the account can't use explain why inside.
-  // View only (the Viewer role): some tabs are not shown at all.
-  const visibleTabs = settingsTabsFor(useViewOnly());
+  // Only the tabs this account can use (settingsTabsFor); a kept tab it does
+  // not see falls back to the first.
+  const visibleTabs = settingsTabsFor(useViewOnly(), canAccess);
   const activeTabMeta = visibleTabs.find((tab) => tab.id === activeTab) || visibleTabs[0] || settingsTabs[0];
 
   useEffect(() => {
@@ -97,7 +97,8 @@ export default function SettingsWindowBody({ windowItem }) {
       case 'preferences':
         return <PreferencesPanel areBackgroundAnimationsEnabled={areBackgroundAnimationsEnabled} setBackgroundAnimationsEnabled={setBackgroundAnimationsEnabled} idlePolicy={idleSettings} owner={workspaceOwnerKey(user)} />;
       case 'vigilance':
-        return <VigilancePanel apiFetch={apiFetch} canManage={canManageUsers} isCdr={isCdr} notify={notify} onOpenFindings={openFindings} />;
+        // Findings open in Reports: offered only to an account that may open it.
+        return <VigilancePanel apiFetch={apiFetch} canManage={canManageUsers} isCdr={isCdr} notify={notify} onOpenFindings={canOpenReports ? openFindings : null} />;
       case 'users':
         return <UsersPanel apiFetch={apiFetch} canManageUsers={canManageUsers} canManageSuperusers={canManageSuperusers} currentActor={user} onNotice={notify} requestConfirmation={requestConfirmation} refreshSignal={refreshSignal} initialUiState={settingsUiState.users || {}} onUiStateChange={(uiState) => persistSettingsUi({ activeTab, users: uiState })} />;
       case 'service_accounts':
@@ -137,8 +138,8 @@ export default function SettingsWindowBody({ windowItem }) {
                   {index > 0 && <span className="source_window_timeline_connector" aria-hidden="true" />}
                   <button
                     type="button"
-                    className={activeTab === tab.id ? 'is-active' : 'is-inactive'}
-                    aria-current={activeTab === tab.id ? 'page' : undefined}
+                    className={activeTabMeta.id === tab.id ? 'is-active' : 'is-inactive'}
+                    aria-current={activeTabMeta.id === tab.id ? 'page' : undefined}
                     onClick={() => {
                       setActiveTab(tab.id);
                       persistSettingsUi({ activeTab: tab.id });
@@ -147,8 +148,8 @@ export default function SettingsWindowBody({ windowItem }) {
                     <span className="source_window_timeline_marker" aria-hidden="true">
                       <i className="source_window_timeline_marker_dot" />
                     </span>
-                    <strong>{tab.label}{tab.permission && !canAccess(tab.permission) ? <span aria-hidden="true"> 🔒</span> : null}</strong>
-                    <small>{tab.permission && !canAccess(tab.permission) ? `Requires ${tab.permission}` : settingsTabDescriptions[tab.id]}</small>
+                    <strong>{tab.label}</strong>
+                    <small>{settingsTabDescriptions[tab.id]}</small>
                   </button>
                 </React.Fragment>
               ))}
