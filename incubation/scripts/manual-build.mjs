@@ -137,7 +137,42 @@ const loadImage = async (name) => {
   const size = pngSize(readFileSync(join(imagesDir, name)));
   return { data: `data:image/jpeg;base64,${readFileSync(jpegOf(name)).toString('base64')}`, w: size.w, h: size.h };
 };
-const { doc, toPlace } = await buildManualPdf({ JsPDF: jsPDF, autoTable, chapters, parts: PARTS, updated, loadImage });
+// The affiliations on the cover, in the order of src/shared/brand/partners.js
+// (that file uses Vite imports, so the files are named here): each drawn into
+// a PNG in the headless browser (the NBE lockup is an SVG, which jsPDF cannot
+// embed). height: on the cover, in points, as on the sign-in page.
+const AFFILIATIONS = [
+  { id: 'nbe', file: 'src/features/graph/report/nbe_logo.svg', type: 'image/svg+xml', height: 30 },
+  { id: 'insa', file: 'public/site_images/Logo_of_Ethiopian_INSA.png', type: 'image/png', height: 36 },
+  { id: 'ctms', letters: 'CTMS' },
+  { id: 'linkx', file: 'public/site_images/Linkx square Icon (256x256).png', type: 'image/png', height: 26 },
+];
+const projectDir = join(root, '..');
+const affiliations = await (async () => {
+  const { chromium } = await import('playwright');
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const drawn = [];
+  for (const item of AFFILIATIONS) {
+    if (item.letters) { drawn.push(item); continue; }
+    const source = `data:${item.type};base64,${readFileSync(join(projectDir, item.file)).toString('base64')}`;
+    const png = await page.evaluate(async ({ source, height }) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const ratio = (image.naturalWidth || 1) / (image.naturalHeight || 1);
+      const canvas = document.createElement('canvas');
+      canvas.height = Math.round(height * 4);
+      canvas.width = Math.round(canvas.height * ratio);
+      canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+      return { data: canvas.toDataURL('image/png'), w: canvas.width, h: canvas.height };
+    }, { source, height: item.height });
+    drawn.push({ id: item.id, height: item.height, ...png });
+  }
+  await browser.close();
+  return drawn;
+})();
+const { doc, toPlace } = await buildManualPdf({ JsPDF: jsPDF, autoTable, chapters, parts: PARTS, updated, loadImage, affiliations });
 writeFileSync(join(out, 'linkx-user-manual.pdf'), Buffer.from(doc.output('arraybuffer')));
 
 console.log(`Manual built: ${chapters.length} chapters -> ${out}/index.html and linkx-user-manual.pdf`);

@@ -36,7 +36,8 @@ const drawWatermark = (doc, PAGE) => {
 };
 
 // -> { doc, toPlace: [file names still to place] }
-export const buildManualPdf = async ({ JsPDF, autoTable, chapters, parts, updated, loadImage, stamp = '' }) => {
+// affiliations: [{ id, letters } | { id, data: PNG data URL, w, h, height }] for the cover.
+export const buildManualPdf = async ({ JsPDF, autoTable, chapters, parts, updated, loadImage, stamp = '', affiliations = [] }) => {
   // The PDF's standard font draws only Latin-1 (and a few more, like – and ’).
   const MARKING = MANUAL_MARKING.replace(/·/g, '|');
   const doc = new JsPDF({ unit: 'pt', format: 'a4' });
@@ -99,6 +100,28 @@ export const buildManualPdf = async ({ JsPDF, autoTable, chapters, parts, update
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(232, 239, 247);
     doc.text(pdfText(stamp), PAGE.margin, PAGE.h - PAGE.margin - 50);
+  }
+  // The affiliations, in a row above (owner, 2026-12-02): the logos as on the
+  // dark sign-in page; CTMS as gold letters.
+  if (affiliations.length) {
+    const middle = PAGE.h - PAGE.margin - (stamp ? 66 : 50) - 30;
+    let x = PAGE.margin;
+    affiliations.forEach((item) => {
+      if (item.letters) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(15);
+        doc.setTextColor(217, 189, 140);
+        doc.setCharSpace(1.6);
+        doc.text(item.letters, x, middle + 5.4);
+        x += doc.getTextWidth(item.letters) + item.letters.length * 1.6 + 22;
+        doc.setCharSpace(0);
+        return;
+      }
+      const h = item.height || 30;
+      const w = (item.w / item.h) * h;
+      doc.addImage(item.data, 'PNG', x, middle - h / 2, w, h, `affiliation-${item.id}`);
+      x += w + 22;
+    });
   }
 
   // Document control.

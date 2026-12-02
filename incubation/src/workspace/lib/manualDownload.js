@@ -5,6 +5,7 @@
 // prepared for and when, under the CONFIDENTIAL watermark.
 import { PARTS } from '../../shared/markdown/markdown.js';
 import { HELP_CHAPTERS, helpImageSrc } from './helpChapters.js';
+import { PARTNERS } from '../../shared/brand/partners.js';
 
 const JPEG_QUALITY = 0.8;
 const JPEG_MAX_WIDTH = 1100;
@@ -33,6 +34,25 @@ const loadImage = async (name) => {
   }
 };
 
+// The affiliations for the cover, as PNGs (the sign-in page's versions, for
+// the dark cover).
+const loadAffiliations = async () => Promise.all(PARTNERS.map(async (partner) => {
+  if (partner.letters) return { id: partner.id, letters: partner.letters };
+  try {
+    const image = new Image();
+    image.src = partner.wide;
+    await image.decode();
+    const height = partner.coverHeight || 30;
+    const canvas = document.createElement('canvas');
+    canvas.height = Math.round(height * 4);
+    canvas.width = Math.round(canvas.height * ((image.naturalWidth || 1) / (image.naturalHeight || 1)));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return { id: partner.id, height, data: canvas.toDataURL('image/png'), w: canvas.width, h: canvas.height };
+  } catch {
+    return null;
+  }
+})).then((items) => items.filter(Boolean));
+
 export const manualStamp = (who, now = new Date()) => {
   const date = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   return `Prepared for ${who || 'an authorised user'} on ${date}`;
@@ -47,6 +67,7 @@ export const downloadManual = async ({ who }) => {
   ]);
   const now = new Date();
   const updated = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-  const { doc } = await buildManualPdf({ JsPDF: jsPDF, autoTable, chapters: HELP_CHAPTERS, parts: PARTS, updated, loadImage, stamp: manualStamp(who, now) });
+  const affiliations = await loadAffiliations();
+  const { doc } = await buildManualPdf({ JsPDF: jsPDF, autoTable, chapters: HELP_CHAPTERS, parts: PARTS, updated, loadImage, stamp: manualStamp(who, now), affiliations });
   doc.save(manualFileName(now));
 };
