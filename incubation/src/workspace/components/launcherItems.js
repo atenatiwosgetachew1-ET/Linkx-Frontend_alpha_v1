@@ -43,9 +43,10 @@ export const launcherItems = [
     label: 'Reports',
     windowType: WORKSPACE_WINDOW_TYPES.REPORTS,
     // Production gated the Reports launcher item with graph:create; an
-    // account that reads reports (the Viewer role) opens it too, to look at
-    // their graphs (analyst decision 2026-11-27). A list: any of them.
-    permission: [SOURCE_PERMISSIONS.GRAPH_CREATE, 'reports:read'],
+    // account that reads reports opens it too, to look at their graphs
+    // (analyst decision 2026-11-27): reports:read, or the Viewer's narrower
+    // reports:read_system / reports:read_evidence (B-60). Any of them.
+    permission: [SOURCE_PERMISSIONS.GRAPH_CREATE, 'reports:read', 'reports:read_system', 'reports:read_evidence'],
     contextTab: WORKSPACE_CONTEXT_TABS.OVERVIEW,
     badgeKey: 'reports',
     badgeNoun: 'report',

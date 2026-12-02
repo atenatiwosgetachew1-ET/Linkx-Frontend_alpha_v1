@@ -94,7 +94,9 @@ Each access level gives a set of privileges, as the Service defines them. The ta
 | `graph:create` | Graph · create | Create and change graphs; without it an account is view-only | A, M, Ad, S |
 | `graph:read` | Graph · read | Read graphs | V, A, M, Ad, S |
 | `graph:link` | Graph · link | Run graph link analysis | A, M, Ad, S |
-| `reports:read` | Reports · read | Read reports. A view-only account reads System reports and Service evidence only | V, A, M, Ad, S |
+| `reports:read` | Reports · read | Read every kind of report: STR alerts, System reports and Service evidence | A, M, Ad, S |
+| `reports:read_system` | Reports · read system | Read System reports and open their graphs | V, A, M, Ad, S |
+| `reports:read_evidence` | Reports · read evidence | Read Service evidence and its versions, and open their graphs | V, A, M, Ad, S |
 | `evidence:create` | Evidence · create | Save an analysis run as evidence | A, M, Ad, S |
 | `evidence:edit` | Evidence · edit | Save a changed evidence graph as a new version | A, M, Ad, S |
 | `alerts:feedback` | Alerts · feedback | Send findings back to the parent for an alert | A, M, Ad, S |

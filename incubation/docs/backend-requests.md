@@ -744,17 +744,17 @@ Frontend for B-40 to B-48: built 2026-11-25, not run on the live Service. Next f
 
 ---
 
-### B-50. Tasks ended per day, counted by the Service (System panel, P3)
+### B-50. Tasks ended per day, counted by the Service (Live 2026-12-02)
 
 **Why:** the System panel's "tasks ended, last 7 days" chart is counted from the tasks the app holds, and it holds its last 50 (`MAX_TASKS`, `taskRegistry.js`). For a busy analyst, and for a supervisor's "All tasks", the earlier days of the week can be short. The panel says so on the card when that can be the case (`weekMayBeShort`, `dashboardModel.js`), but cannot give the true count.
 
 **Asked:** a count by day, for example `GET /api/v1/tasks/summary?scope=mine|all&days=7` → `{ days: [{ date: "2026-11-26", completed, failed, terminated }] }`, with `scope=all` under `tasks:read_all` as for `GET /api/v1/tasks`. Days in the Service's time zone, named in the answer. Running tasks are not needed.
 
-**Frontend until then:** the chart counts what the app holds and carries the note. Asked 2026-11-26; **sent 2026-12-02** in `backend-prompt-b50-b51-b55-bundle-2026-12-02.md`.
+**Frontend until then:** the chart counts what the app holds and carries the note. Asked 2026-11-26; **sent 2026-12-02** in `backend-prompt-b50-b51-b55-bundle-2026-12-02.md`; **live 2026-12-02** (`service-response-b60-b50-b51-b55-2026-12-02.md`).
 
 ---
 
-### B-51. Multi-language: the user's language and coded messages
+### B-51. Multi-language: the user's language and coded messages (Live 2026-12-02)
 
 **Why:** the frontend is becoming multi-language (English, Amharic, Afaan Oromo, Tigrinya first; more later), chosen per user. Plan: `multi-language-delivery-plan.md`.
 
@@ -764,7 +764,7 @@ Frontend for B-40 to B-48: built 2026-11-25, not run on the live Service. Next f
 3. Display names that must be unique (domains, users) compared in a normalized form (NFKC, case-folded, look-alike characters treated as the same), so names that only look alike are refused.
 4. Exports and audit records keep locale-neutral values (ISO 8601 with time zone, codes, raw numbers).
 
-**Frontend until then:** the choice is kept per user in the browser; Service text that has no code is shown as it arrives under a translated generic line. Written 2026-11-27; **sent 2026-12-02** in `backend-prompt-b50-b51-b55-bundle-2026-12-02.md`.
+**Frontend until then:** the choice is kept per user in the browser; Service text that has no code is shown as it arrives under a translated generic line. Written 2026-11-27; **sent 2026-12-02** in `backend-prompt-b50-b51-b55-bundle-2026-12-02.md`; **live 2026-12-02** (`service-response-b60-b50-b51-b55-2026-12-02.md`).
 
 ---
 
@@ -846,7 +846,7 @@ Frontend for B-40 to B-48: built 2026-11-25, not run on the live Service. Next f
 **Round 4 (2026-11-30):** the owner chose to keep Source windows through a reload: `attach: true` on `/init_source` (Service commit `e76c7ca`), no close on `pagehide`, unshown windows closed after the restore. Built; falls back to a new window until deployed. Request `service-request-b54-round-4-2026-11-30.md`, reply `frontend-reply-b54-round-4-2026-11-30.md` (asks for the dataframe outline in the status).
 Service reply (same day, `service-reply-b54-round-4-2026-11-30.md`): `attach` live 14:16; the status now carries each Source session's `dataframe` outline (commit `93e3b4a`, live once deployed). Frontend uses it when present; the tab-storage outline is only the fallback and is to be removed once `93e3b4a` is confirmed live. **Done 2026-11-30:** `93e3b4a` deployed (checked: the status carries `dataframe`); the browser keeps nothing of a dataframe any more.
 
-### B-55. Each user's own inactivity times (P3)
+### B-55. Each user's own inactivity times (Live 2026-12-02)
 
 **Owner's decision 2026-11-29:** the idle warning, lock and sign-out times are a personal preference, like the theme, that any signed-in user sets for themselves. The session policy (`/auth/session-policy`, `config:write`) stays the organisation's and is the **ceiling**: a user may choose shorter times, never longer, so an idle workstation still locks within the organisation's limits.
 
@@ -858,7 +858,7 @@ Service reply (same day, `service-reply-b54-round-4-2026-11-30.md`): `attach` li
 3. Say whether the Service itself acts on these times anywhere (it does not lock or sign out on its own today, as we understand round 2): if not, nothing else changes on your side.
 4. The shared auto-login account: one preference for every visitor would be wrong; answer `403 { code: "not_available" }` for it, and the frontend keeps the times in the browser as today.
 
-**Frontend once done:** read them at sign-in and save there instead of the browser; keep the browser copy only for the shared account. **Sent 2026-12-02** in `backend-prompt-b50-b51-b55-bundle-2026-12-02.md`.
+**Frontend once done:** read them at sign-in and save there instead of the browser; keep the browser copy only for the shared account. **Sent 2026-12-02** in `backend-prompt-b50-b51-b55-bundle-2026-12-02.md`; **live 2026-12-02**: frontend reads them at sign-in and saves changes there; the shared account keeps them in the browser.
 
 ---
 
@@ -907,12 +907,14 @@ Service reply (same day, `service-reply-b54-round-4-2026-11-30.md`): `attach` li
 
 **Answered and live 2026-12-01** (`service-response-b59-b58-2026-12-01.md`, commit `a11edc8`): the files written in the last hour (not today's), two more job-result codes (`storage_unavailable`, `no_storage`), and `window` in the job result. Frontend aligned the same day: wording, messages, and the hour, files and rows shown with the run. B-58 fixed by a reconciliation every minute; the frontend words `job_lost`.
 
-### B-60. Viewers read System reports and Service evidence; rule changes weigh as much as the shared configuration (Request, P1, 2026-12-01)
+### B-60. Viewers read System reports and Service evidence; rule changes weigh as much as the shared configuration (Live 2026-12-02)
 
 **Decided by the owner on 2026-12-01.** (1) Since the B-56 fix the Viewer role has no `reports:read`, so view-only accounts can reach no graph. We ask for `reports:read` on the Viewer role, limited to System reports and Service evidence (not STR alerts), `get_graph` of those with `graph:read`, and the PDF and list exports refused to Viewers. (2) `remove_rule`, a rule upload and choosing the active rule should need `config:write` **and** `users:manage`, like a shared configuration save.
 
 **Full request:** `backend-prompt-b60-viewer-reports-and-rule-weight-2026-12-01.md`.
 
 **Frontend:** done the same day. View-only Reports shows only System reports and Service evidence, without Download list, Download report or Copy JSON. Libraries rule changes need both privileges. The demonstration Viewer holds `reports:read`.
+
+**Answered and live 2026-12-02** (`service-response-b60-b50-b51-b55-2026-12-02.md`, commit `36ceddb`): the Viewer gets `reports:read_system` and `reports:read_evidence` instead of `reports:read` (which also writes); `get_graph` of a report now needs the matching privilege; the PDF and list exports cannot be refused on the Service (the frontend builds them), so hiding them stays a convenience; rule upload, removal and the active rule need `users:manage`. Frontend aligned the same day: Reports and each tab by these privileges; reply `frontend-reply-b60-b50-b51-b55-2026-12-02.md`.
 
 Next free number: **B-61**.

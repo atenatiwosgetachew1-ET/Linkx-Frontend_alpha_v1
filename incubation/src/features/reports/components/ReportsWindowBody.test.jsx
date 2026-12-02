@@ -233,21 +233,28 @@ describe('ReportsWindowBody', () => {
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
-  it('view only (the Viewer role): no Alert reports tab; a request for it shows System reports', async () => {
-    renderReports({ auth: { hasPermission: (key) => ['graph:read', 'reports:read'].includes(key) }, metadata: { reportsTab: 'parent', openSeq: 3 } });
+  it('view only (the Viewer role: reports:read_system and reports:read_evidence, B-60): no Alert reports tab; a request for it shows System reports', async () => {
+    renderReports({ auth: { hasPermission: (key) => ['graph:read', 'reports:read_system', 'reports:read_evidence'].includes(key) }, metadata: { reportsTab: 'parent', openSeq: 3 } });
     expect(await screen.findByRole('tab', { name: 'System reports' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Alert reports' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Service evidence' })).toBeInTheDocument();
   });
 
   it('view only: the graph opens, but no data goes out (no Download list, Download report or Copy JSON; 2026-11-27)', async () => {
-    renderReports({ auth: { hasPermission: (key) => ['graph:read', 'reports:read'].includes(key) } });
+    renderReports({ auth: { hasPermission: (key) => ['graph:read', 'reports:read_system', 'reports:read_evidence'].includes(key) } });
     await userEvent.click(await screen.findByRole('tab', { name: 'Service evidence' }));
     await userEvent.click(await screen.findByText('svc-aml'));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Open graph' })).toBeEnabled());
     expect(screen.queryByRole('button', { name: 'Download report' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Download list/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Copy JSON/ })).not.toBeInTheDocument();
+  });
+
+  it('each tab by its privilege (B-60): only Service evidence with reports:read_evidence alone', async () => {
+    renderReports({ auth: { hasPermission: (key) => ['graph:read', 'reports:read_evidence'].includes(key) } });
+    expect(await screen.findByRole('tab', { name: 'Service evidence' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: 'System reports' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Alert reports' })).not.toBeInTheDocument();
   });
 
   it('checks the evidence graph, then opens it in one Graph window', async () => {

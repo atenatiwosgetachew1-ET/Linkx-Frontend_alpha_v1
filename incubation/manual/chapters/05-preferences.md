@@ -6,7 +6,7 @@ order: 7
 summary: Workspace behaviour, your own inactivity times, and the theme and colours of the workspace.
 ---
 
-Settings ▸ **Preferences** holds the choices that are yours alone: how the workspace behaves, when it warns, locks and signs you out while you are away, and how it looks. Preferences are kept **in this browser**: they are not synced to your account, so another computer or another browser starts with the defaults.
+Settings ▸ **Preferences** holds the choices that are yours alone: how the workspace behaves, when it warns, locks and signs you out while you are away, and how it looks. Preferences are kept **in this browser**, so another computer or another browser starts with the defaults; your inactivity times are the exception, saved with your account (below).
 
 ## Who can use it
 
@@ -26,7 +26,7 @@ At the top, four figures sum up your choices:
 | **Enabled** | How many of the four options below are on |
 | **Theme** | The theme in use, for example **NBE Daylight** |
 | **Scheme** | Whether that theme is **Light** or **Dark** |
-| **Kept in** | **This browser**: not synced to the account |
+| **Kept in** | **This browser**; your inactivity times are saved with your account |
 
 ## Workspace behaviour
 
@@ -65,7 +65,7 @@ A number above the limit is brought down to it; a number below the smallest is b
 
 To go back to your organisation's times, choose **Use the organisation's**. The button shows only while you have times of your own.
 
-> **Note:** Your times are kept in this browser for your account. Another person signing in on the same browser has their own.
+> **Note:** Your times are saved with your account, so they follow you to any computer you sign in on. On a shared default account they are kept in this browser instead. If a time is longer than your organisation allows, Linkx says so and keeps the times you had.
 
 ## Theme Studio
 

@@ -4,8 +4,10 @@
 // user may warn, lock and sign out sooner than it says, never later, so an
 // idle workstation still locks within the organisation's limits.
 //
-// Kept in this browser, per user (one key per workspace owner), until the
-// Service keeps it with the account (backend-requests.md B-55).
+// Kept by the Service with the account (B-55, live 2026-12-02): read at
+// sign-in into this browser's copy (what the idle timer reads), and saved
+// there on each change. The shared auto-login account has none on the Service
+// (403 not_available): its times stay in this browser, as before.
 import { useSyncExternalStore } from 'react';
 
 import { normalizeIdleSettings } from './idlePolicy.js';
@@ -84,3 +86,60 @@ export const usePersonalIdle = (owner) => {
   useSyncExternalStore(subscribe, readSnapshot, () => '');
   return readPersonalIdle(owner);
 };
+
+/* ── The Service's copy (B-55) ───────────────────────────────────────── */
+
+// The Service's names for the fields.
+const SERVICE_FIELDS = { warningMs: 'idle_warning_ms', lockMs: 'idle_lock_ms', timeoutMs: 'max_idle_timeout_ms' };
+// Owners whose times the Service keeps (read from it at this sign-in).
+const serviceOwners = new Set();
+
+const fromService = (data) => {
+  const body = data?.results && typeof data.results === 'object' ? data.results : data;
+  const value = Object.fromEntries(Object.entries(SERVICE_FIELDS)
+    .filter(([, name]) => Number.isFinite(body?.[name]) && body[name] >= 0)
+    .map(([field, name]) => [field, body[name]]));
+  return Object.keys(value).length ? value : null;
+};
+
+// At sign-in: the Service's times become this browser's copy. A refusal (the
+// shared account) or an older Service leaves the browser's copy as it is.
+export const syncPersonalIdle = async (apiFetch, owner) => {
+  if (!apiFetch || !owner) return false;
+  try {
+    const data = await apiFetch('/api/v1/me/idle-preferences', { suppressForbiddenHandler: true });
+    serviceOwners.add(String(owner));
+    writePersonalIdle(owner, fromService(data));
+    return true;
+  } catch {
+    serviceOwners.delete(String(owner));
+    return false;
+  }
+};
+
+// The words for a refused save.
+const refusalText = (error) => {
+  const body = error?.data || error?.response?.data || {};
+  if (body.code === 'above_policy' && Number.isFinite(body.max)) return `That is longer than your organisation allows: at most ${Math.round(body.max / 60000)} minutes.`;
+  if (body.code === 'above_policy') return 'That is longer than your organisation allows.';
+  return body.detail || body.message || 'Your times could not be saved. Try again.';
+};
+
+// A change from Settings ▸ Preferences: kept here at once (the idle timer
+// follows), and on the Service when it keeps them. null: the organisation's.
+// -> { ok, message }
+export const savePersonalIdle = async (apiFetch, owner, value) => {
+  writePersonalIdle(owner, value);
+  if (!apiFetch || !serviceOwners.has(String(owner))) return { ok: true, message: '' };
+  const body = Object.fromEntries(Object.entries(SERVICE_FIELDS).map(([field, name]) => [name, Number.isFinite(value?.[field]) ? Math.round(value[field]) : null]));
+  try {
+    const data = await apiFetch('/api/v1/me/idle-preferences', { method: 'PUT', body, suppressForbiddenHandler: true });
+    writePersonalIdle(owner, fromService(data));
+    return { ok: true, message: '' };
+  } catch (error) {
+    // Refused: back to what the Service keeps.
+    await syncPersonalIdle(apiFetch, owner);
+    return { ok: false, message: refusalText(error) };
+  }
+};
+

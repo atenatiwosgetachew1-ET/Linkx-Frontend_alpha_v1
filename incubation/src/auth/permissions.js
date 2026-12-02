@@ -11,7 +11,7 @@ export const PERMISSION_GROUPS = Object.freeze([
   { label: 'Graph', items: ['graph:create', 'graph:read', 'graph:link'] },
   { label: 'Batch', items: ['batch:upload', 'batch:query'] },
   { label: 'Analysis', items: ['analysis:run', 'columns:override', 'mapping:override'] },
-  { label: 'Reports', items: ['reports:read', 'evidence:create'] },
+  { label: 'Reports', items: ['reports:read', 'reports:read_system', 'reports:read_evidence', 'evidence:create'] },
   { label: 'Alerts', items: ['alerts:read_all', 'alerts:feedback', 'alerts:ingest'] },
   { label: 'Tasks', items: ['tasks:read_all'] },
   { label: 'Admin', items: ['users:manage'] },
@@ -27,7 +27,7 @@ export const USER_PERMISSION_DISPLAY_GROUPS = Object.freeze([
   { label: 'Source', items: ['source:create', 'source:connect', 'source:disconnect'] },
   { label: 'Data & Analysis', items: ['batch:upload', 'batch:query', 'analysis:run', 'columns:override', 'mapping:override'] },
   { label: 'Graph', items: ['graph:create', 'graph:read', 'graph:link'] },
-  { label: 'Reports & alerts', items: ['reports:read', 'evidence:create', 'alerts:read_all', 'alerts:feedback', 'alerts:ingest'] },
+  { label: 'Reports & alerts', items: ['reports:read', 'reports:read_system', 'reports:read_evidence', 'evidence:create', 'alerts:read_all', 'alerts:feedback', 'alerts:ingest'] },
   { label: 'Tasks', items: ['tasks:read_all'] },
   { label: 'Users', items: ['users:manage', 'auth:verify'] },
 ]);

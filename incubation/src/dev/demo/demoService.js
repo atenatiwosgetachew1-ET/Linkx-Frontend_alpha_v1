@@ -68,6 +68,21 @@ const route = async (path, method, init) => {
     return json({ data: tasks, count: tasks.length });
   }
   if (/^\/api\/v1\/tasks\/[^/]+$/.test(pathname)) return json({ task: demoTasks().find((task) => pathname.endsWith(task.task_id)) || demoTasks()[0] });
+  // Tasks ended per day (B-50) and the user's own times (B-55).
+  if (pathname === '/api/v1/tasks/summary') {
+    const count = Math.max(1, Math.min(31, Number(query.get('days')) || 7));
+    const days = Array.from({ length: count }, (_, index) => {
+      const day = new Date(Date.now() - (count - 1 - index) * 86400000);
+      return { date: day.toISOString().slice(0, 10), completed: [3, 5, 2, 6, 4, 1, 3][index % 7] * (query.get('scope') === 'all' ? 3 : 1), failed: index % 3 === 0 ? 1 : 0, terminated: index % 4 === 1 ? 1 : 0, lost: 0 };
+    });
+    return json({ time_zone: 'Africa/Addis_Ababa', scope: query.get('scope') || 'mine', days });
+  }
+  if (pathname === '/api/v1/me/idle-preferences') {
+    const policy = { idle_warning_ms: 13 * 60000, idle_lock_ms: 15 * 60000, max_idle_timeout_ms: 30 * 60000 };
+    const kept = method === 'PUT' ? body || {} : {};
+    return json({ idle_warning_ms: kept.idle_warning_ms ?? null, idle_lock_ms: kept.idle_lock_ms ?? null, max_idle_timeout_ms: kept.max_idle_timeout_ms ?? null, policy });
+  }
+  if (pathname === '/api/v1/me') return json({ ...actor, preferred_language: null, supported_languages: ['en', 'am-ET', 'om-ET', 'ti-ET'] });
   if (pathname === '/api/v1/unattended-seats') return ok({ available: 1, total: 2, mine: null });
   if (pathname === '/api/v1/me/analyst-note') return ok({ text: method === 'GET' ? 'Check the hub account DEMO-0100200 with the bank on Monday.' : body?.text || '', version: 3, expires_at: '2026-12-31T00:00:00Z' });
   for (const kind of ['evidence', 'xvigilance', 'parent']) {

@@ -10,6 +10,7 @@ import { PreferencesPanel } from './PreferencesPanel.jsx';
 import ServiceAccountsPanel from '../ServiceAccountsPanel.jsx';
 import { normalizeIdleSettings } from '../../../../shared/session/idlePolicy.js';
 import { readPersonalIdle } from '../../../../shared/session/personalIdle.js';
+import { NotificationProvider } from '../../../../shared/notifications/NotificationContext.jsx';
 
 vi.mock('../theme/ThemeStudio.jsx', () => ({ LiveThemeCustomizerStudio: () => null }));
 
@@ -100,7 +101,7 @@ describe('Preferences · Inactivity (2026-11-29)', () => {
   it('a user sets their own lock time, at most the organisation’s, and can go back to it', async () => {
     localStorage.clear();
     const policy = normalizeIdleSettings({ warningMs: 14 * 60000, lockMs: 15 * 60000, timeoutMs: 60 * 60000 });
-    render(<PreferencesPanel areBackgroundAnimationsEnabled setBackgroundAnimationsEnabled={() => {}} idlePolicy={policy} owner="1|ana" />);
+    render(<NotificationProvider><PreferencesPanel areBackgroundAnimationsEnabled setBackgroundAnimationsEnabled={() => {}} idlePolicy={policy} owner="1|ana" /></NotificationProvider>);
     const lock = screen.getByLabelText('Lock after (min)');
     expect(lock).toHaveValue(15);
     await userEvent.clear(lock);

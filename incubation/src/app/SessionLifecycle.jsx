@@ -16,7 +16,7 @@ import { formatDomainPillarLabel, getActiveDomainKey, preserveDomainRegistry } f
 import { withoutPresentation } from '../features/graph/lib/domainPresentation.js';
 import { isRunGoing } from '../workspace/lib/leaveReasons.js';
 import { workspaceOwnerKey } from '../workspace/lib/workspaceCopy.js';
-import { effectiveIdleSettings, usePersonalIdle } from '../shared/session/personalIdle.js';
+import { effectiveIdleSettings, syncPersonalIdle, usePersonalIdle } from '../shared/session/personalIdle.js';
 import { createLogger } from '../shared/logger.js';
 
 const log = createLogger('session');
@@ -47,7 +47,16 @@ export default function SessionLifecycle({ isLocked, setLocked, loginLogo, child
     notifyIdleTimeout,
     reinitializeSession,
     hasOwnSession,
+    apiFetch,
+    mainSessionId,
   } = useSession();
+  // The user's own inactivity times, kept by the Service with the account
+  // (B-55): read once signed in. The shared account keeps them here.
+  const idleOwner = workspaceOwnerKey(user);
+  useEffect(() => {
+    if (!mainSessionId || !idleOwner || sharedAccount) return;
+    syncPersonalIdle(apiFetch, idleOwner);
+  }, [apiFetch, mainSessionId, idleOwner, sharedAccount]);
   // With this browser's session named, the Service's lock, sign-out and idle
   // time-out reach that session only (B-54 E11): the shared account may send
   // them too. Without one they would act on the whole account, as before.

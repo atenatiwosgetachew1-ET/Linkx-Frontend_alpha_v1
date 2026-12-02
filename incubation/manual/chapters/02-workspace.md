@@ -106,7 +106,7 @@ The system panel sums up what your windows hold, as cards you can read at a glan
 - When a section has more cards than fit, use the **Earlier cards** and **Later cards** arrows, or scroll sideways.
 - The arrow keys, [[Home]] and [[End]] move between the section tabs from the keyboard.
 
-> **Note:** The task charts count the last 50 tasks the workspace holds. When the panel says "The app holds its last 50 tasks: earlier ones in these days are not counted.", older tasks of the week are missing from the chart, not from Tasks.
+> **Note:** The task charts show the Service's count of tasks ended each day, so every task of the week is counted. If the Service cannot be reached, they count the last 50 tasks the workspace holds and say so: "The app holds its last 50 tasks: earlier ones in these days are not counted."
 
 ## The right panel
 

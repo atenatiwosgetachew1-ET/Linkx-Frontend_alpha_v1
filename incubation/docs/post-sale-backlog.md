@@ -1,0 +1,46 @@
+# Post-sale backlog
+
+Work agreed with the owner but deliberately left until after the handover to the buyer. Each item says why it waits, what it takes, and what to do first. Keep this file current: move an item out when it is done, add one when something is deferred.
+
+---
+
+## 1. Export control by the backend (decided 2026-12-02: after the sale)
+
+**Today.** A report's **Download report** (Evidence Report PDF), the Reports **Download list** and **Copy JSON** are built in the browser from data the backend has already sent. For view-only accounts the app hides those buttons. That is a convenience, not a control: the data is already in the viewer's browser, so a technically skilled viewer could save it by other means. The backend confirmed it cannot refuse these exports, because it does not make them (`service-response-b60-b50-b51-b55-2026-12-02.md`, B-60).
+
+**Why it waits.** Viewers only read reports they are already allowed to see; the hidden buttons stop casual exporting; downloaded reports and the manual carry a CONFIDENTIAL marking. Moving PDF generation to the backend is new code in a sensitive area, too close to the handover.
+
+**When to do it.** If the buyer's security review asks for a hard block on exports, or after handover, whichever comes first.
+
+**What it takes.**
+- **Backend:** routes that produce the Evidence Report PDF and the list download (CSV or PDF), behind a privilege of their own (for example `reports:export`), held by analysts, managers and administrators, not by the Viewer role. Same layout and CONFIDENTIAL marking as today's PDFs (`src/features/graph/report/`).
+- **Frontend:** **Download report** and **Download list** fetch the backend's file instead of building it; shown only with `reports:export` (hide what cannot be used). **Copy JSON** for view-only accounts stays hidden, or goes behind the same privilege.
+- **First step:** write a backend request (next free number in `backend-requests.md`), then align to its answer.
+
+---
+
+## 2. Window tours
+
+A short guided tour the first time each window opens (Source, Graph, Reports, Tasks, Configuration), like the workspace tour (`src/workspace/lib/walkthrough.js`). Deferred 2026-12-01: more to build and keep accurate than the workspace tour.
+
+## 3. Manual images replaced from the UI by a superuser
+
+A **Manual images** system library: replace or revert any manual image, stored by the backend, so an administrator can keep screenshots current without a developer. Estimated 4–6 days frontend + 2–3 backend (2026-12-02). Needs a backend request first.
+
+## 4. `npm run manual:check`
+
+Screenshot comparison and bold-label check, to catch manual drift. About half a day, frontend only. Specified in `manual-maintenance.md`.
+
+## 5. Co-analyst, stage 2
+
+When the real model arrives: give it the manual sections that match a question (`src/workspace/lib/helpSearch.js`) as context, so it answers about Linkx from the manual. The chapter `manual/chapters/10b-co-analyst.md` and the panel's "Preview / Sample replies only" header change with it.
+
+## 6. Multi-language
+
+The backend is ready (B-51, live 2026-12-02: `preferred_language` on `/auth/me`, `PATCH /api/v1/me`, codes on every refusal). The frontend has English only; the plan and the owner's open decisions are in `multi-language-delivery-plan.md`.
+
+---
+
+## Declined (not to be built)
+
+- **Look-alike letters across scripts in domain names** (the Unicode confusables data). Declined by the owner 2026-12-02: only superusers create domains, and the backend already compares names after NFKC and case folding.

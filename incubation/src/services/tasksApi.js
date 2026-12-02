@@ -25,6 +25,23 @@ export const reconfirmTask = async (apiFetch, serverId) => {
 // Seats for runs that go on without a browser (B-38).
 //   GET  /api/v1/unattended-seats                 -> { seats: { total, available } }
 //   POST /api/v1/tasks/<task_id>/unattended { on } -> { task, seats }
+// Tasks ended per day, counted by the Service (B-50, live 2026-12-02):
+// -> { timeZone, days: [{ date: 'YYYY-MM-DD', completed, failed, terminated, lost }] }
+// One entry per day, oldest first, counted by when each run ended. scope
+// 'all' needs tasks:read_all.
+export const fetchTaskSummary = async (apiFetch, { scope = 'mine', days = 7 } = {}) => {
+  const data = await apiFetch(`/api/v1/tasks/summary?scope=${scope === 'all' ? 'all' : 'mine'}&days=${days}`, { suppressForbiddenHandler: true });
+  const body = data?.results && Array.isArray(data.results.days) ? data.results : data;
+  if (!body || !Array.isArray(body.days)) throw new Error('no summary');
+  const whole = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.floor(Number(value)) : 0);
+  return {
+    timeZone: String(body.time_zone || ''),
+    days: body.days
+      .filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(String(day?.date || '')))
+      .map((day) => ({ date: day.date, completed: whole(day.completed), failed: whole(day.failed), terminated: whole(day.terminated), lost: whole(day.lost) })),
+  };
+};
+
 export const fetchUnattendedSeats = (apiFetch) => apiFetch('/api/v1/unattended-seats', { suppressForbiddenHandler: true });
 export const setTaskUnattended = (apiFetch, serverId, on) => apiFetch(`/api/v1/tasks/${encodeURIComponent(serverId)}/unattended`, { method: 'POST', body: { on: Boolean(on) }, suppressForbiddenHandler: true });
 

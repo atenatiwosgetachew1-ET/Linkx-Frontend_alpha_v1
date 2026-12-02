@@ -3,6 +3,8 @@
 // dashboardModel.js; styles: main.css, "System panel".
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
+import { fetchTaskSummary } from '../../services/tasksApi.js';
+
 import { useCan } from '../../auth/useCan.js';
 import { SOURCE_PERMISSIONS } from '../../auth/permissions.js';
 import { useSession } from '../../shared/session/useSession.js';
@@ -18,7 +20,7 @@ import { getGpuBenchmark, getGpuLimits, subscribeGpuBenchmark } from '../../feat
 import { RENDERERS, resolveRenderer, subscribeRenderer } from '../../features/graph/lib/rendererPreference.js';
 import { visibleCapFor } from '../../features/graph/lib/graphSettings.js';
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
-import { countAlerts, countTasks, countUsers, dashboardLevelOf, ownTasks, readFeedHealth, tasksByDay, teamTasks, weekMayBeShort } from '../lib/dashboardModel.js';
+import { countAlerts, countTasks, countUsers, dashboardLevelOf, ownTasks, readFeedHealth, summaryByDay, tasksByDay, teamTasks, weekMayBeShort } from '../lib/dashboardModel.js';
 import { Line, Lollipops, RadialBars, Ring, SeatMap, SlotRing, Trend } from './DashboardCharts.jsx';
 import { USABLE_FPS } from '../../features/graph/lib/gpuBenchmark.js';
 
@@ -244,6 +246,9 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
   const gpuLimits = getGpuLimits();
   const [users, setUsers] = useState(null);
   const [feed, setFeed] = useState(null);
+  // The days' counts from the Service (B-50): { mine, all }, each a summary or
+  // null (not answered: the chart counts what the app holds, with its note).
+  const [summary, setSummary] = useState({ mine: null, all: null });
   const [tab, setTab] = useState('work');
   const [readAt, setReadAt] = useState(null);
   // The Your work cards' height: every other section's cards take it, so the
@@ -257,6 +262,14 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
     let cancelled = false;
     setReadAt(Date.now());
     loadSeats(apiFetch);
+    fetchTaskSummary(apiFetch, { scope: 'mine' })
+      .then((answer) => { if (!cancelled) setSummary((current) => ({ ...current, mine: answer })); })
+      .catch(() => { if (!cancelled) setSummary((current) => ({ ...current, mine: null })); });
+    if (can('tasks:read_all')) {
+      fetchTaskSummary(apiFetch, { scope: 'all' })
+        .then((answer) => { if (!cancelled) setSummary((current) => ({ ...current, all: answer })); })
+        .catch(() => { if (!cancelled) setSummary((current) => ({ ...current, all: null })); });
+    }
     if (level.admin) {
       Promise.resolve(apiFetch('/auth/admin/users', { method: 'GET', suppressForbiddenHandler: true }))
         .then((data) => { if (!cancelled) setUsers(countUsers(data) || { error: true }); })
@@ -266,7 +279,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
         .catch(() => { if (!cancelled) setFeed({ error: true }); });
     }
     return () => { cancelled = true; };
-  }, [visible, refreshKey, apiFetch, level.admin]);
+  }, [visible, refreshKey, apiFetch, level.admin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = countTasks(ownTasks(tasks));
   const team = countTasks(teamTasks(tasks));
@@ -285,8 +298,11 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
   const usersRead = users && !users.error;
   const feedRead = feed && !feed.error;
   const shortNote = 'The app holds its last 50 tasks: earlier ones in these days are not counted.';
-  const mineShort = weekMayBeShort(ownTasks(tasks), tasks);
-  const teamShort = weekMayBeShort(teamTasks(tasks), tasks);
+  // The Service's counts when it gave them; otherwise what the app holds.
+  const mineDays = summary.mine ? summaryByDay(summary.mine) : tasksByDay(ownTasks(tasks));
+  const teamDays = summary.all ? summaryByDay(summary.all) : tasksByDay(teamTasks(tasks));
+  const mineShort = !summary.mine && weekMayBeShort(ownTasks(tasks), tasks);
+  const teamShort = !summary.all && weekMayBeShort(teamTasks(tasks), tasks);
 
   const sections = [
     {
@@ -327,7 +343,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
           ],
           note: mine.latest ? `Latest: ${mine.latest.title || 'Task'} · ${taskStatusLabel(mine.latest)}` : 'No tasks yet.',
           action: { label: 'Open Tasks', onClick: () => onOpenTask?.(mine.latest?.id || null) },
-          chart: <Trend label="Your tasks ended, last 7 days" days={tasksByDay(ownTasks(tasks)).map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={mineShort ? shortNote : ''} />,
+          chart: <Trend label="Your tasks ended, last 7 days" days={mineDays.map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={mineShort ? shortNote : ''} />,
         },
         alertsOn ? {
           icon: ICONS.alerts,
@@ -430,7 +446,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
           ],
           note: team.latest ? `Latest: ${team.latest.title || 'Task'} · ${taskStatusLabel(team.latest)}` : 'No team tasks yet.',
           action: openTasks,
-          chart: <Trend label="Team tasks ended, last 7 days" days={tasksByDay(teamTasks(tasks)).map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={teamShort ? shortNote : ''} />,
+          chart: <Trend label="Team tasks ended, last 7 days" days={teamDays.map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={teamShort ? shortNote : ''} />,
         } : { icon: ICONS.team, title: 'Team tasks', value: 'Not loaded', valueNote: 'yet', note: 'Shown once All tasks is opened in the Tasks window.', action: openTasks },
         !(can('alerts:read_all') && alertsOn) ? null : getAlertScope() === 'all' ? {
           icon: ICONS.alerts,

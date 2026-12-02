@@ -188,7 +188,8 @@ describe('a domain changed by an administrator (B-47)', () => {
     await send({ domain: 'cdr', section: 'mapping', version_id: 1 });
     expect(notify).toHaveBeenCalledTimes(1);
     // The list of domains is read once signed in (round 4); the configuration is not loaded again.
-    expect(session.apiFetch.mock.calls.filter(([url]) => url !== '/domains')).toEqual([]);
+    // Nothing but the sign-in reads (the domain list; the user's own times, B-55).
+    expect(session.apiFetch.mock.calls.filter(([url]) => url !== '/domains' && url !== '/api/v1/me/idle-preferences')).toEqual([]);
   });
 
   it('a configuration of another domain is not taken', async () => {

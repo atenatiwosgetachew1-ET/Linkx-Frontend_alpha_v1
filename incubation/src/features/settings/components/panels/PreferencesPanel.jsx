@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 
 import { useGlassEffects } from '../../../../utils/glassEffects.js';
 import { isRememberingWorkspace, setRememberingWorkspace } from '../../../../workspace/lib/workspaceCopy.js';
@@ -6,7 +6,9 @@ import { SETTINGS_STORAGE_KEYS } from '../../lib/settingsModel.js';
 import { LiveThemeCustomizerStudio } from '../theme/ThemeStudio.jsx';
 import { Block, Masthead, Option, PageHero, SettingsPage, Stat, Stats } from '../SettingsPage.jsx';
 import { DEFAULT_THEME_ID, THEMES } from '../../../../shared/theme/themeRegistry.js';
-import { effectiveIdleSettings, usePersonalIdle, writePersonalIdle } from '../../../../shared/session/personalIdle.js';
+import { effectiveIdleSettings, savePersonalIdle, usePersonalIdle } from '../../../../shared/session/personalIdle.js';
+import { SessionContext } from '../../../../shared/session/sessionContext.js';
+import { useNotifications } from '../../../../shared/notifications/useNotifications.js';
 
 const minutesOf = (ms) => Math.round((Number(ms) || 0) / 60000);
 
@@ -20,6 +22,13 @@ const IDLE_FIELDS = [
 ];
 function InactivityBlock({ policy, owner }) {
   const personal = usePersonalIdle(owner);
+  // Saved with the account on the Service (B-55), here at once.
+  const apiFetch = useContext(SessionContext)?.apiFetch;
+  const { notify } = useNotifications();
+  const save = async (value) => {
+    const result = await savePersonalIdle(apiFetch, owner, value);
+    if (!result.ok) notify({ title: 'Times not saved', message: result.message, level: 'warning', source: 'Preferences' });
+  };
   const current = effectiveIdleSettings(policy, personal);
   const [typed, setTyped] = useState({});
   const commit = (field, min) => {
@@ -29,13 +38,13 @@ function InactivityBlock({ policy, owner }) {
     const most = minutesOf(policy[field]);
     const minutes = Math.max(min, Math.min(most, Number.parseInt(raw, 10) || min));
     // Only what the user set is kept: the rest follows the policy.
-    writePersonalIdle(owner, { ...personal, [field]: minutes * 60000 });
+    save({ ...personal, [field]: minutes * 60000 });
   };
   return (
     <Block
       title="Inactivity"
       description="When the workspace warns, locks and signs you out while you are away. Your own times, up to your organisation’s."
-      actions={personal ? <button type="button" className="settings_button" onClick={() => writePersonalIdle(owner, null)}>Use the organisation’s</button> : null}
+      actions={personal ? <button type="button" className="settings_button" onClick={() => save(null)}>Use the organisation’s</button> : null}
     >
       <div className="config_system_timeouts">
         {IDLE_FIELDS.map(([field, label, min]) => (
@@ -114,7 +123,7 @@ export function PreferencesPanel({ areBackgroundAnimationsEnabled, setBackground
           <Stat lead icon="check" label="Enabled" value={onCount.toLocaleString()} note={`of ${options.length} options`} />
           <Stat icon="sun" label="Theme" value={theme.name} note="active theme" />
           <Stat icon="layers" label="Scheme" value={theme.colorScheme === 'dark' ? 'Dark' : theme.colorScheme === 'light' ? 'Light' : 'Custom'} note="colour scheme" />
-          <Stat icon="database" label="Kept in" value="This browser" note="not synced to the account" />
+          <Stat icon="database" label="Kept in" value="This browser" note="inactivity times: with your account" />
         </Stats>
       </Masthead>
 

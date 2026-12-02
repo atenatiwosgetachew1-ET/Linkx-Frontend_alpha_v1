@@ -45,10 +45,10 @@ export default function SettingsWindowBody({ windowItem }) {
   // is merged into it and openSeq tells it to re-apply the tab / run window.
   // Production gated Reports with graph:create; reports:read opens it too
   // (the Viewer role, 2026-11-27).
-  const canOpenReports = canAccess('graph:create') || canAccess('reports:read');
+  const canOpenReports = ['graph:create', 'reports:read', 'reports:read_system', 'reports:read_evidence'].some((permission) => canAccess(permission));
   const openFindings = useCallback((detail = {}) => {
     if (!canOpenReports) {
-      notify({ title: 'Permission denied', message: 'You need graph:create or reports:read to use Reports.', source: 'RBAC', level: 'warning' });
+      notify({ title: 'Permission denied', message: 'Your account cannot read reports.', source: 'RBAC', level: 'warning' });
       return;
     }
     workspace.openWindow(WORKSPACE_WINDOW_TYPES.REPORTS, {

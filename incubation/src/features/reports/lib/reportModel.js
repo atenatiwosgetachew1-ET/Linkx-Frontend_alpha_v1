@@ -13,6 +13,18 @@ export const ARCHIVE_AFTER_MS = 180 * 24 * 60 * 60 * 1000;
 // Vigilance runs open the findings with a ±5 minute margin around the window.
 export const VIGILANCE_WINDOW_MARGIN_MS = 5 * 60 * 1000;
 
+// The tabs an account may read (B-60, live 2026-12-02): Alert reports with
+// reports:read; System reports with reports:read or reports:read_system;
+// Service evidence with reports:read or reports:read_evidence (the Viewer's
+// two). An account that opens Reports by graph:create alone, as production
+// allowed, keeps every tab.
+const TAB_PERMISSIONS = { parent: ['reports:read'], xvigilance: ['reports:read', 'reports:read_system'], evidence: ['reports:read', 'reports:read_evidence'] };
+export const reportTabsFor = (can, tabs) => {
+  const readable = tabs.filter((tab) => (TAB_PERMISSIONS[tab.id] || []).some((permission) => can(permission)));
+  if (readable.length) return readable;
+  return can('graph:create') ? tabs : [];
+};
+
 export const REPORT_TABS = Object.freeze([
   Object.freeze({ id: 'parent', label: 'Alert reports', endpoint: '/api/v1/reports/parent', requesterType: 'parent', scored: false }),
   // graphs: its records can open their graph by trace_id (has_graph, H-1).

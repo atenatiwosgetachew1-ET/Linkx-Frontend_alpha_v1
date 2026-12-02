@@ -58,6 +58,19 @@ export const tasksByDay = (tasks = [], now = Date.now(), days = 7) => {
   });
 };
 
+// The Service's day counts (B-50) in the chart's shape: finished = completed;
+// stopped or failed = failed, terminated and lost (a run that ended without a
+// record of how). Labelled by the day the Service names.
+export const summaryByDay = (summary) => (summary?.days || []).map((day) => {
+  const noon = new Date(`${day.date}T12:00:00`);
+  return {
+    label: noon.toLocaleDateString(undefined, { weekday: 'short' }),
+    title: noon.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }),
+    finished: day.completed,
+    stopped: day.failed + day.terminated + day.lost,
+  };
+});
+
 // The app holds at most MAX_TASKS tasks (`all`); when it is full and the
 // oldest ended one of `tasks` is still inside the last `days` days, earlier
 // tasks of those days may have been dropped: the days' counts may be short.

@@ -22,6 +22,7 @@ import {
   DEFAULT_FILTERS,
   REPORTS_PAGE_SIZE,
   REPORT_TABS,
+  reportTabsFor,
   REQUESTER_FILTERS,
   SCORE_BANDS,
   SORT_OPTIONS,
@@ -215,10 +216,18 @@ export default function ReportsWindowBody({ windowItem }) {
       selectedId: request.select,
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // View only (the Viewer role): no Alert reports tab (STR alerts are an
-  // analyst's work); a request or saved state for it shows the first tab.
+  // The tabs this account may read (reportTabsFor, B-60): a Viewer has System
+  // reports and Service evidence, not Alert reports; a request or saved state
+  // for a tab it may not read shows the first it may.
+  // Outside a sign-in (isolated component tests) every tab, as useViewOnly.
   const viewOnly = useViewOnly();
-  const shownTabs = useMemo(() => (viewOnly ? REPORT_TABS.filter((item) => item.id !== 'parent') : REPORT_TABS), [viewOnly]);
+  const canRead = useCan();
+  const signedIn = Boolean(useContext(AuthContext)?.hasPermission);
+  const shownTabs = useMemo(() => {
+    if (!signedIn) return REPORT_TABS;
+    const tabs = reportTabsFor(canRead, REPORT_TABS);
+    return tabs.length ? tabs : REPORT_TABS.filter((item) => item.id !== 'parent');
+  }, [canRead, signedIn]);
   const shownTab = useCallback((id) => (shownTabs.some((item) => item.id === id) ? id : shownTabs[0].id), [shownTabs]);
   const [tabId, setShownTabId] = useState(() => shownTab(initial.tabId));
   const setTabId = useCallback((id) => setShownTabId(shownTab(id)), [shownTab]);

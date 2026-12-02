@@ -101,7 +101,8 @@
     "config:read",
     "graph:read",
     "session:read",
-    "reports:read"
+    "reports:read_system",
+    "reports:read_evidence"
    ]
   }
  },
