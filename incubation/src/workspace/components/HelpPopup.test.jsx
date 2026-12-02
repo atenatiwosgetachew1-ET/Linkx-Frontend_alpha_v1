@@ -5,9 +5,15 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
+const downloads = vi.hoisted(() => []);
+vi.mock('../lib/manualDownload.js', () => ({ downloadManual: async (options) => { downloads.push(options); } }));
+
 import HelpPopup from './HelpPopup.jsx';
+import { AuthContext } from '../../auth/authContext.js';
+import { NotificationProvider } from '../../shared/notifications/NotificationContext.jsx';
 import { readChapters } from '../../shared/markdown/markdown.js';
 import { HELP_CHAPTERS, HELP_PULL } from '../lib/helpChapters.js';
+import { subscribeWalkthroughRequests } from '../lib/walkthrough.js';
 
 afterEach(cleanup);
 
@@ -16,7 +22,7 @@ const chapters = readChapters([
   '---\nid: shortcuts\ntitle: Keyboard shortcuts\npart: General\norder: 3\n---\nPress [[Ctrl+`]] to minimize.',
   '---\nid: users\ntitle: Users\npart: Administrators\norder: 1\n---\nCreate accounts.',
 ]);
-const open = (props = {}) => render(<div className="workspace_home"><HelpPopup onClose={vi.fn()} chapters={chapters} {...props} /></div>);
+const open = (props = {}) => render(<NotificationProvider><div className="workspace_home"><HelpPopup onClose={vi.fn()} chapters={chapters} {...props} /></div></NotificationProvider>);
 
 describe('Help (2026-12-01)', () => {
   it('lists the topics by part and shows the first', async () => {
@@ -120,6 +126,27 @@ describe('Help (2026-12-01)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('Take the tour, beside Close: Help closes and the guided tour is asked for (2026-12-02)', async () => {
+    const onClose = vi.fn();
+    let asked = 0;
+    const off = subscribeWalkthroughRequests(() => { asked += 1; });
+    render(<NotificationProvider><div className="workspace_home"><HelpPopup onClose={onClose} chapters={chapters} /></div></NotificationProvider>);
+    await userEvent.click(screen.getByRole('button', { name: 'Take the tour' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(asked).toBe(1);
+    off();
+  });
+
+  it('Download manual: built for the signed-in user, stamped with their name (2026-12-02)', async () => {
+    render(
+      <AuthContext.Provider value={{ user: { username: 'ana', display_name: 'Ana Demo' }, hasPermission: () => true, hasRole: () => false }}>
+        <NotificationProvider><div className="workspace_home"><HelpPopup onClose={vi.fn()} chapters={chapters} /></div></NotificationProvider>
+      </AuthContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Download manual' }));
+    expect(downloads).toEqual([{ who: 'Ana Demo' }]);
   });
 
   it('reads the manual’s own chapters', () => {

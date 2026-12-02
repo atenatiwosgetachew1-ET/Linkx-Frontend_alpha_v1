@@ -750,7 +750,7 @@ Frontend for B-40 to B-48: built 2026-11-25, not run on the live Service. Next f
 
 **Asked:** a count by day, for example `GET /api/v1/tasks/summary?scope=mine|all&days=7` → `{ days: [{ date: "2026-11-26", completed, failed, terminated }] }`, with `scope=all` under `tasks:read_all` as for `GET /api/v1/tasks`. Days in the Service's time zone, named in the answer. Running tasks are not needed.
 
-**Frontend until then:** the chart counts what the app holds and carries the note. Asked 2026-11-26; not sent in a round yet.
+**Frontend until then:** the chart counts what the app holds and carries the note. Asked 2026-11-26; **sent 2026-12-02** in `backend-prompt-b50-b51-b55-bundle-2026-12-02.md`.
 
 ---
 
@@ -764,7 +764,7 @@ Frontend for B-40 to B-48: built 2026-11-25, not run on the live Service. Next f
 3. Display names that must be unique (domains, users) compared in a normalized form (NFKC, case-folded, look-alike characters treated as the same), so names that only look alike are refused.
 4. Exports and audit records keep locale-neutral values (ISO 8601 with time zone, codes, raw numbers).
 
-**Frontend until then:** the choice is kept per user in the browser; Service text that has no code is shown as it arrives under a translated generic line. Written 2026-11-27; not sent in a round yet.
+**Frontend until then:** the choice is kept per user in the browser; Service text that has no code is shown as it arrives under a translated generic line. Written 2026-11-27; **sent 2026-12-02** in `backend-prompt-b50-b51-b55-bundle-2026-12-02.md`.
 
 ---
 
@@ -858,7 +858,7 @@ Service reply (same day, `service-reply-b54-round-4-2026-11-30.md`): `attach` li
 3. Say whether the Service itself acts on these times anywhere (it does not lock or sign out on its own today, as we understand round 2): if not, nothing else changes on your side.
 4. The shared auto-login account: one preference for every visitor would be wrong; answer `403 { code: "not_available" }` for it, and the frontend keeps the times in the browser as today.
 
-**Frontend once done:** read them at sign-in and save there instead of the browser; keep the browser copy only for the shared account.
+**Frontend once done:** read them at sign-in and save there instead of the browser; keep the browser copy only for the shared account. **Sent 2026-12-02** in `backend-prompt-b50-b51-b55-bundle-2026-12-02.md`.
 
 ---
 

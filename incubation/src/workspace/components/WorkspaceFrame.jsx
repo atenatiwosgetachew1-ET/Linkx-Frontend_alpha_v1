@@ -56,6 +56,7 @@ import { alertCloseWarning } from '../../features/alerts/lib/alertRuntime.js';
 import CloseAnalysisDialog from './CloseAnalysisDialog.jsx';
 import SaveBeforeCloseDialog from './SaveBeforeCloseDialog.jsx';
 import RestoreWorkspaceDialog from './RestoreWorkspaceDialog.jsx';
+import Walkthrough from './Walkthrough.jsx';
 import SignOutDialog from './SignOutDialog.jsx';
 import { useWorkspaceCopy } from '../hooks/useWorkspaceCopy.js';
 import { isRunGoing, leaveReasons, ownUnattendedGoing } from '../lib/leaveReasons.js';
@@ -83,6 +84,8 @@ import { dropLaunchTicket, pendingLaunchTicket, takeLaunchTicket } from '../../a
 import { isLaunchTicketKept, isWrongLaunchUser, launchFailureMessage, redeemLaunchTicket } from '../../services/launchApi.js';
 import { evidenceCloseWarning, evidenceOpenMetadata, evidenceWindowState, forgetEvidenceWindow, resetEvidenceVersions } from '../../features/reports/lib/evidenceVersions.js';
 import { flushAnalystNote, isAnalystNoteUnsaved, loadAnalystNote, resetAnalystNote, toggleAnalystNote, useAnalystNote } from '../lib/analystNote.js';
+import { subscribeHelpRequests } from '../state/helpRequests.js';
+import { hasSeenWalkthrough, markWalkthroughSeen, startWalkthrough, subscribeWalkthroughRequests } from '../lib/walkthrough.js';
 
 // Signed out / workspace gone: the next workspace reuses window ids
 // (source-1, reports-4…), so nothing kept per window may survive into it:
@@ -157,6 +160,15 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   const [sourceOpenError, setSourceOpenError] = useState('');
   const [isOpeningSource, setIsOpeningSource] = useState(false);
   const workspace = useWorkspace();
+  // Help opened from the co-analyst's Platform help links: the windows step
+  // aside first, as Ctrl+` does, so Help shows on a clear workspace (owner,
+  // 2026-12-01). Only to minimize: windows already all minimized stay so.
+  const helpWindowsRef = useRef({ windows: workspace.windows, toggleMinimizeAll: workspace.toggleMinimizeAll });
+  helpWindowsRef.current = { windows: workspace.windows, toggleMinimizeAll: workspace.toggleMinimizeAll };
+  useEffect(() => subscribeHelpRequests(() => {
+    const { windows: open, toggleMinimizeAll } = helpWindowsRef.current;
+    if (open.some((windowItem) => !windowItem.minimized)) toggleMinimizeAll?.();
+  }), []);
   const can = useCan();
   // Production hides launcher items the user has no permission for.
   // View only (the Viewer role): the launcher offers Reports, Settings and
@@ -596,6 +608,30 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
 
   /* ── The last workspace (lib/workspaceCopy.js) ──────────────────────── */
   const { offer: lastWorkspace, answered: lastWorkspaceAnswered, settled: lastWorkspaceSettled } = useWorkspaceCopy({ user, workspace, configuration, mainSessionId });
+
+  // The guided tour (owner, 2026-12-01): on a user's first arrival in this
+  // browser, once the restore question is settled; and from Help ▸
+  // Take the tour, with the windows minimized out of its way.
+  const tourRef = useRef({ can, workspace });
+  tourRef.current = { can, workspace };
+  const tourOfferedRef = useRef(false);
+  useEffect(() => {
+    const owner = workspaceOwnerKey(user);
+    if (tourOfferedRef.current || !lastWorkspaceSettled || lastWorkspace || !owner || hasSeenWalkthrough(owner)) return undefined;
+    if (globalThis.__LINKX_NO_TOUR__) return undefined; // the manual's screenshots
+    tourOfferedRef.current = true;
+    const timer = window.setTimeout(() => {
+      markWalkthroughSeen(owner);
+      startWalkthrough(tourRef.current.can);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [user, lastWorkspaceSettled, lastWorkspace]);
+  useEffect(() => subscribeWalkthroughRequests(() => {
+    const { can: check, workspace: current } = tourRef.current;
+    if (current.windows.some((windowItem) => !windowItem.minimized)) current.toggleMinimizeAll();
+    markWalkthroughSeen(workspaceOwnerKey(user));
+    window.setTimeout(() => startWalkthrough(check), 350);
+  }), [user]);
   const [restoring, setRestoring] = useState(false);
   // Source windows no page shows any more are closed once the offer is
   // settled (B-54 round 4 §4). Held: this tab's windows, and those of an offer
@@ -1007,6 +1043,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
                 onCancel={() => resolvePendingClose('cancel')}
               />
             )}
+            <Walkthrough />
             {lastWorkspace && mainSessionId ? (
               <RestoreWorkspaceDialog copy={lastWorkspace} iconPaths={windowIconPaths} busy={restoring} onRestore={restoreLastWorkspace} onFresh={lastWorkspaceAnswered} />
             ) : null}

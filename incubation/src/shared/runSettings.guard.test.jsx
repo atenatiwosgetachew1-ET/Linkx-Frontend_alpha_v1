@@ -76,6 +76,7 @@ describe('every way out carries the remark', () => {
       'services/configurationApi.js', // configuration export
       'workspace/components/right/WorkspaceAssistantTab.jsx', // the assistant's text (right panel)
       'workspace/components/right/PanelParts.jsx', // copies one value (Info tab)
+      'workspace/lib/manualDownload.js', // the user manual (Help ▸ Download manual): no data
     ]);
     const OUT = /downloadBlob\(|downloadDataUrl\(|printImage\(|clipboard\??\.writeText|\.download = |doc\.save\(/;
     const root = join(process.cwd(), 'src');

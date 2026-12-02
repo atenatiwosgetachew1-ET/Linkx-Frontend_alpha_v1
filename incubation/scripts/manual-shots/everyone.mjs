@@ -169,4 +169,18 @@ export default [
     },
     clip: { selector: '.linkx_notice_stack' },
   },
+  // The guided tour on a first arrival, at its quick analysis step.
+  {
+    file: 'welcome-tour',
+    url: '?demo=analyst',
+    tour: true,
+    setup: async (page) => {
+      await page.getByRole('dialog', { name: 'Welcome to Linkx' }).waitFor({ timeout: 15000 });
+      for (let step = 0; step < 3; step += 1) {
+        await page.keyboard.press('ArrowRight');
+        await settle(page, 450);
+      }
+      await settle(page, 600);
+    },
+  },
 ];

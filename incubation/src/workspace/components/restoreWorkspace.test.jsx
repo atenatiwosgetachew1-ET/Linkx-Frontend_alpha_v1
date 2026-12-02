@@ -20,6 +20,8 @@ import { useWorkspace } from '../hooks/useWorkspace.js';
 import { WorkspaceProvider } from '../state/WorkspaceContext.jsx';
 import { applyServerTask, createTask, linkServerTask, markTaskRunning, resetTasks } from '../../features/tasks/lib/taskRegistry.js';
 import { markStreamActive } from '../../features/source/lib/activeStreams.js';
+import { requestHelpTopic } from '../state/helpRequests.js';
+import { endWalkthrough, getWalkthrough, requestWalkthrough } from '../lib/walkthrough.js';
 
 beforeEach(() => {
   localStorage.clear();
@@ -237,6 +239,31 @@ describe('leaving', () => {
     expect(taken).toBe(true);
     expect(onSignOut).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Sign out now?' })).toHaveTextContent('1 running analysis will be stopped.');
+  });
+
+  it('a Platform help link minimizes the open windows, as Ctrl+` does, and never restores them (2026-12-01)', async () => {
+    open();
+    await settle(400);
+    act(() => {
+      frame.openWindow('graph', { id: 'graph-a', metadata: {} });
+      frame.openWindow('tasks', {});
+    });
+    act(() => requestHelpTopic('source-window', 'Step 4: run it'));
+    expect(frame.windows.every((item) => item.minimized)).toBe(true);
+    // Asked again with all minimized: they stay so (a toggle would restore them).
+    act(() => requestHelpTopic('tasks'));
+    expect(frame.windows.every((item) => item.minimized)).toBe(true);
+  });
+
+  it('Take the tour (Help): the windows step aside, then the guided tour starts (2026-12-01)', async () => {
+    open();
+    await settle(400);
+    act(() => { endWalkthrough(); frame.openWindow('settings', {}); });
+    act(() => requestWalkthrough());
+    expect(frame.windows.every((item) => item.minimized)).toBe(true);
+    await settle(500);
+    expect(getWalkthrough()?.steps[0].id).toBe('welcome');
+    act(() => endWalkthrough());
   });
 
   it('Ctrl+Shift+` closes every window after one confirmation (2026-12-01)', async () => {

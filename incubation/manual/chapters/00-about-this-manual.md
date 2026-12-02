@@ -3,6 +3,7 @@ id: about-this-manual
 title: About this manual
 part: General
 order: 0
+partners: true
 summary: Who the manual is for, how it is organised, and the conventions it uses.
 ---
 

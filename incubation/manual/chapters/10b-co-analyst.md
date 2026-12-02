@@ -54,6 +54,15 @@ Below the conversation, one click sends a ready question:
 - **Summarize the graph**
 - **Guide me to analyze the graph**
 
+## Questions about Linkx
+
+Ask the co-analyst how to do something in Linkx, or what something means, and it answers from this manual. For example: *How do I restart a stream?*, *How long is the analyst note kept?* or *What does the stream dot colour mean?*
+
+- The answer is the manual's own text: the table entry, sentence or steps that match your question.
+- Under it, **Platform help** lists, one per line, the section the answer comes from and up to two others that may help. Click one to open Help at that section and read around it. Your open windows are minimized first, as [[Ctrl]]+[[`]] does, so Help has the workspace to itself; [[Ctrl]]+[[`]] brings them back.
+
+When the manual has nothing that matches, the co-analyst answers as usual.
+
 ## The conversation
 
 | Control | What it does |
@@ -86,6 +95,8 @@ A longer text is cut to 100 words, and a notice says **Word Limit Reached**.
 | An answer does not fit what you see | The co-analyst guides; the graph is the record. | Check the entities in the Graph window, and ask again with more detail. |
 
 ## Related
+
+- [The workspace](#workspace): Help, where the source links take you.
 
 - [The Graph window](#graph)
 - [Alerts, pinned evidence and groups](#graph-cards)

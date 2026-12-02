@@ -146,6 +146,8 @@ export const readChapters = (texts) => texts
       part: PARTS.includes(meta.part) ? meta.part : 'Appendix',
       order: Number(meta.order) || 0,
       summary: String(meta.summary || '').trim(),
+      // `partners: true`: Help shows the institutions' logos above the title.
+      partners: String(meta.partners || '').trim() === 'true',
       blocks,
       text: blocks.map((block) => (block.spans ? spansText(block.spans) : block.items ? block.items.map(spansText).join(' ') : block.alt || '')).join(' '),
     };

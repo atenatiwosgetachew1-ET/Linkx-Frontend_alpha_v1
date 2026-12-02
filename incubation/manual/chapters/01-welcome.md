@@ -22,7 +22,7 @@ A colleague's screen may therefore show more or fewer windows and buttons than y
 
 ## Signing in
 
-![The sign-in screen](images/welcome-sign-in.png "Sign in with your own account")
+![The sign-in screen](images/welcome-sign-in.png "Sign in with your own account; at the foot, the logos of the National Bank of Ethiopia, INSA, CTMS and Linkx")
 
 To sign in:
 
@@ -73,6 +73,19 @@ What you may do with the evidence then follows your own access. A link made for 
 | **Notices** | Bottom right | Short messages from the workspace; some carry a button, such as **View task** |
 
 The windows you open (Source, Graph, Reports and the others) sit over the central panel. [The workspace](#workspace) describes every area in detail.
+
+## The guided tour
+
+The first time you sign in on a computer, a short guided tour starts once the workspace is ready (and after the question about restoring your last workspace, if there is one). Each step dims the screen except one part, and a card beside it says what it is.
+
+![The guided tour](images/welcome-tour.png "Each step lights one part of the workspace, with a card beside it")
+
+- **Start**, **Next** and **Back** move through it, as do the arrow keys. **Skip tour** or [[Esc]] leaves it at any time; the last step's **Finish** ends it.
+- **Learn more** opens Help at the section about that part, and ends the tour.
+- The steps follow your access: you see only the parts your account can use, so a view-only account has a shorter tour.
+- Take it again at any time with **Take the tour** at the foot of Help, beside **Close**. Your windows are minimized while it runs; [[Ctrl]]+[[`]] brings them back.
+
+The tour shows once per user on each computer; nothing else about it is kept.
 
 ## Troubleshooting
 

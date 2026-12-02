@@ -1,10 +1,16 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
+import { AuthContext } from '../../auth/authContext.js';
 
 import { SettingsPopup } from '../../features/settings/components/SettingsPage.jsx';
 import StrokeIcon from '../../shared/icons/StrokeIcon.jsx';
 import MarkdownView from '../../shared/markdown/MarkdownView.jsx';
 import { PARTS } from '../../shared/markdown/markdown.js';
 import { FOOTER_ICONS } from '../lib/footerDocuments.js';
+import { requestWalkthrough } from '../lib/walkthrough.js';
+import { downloadManual } from '../lib/manualDownload.js';
+import { PARTNERS, partnerLogo } from '../../shared/brand/partners.js';
+import { useNotifications } from '../../shared/notifications/useNotifications.js';
 import { HELP_CHAPTERS, HELP_PULL, helpImageSrc } from '../lib/helpChapters.js';
 
 // The in-app Help (owner, 2026-12-01): the manual's own chapters, one source
@@ -26,8 +32,23 @@ const PART_ICONS = {
 const LINE_PX = 16;
 const wheelPixels = (event) => (event.deltaMode === 1 ? event.deltaY * LINE_PX : event.deltaMode === 2 ? event.deltaY * 400 : event.deltaY);
 
-export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId = '' }) {
+// startSection: a heading in the start chapter to scroll to (Open in Help).
+export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId = '', startSection = '' }) {
   const [query, setQuery] = useState('');
+  // Download manual: built here for the signed-in user (manualDownload.js).
+  const auth = useContext(AuthContext);
+  const { notify } = useNotifications();
+  const [preparing, setPreparing] = useState(false);
+  const download = async () => {
+    setPreparing(true);
+    try {
+      await downloadManual({ who: auth?.user?.display_name || auth?.user?.username || '' });
+    } catch {
+      notify({ title: 'Manual not downloaded', message: 'The manual could not be prepared. Try again.', level: 'error', source: 'Help' });
+    } finally {
+      setPreparing(false);
+    }
+  };
   const [currentId, setCurrentId] = useState(() => (chapters.some((item) => item.id === startId) ? startId : chapters[0]?.id || ''));
   const bodyRef = useRef(null);
   // The topic area appears once the popup is placed: listen from then on.
@@ -60,6 +81,13 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
     // Keep the chosen topic in sight in the list.
     body.closest('.help_popup')?.querySelector('.help_part button.is-current')?.scrollIntoView?.({ block: 'nearest' });
   }, [currentId]);
+
+  // Opened at a section (the co-analyst's Open in Help): scroll to its heading.
+  useEffect(() => {
+    if (!bodyNode || !startSection) return;
+    const target = [...bodyNode.querySelectorAll('h3, h4, h5')].find((node) => node.textContent.trim() === startSection.trim());
+    if (target) bodyNode.scrollTop = Math.max(0, target.offsetTop - bodyNode.offsetTop - 12);
+  }, [bodyNode, startSection]);
 
   // At an edge: { way: 'next' | 'previous', amount 0..1 }; amount 0 says the
   // edge is reached and a second scroll will go on.
@@ -185,7 +213,15 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
       hostSelector=".workspace_home"
       backdropClassName="footer_document_backdrop"
       onClose={onClose}
-      footer={<button type="button" className="graph_customize_button is-primary" onClick={onClose}>Close</button>}
+      footer={(
+        <>
+          {/* The guided tour from Help too (owner, 2026-12-02): Help closes,
+              then the tour starts with the windows out of its way. */}
+          <button type="button" className="graph_customize_button" onClick={onClose}>Close</button>
+          <button type="button" className="graph_customize_button" disabled={preparing} onClick={download}>{preparing ? 'Preparing…' : 'Download manual'}</button>
+          <button type="button" className="graph_customize_button is-primary" onClick={() => { onClose(); requestWalkthrough(); }}>Take the tour</button>
+        </>
+      )}
     >
       <div className="help_popup">
         <nav className="help_topics" aria-label="Help topics">
@@ -225,6 +261,17 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
         <article ref={placeBody} className="help_chapter" aria-label={current?.title || 'Help'}>
           {current ? (
             <>
+              {/* The institutions behind Linkx, above the title (owner, 2026-12-02). */}
+              {current.partners ? (
+                <div className="help_chapter_partners">
+                  {PARTNERS.map((partner) => {
+                    const logo = partnerLogo(partner, 'mark');
+                    return logo.letters
+                      ? <span key={partner.id} className={`help_chapter_partner is-letters is-${partner.id} linkx_tooltip_anchor`} role="img" aria-label={partner.description} data-tooltip={partner.description} data-tooltip-placement="bottom">{logo.letters}</span>
+                      : <img key={partner.id} className={`help_chapter_partner is-${partner.id} linkx_tooltip_anchor`} src={logo.src} alt={partner.description} data-tooltip={partner.description} data-tooltip-placement="bottom" />;
+                  })}
+                </div>
+              ) : null}
               <h3>{current.title}</h3>
               {current.summary ? <p className="help_summary">{current.summary}</p> : null}
               <MarkdownView blocks={current.blocks} imageSrc={helpImageSrc} onLink={(id) => (chapters.some((item) => item.id === id) ? open(id) : null)} />

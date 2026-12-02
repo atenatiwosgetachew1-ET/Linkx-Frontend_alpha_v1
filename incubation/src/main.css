@@ -270,6 +270,43 @@ body{
 	margin: 0;
 }
 
+/* The institutions behind Linkx (owner, 2026-12-01): their logos, side by
+   side, above the copyright. */
+.linkx_login_partners {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 22px;
+	margin-bottom: 10px;
+}
+
+.linkx_login_partner {
+	display: block;
+	width: auto;
+	height: 48px;
+}
+
+.linkx_login_partner.is-nbe {
+	height: 40px;
+}
+
+.linkx_login_partner.is-linkx {
+	height: 34px;
+	border-radius: 50%;
+}
+
+/* CTMS: its letters as a wordmark. */
+.linkx_login_partner.is-letters {
+	display: grid;
+	place-items: center;
+	height: auto;
+	color: #d9bd8c;
+	font-size: 20px;
+	font-weight: 800;
+	letter-spacing: 0.12em;
+	line-height: 1;
+}
+
 /* Incubation-only content inside the original login panel */
 .incubation_login_body {
 	display: grid;
@@ -3170,6 +3207,44 @@ body{
 	text-align: left;
 }
 
+/* Small logos of the institutions behind Linkx, before the copyright. */
+.workspace_home_footer_credit {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+}
+
+.workspace_home_footer_partner {
+	display: block;
+	width: 18px;
+	height: 18px;
+	object-fit: contain;
+}
+
+/* The Linkx mark with a round border, as on the lock screen (2026-12-02). */
+.workspace_home_footer_partner.is-linkx,
+.help_chapter_partner.is-linkx {
+	box-sizing: border-box;
+	padding: 0;
+	border: 1px solid color-mix(in srgb, var(--accent-strong) 70%, transparent);
+	border-radius: 50%;
+}
+
+.workspace_home_footer_partner.is-letters {
+	width: auto;
+	height: auto;
+	color: #131e2a;
+	font-size: 9.5px;
+	font-weight: 800;
+	letter-spacing: 0.1em;
+	line-height: 1;
+}
+
+.workspace_home_footer_credit > span:not(.workspace_home_footer_partner) {
+	margin-left: 2px;
+}
+
 .workspace_home_footer nav {
 	display: flex;
 	align-items: center;
@@ -4304,6 +4379,75 @@ body{
 	align-items: center;
 	justify-content: flex-end;
 	gap: 6px;
+}
+
+/* An answer from the manual (the co-analyst, 2026-12-01), in one bubble:
+   the text as written, a divider, where it comes from, and the links. */
+.workspace_chat_manual_text {
+	margin: 0;
+	white-space: pre-line;
+}
+
+.workspace_chat_manual {
+	display: grid;
+	gap: 1px;
+	margin-top: 6px;
+	padding-top: 5px;
+	line-height: 1.35;
+	/* The separating line (Theme Studio ▸ Co-analyst ▸ Platform help). */
+	border-top: var(--right-chat-help-divider-width, 1px) var(--right-chat-help-divider-style, solid) var(--right-chat-help-divider-color, rgba(174, 135, 79, 0.25));
+	font-size: 10.5px;
+}
+
+/* The block's title, over Source and Also. */
+.workspace_chat_manual_title {
+	margin-bottom: 1px;
+	font-size: 9px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--right-chat-help-title-color, #ae874f);
+}
+
+/* The sections, one per line, a bullet to the left. */
+.workspace_chat_manual_list {
+	display: grid;
+	gap: 1px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.workspace_chat_manual_list li {
+	display: flex;
+	align-items: baseline;
+	gap: 5px;
+}
+
+.workspace_chat_manual_list li::before {
+	content: '•';
+	flex: none;
+	color: var(--right-chat-help-bullet-color, #8896a6);
+}
+
+/* The section links: plain links. */
+.workspace_chat_manual_link {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--right-chat-help-link-color, #ae874f);
+	font: inherit;
+	text-align: left;
+	/* Underlined only under the pointer (or keyboard focus). */
+	text-decoration: none;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+
+.workspace_chat_manual_link:hover,
+.workspace_chat_manual_link:focus-visible {
+	color: var(--right-chat-help-link-hover-color, #7f5523);
+	text-decoration: underline;
 }
 
 .workspace_chat_bubble_text {
@@ -12631,6 +12775,43 @@ html[data-glass="on"] .linkx_tooltip {
 }
 
 /* A chapter's Linkx logo (`logo: true`), at the top right (owner, 2026-12-01). */
+/* The institutions' logos above a chapter's title (`partners: true`). */
+.help_chapter_partners {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 14px;
+	margin-bottom: 12px;
+	/* A subtle line between the logos and the title, fading out to the right. */
+	padding-bottom: 12px;
+	border-bottom: 1px solid transparent;
+	border-image: linear-gradient(to right, var(--settings-popup-line, #dce4ee) 0%, transparent 80%) 1;
+}
+
+.help_chapter_partner {
+	display: block;
+	width: 42px;
+	height: 42px;
+	object-fit: contain;
+	/* Quiet until pointed at (owner, 2026-12-02). */
+	opacity: 0.7;
+	transition: opacity 160ms ease;
+}
+
+.help_chapter_partner:hover {
+	opacity: 1;
+}
+
+.help_chapter_partner.is-letters {
+	width: auto;
+	height: auto;
+	color: var(--settings-popup-text, #131e2a);
+	font-size: 18px;
+	font-weight: 800;
+	letter-spacing: 0.1em;
+	line-height: 1;
+}
+
 .help_chapter > h3 {
 	margin: 0;
 	font-size: 17px;
@@ -12838,5 +13019,163 @@ html[data-glass="on"] .linkx_tooltip {
 		max-height: 30vh;
 		border-right: 0;
 		border-bottom: 1px solid var(--settings-popup-line, var(--panel-border));
+	}
+}
+
+/* The guided tour (workspace/components/Walkthrough.jsx, owner 2026-12-01):
+   the page dimmed but for one part, ringed, and a card beside it. */
+.walkthrough {
+	position: fixed;
+	inset: 0;
+	/* Above notices (10000), so they dim with the page; below the lock
+	   screen and confirmation dialogs (99999). */
+	z-index: 10500;
+}
+
+.walkthrough_veil {
+	position: absolute;
+	inset: 0;
+}
+
+.walkthrough_veil.is-dim {
+	background: var(--walkthrough-veil, rgba(19, 30, 42, 0.55));
+}
+
+.walkthrough_spot {
+	position: absolute;
+	border-radius: 6px;
+	box-shadow:
+		0 0 0 2px var(--walkthrough-spot-ring, #ae874f),
+		0 0 0 9999px var(--walkthrough-veil, rgba(19, 30, 42, 0.55));
+	pointer-events: none;
+	transition: left 220ms ease, top 220ms ease, width 220ms ease, height 220ms ease;
+}
+
+.walkthrough_card {
+	position: absolute;
+	display: grid;
+	gap: 8px;
+	box-sizing: border-box;
+	max-width: calc(100vw - 28px);
+	padding: 14px 16px 12px;
+	border: 1px solid var(--walkthrough-card-border, rgba(174, 135, 79, 0.35));
+	border-radius: 4px;
+	background: var(--walkthrough-card-bg, #ffffff);
+	color: var(--walkthrough-card-text, #131e2a);
+	box-shadow: 0 18px 40px rgba(19, 30, 42, 0.28);
+	transition: left 220ms ease, top 220ms ease;
+	outline: none;
+}
+
+.walkthrough_card:focus-visible {
+	box-shadow: 0 0 0 2px var(--walkthrough-accent, #ae874f), 0 18px 40px rgba(19, 30, 42, 0.28);
+}
+
+.walkthrough_head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-size: 10.5px;
+	color: var(--walkthrough-card-muted, #7a7a7a);
+}
+
+.walkthrough_count {
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+.walkthrough_skip,
+.walkthrough_link {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	cursor: pointer;
+}
+
+.walkthrough_skip {
+	color: var(--walkthrough-card-muted, #7a7a7a);
+}
+
+.walkthrough_skip:hover,
+.walkthrough_link:hover {
+	text-decoration: underline;
+}
+
+.walkthrough_card h4 {
+	margin: 0;
+	font-size: 15px;
+}
+
+.walkthrough_card p {
+	margin: 0;
+	font-size: 12.5px;
+	line-height: 1.5;
+}
+
+.walkthrough_progress {
+	display: flex;
+	gap: 4px;
+}
+
+.walkthrough_progress span {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--walkthrough-accent, #ae874f) 22%, transparent);
+}
+
+.walkthrough_progress span.is-done {
+	background: color-mix(in srgb, var(--walkthrough-accent, #ae874f) 55%, transparent);
+}
+
+.walkthrough_progress span.is-on {
+	width: 16px;
+	border-radius: 3px;
+	background: var(--walkthrough-accent, #ae874f);
+}
+
+.walkthrough_actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	margin-top: 2px;
+}
+
+.walkthrough_link {
+	color: var(--walkthrough-accent, #ae874f);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.walkthrough_nav {
+	display: flex;
+	gap: 6px;
+}
+
+.walkthrough_button {
+	padding: 5px 12px;
+	border: 1px solid var(--walkthrough-button-secondary-border, #dce4ee);
+	border-radius: 3px;
+	background: transparent;
+	color: var(--walkthrough-card-text, #131e2a);
+	font: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.walkthrough_button.is-primary {
+	border-color: var(--walkthrough-button-bg, #131e2a);
+	background: var(--walkthrough-button-bg, #131e2a);
+	color: var(--walkthrough-button-text, #ffffff);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.walkthrough_spot,
+	.walkthrough_card {
+		transition: none;
 	}
 }

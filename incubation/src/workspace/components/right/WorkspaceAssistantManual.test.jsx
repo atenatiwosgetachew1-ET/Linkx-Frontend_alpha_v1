@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+
+vi.mock('../../lib/helpSearch.js', () => ({
+  answerFromManual: (question) => (/restart/i.test(question)
+    ? { chapterId: 'source-window', chapterTitle: 'The Source window', heading: 'Step 4: run it', text: 'Restart: Runs a terminated stream again.', more: [{ chapterId: 'tasks', chapterTitle: 'Tasks', heading: 'A task' }] }
+    : null),
+}));
+
+import WorkspaceAssistantTab from './WorkspaceAssistantTab.jsx';
+import { NotificationProvider } from '../../../shared/notifications/NotificationContext.jsx';
+import { subscribeHelpRequests } from '../../state/helpRequests.js';
+
+globalThis.ResizeObserver ||= class { observe() {} unobserve() {} disconnect() {} };
+Element.prototype.scrollIntoView ||= () => {};
+afterEach(cleanup);
+
+const ask = (text) => {
+  const box = screen.getByPlaceholderText(/Message assistant/);
+  fireEvent.change(box, { target: { value: text } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  act(() => { vi.advanceTimersByTime(1500); });
+};
+
+describe('the co-analyst and the manual (owner, 2026-12-01)', () => {
+  it('a question about Linkx: the manual’s answer, where it says so, and Open in Help at that section', () => {
+    vi.useFakeTimers();
+    try {
+      render(<NotificationProvider><WorkspaceAssistantTab displayName="Ana" /></NotificationProvider>);
+      const asked = [];
+      const off = subscribeHelpRequests((chapterId, heading) => asked.push([chapterId, heading]));
+      ask('How do I restart a stream?');
+      const source = screen.getByLabelText('From the manual');
+      expect(source).toHaveTextContent('Platform helpThe Source window ▸ Step 4: run it');
+      // One list: the source first, then the related sections.
+      expect(within(source).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['The Source window ▸ Step 4: run it', 'Tasks ▸ A task']);
+      // All in the bot's bubble.
+      expect(source.closest('.workspace_chat_bubble_text')).toHaveTextContent('Restart: Runs a terminated stream again.');
+      expect(screen.getByText('Restart: Runs a terminated stream again.')).toBeInTheDocument();
+      fireEvent.click(within(source).getByRole('button', { name: 'The Source window ▸ Step 4: run it' }));
+      expect(within(source).queryByRole('button', { name: 'Open in Help' })).not.toBeInTheDocument();
+      fireEvent.click(within(source).getByRole('button', { name: 'Tasks ▸ A task' }));
+      expect(asked).toEqual([['source-window', 'Step 4: run it'], ['tasks', 'A task']]);
+      off();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('anything else: as before, without a manual source', () => {
+    vi.useFakeTimers();
+    try {
+      render(<NotificationProvider><WorkspaceAssistantTab displayName="Ana" /></NotificationProvider>);
+      ask('What is the weather?');
+      expect(screen.queryByLabelText('From the manual')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

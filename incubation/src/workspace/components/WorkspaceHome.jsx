@@ -15,6 +15,8 @@ import { getStreamLogLines, getStreamRowTally, subscribeStreamLog } from '../../
 import { uploadAcceptValue } from '../../features/source/lib/sourceModel.js';
 import SystemDashboard from './SystemDashboard.jsx';
 import FooterDocumentPopup from './FooterDocumentPopup.jsx';
+import { subscribeHelpRequests } from '../state/helpRequests.js';
+import { COPYRIGHT, PARTNERS, partnerLogo } from '../../shared/brand/partners.js';
 
 // The quick analysis panel (B-35; analyst decision 2026-11-24): a real, short
 // run on the formal pipeline with the Service's limits (quick/lib/quickRun.js);
@@ -139,6 +141,14 @@ function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenT
   const [isDragOver, setIsDragOver] = useState(false);
   // The footer link's document open in a popup ('' when none).
   const [footerDocument, setFooterDocument] = useState('');
+  // Help asked for at a topic from elsewhere (the co-analyst's Open in Help).
+  const [helpTopic, setHelpTopic] = useState('');
+  const [helpSection, setHelpSection] = useState('');
+  useEffect(() => subscribeHelpRequests((chapterId, heading) => {
+    setHelpTopic(chapterId);
+    setHelpSection(heading);
+    setFooterDocument('help');
+  }), []);
   // Session configuration: folded to one line until opened (owner, 2026-11-30).
   const [configsOpen, setConfigsOpen] = useState(false);
   const [uploadedFiles, setUploadedFiles] = useState([]);
@@ -796,7 +806,15 @@ function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenT
 
       {/* Static Footer (Anchored statically at default central bottom position) */}
       <footer className="workspace_home_footer" aria-label="Workspace footer">
-        <p>© 2026 Linkx. All rights reserved. Authorized use only.</p>
+        <p className="workspace_home_footer_credit">
+          {PARTNERS.map((partner) => {
+            const logo = partnerLogo(partner, 'mark');
+            return logo.letters
+              ? <span key={partner.id} className={`workspace_home_footer_partner is-letters is-${partner.id}`} role="img" aria-label={partner.name} title={partner.name}>{logo.letters}</span>
+              : <img key={partner.id} className={`workspace_home_footer_partner is-${partner.id}`} src={logo.src} alt={partner.name} title={partner.name} />;
+          })}
+          <span>{COPYRIGHT}</span>
+        </p>
         <button
           type="button"
           className={`workspace_home_footer_round_btn linkx_tooltip_anchor${isScrolledToSecondary ? ' is-active-up' : ''}`}
@@ -808,11 +826,11 @@ function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenT
         </button>
         <nav aria-label="Footer links">
           {footerLinks.map((link) => (
-            <button type="button" key={link.label} aria-haspopup={link.id ? 'dialog' : undefined} onClick={link.id ? () => setFooterDocument(link.id) : undefined}>{link.label}</button>
+            <button type="button" key={link.label} aria-haspopup={link.id ? 'dialog' : undefined} onClick={link.id ? () => { setHelpTopic(''); setHelpSection(''); setFooterDocument(link.id); } : undefined}>{link.label}</button>
           ))}
         </nav>
       </footer>
-      {footerDocument ? <FooterDocumentPopup id={footerDocument} onClose={() => setFooterDocument('')} /> : null}
+      {footerDocument ? <FooterDocumentPopup id={footerDocument} helpTopic={helpTopic} helpSection={helpSection} onClose={() => setFooterDocument('')} /> : null}
     </div>
   );
 }

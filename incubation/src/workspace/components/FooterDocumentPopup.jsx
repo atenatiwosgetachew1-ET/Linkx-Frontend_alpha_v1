@@ -7,9 +7,10 @@ import HelpPopup from './HelpPopup.jsx';
 
 // A footer link's document (Privacy Policy, …) in the popup the windows use,
 // over the central panel (owner, 2026-12-01). Esc, × or the backdrop close it.
-export default function FooterDocumentPopup({ id, onClose }) {
+// helpTopic: the Help chapter to open at (the co-analyst's Open in Help).
+export default function FooterDocumentPopup({ id, helpTopic = '', helpSection = '', onClose }) {
   // Help is the manual's chapters, with topics and a search (HelpPopup).
-  if (id === 'help') return <HelpPopup onClose={onClose} />;
+  if (id === 'help') return <HelpPopup key={`${helpTopic}|${helpSection}`} startId={helpTopic} startSection={helpSection} onClose={onClose} />;
   const document = FOOTER_DOCUMENTS[id];
   if (!document) return null;
   return (

@@ -308,6 +308,9 @@ const failures = [];
 for (const shot of chosen) {
   const context = await browser.newContext({ viewport: shot.viewport || VIEWPORT, deviceScaleFactor: 1, reducedMotion: 'reduce' });
   const page = await context.newPage();
+  // Every shot is a fresh browser, so a first arrival: the guided tour would
+  // cover it. Kept away, unless a shot shows the tour itself.
+  if (!shot.tour) await page.addInitScript(() => { window.__LINKX_NO_TOUR__ = true; });
   // A shot that needs time to pass (the idle lock) runs on a clock it moves.
   if (shot.clock) await page.clock.install();
   const unanswered = new Set();

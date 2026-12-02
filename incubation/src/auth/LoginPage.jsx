@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useBackgroundAnimations } from "../utils/backgroundAnimations.js";
+import { COPYRIGHT, PARTNERS, partnerLogo } from "../shared/brand/partners.js";
 import {
   compactValidationErrors,
   sanitizeIdentifier,
@@ -165,7 +166,16 @@ export default function LoginPage({ onLogin, ssoError = "", isSsoAuthenticating 
       </section>
       </div>
       <footer className="linkx_login_footer" aria-label="Login footer">
-        <p>© 2026 Linkx. All rights reserved. Authorized use only. Unauthorized access is prohibited and may be monitored.</p>
+        {/* The institutions behind Linkx: their logos carry their names. */}
+        <div className="linkx_login_partners">
+          {PARTNERS.map((partner) => {
+            const logo = partnerLogo(partner, "wide");
+            return logo.letters
+              ? <span key={partner.id} className={`linkx_login_partner is-letters is-${partner.id}`} role="img" aria-label={partner.name} title={partner.name}>{logo.letters}</span>
+              : <img key={partner.id} className={`linkx_login_partner is-${partner.id}`} src={logo.src} alt={partner.name} title={partner.name} />;
+          })}
+        </div>
+        <p>{COPYRIGHT} Unauthorized access is prohibited and may be monitored.</p>
       </footer>
     </main>
   );

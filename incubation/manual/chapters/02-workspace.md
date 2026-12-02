@@ -154,7 +154,7 @@ Questions that need an answer, such as "Close all 2 windows?", open as a dialog 
 
 ## The footer
 
-The footer at the bottom of the central panel carries the copyright line and four links:
+The footer at the bottom of the central panel carries the logos of the National Bank of Ethiopia, INSA (which developed Linkx), the Central Transaction Monitoring System (CTMS) that Linkx is part of, and Linkx itself; then the copyright line and four links:
 
 | Link | Opens |
 | --- | --- |
@@ -176,7 +176,9 @@ To find a topic in Help:
 1. Choose **Help** in the footer.
 2. Type a word in **Search the help**. The list keeps only the chapters that contain every word you typed.
 3. Choose a chapter in the list. It opens on the right; links in it open other chapters in the same popup.
-4. Choose **Close** when you are done.
+4. Choose **Close** when you are done. **Take the tour**, after it, closes Help and starts the [guided tour](#welcome).
+
+**Download manual** saves this whole manual as a PDF, with its pictures, prepared for you: every page carries your name and the date, under a CONFIDENTIAL watermark. It is for your own use; do not pass it outside your organisation.
 
 To read on to the next topic, just keep scrolling. At the end of a topic, a bar appears, saying **End of this topic. Keep scrolling for** and the next topic's name. Scrolling on fills it; when it is full, the next topic opens at its top. A fast scroll stops at the end for a moment first, so you never skip past a topic by accident. If you stop, the bar drains back.
 

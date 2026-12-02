@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Masthead, PageHero, Pill } from '../../../features/settings/components/SettingsPage.jsx';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
+import { answerFromManual } from '../../lib/helpSearch.js';
+import { requestHelpTopic } from '../../state/helpRequests.js';
 
 const defaultMessages = [
   {
@@ -352,11 +354,15 @@ export default function WorkspaceAssistantTab({ displayName, logoSrc, initialMes
       clearTimeout(responseTimerRef.current);
     }
 
+    // A question about Linkx is answered from the manual, with where it
+    // says so (owner, 2026-12-01); anything else as before.
+    const fromManual = answerFromManual(userMsgText);
     responseTimerRef.current = setTimeout(() => {
       const aiMsg = {
         id: `msg-ai-${Date.now()}`,
         sender: 'assistant',
-        text: `Received request: "${userMsgText}". Workspace telemetry parameters updated cleanly.`,
+        text: fromManual ? fromManual.text : `Received request: "${userMsgText}". Workspace telemetry parameters updated cleanly.`,
+        help: fromManual ? { chapterId: fromManual.chapterId, chapterTitle: fromManual.chapterTitle, heading: fromManual.heading, more: fromManual.more } : null,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
       setChatMessages((prev) => [...prev, aiMsg]);
@@ -467,7 +473,27 @@ export default function WorkspaceAssistantTab({ displayName, logoSrc, initialMes
                 )}
               </div>
               <div className="workspace_chat_bubble_content">
-                <p className="workspace_chat_bubble_text">{msg.text}</p>
+                {msg.help ? (
+                  // An answer from the manual: the text, then where it comes
+                  // from and the ways into Help, all in the one bubble.
+                  <div className="workspace_chat_bubble_text is-from-manual">
+                    <p className="workspace_chat_manual_text">{msg.text}</p>
+                    <div className="workspace_chat_manual" aria-label="From the manual">
+                      <span className="workspace_chat_manual_title">Platform help</span>
+                      {/* The section the answer comes from, then the related
+                          ones; each opens Help there. */}
+                      <ul className="workspace_chat_manual_list">
+                        {[msg.help, ...(msg.help.more || [])].map((item) => (
+                          <li key={`${item.chapterId}-${item.heading}`}>
+                            <button type="button" className="workspace_chat_manual_link" title="Open in Help" onClick={() => requestHelpTopic(item.chapterId, item.heading)}>
+                              {item.heading ? `${item.chapterTitle} ▸ ${item.heading}` : item.chapterTitle}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                ) : <p className="workspace_chat_bubble_text">{msg.text}</p>}
                 <div className="workspace_chat_bubble_footer">
                   <span className="workspace_chat_bubble_time">{msg.timestamp}</span>
                   {/* Action Toolbar placed directly under bubble */}
