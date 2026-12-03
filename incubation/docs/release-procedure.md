@@ -21,6 +21,10 @@ Note the commit and the date with the build (for example in a `RELEASE` text fil
 
 ## 3. Release
 
+**Since 2026-12-03:** served from `/var/www/linkx-frontend/linkx/` at `https://172.27.23.21/linkx/` (`.env.production` sets `VITE_BASE_PATH=/linkx/`). Release: rename `linkx/` to `linkx-prev-<date>/`, copy `incubation/dist/` to `linkx/`, `sudo chown -R www-data:www-data linkx`. The root scripts (`deploy.sh`, `release_manager.sh`) build the old app and must not be run. Web-server settings and how to go back: `cutover-plan-2026-12-03.md` §0.
+
+
+
 *To confirm with the owner:* the host and folder the built files are served from, the address path (the build assumes `/`), and who copies them.
 
 1. Keep the folder being replaced, renamed with its date (`dist-2026-12-03`). This is what going back uses.

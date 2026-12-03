@@ -25,13 +25,21 @@ const stripGraphBench = (enabled) => ({
   },
 });
 
+const basePath = (value) => {
+  const path = String(value || "/").trim().replace(/^\/*/, "/").replace(/\/*$/, "/");
+  return path === "//" ? "/" : path;
+};
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const apiTarget = String(env.VITE_API_URL || "").trim();
 
   return {
     plugins: [react(), stripGraphBench(env.VITE_GRAPH_BENCH === "true")],
-    base: "/",
+    // The path the app is served under: "/" in development, "/linkx/" on
+    // the production host (owner, 2026-12-03), where "/" belongs to the
+    // Service. Set by VITE_BASE_PATH in .env.production.
+    base: basePath(env.VITE_BASE_PATH),
     // Unit tests (Vitest): pure model/service modules, Node environment.
     test: {
       environment: "node",

@@ -4,7 +4,7 @@ import ConfirmTitle from '../shared/components/ConfirmTitle.jsx';
 import SlideToUnlock from './SlideToUnlock.jsx';
 
 const workspaceBackgroundVideo = import.meta.env.BASE_URL + 'site_videos/background.mp4';
-const fallbackWorkspaceBackgroundVideo = '/site_videos/background.mp4';
+const fallbackWorkspaceBackgroundVideo = `${import.meta.env.BASE_URL}site_videos/background.mp4`;
 const workspaceBackgroundImage = import.meta.env.BASE_URL + 'site_images/Linkx_background_basic.webp';
 
 export default function WorkspaceLockOverlay({

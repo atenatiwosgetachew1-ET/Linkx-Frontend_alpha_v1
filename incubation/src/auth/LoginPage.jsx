@@ -13,9 +13,9 @@ const loginBackgroundVideo = import.meta.env.BASE_URL + "site_videos/background.
 // A WebM copy, when there is one, plays in every browser (some cannot play the
 // MP4's H.264): offered first; a missing file just falls through to the MP4.
 const loginBackgroundWebm = import.meta.env.BASE_URL + "site_videos/background.webm";
-const fallbackLoginBackgroundVideo = "/site_videos/background.mp4";
+const fallbackLoginBackgroundVideo = `${import.meta.env.BASE_URL}site_videos/background.mp4`;
 const loginBackgroundImage = import.meta.env.BASE_URL + "site_images/Linkx_background_basic.webp";
-const fallbackLoginBackgroundImage = "/site_images/Linkx_background_basic.webp";
+const fallbackLoginBackgroundImage = `${import.meta.env.BASE_URL}site_images/Linkx_background_basic.webp`;
 const loginLogo = import.meta.env.BASE_URL + "site_images/Linkx square Icon (256x256).png";
 const genericLoginError = "Unable to sign in at this time. Please try again later.";
 
