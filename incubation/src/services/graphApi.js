@@ -131,11 +131,17 @@ const abortError = () => {
 };
 
 const wait = (ms, signal) => new Promise((resolve, reject) => {
-  const timer = setTimeout(resolve, ms);
-  signal?.addEventListener('abort', () => {
+  // The listener is taken off when the wait ends, so a long poll does not
+  // leave one per tick on the signal.
+  const onAbort = () => {
     clearTimeout(timer);
     reject(abortError());
-  }, { once: true });
+  };
+  const timer = setTimeout(() => {
+    signal?.removeEventListener('abort', onAbort);
+    resolve();
+  }, ms);
+  signal?.addEventListener('abort', onAbort, { once: true });
 });
 
 const failIfJobFailed = (data) => {

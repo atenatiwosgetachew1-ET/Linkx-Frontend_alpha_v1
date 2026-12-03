@@ -198,3 +198,15 @@ describe('a domain changed by an administrator (B-47)', () => {
     expect(session.setConfiguration).not.toHaveBeenCalled();
   });
 });
+
+// Quality audit F-004 (2026-12-03): behind the lock screen the workspace is
+// inert; unlocked, it is not.
+describe('SessionLifecycle: the workspace behind the lock', () => {
+  it('is inert while locked and usable when not', () => {
+    const { unmount } = render(<Harness />);
+    expect(screen.getByText('Menu sign out').closest('.workspace_lock_scope')).toHaveAttribute('inert');
+    unmount();
+    render(<Harness initiallyLocked={false} />);
+    expect(screen.getByText('Menu sign out').closest('.workspace_lock_scope')).not.toHaveAttribute('inert');
+  });
+});

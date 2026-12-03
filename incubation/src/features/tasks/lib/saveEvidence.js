@@ -5,6 +5,7 @@
 
 import { getServiceRefusalCode, getServiceRefusalMessage } from '../../../services/apiErrors.js';
 import { saveTaskEvidence } from '../../../services/tasksApi.js';
+import { isUnreadableAnswer } from '../../../services/listAnswer.js';
 import { getGraphClaim } from '../../reports/lib/reportModel.js';
 import { TASK_LIFECYCLES, TASK_STATUSES, updateTask } from './taskRegistry.js';
 
@@ -35,7 +36,7 @@ export const saveRunAsEvidence = async (apiFetch, task, values, { includeGraph }
     return {
       ok: false,
       offerWithoutGraph: getServiceRefusalCode(error) === 'graph_unavailable',
-      message: getServiceRefusalMessage(error) || (error?.status === 404 ? 'The Service does not know this task.' : 'The run could not be saved as evidence.'),
+      message: getServiceRefusalMessage(error) || (isUnreadableAnswer(error) ? error.message : '') || (error?.status === 404 ? 'The Service does not know this task.' : 'The run could not be saved as evidence.'),
     };
   }
 };

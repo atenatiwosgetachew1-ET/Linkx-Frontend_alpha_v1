@@ -5,7 +5,7 @@ import {
   linkServerTask, resetTasks, setServerTaskOwner,
 } from './taskRegistry.js';
 import { taskFlagVerdict } from './taskFlags.js';
-import { loadServerTasks } from './serverTasks.js';
+import { getServerTaskLoad, loadServerTasks } from './serverTasks.js';
 import { getServiceRefusalMessage } from '../../../services/apiErrors.js';
 
 afterEach(() => resetTasks());
@@ -63,5 +63,15 @@ describe('the Service’s tasks (H-2, H-7)', () => {
     expect(getServiceRefusalMessage({ data: { message: 'invalid_dataframe_filter', detail: "column 'X' does not exist in the dataframe" } })).toBe("column 'X' does not exist in the dataframe");
     expect(getServiceRefusalMessage({ data: { permission: 'analysis:run' } })).toMatch(/analysis:run/);
     expect(getServiceRefusalMessage({ data: { message: 'nope' } })).toBe('');
+  });
+});
+
+// Quality audit F-014 (2026-12-03): the Service's own count is kept, so a
+// list cut at its page can say so.
+describe('the task list keeps the Service’s count', () => {
+  it('fetched and total after a load', async () => {
+    const apiFetch = vi.fn().mockResolvedValue({ data: [{ task_id: 'cut-1', status: 'completed' }], count: 312 });
+    await loadServerTasks(apiFetch, { scope: 'mine' });
+    expect(getServerTaskLoad()).toMatchObject({ fetched: 1, total: 312 });
   });
 });

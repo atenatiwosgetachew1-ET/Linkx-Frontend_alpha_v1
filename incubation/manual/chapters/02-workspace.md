@@ -106,6 +106,8 @@ The system panel sums up what your windows hold, as cards you can read at a glan
 - When a section has more cards than fit, use the **Earlier cards** and **Later cards** arrows, or scroll sideways.
 - The arrow keys, [[Home]] and [[End]] move between the section tabs from the keyboard.
 
+> **Note:** The figures on the task and STR alert cards are counted from what the workspace has loaded: the newest 50 tasks and the newest 50 alerts. When the Service holds more, the card says so: *Counted from the latest 50 of 312 tasks.*
+
 > **Note:** The task charts show the Service's count of tasks ended each day, so every task of the week is counted. If the Service cannot be reached, they count the last 50 tasks the workspace holds and say so: "The app holds its last 50 tasks: earlier ones in these days are not counted."
 
 ## The right panel
@@ -207,6 +209,7 @@ Scrolling up works the same way from the top of a topic: the topic before opens 
 | **Team STR alerts** shows **Not loaded** | The team's alerts have not been read yet | Open Reports and choose **All alerts** |
 | **Users** or **xVigilance feed** shows **Could not be read** | The Service did not answer | Choose **Refresh system panel**; if it persists, check the Service |
 | **Offline** in the system panel or the Overview | The connection to the Service was lost | Wait for it to reconnect; reload the page if it does not |
+| "Linkx ran into a problem." with a **Reload** button | The app met an error it could not recover from | Choose **Reload**. You stay signed in; work that was not saved in a window is lost |
 
 ## Related
 

@@ -636,8 +636,9 @@ export const waitForStreamJob = async (apiFetch, pollPath, { signal, retryMs = 5
         if (lostAt !== null && Date.now() - lostAt > JOB_CONTACT_MS) throw error;
       }
       await new Promise((resolve) => {
-        const timer = setTimeout(resolve, retryMs);
-        signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+        const onAbort = () => { clearTimeout(timer); resolve(); };
+        const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, retryMs);
+        signal?.addEventListener('abort', onAbort, { once: true });
       });
       if (signal?.aborted) throw new DOMException('Job request was cancelled', 'AbortError');
     }

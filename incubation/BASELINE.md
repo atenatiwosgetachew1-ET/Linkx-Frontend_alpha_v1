@@ -1,5 +1,7 @@
 # Incubation Baseline
 
+> **Historical (2026-06-18).** This describes the first, empty shell the rebuild started from. It is kept as a record and does not describe the app today: see `README.md`.
+
 Date: 2026-06-18
 
 This is the frozen clean baseline for the Linkx frontend refactor incubation. The live production build in ../linkxDS2026 remains untouched.

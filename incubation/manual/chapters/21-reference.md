@@ -72,6 +72,31 @@ This appendix gathers in one place the limits Linkx applies and the privileges a
 | Linkx Vigilance refresh | Every 10 seconds | Settings ▸ Linkx Vigilance |
 | Custom icons | 100 KB an image, 200 icons a set, 20 sets, 3 MB in all | Libraries ▸ Icon sets |
 
+## How exported files are marked
+
+| Export | Where the marking is |
+| --- | --- |
+| PDFs (reports, lists, tables, summaries) and pictures | **CONFIDENTIAL** on the page itself |
+| Table CSV, the graph file, task and stream logs | In the file name, which ends `_CONFIDENTIAL` before its extension. The contents are left as plain data, so they open as before |
+| Text copied to the clipboard (**Copy JSON**, copied rows) | No marking: handle it as confidential |
+
+## What is recorded when you export
+
+Linkx keeps a record each time you take data out of it. The record says who exported, when, from which session and browser, what kind of export it was, and how many rows or pages it held. It does not hold the exported data itself.
+
+| Export | Recorded as |
+| --- | --- |
+| **Download report** (the Evidence Report or a graph report) | Evidence report |
+| Reports ▸ **Download list** | Reports list |
+| Reports ▸ **Copy JSON** | Copied payload |
+| Table ▸ export as CSV, or copy rows | Table rows |
+| Table ▸ print or download as PDF | Table PDF |
+| Graph ▸ export as JSON | Graph file |
+| A snap, a print or a PDF of a graph or of charts | Snap |
+| A task's or a stream's log download | Log |
+
+Report, list and table PDFs print **Export record** and the record's number in their footer or header, when the record was made in time. With that number an administrator can find who made a file. The export itself never waits for the record: if the record cannot be made, your file is still produced, without the number.
+
 ## Privileges
 
 Each access level gives a set of privileges, as the Service defines them. The table shows each privilege's key, how Linkx writes it in the Privileges popup, what it allows, and which levels hold it as delivered (V Viewer, A Analyst, M Manager, Ad Admin, S Superuser). An administrator can see the exact list of each level in Settings ▸ Users, beside each level.

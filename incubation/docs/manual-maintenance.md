@@ -41,7 +41,7 @@ This file is for every session that works on the frontend (`incubation/`).
 ## Rules that do not change
 
 - **Screenshots show invented demo data only, never real records.** Use `?demo`, `?demo=admin|manager|viewer|superuser`, `?demo=analyst&signin`.
-- Screenshots are taken docked, except the Windows chapter's floating ones (`floating: true`).
+- Screenshots are taken docked, except the Windows chapter's floating ones (`floating: true`), and at **double density** (since 2026-12-03): twice the pixels, same layout. `manual/images/sizes.json` records each one's display size, so Help, the web manual and the PDF show it at its normal size, only sharper. Keep that file; `MANUAL_SCALE=1` takes a shot at the old density (and drops it from the file).
 - Every shot runs with the guided tour kept away (`window.__LINKX_NO_TOUR__`), unless the shot shows the tour (`tour: true`).
 - The PDF carries the CONFIDENTIAL watermark and the marking "CONFIDENTIAL · For authorised users only · Do not distribute" (as the reports do). A copy downloaded from Help is built in the browser for the signed-in user and stamped "Prepared for *name* on *date*". The manual is never served as a public file.
 - The guided tour (`src/workspace/lib/walkthrough.js`) points at parts of the workspace by their labels: if a launcher button or a workspace part is renamed or moved, update its step too, and its Help section link.
@@ -53,8 +53,7 @@ Changes the manual must take when the work they depend on is done. Make them in 
 
 | Waits on | Amendment |
 | --- | --- |
-| **The Service's answer to B-61** (owner, 2026-12-03: images at double density) | Retake every shot at double density: `MANUAL_SCALE=2 npm run manual:shots`. `manual/images/sizes.json` records each image's display size, so they show at their normal size, only sharper. Raise the PDF's image limit in `scripts/manual-build.mjs` and `src/workspace/lib/manualDownload.js` (`JPEG_MAX_WIDTH` 1100 → about 1800, quality 0.8 → 0.85), rebuild, and check the PDF's size (about 6.4 MB today; expect 12–16 MB). Make double density the default in `scripts/manual-shots.mjs` once done. Trial image already at double density: `workspace-launcher`. |
-| **B-61** (one switch for external access; the Service to enforce it) | `17-configuration.md` ▸ System ▸ **Services**: add **External access**, with what it refuses (service accounts and external parties; signed-in users go on working), who may change it (`config:write` and `users:manage`), the reason asked, the banner while it is off, and the refusal message external callers get. Add a troubleshooting row for "External access is turned off." Retake `configuration-system` (scroll to the Services block, or a clipped shot of it). Add the banner to the chapter if it shows outside Configuration. Add a line to the PDF's revision history (`src/shared/manual/manualPdf.js`, the `Revision history` table) if the manual's version changes for it. |
+| *(none at the moment)* | |
 
 ## Planned: `npm run manual:check` (not built yet)
 

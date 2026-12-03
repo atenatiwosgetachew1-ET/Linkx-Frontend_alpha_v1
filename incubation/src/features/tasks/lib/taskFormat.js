@@ -1,3 +1,4 @@
+import { markedFileName } from '../../../shared/exportMarking.js';
 import { TASK_ORIGINS, TASK_STATUSES, taskRemark } from './taskRegistry.js';
 
 export const TASK_FILTERS = Object.freeze([
@@ -99,5 +100,5 @@ export const taskParameters = (task) => {
 export const taskLogFileName = (task) => {
   const stamp = formatDateTime(task.startedAt).replace(/[-: ]/g, '').slice(0, 14);
   const who = task.sourceSessionId || task.origin;
-  return `linkx-task-${String(who).replace(/[^\w.-]+/g, '_')}-${stamp}.log`;
+  return markedFileName(`linkx-task-${String(who).replace(/[^\w.-]+/g, '_')}-${stamp}.log`); // F-013
 };

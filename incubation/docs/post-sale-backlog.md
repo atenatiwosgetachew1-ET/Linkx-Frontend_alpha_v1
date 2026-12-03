@@ -49,6 +49,17 @@ The backend is ready (B-51, live 2026-12-02: `preferred_language` on `/auth/me`,
 
 **Today:** the Configuration ▸ System card **Automate across services** (`automation`), added for this idea, is hidden because nothing acts on it; its saved value is kept. **First step:** a design note with the Service on federation, then a backend request.
 
+## 8. Internal restructuring from the quality audit (owner's decision, 2026-12-03)
+
+Four findings of `quality-audit-plan-2026-12-02.md` §11, put off because none changes what an analyst sees and each is a large rewrite that could break windows that work today. Each needs a browser run-through of every window afterwards.
+
+| Finding | What it is | What the work involves |
+|---|---|---|
+| F-020 | One 1 MB stylesheet loads up front | Give each lazily loaded window its own stylesheet; keep the shell's and the tokens in the first one |
+| F-021 | Window bodies subscribe to the whole workspace state | Measure first; then subscribe each window to its own slice |
+| F-022 | Very large components (the Graph window body is about 2,900 lines) | Split by concern into hooks and smaller components, one window at a time, tests kept green at each step |
+| F-023 | Features import from each other; shared and services import from features in six places | Move what several features use into `shared`; add a lint rule for the boundary |
+
 ---
 
 ## Declined (not to be built)

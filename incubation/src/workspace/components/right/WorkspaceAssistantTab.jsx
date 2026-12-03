@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Masthead, PageHero, Pill } from '../../../features/settings/components/SettingsPage.jsx';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
-import { answerFromManual } from '../../lib/helpSearch.js';
 import { requestHelpTopic } from '../../state/helpRequests.js';
 
 const defaultMessages = [
@@ -356,8 +355,11 @@ export default function WorkspaceAssistantTab({ displayName, logoSrc, initialMes
 
     // A question about Linkx is answered from the manual, with where it
     // says so (owner, 2026-12-01); anything else as before.
-    const fromManual = answerFromManual(userMsgText);
-    responseTimerRef.current = setTimeout(() => {
+    // The manual is loaded when the first question is asked (F-018); if it
+    // cannot be, the answer is the plain one.
+    const manualAnswer = import('../../lib/helpSearch.js').then(({ answerFromManual }) => answerFromManual(userMsgText)).catch(() => null);
+    responseTimerRef.current = setTimeout(async () => {
+      const fromManual = await manualAnswer;
       const aiMsg = {
         id: `msg-ai-${Date.now()}`,
         sender: 'assistant',

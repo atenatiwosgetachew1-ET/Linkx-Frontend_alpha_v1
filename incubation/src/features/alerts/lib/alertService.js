@@ -10,6 +10,8 @@ const EVENTS = Object.freeze({
   updated: 'parent_alert_updated',
 });
 
+import { readListAnswer } from '../../../services/listAnswer.js';
+
 export function createLiveAlertService({ apiFetch, socket } = {}) {
   let listener = null;
   const handlers = [
@@ -42,7 +44,11 @@ export function createLiveAlertService({ apiFetch, socket } = {}) {
     // 403 alerts_read_all_required otherwise).
     async list({ assignee = 'me' } = {}) {
       const data = await apiFetch(`/api/v1/reports/parent?assignee=${assignee === 'all' ? 'all' : 'me'}&limit=50&offset=0`, { suppressForbiddenHandler: true });
-      return Array.isArray(data?.data) ? data.data : [];
+      // Only a list-shaped answer is a list (F-007).
+      // The rows carry the Service's own count as `total`, so a list cut at
+      // 50 can say so (F-014).
+      const { rows, count } = readListAnswer(data);
+      return Object.assign(rows, { total: count });
     },
     // POST /api/v1/reports/parent/:alert_id/analysis -> 202 { task, source_session_id, alert }
     startAnalysis: (alertId) => apiFetch(`/api/v1/reports/parent/${encodeURIComponent(alertId)}/analysis`, { method: 'POST' }),

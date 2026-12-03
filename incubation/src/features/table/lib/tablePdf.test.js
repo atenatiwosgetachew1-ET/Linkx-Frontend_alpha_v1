@@ -65,3 +65,42 @@ describe('table PDF columns (never squeezed)', () => {
     expect(pageText(doc, pages)).toContain('(Column 12) Tj');
   });
 });
+
+// The Reports list (quality audit F-012, 2026-12-03): a smaller table after
+// the main one, in the same frame, and the Service's export record.
+describe('table PDF: sections and the export record', () => {
+  it('draws a titled section after the table, framed and marked like every page', async () => {
+    const doc = await renderTablePdf({
+      rows: rows(3), columns: columns(3), title: 'LINKX · SERVICE EVIDENCE', exportId: 'row-77',
+      sections: [{ title: 'Leading entities in this list', columns: ['No.', 'Entity'], rows: [['1', 'ACC-1']] }, { title: 'Empty', columns: ['A'], rows: [] }],
+    });
+    const pages = doc.getNumberOfPages();
+    const all = Array.from({ length: pages }, (_, index) => pageText(doc, index + 1)).join('\n');
+    expect(all).toContain('(Leading entities in this list) Tj');
+    expect(all).toContain('(ACC-1) Tj');
+    expect(all).not.toContain('(Empty) Tj');
+    for (let number = 1; number <= pages; number += 1) {
+      const text = pageText(doc, number);
+      expect(text).toContain('(LINKX · SERVICE EVIDENCE) Tj');
+      expect(text).toContain('For authorised investigation use only');
+      expect(text).toContain('(Export record row-77) Tj');
+      expect(text).toMatch(/\(CONFIDENTIAL\) Tj/);
+    }
+  });
+
+  it('a long list sends the section to a new page, still framed', async () => {
+    const doc = await renderTablePdf({ rows: rows(49), columns: columns(3), sections: [{ title: 'After', columns: ['A'], rows: Array.from({ length: 30 }, (_, index) => [`v${index}`]) }] });
+    const last = pageText(doc, doc.getNumberOfPages());
+    expect(last).toContain('(LINK ANALYSIS · TABLE) Tj');
+    expect(last).toContain(`(Page ${doc.getNumberOfPages()} / ${doc.getNumberOfPages()}) Tj`);
+  });
+});
+
+describe('table PDF: a short column\'s own least width', () => {
+  it('nine columns with short ones marked fit one landscape set (every column on page 1)', async () => {
+    const cols = columns(9).map((column, index) => (index % 2 === 0 ? { ...column, minWidth: 14 } : column));
+    const doc = await renderTablePdf({ rows: rows(3, 9).map((row) => ({ values: Object.fromEntries(Object.keys(row.values).map((key) => [key, 'x'])) })), columns: cols, orientation: 'landscape' });
+    expect(doc.getNumberOfPages()).toBe(1);
+    expect(pageText(doc, 1)).toContain('(Column 8) Tj');
+  });
+});

@@ -18,6 +18,13 @@ import { colorForValue, valueRange } from './chartColors.js';
 // 2026-11-18: one entity is hard to find among many bars): in its own
 // colour, its tip on the bar's top or the point; a click on it zooms to it
 // (ChartCard). At most PIN_MAX pins.
+// Tooltip text is written by ECharts as HTML, and entity names, link names
+// and "text by value" bins come from the records under investigation. Every
+// such value passes through here first, so a name can never act as markup
+// (quality audit F-002, 2026-12-03). `params.marker` is ECharts' own dot.
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
+
 export const PIN_MAX = 30;
 const PIN_SIZE = 26;
 // Smaller on the heat matrix's cells.
@@ -89,7 +96,7 @@ const pinMarks = (data, size = PIN_SIZE, pin = PIN_STYLE) => ({
     },
 });
 // A pin where there is no entity axis to zoom along (bins, cells, pairs).
-const pinOnlyTooltip = (params) => `${params.marker}${params.name} <span style="opacity:.7">· selected</span>`;
+const pinOnlyTooltip = (params) => `${params.marker}${esc(params.name)} <span style="opacity:.7">· selected</span>`;
 // The first selected item among `members`, if any: its id and colour.
 const selectedAmong = (members, selectedColors) => {
   const hit = members.find((id) => selectedColors[id]);
@@ -99,7 +106,7 @@ const selectedAmong = (members, selectedColors) => {
 // appeared, every chart re-laid itself out on each click (analyst report
 // 2026-11-18: the charts seemed to redraw when a bar was clicked).
 const withPinRoom = (grid) => ({ ...grid, top: grid.top + PIN_SIZE });
-const pinTooltip = (params) => `${params.marker}${params.name} <span style="opacity:.7">· selected · click to zoom</span>`;
+const pinTooltip = (params) => `${params.marker}${esc(params.name)} <span style="opacity:.7">· selected · click to zoom</span>`;
 
 // Dense charts open zoomed in (analyst decision 2026-11-18): more than
 // DENSE_BARS bars, and the first DENSE_BARS (the largest: entities are
@@ -163,7 +170,7 @@ const binsOption = (result, { base, muted, colorful, schema, selectedColors, nam
     option: {
       ...base,
       dataZoom: bins.length > 30 ? withOpeningZoom(base.dataZoom, bins.length) : [INSIDE_ZOOM],
-      tooltip: { ...base.tooltip, formatter: (params) => (params.componentType === 'markPoint' ? pinOnlyTooltip(params) : `${params.marker}${params.name} <b>${formatValue(params.value)}</b> ${noun} <span style="opacity:.7">· click to select</span>`) },
+      tooltip: { ...base.tooltip, formatter: (params) => (params.componentType === 'markPoint' ? pinOnlyTooltip(params) : `${params.marker}${esc(params.name)} <b>${formatValue(params.value)}</b> ${noun} <span style="opacity:.7">· click to select</span>`) },
       // Room for the pins always kept (no re-layout on a selection).
       grid: { top: 18 + PIN_SIZE, bottom: bins.length > 30 ? 30 : 8, left: 8, right: 14, containLabel: true },
       xAxis: {
@@ -216,7 +223,7 @@ const heatmapOption = (result, { base, muted, colorful, schema, selectedColors, 
     option: {
       ...base,
       dataZoom: [],
-      tooltip: { ...base.tooltip, formatter: (params) => (params.componentType === 'markPoint' ? pinOnlyTooltip(params) : `${result.days[params.value[1]]} ${result.hours[params.value[0]]} <b>${formatValue(params.value[2])}</b> links <span style="opacity:.7">· click to select</span>`) },
+      tooltip: { ...base.tooltip, formatter: (params) => (params.componentType === 'markPoint' ? pinOnlyTooltip(params) : `${esc(result.days[params.value[1]])} ${esc(result.hours[params.value[0]])} <b>${formatValue(params.value[2])}</b> links <span style="opacity:.7">· click to select</span>`) },
       // Room above the first row for its pins.
       grid: { top: 8 + HEAT_PIN_SIZE, bottom: 34, left: 8, right: 10, containLabel: true },
       xAxis: { type: 'category', data: result.hours, splitArea: { show: true }, axisLabel: { color: muted, fontSize: 9, interval: result.hours.length > 12 ? 2 : 0 }, axisLine: { lineStyle: { color: muted } } },
@@ -315,7 +322,7 @@ export const buildChartOption = (result, {
   };
   const tooltip = {
     ...base.tooltip,
-    formatter: (params) => (params.componentType === 'markPoint' ? pinTooltip(params) : `${params.marker}${params.name} <span style="opacity:.7">${params.seriesName}</span> <b>${formatValue(params.value)}</b>`),
+    formatter: (params) => (params.componentType === 'markPoint' ? pinTooltip(params) : `${params.marker}${esc(params.name)} <span style="opacity:.7">${esc(params.seriesName)}</span> <b>${formatValue(params.value)}</b>`),
   };
   // Bars and lines: the pin on the first series on the main axis, at the
   // entity's highest value on that axis (two series side by side).
@@ -357,7 +364,7 @@ export const buildChartOption = (result, {
         xAxis: { type: 'value', name: 'Degree (one end)', nameLocation: 'middle', nameGap: 26, minInterval: 1, axisLabel: { color: muted }, nameTextStyle: { color: muted }, splitLine: { lineStyle: { color: muted, opacity: 0.18 } } },
         yAxis: { type: 'value', name: 'Degree (other end)', nameLocation: 'middle', nameGap: 30, minInterval: 1, axisLabel: { color: muted }, nameTextStyle: { color: muted }, splitLine: { lineStyle: { color: muted, opacity: 0.18 } } },
         dataZoom: [INSIDE_ZOOM],
-        tooltip: { ...base.tooltip, formatter: (params) => (params.componentType === 'markPoint' ? pinOnlyTooltip(params) : `${params.marker}${params.name} <span style="opacity:.7">degrees</span> <b>${params.value[0]}</b> · <b>${params.value[1]}</b>`) },
+        tooltip: { ...base.tooltip, formatter: (params) => (params.componentType === 'markPoint' ? pinOnlyTooltip(params) : `${params.marker}${esc(params.name)} <span style="opacity:.7">degrees</span> <b>${params.value[0]}</b> · <b>${params.value[1]}</b>`) },
         series: [{
           type: 'scatter',
           name: series[0].name,
@@ -385,7 +392,7 @@ export const buildChartOption = (result, {
         ...axes,
         xAxis: { type: 'value', show: false, min: -1, max: Math.max(1, ids.length) },
         grid: withPinRoom(axes.grid),
-        tooltip: { ...tooltip, formatter: (params) => (params.componentType === 'markPoint' ? pinTooltip(params) : `${params.marker}${params.name} <span style="opacity:.7">${params.seriesName}</span> <b>${formatValue(params.value?.[1])}</b>`) },
+        tooltip: { ...tooltip, formatter: (params) => (params.componentType === 'markPoint' ? pinTooltip(params) : `${params.marker}${esc(params.name)} <span style="opacity:.7">${esc(params.seriesName)}</span> <b>${formatValue(params.value?.[1])}</b>`) },
         series: [{ type: 'scatter', name: series[0].name, symbolSize: 10, data: points, ...pins }],
       },
     };

@@ -12,7 +12,7 @@ import {
   toReportRecord,
   vigilanceRunView,
 } from './reportModel.js';
-import { buildLeadingEntitySummary, buildReportRows } from './reportsPdf.js';
+import { buildLeadingEntitySummary, leadingEntityName, leadingEntityNameOptions, reportListColumns, reportListFrame, reportListRows } from './reportsPdf.js';
 
 const raw = (overrides = {}, payload = {}) => ({
   id: 1,
@@ -112,13 +112,38 @@ describe('buildReportsQuery', () => {
     const params = new URL(url, 'http://x').searchParams;
     expect(url.startsWith('/api/v1/reports/evidence?')).toBe(true);
     expect(Object.fromEntries(params)).toEqual({
-      limit: '50', offset: '50', status: 'error', min_fraud_score: '90', q: 'acc', start_date: '2026-11-01T00:00', end_date: '2026-11-02T00:00',
+      limit: '50', offset: '50', status: 'error', min_fraud_score: '90', q: 'acc',
+      // The field's wall-clock time as its instant in UTC: the Service
+      // refuses a time without a zone (B-63).
+      start_date: new Date('2026-11-01T00:00').toISOString(), end_date: new Date('2026-11-02T00:00').toISOString(),
+      sort: 'created_at', order: 'desc',
     });
+    expect(params.get('start_date')).toMatch(/Z$/);
+  });
+
+  // B-63 (live 2026-12-03): the Service sorts over the whole set.
+  it('asks the Service for the chosen sort', () => {
+    const sorted = (tabId, sort) => {
+      const params = new URL(buildReportsQuery({ tabId, filters: { ...DEFAULT_FILTERS, sort } }), 'http://x').searchParams;
+      return [params.get('sort'), params.get('order')];
+    };
+    expect(sorted('xvigilance', 'date_asc')).toEqual(['created_at', 'asc']);
+    expect(sorted('xvigilance', 'score_desc')).toEqual(['fraud_score', 'desc']);
+    expect(sorted('evidence', 'score_asc')).toEqual(['fraud_score', 'asc']);
+    // No score sort on a tab without scores; an unknown choice is the default.
+    expect(sorted('parent', 'score_desc')).toEqual(['created_at', 'desc']);
+    expect(sorted('xvigilance', 'nonsense')).toEqual(['created_at', 'desc']);
+  });
+
+  it('sends no date it cannot read, and trims the search', () => {
+    const params = new URL(buildReportsQuery({ tabId: 'xvigilance', filters: { ...DEFAULT_FILTERS, from: 'not a date', search: '  acc  ' } }), 'http://x').searchParams;
+    expect(params.has('start_date')).toBe(false);
+    expect(params.get('q')).toBe('acc');
   });
 
   it('leaves band and dates off the Alert reports tab', () => {
     const url = buildReportsQuery({ tabId: 'parent', filters: { ...DEFAULT_FILTERS, band: 'high', from: '2026-11-01T00:00' } });
-    expect(url).toBe('/api/v1/reports/parent?limit=50&offset=0');
+    expect(url).toBe('/api/v1/reports/parent?limit=50&offset=0&sort=created_at&order=desc');
   });
 });
 
@@ -144,10 +169,41 @@ describe('list PDF rows', () => {
     toReportRecord(raw({ id: 3, external_reference_id: 'R3' }, { entity_id: 'E2' }), 'evidence'),
   ];
 
-  it('uses Fraud Score on scored tabs and Source on Alert reports', () => {
-    expect(buildReportRows(records, 'evidence').head[5]).toBe('Fraud Score');
-    expect(buildReportRows(records, 'evidence').body[1][5]).toBe('90.0');
-    expect(buildReportRows(records, 'parent').head[5]).toBe('Source');
+  // The list PDF in the NBE frame (owner decision 2026-12-03, F-012).
+  it('offers the scored columns on scored tabs and Source on Alert reports; nine columns start ticked at most', () => {
+    const ticked = (tabId) => reportListColumns(tabId).filter((column) => !column.hidden).map((column) => column.label);
+    expect(ticked('evidence')).toEqual(['No.', 'Leading entity (Account / ID)', 'Report ID', 'Reference ID', 'Type', 'Fraud score', 'Score band', 'Status', 'Date']);
+    expect(ticked('parent')).toContain('Source');
+    expect(reportListColumns('parent').map((column) => column.key)).not.toContain('score');
+    expect(reportListColumns('evidence', { isCdr: true })[1].label).toBe('Leading entity (MSISDN / ID)');
+  });
+
+  it('prints what the screen shows: the score as its label, the band, and the row number on its page', () => {
+    const rows = reportListRows(records, { offset: 50 });
+    expect(rows[1].values).toMatchObject({ no: '52', entity: 'E1', id: '2', ref: 'R2', score: records[1].scoreLabel, band: records[1].scoreBand, status: 'completed' });
+    expect(rows[2].values.score).toBe('\u2014'); // no score is a dash, never 0
+  });
+
+  it('frames the list with the screen\u2019s own summary, its filters and the leading entities', () => {
+    const frame = reportListFrame({ records, tabId: 'evidence', summary: 'Showing 1 to 3 of 3', filters: 'Newest first', now: new Date(2026, 11, 3, 9, 0) });
+    expect(frame.title).toBe('LINKX \u00b7 SERVICE EVIDENCE');
+    expect(frame.source).toBe('Reports \u00b7 Service evidence \u00b7 Newest first');
+    expect(frame.details).toMatch(/^Showing 1 to 3 of 3 \u00b7 /);
+    expect(frame.remark).toBe('');
+    expect(frame.sections[0].rows).toEqual([['1', 'E1', '2', 'R2'], ['2', 'E2', '1', 'R3']]);
+  });
+
+  // Download list ▸ Identify leading entities by (owner decision 2026-12-03).
+  it('offers only the naming values the listed records have, and falls back to the listed name', () => {
+    const withNode = toReportRecord(raw({ id: 9, title: 'Case 9' }, { entity_id: 'N1', account_no: 'ACC-9', nodes: [{ id: 'N1', full_name: 'Demo Holder', empty: '' }, { id: 'N2', other: 'x' }] }), 'evidence');
+    expect(leadingEntityNameOptions(records).map((option) => option.value)).toEqual(['', 'entity_id']);
+    expect(leadingEntityNameOptions([withNode]).map((option) => option.value)).toEqual(['', 'title', 'entity_id', 'account_no', 'node:full_name', 'node:id']);
+    expect(leadingEntityName(withNode)).toBe('Case 9');
+    expect(leadingEntityName(withNode, 'account_no')).toBe('ACC-9');
+    expect(leadingEntityName(withNode, 'node:full_name')).toBe('Demo Holder');
+    expect(leadingEntityName(records[0], 'node:full_name')).toBe('E1');
+    expect(reportListRows([withNode], { nameBy: 'entity_id' })[0].values.entity).toBe('N1');
+    expect(buildLeadingEntitySummary([withNode], 'account_no')[0][1]).toBe('ACC-9');
   });
 
   it('ranks leading entities by appearances with their highest-scoring ref id', () => {
@@ -181,5 +237,23 @@ describe('getDomainDistribution', () => {
   it('bands the centrality percentage when there is no fraud score', () => {
     expect(toReportRecord({ id: 1, payload: { network_centrality_score: 0.45 } }, 'evidence')).toMatchObject({ scoreLabel: '45%', scoreBand: 'medium' });
     expect(toReportRecord({ id: 2, payload: { network_centrality_score: 0.93 } }, 'evidence').scoreBand).toBe('fatal');
+  });
+});
+
+describe('report dates the wrong way round (owner, 2026-12-03)', () => {
+  it('is reversed when To is the same as or before From, on scored tabs only', async () => {
+    const { isDateRangeReversed } = await import('./reportModel.js');
+    expect(isDateRangeReversed('xvigilance', { from: '2026-12-03T10:00', to: '2026-12-03T10:00' })).toBe(true);
+    expect(isDateRangeReversed('xvigilance', { from: '2026-12-03T10:00', to: '2026-12-02T10:00' })).toBe(true);
+    expect(isDateRangeReversed('xvigilance', { from: '2026-12-03T10:00', to: '2026-12-03T10:01' })).toBe(false);
+    expect(isDateRangeReversed('xvigilance', { from: '2026-12-03T10:00', to: '' })).toBe(false);
+    expect(isDateRangeReversed('parent', { from: '2026-12-03T10:00', to: '2026-12-02T10:00' })).toBe(false);
+  });
+
+  it('says a refused date or filter in plain words, not the Service\'s message', async () => {
+    const { reportsLoadMessage } = await import('./reportModel.js');
+    expect(reportsLoadMessage({ message: 'validation_error', data: { code: 'invalid_date' } })).toMatch(/^These dates could not be used/);
+    expect(reportsLoadMessage({ message: 'validation_error', data: { code: 'invalid_field' } })).toMatch(/filters could not be used/);
+    expect(reportsLoadMessage({ message: 'The server could not be reached.' })).toBe('The server could not be reached.');
   });
 });

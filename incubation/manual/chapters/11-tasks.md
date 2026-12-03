@@ -36,6 +36,7 @@ On the right of the filters:
 
 - **Archived** also lists older tasks the Service has archived.
 - **Scope** (only with the right to see everyone's tasks) switches between **My tasks** and **All tasks**. See [Following your team's work](#team-work).
+- The window loads the newest **50** tasks. When the Service holds more, the **History** heading says so as two numbers, for example **History 50/312**: 50 here, 312 in all. With a filter chosen it shows the plain count.
 - **Clear finished tasks** (the bin) clears finished tasks from this list. Running tasks and tasks whose session is kept stay.
 
 ## The list

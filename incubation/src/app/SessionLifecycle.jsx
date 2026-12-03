@@ -150,7 +150,12 @@ export default function SessionLifecycle({ isLocked, setLocked, loginLogo, child
     <>
       <SourceSessionNotifications />
       <DomainChangeNotices />
-      {children(performLogout)}
+      {/* Behind the lock screen the workspace takes no keys, clicks or
+          screen-reader focus (quality audit F-004, 2026-12-03). It stays
+          mounted, so nothing is lost on unlock. */}
+      <div className="workspace_lock_scope" inert={isLocked || undefined}>
+        {children(performLogout)}
+      </div>
       {isLocked && (
         <WorkspaceLockOverlay
           user={user}

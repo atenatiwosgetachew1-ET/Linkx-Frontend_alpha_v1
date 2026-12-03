@@ -4,3 +4,8 @@ dist/
 *.local
 manual/dist/
 manual/.pdf-images/
+
+# Local build settings: each machine keeps its own (copy .env.example)
+.env
+.env.*
+!.env.example

@@ -1,0 +1,105 @@
+import React, { useEffect, useId, useRef, useState } from 'react';
+
+import { MY_GRAPH_NAME_MAX, MY_GRAPH_NOTE_MAX, cleanMyGraphName } from '../../../services/myGraphsApi.js';
+
+// Save to My graphs (B-67): the name the graph is kept under, and a note
+// for this version. The card of Save as evidence, with its own words, so
+// the two are not taken for each other. tied: the entry the window already
+// follows ({ id, name, version }); it is then saved as that entry's next
+// version unless "a new graph" is ticked. onSave({ name, note, asNew }) ->
+// Promise<{ ok, message? }>: busy until it settles; closed by the caller on
+// success. Escape, Cancel or a click outside closes it.
+export default function MyGraphSaveDialog({ tied = null, initialName = '', windowLabel = '', onSave, onCancel }) {
+  const [name, setName] = useState(initialName);
+  const [asNew, setAsNew] = useState(false);
+  const naming = !tied || asNew;
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const ref = useRef(null);
+  const idBase = useId();
+
+  useEffect(() => {
+    const input = ref.current?.querySelector(naming ? 'input[type="text"]' : 'textarea');
+    input?.focus();
+    if (naming) input?.select();
+  }, [naming]);
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === 'Escape' && !busy) onCancel();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [busy, onCancel]);
+
+  const named = !naming || Boolean(cleanMyGraphName(name));
+  const submit = async (event) => {
+    event.preventDefault();
+    if (busy || !named) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await onSave({ name: cleanMyGraphName(name), note, asNew: naming });
+      if (result && !result.ok) setMessage(result.message || 'The graph could not be saved.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="graph_customize_backdrop tasks_evidence_backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
+      <form ref={ref} className="graph_customize is-report tasks_evidence_dialog" role="dialog" aria-modal="true" aria-labelledby={`${idBase}-title`} onSubmit={submit}>
+        <header className="graph_customize_header">
+          <div className="graph_customize_heading">
+            <strong id={`${idBase}-title`}>Save to My graphs</strong>
+            <span>{windowLabel}</span>
+          </div>
+          <button type="button" className="graph_customize_close" aria-label="Close" title="Close (Esc)" disabled={busy} onClick={onCancel}>×</button>
+        </header>
+        <div className="graph_customize_body tasks_evidence_body">
+          <div className="graph_customize_options">
+            <fieldset className="graph_customize_section graph_report_section" disabled={busy}>
+              <legend className="graph_customize_section_head">{tied && !asNew ? `Next version of “${tied.name}”` : 'A new graph'}</legend>
+              {/* One column, every label above its field: what it is, the
+                  name, then the note. */}
+              <div className="my_graph_save_fields">
+                <p className="my_graph_save_about">
+                  Your own copy, kept by the Service for your account only, with everything made on the graph: positions, styling, pins, saved views, settings and filters. It is not evidence, and no evidence record is changed.
+                </p>
+                <div className="graph_report_row">
+                  <label className="graph_report_area">
+                    <span className="graph_customize_field_label">Name</span>
+                    <input className="graph_customize_input" type="text" maxLength={MY_GRAPH_NAME_MAX} value={naming ? name : tied.name} disabled={!naming} placeholder="For example: Hub accounts, first pass" onChange={(event) => setName(event.target.value)} />
+                  </label>
+                  {tied ? (
+                    <small className="graph_customize_hint graph_report_hint">
+                      {asNew ? 'Kept as a separate graph; this window then follows the new one.' : `Saved as version ${tied.version + 1} of this graph. Its earlier versions stay in its history.`}
+                    </small>
+                  ) : null}
+                  {tied ? (
+                    <label className="tasks_evidence_check my_graph_save_check">
+                      <input type="checkbox" checked={asNew} onChange={(event) => { setAsNew(event.target.checked); if (event.target.checked && name === tied.name) setName(`${tied.name} (copy)`); }} />
+                      <span>Save as a new graph instead</span>
+                    </label>
+                  ) : null}
+                </div>
+                <div className="graph_report_row">
+                  <label className="graph_report_area">
+                    <span className="graph_customize_field_label">Note</span>
+                    <textarea className="graph_customize_input" rows={3} maxLength={MY_GRAPH_NOTE_MAX} value={note} placeholder="What this version is (optional)" onChange={(event) => setNote(event.target.value)} />
+                  </label>
+                </div>
+              </div>
+            </fieldset>
+            {message ? <p className="tasks_evidence_message" role="alert">{message}</p> : null}
+          </div>
+        </div>
+        <footer className="graph_customize_footer">
+          <span className="graph_customize_hint">{busy ? 'Saving…' : 'Reports ▸ My graphs'}</span>
+          <button type="button" className="graph_customize_button" disabled={busy} onClick={onCancel}>Cancel</button>
+          <button type="submit" className="graph_customize_button is-primary tasks_evidence_button" disabled={busy || !named}>{busy ? 'Saving…' : 'Save'}</button>
+        </footer>
+      </form>
+    </div>
+  );
+}

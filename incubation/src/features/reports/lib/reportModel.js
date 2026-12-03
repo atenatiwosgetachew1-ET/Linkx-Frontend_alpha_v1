@@ -6,6 +6,7 @@
 // evidence record of docs/backend-handoff-analysis-results.md), so the
 // backend's unified shape will be a change in this adapter only.
 
+import { parseJsonExact } from '../../../shared/parseJsonExact.js';
 import { readSettingsUsed, settingsRemark } from '../../../shared/runSettings.js';
 
 export const REPORTS_PAGE_SIZE = 50;
@@ -82,7 +83,7 @@ export const parsePayload = (payload) => {
   if (payload && typeof payload === 'object') return payload;
   if (typeof payload !== 'string' || !payload.trim()) return {};
   try {
-    const parsed = JSON.parse(payload);
+    const parsed = parseJsonExact(payload);
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     return {};
@@ -297,8 +298,10 @@ const matchesSearch = (record, needle) => !needle || [
   record.id, record.externalReferenceId, record.reportType, record.sourceSystem, record.payload.anomaly_type, record.payload.reason,
 ].some((value) => String(value ?? '').toLowerCase().includes(needle));
 
-// Client-side pass over the loaded page, as production does: search, status,
-// band (scored tabs), date range, then the sort.
+// A pass over a list held whole in the browser: search, status, band
+// (scored tabs), date range, then the sort. Since B-63 (live 2026-12-03) the
+// Service does all of this for the report lists, over the whole set, so this
+// is used only for the alert service's list (ReportsWindowBody).
 export const filterAndSortRecords = (records, filters, tabId) => {
   const tab = getReportTab(tabId);
   const needle = String(filters.search || '').trim().toLowerCase();
@@ -319,7 +322,44 @@ export const filterAndSortRecords = (records, filters, tabId) => {
   return [...list].sort(compare);
 };
 
-// Query for the list endpoint (server-side filters).
+// The Service's sort for each choice in the Sort menu (B-63). Records without
+// a score come last in both score orders: the Service's rule.
+const SERVICE_SORTS = Object.freeze({
+  date_desc: ['created_at', 'desc'],
+  date_asc: ['created_at', 'asc'],
+  score_desc: ['fraud_score', 'desc'],
+  score_asc: ['fraud_score', 'asc'],
+});
+
+// A date-and-time field's value (this computer's wall clock, no zone) as the
+// instant it means, in UTC with `Z`: the Service refuses a time without a
+// zone (B-63, 400 invalid_date) rather than guess one. '' when unreadable.
+export const toServiceTime = (value) => {
+  const time = value ? new Date(value).getTime() : NaN;
+  return Number.isFinite(time) ? new Date(time).toISOString() : '';
+};
+
+// True when both dates are set and **To** is not later than **From**: the
+// Service refuses that range (B-63), so it is said on screen and not sent
+// (owner's live check, 2026-12-03).
+export const isDateRangeReversed = (tabId, filters = DEFAULT_FILTERS) => {
+  if (!getReportTab(tabId).scored || !filters.from || !filters.to) return false;
+  const from = new Date(filters.from).getTime();
+  const to = new Date(filters.to).getTime();
+  return Number.isFinite(from) && Number.isFinite(to) && to <= from;
+};
+
+// What to say for a list that could not be loaded: the Service's refusal
+// codes in plain words, never its raw message for these.
+export const reportsLoadMessage = (error) => {
+  const code = error?.data?.code;
+  if (code === 'invalid_date') return 'These dates could not be used. Check the From and To times, then try again.';
+  if (code === 'invalid_field') return 'This combination of filters could not be used. Change or clear a filter, then try again.';
+  return error?.message || 'The reports request failed.';
+};
+
+// Query for the list endpoint. Sort, search and every filter are applied by
+// the Service before the page is cut (B-63); `end_date` is excluded.
 export const buildReportsQuery = ({ tabId, offset = 0, limit = REPORTS_PAGE_SIZE, filters = DEFAULT_FILTERS }) => {
   const tab = getReportTab(tabId);
   const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
@@ -329,9 +369,15 @@ export const buildReportsQuery = ({ tabId, offset = 0, limit = REPORTS_PAGE_SIZE
     if (filters.band === 'fatal') params.set('min_fraud_score', '90');
     else params.set('score_band', filters.band);
   }
-  if (filters.search) params.set('q', filters.search);
-  if (tab.scored && filters.from) params.set('start_date', filters.from);
-  if (tab.scored && filters.to) params.set('end_date', filters.to);
+  const search = String(filters.search || '').trim();
+  if (search) params.set('q', search);
+  const from = tab.scored ? toServiceTime(filters.from) : '';
+  const to = tab.scored ? toServiceTime(filters.to) : '';
+  if (from) params.set('start_date', from);
+  if (to) params.set('end_date', to);
+  const [sort, order] = SERVICE_SORTS[tab.scored ? filters.sort : (filters.sort === 'date_asc' ? 'date_asc' : 'date_desc')] || SERVICE_SORTS.date_desc;
+  params.set('sort', sort);
+  params.set('order', order);
   return `${tab.endpoint}?${params.toString()}`;
 };
 

@@ -441,7 +441,7 @@ export const buildGraphReport = (input) => {
     marking: plainText(input.cover?.marking) || DEFAULT_MARKING,
     // Service evidence saved as versions (B-53): the version drawn, in the
     // headers ("MODIFIED · VERSION 3"); '' for evidence never changed.
-    stamp: versionStamp(input.evidenceVersion),
+    stamp: versionStamp(input.evidenceVersion) || (input.resultsModified ? 'MODIFIED' : ''),
   };
   const facts = reportFacts(graph, view, { weightKey: input.weightKey, markers: input.markers, groups: input.groups });
   const timeline = reportTimeline(graph, view);
@@ -676,6 +676,9 @@ export const buildGraphReport = (input) => {
       ...(runSettingsLine(source.run) ? [runSettingsLine(source.run)] : []),
       ...(remark ? [plainText(remark.text, 2000)] : []),
       ...versionLines(input.evidenceVersion, reportKindOf(input.kind).provenance),
+      // STR results saved from the alert's windows (Reports marks them
+      // Modified): said in the report too, not only on screen.
+      ...(input.resultsModified ? ['Modified results: this report follows the alert\u2019s graph as the analyst adjusted and saved it in LinkX (its entities, relationships, picture, tables and charts); it is not the Service\u2019s analysis as it was first drawn. The alert\u2019s graph as the Service analysed it is kept by the Service.'] : []),
       `Generated ${reportDateTime(generatedAt)} with the ${REPORT_TEMPLATE.name} template (version ${REPORT_TEMPLATE.version}).`,
       shownAll
         ? 'Scope: every entity of the graph was shown.'

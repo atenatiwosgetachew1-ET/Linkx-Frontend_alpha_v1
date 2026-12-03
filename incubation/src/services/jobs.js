@@ -12,6 +12,15 @@ export const JOB_PENDING_STATUSES = new Set(['queued', 'pending', 'running', 'st
 export const JOB_CANCEL_STATUSES = new Set(['cancel_requested', 'cancellation_requested', 'cancelled', 'canceled']);
 export const JOB_FAILURE_STATUSES = new Set(['failed', 'failure', 'error', ...JOB_CANCEL_STATUSES]);
 
+// A poll that did not get through (no answer, a server error, or "try
+// again") is asked again this many times in a row before the job is given
+// up (quality audit F-027, 2026-12-03). Any other refusal ends it at once.
+export const JOB_POLL_MISSES = 3;
+const isPassingPollError = (error) => {
+  const status = Number(error?.status);
+  return status === 0 || status >= 500 || [408, 425, 429].includes(status);
+};
+
 // The abort listener is removed when the timer fires, so long polls don't
 // pile up one listener per tick on the signal.
 const delay = (ms, signal) => new Promise((resolve, reject) => {
@@ -86,11 +95,23 @@ export const pollJob = async (apiFetch, jobIdOrPath, {
   const startedAt = Date.now();
   const pollPath = String(jobIdOrPath || '').startsWith('/') ? String(jobIdOrPath) : '/jobs/' + encodeURIComponent(jobIdOrPath);
   let attempt = 0;
+  let missed = 0;
 
   while (Date.now() - startedAt < effectiveTimeoutMs) {
     if (signal?.aborted) throw new DOMException('Job request was cancelled', 'AbortError');
 
-    const job = await apiFetch(pollPath, { method: 'GET', signal });
+    let job;
+    try {
+      job = await apiFetch(pollPath, { method: 'GET', signal });
+      missed = 0;
+    } catch (error) {
+      // The job runs on the Service whatever happens to one question about
+      // it: a poll that did not get through is asked again, a few times.
+      missed += 1;
+      if (signal?.aborted || error?.name === 'AbortError' || !isPassingPollError(error) || missed > JOB_POLL_MISSES) throw error;
+      await delay(intervalMs, signal);
+      continue;
+    }
     attempt += 1;
     const status = getJobStatus(job);
     const result = getJobResult(job);

@@ -13,7 +13,8 @@ import { formatDomainPillarLabel, getActiveDomainKey } from '../../features/conf
 import { getAlertsSnapshot, subscribeAlerts } from '../../features/alerts/lib/alertStore.js';
 import { getAlertScope } from '../../features/alerts/lib/alertRuntime.js';
 import { getTasksSnapshot, subscribeTasks } from '../../features/tasks/lib/taskRegistry.js';
-import { getServerTaskScope } from '../../features/tasks/lib/serverTasks.js';
+import { getServerTaskLoad, getServerTaskScope, subscribeServerTaskLoad } from '../../features/tasks/lib/serverTasks.js';
+import { cutCountNote } from '../../services/cutList.js';
 import { SEAT_STATES, getSeats, getUnattendedTask, loadSeats, subscribeSeats } from '../../features/tasks/lib/unattendedSeats.js';
 import { formatDateTime, formatDuration, taskStatusLabel } from '../../features/tasks/lib/taskFormat.js';
 import { getGpuBenchmark, getGpuLimits, subscribeGpuBenchmark } from '../../features/graph/lib/gpuBenchmark.js';
@@ -240,6 +241,11 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
   const domains = useDomainRegistry();
   const { tasks } = useSyncExternalStore(subscribeTasks, getTasksSnapshot);
   const alertState = useSyncExternalStore(subscribeAlerts, getAlertsSnapshot);
+  // Figures counted from a list the Service cut at its page say so (F-014).
+  const taskLoad = useSyncExternalStore(subscribeServerTaskLoad, getServerTaskLoad);
+  const tasksCut = cutCountNote({ loaded: taskLoad.fetched, total: taskLoad.total }, 'tasks');
+  const alertsCut = cutCountNote({ loaded: alertState.listed, total: alertState.total }, 'alerts');
+  const withNote = (...parts) => parts.filter(Boolean).join(' ') || undefined;
   const seats = useSyncExternalStore(subscribeSeats, getSeats);
   const benchmark = useSyncExternalStore(subscribeGpuBenchmark, getGpuBenchmark);
   const renderer = useSyncExternalStore(subscribeRenderer, resolveRenderer);
@@ -341,7 +347,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
             ['Stopped or failed today', count(mine.stopped)],
             ['Suspicious results', count(mine.suspicious)],
           ],
-          note: mine.latest ? `Latest: ${mine.latest.title || 'Task'} · ${taskStatusLabel(mine.latest)}` : 'No tasks yet.',
+          note: withNote(mine.latest ? `Latest: ${mine.latest.title || 'Task'} · ${taskStatusLabel(mine.latest)}.` : 'No tasks yet.', tasksCut),
           action: { label: 'Open Tasks', onClick: () => onOpenTask?.(mine.latest?.id || null) },
           chart: <Trend label="Your tasks ended, last 7 days" days={mineDays.map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={mineShort ? shortNote : ''} />,
         },
@@ -364,7 +370,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
             { label: 'To send', value: myAlerts.toSend, tone: 5 },
             { label: 'Failed', value: myAlerts.failed, tone: 4 },
           ]} />,
-          note: alertState.mode === 'mock' ? 'Sample alerts: not from the Service.' : undefined,
+          note: withNote(alertState.mode === 'mock' ? 'Sample alerts: not from the Service.' : '', alertsCut),
           action: openReports,
         } : null,
         {
@@ -444,7 +450,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
             ['Stopped or failed today', count(team.stopped)],
             ['Suspicious results', count(team.suspicious)],
           ],
-          note: team.latest ? `Latest: ${team.latest.title || 'Task'} · ${taskStatusLabel(team.latest)}` : 'No team tasks yet.',
+          note: withNote(team.latest ? `Latest: ${team.latest.title || 'Task'} · ${taskStatusLabel(team.latest)}.` : 'No team tasks yet.', tasksCut),
           action: openTasks,
           chart: <Trend label="Team tasks ended, last 7 days" days={teamDays.map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={teamShort ? shortNote : ''} />,
         } : { icon: ICONS.team, title: 'Team tasks', value: 'Not loaded', valueNote: 'yet', note: 'Shown once All tasks is opened in the Tasks window.', action: openTasks },
@@ -467,7 +473,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
             { label: 'To send', value: allAlerts.toSend, tone: 5 },
             { label: 'Failed', value: allAlerts.failed, tone: 4 },
           ]} />,
-          note: alertState.mode === 'mock' ? 'Sample alerts: not from the Service.' : undefined,
+          note: withNote(alertState.mode === 'mock' ? 'Sample alerts: not from the Service.' : '', alertsCut),
           action: openReports,
         } : { icon: ICONS.alerts, title: 'Team STR alerts', value: 'Not loaded', valueNote: 'yet', note: 'Shown once All alerts is opened in the Reports window.', action: openReports },
       ],

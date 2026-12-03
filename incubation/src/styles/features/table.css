@@ -417,3 +417,41 @@
 	color: var(--graph-text);
 	line-height: 1.4;
 }
+
+/* Print popup ▸ Choose columns…: the columns on a layer of their own, over
+   the popup (owner decision 2026-12-03, Reports ▸ Download list). */
+.table_print_columns_row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+/* On the popup, All stands alone: no line under it (owner 2026-12-03). */
+.table_print_columns_row .chart_snap_all {
+	flex: 1;
+	min-width: 0;
+	padding-bottom: 0;
+	border-bottom: 0;
+}
+
+.graph_customize_backdrop.table_print_layer {
+	z-index: 7;
+}
+
+/* In the Settings window, whose popups sit higher. */
+.graph_customize_backdrop.settings_popup_backdrop.table_print_layer {
+	z-index: 21;
+}
+
+.graph_customize.is-report.table_print_columns {
+	width: min(340px, 100%);
+}
+
+.graph_customize.is-report.table_print_columns .graph_customize_body {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.table_print_columns .chart_snap_list {
+	max-height: min(320px, 50vh);
+}

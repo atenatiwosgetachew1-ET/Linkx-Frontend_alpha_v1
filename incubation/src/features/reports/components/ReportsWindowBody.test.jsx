@@ -96,7 +96,7 @@ describe('ReportsWindowBody', () => {
   it('loads Alert reports first, with the production columns', async () => {
     const { apiFetch } = renderReports();
     expect(await screen.findByText('core-banking')).toBeInTheDocument();
-    expect(lastUrl(apiFetch)).toBe('/api/v1/reports/parent?limit=50&offset=0');
+    expect(lastUrl(apiFetch)).toBe('/api/v1/reports/parent?limit=50&offset=0&sort=created_at&order=desc');
     expect(screen.getByRole('tab', { name: 'Alert reports' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('columnheader', { name: 'Fraud score' })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Score band' })).not.toBeInTheDocument();
@@ -108,7 +108,7 @@ describe('ReportsWindowBody', () => {
     await screen.findByText('core-banking');
     await userEvent.click(screen.getByRole('tab', { name: 'Service evidence' }));
     expect(await screen.findByText('svc-aml')).toBeInTheDocument();
-    expect(lastUrl(apiFetch)).toBe('/api/v1/reports/evidence?limit=50&offset=0');
+    expect(lastUrl(apiFetch)).toBe('/api/v1/reports/evidence?limit=50&offset=0&sort=created_at&order=desc');
     expect(screen.getByRole('columnheader', { name: 'Fraud score' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Score band' })).toBeInTheDocument();
     expect(screen.getByLabelText('From date and time')).toBeInTheDocument();
@@ -168,7 +168,9 @@ describe('ReportsWindowBody', () => {
     expect(screen.queryByText('svc-aml')).not.toBeInTheDocument();
   });
 
-  it('reloads on server filters and searches the loaded page instantly', async () => {
+  // B-63 (live 2026-12-03): the Service searches the whole set; the page is
+  // no longer narrowed here.
+  it('reloads on server filters, and asks the Service for a search once typing pauses', async () => {
     const { apiFetch } = renderReports();
     await screen.findByText('core-banking');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Status' }), 'resolved');
@@ -176,20 +178,25 @@ describe('ReportsWindowBody', () => {
     const calls = apiFetch.mock.calls.length;
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search reports' }), 'cards');
     expect(apiFetch.mock.calls.length).toBe(calls); // no request per keystroke
-    expect(screen.queryByText('core-banking')).not.toBeInTheDocument();
-    expect(screen.getByText(/\(Filtered\)/)).toBeInTheDocument();
+    expect(screen.getByText('core-banking')).toBeInTheDocument(); // the list waits for the Service's answer
+    await waitFor(() => expect(lastUrl(apiFetch)).toContain('q=cards'));
+    expect(apiFetch.mock.calls.length).toBe(calls + 1);
+    expect(lastUrl(apiFetch)).toContain('offset=0');
+    expect(screen.queryByText(/\(Filtered\)/)).not.toBeInTheDocument();
   });
 
   it('sorts from the sort menu', async () => {
-    renderReports();
+    const { apiFetch } = renderReports();
     await screen.findByText('core-banking');
     await userEvent.click(screen.getByRole('tab', { name: 'System reports' }));
     await screen.findByText('Fan-out');
     await userEvent.click(screen.getByRole('button', { name: 'Sort: Newest first' }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Lowest fraud score' }));
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    const scores = screen.getAllByRole('row').slice(1).map((row) => row.cells[3].textContent);
-    expect(scores).toEqual(['30', '92']);
+    // The Service sorts, over the whole set (B-63); the rows are shown in
+    // the order it answers.
+    await waitFor(() => expect(lastUrl(apiFetch)).toContain('sort=fraud_score&order=asc'));
+    expect(lastUrl(apiFetch)).toContain('offset=0');
     expect(screen.getByRole('button', { name: 'Sort: Lowest fraud score' })).toBeInTheDocument();
   });
 
@@ -495,5 +502,14 @@ describe('ReportsWindowBody', () => {
     expect(screen.getByRole('button', { name: /Refresh/ })).toBeEnabled();
     stopAlertService();
     resetAlerts();
+  });
+});
+
+// Quality audit F-007 (2026-12-03): a 200 that is not a list is an error.
+describe('ReportsWindowBody: an answer that is not a list', () => {
+  it('says Could not load reports, never an empty list', async () => {
+    renderReports({ apiFetch: vi.fn(async () => '<html>504 Gateway Time-out</html>'), metadata: { tab: 'evidence' } });
+    expect(await screen.findByText('Could not load reports')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('answer could not be read');
   });
 });

@@ -69,7 +69,13 @@ Linkx first checks that the window has reports. A run that processed no records 
 
 ## Download the summary
 
-Click **Download summary** to save a PDF: the feed name, the last window end, the total analysed, the state, and two tables of the latest runs, **Successful Executions** and **Failed / Incomplete Executions**.
+1. Click **Download summary**. The **Download summary** popup opens, with a preview of page 1.
+2. Under **Rows**, choose **All runs**, **Successful** or **Failed / incomplete**.
+3. Under **Columns**, tick **All**, or choose **Choose columns…** to pick them one by one. **Error** is optional and starts unticked.
+4. Under **Page**, choose **Auto**, **Portrait** or **Landscape**.
+5. Choose **Download PDF** to save the file, or **Print** to open it in a new tab, ready to print.
+
+The PDF is made in the bank's document frame. Its header gives the feed name, the state, the last window end and the total analysed. The runs follow, one per row, with their status. Every page carries **CONFIDENTIAL · For authorised investigation use only**, the watermark and the page number.
 
 ## Pause and resume the engine
 

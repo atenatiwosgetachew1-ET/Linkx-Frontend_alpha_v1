@@ -32,8 +32,16 @@ export const loadDefaultConfiguration = async (apiFetch, sessionId, { signal } =
   'Could not reset configuration. Try again.',
 );
 
+// The configuration answer carries `external_access` (B-61) for reading only:
+// it is never sent back (the Service ignores it anyway).
+const withoutReadOnly = (configuration) => {
+  if (!configuration || typeof configuration !== 'object' || !('external_access' in configuration)) return configuration;
+  const { external_access: _readOnly, ...rest } = configuration;
+  return rest;
+};
+
 export const saveConfiguration = async (apiFetch, sessionId, configuration, { signal } = {}) => toResult(
-  await apiFetch('/configuration', { method: 'POST', body: { id: 'save', session_id: sessionId, configuration }, signal }),
+  await apiFetch('/configuration', { method: 'POST', body: { id: 'save', session_id: sessionId, configuration: withoutReadOnly(configuration) }, signal }),
   'Could not save configuration. Try again.',
 );
 

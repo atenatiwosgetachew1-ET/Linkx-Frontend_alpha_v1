@@ -20,7 +20,7 @@ import { renderTablePdf } from '../features/table/lib/tablePdf.js';
 import { rowsToCsv, rowsToTsv } from '../features/table/lib/tableExport.js';
 import { A4, framedPage } from '../features/chart/lib/chartSnaps.js';
 import { toReportRecord } from '../features/reports/lib/reportModel.js';
-import { buildReportRows } from '../features/reports/lib/reportsPdf.js';
+import { reportListFrame, reportListRows } from '../features/reports/lib/reportsPdf.js';
 import ReportDetail from '../features/reports/components/ReportDetail.jsx';
 import TaskEvidenceDialog from '../features/tasks/components/TaskEvidenceDialog.jsx';
 import { applyServerTask, getTask, resetTasks, taskRemark } from '../features/tasks/lib/taskRegistry.js';
@@ -158,7 +158,8 @@ describe('every way out carries the remark', () => {
   it('reports: the record, its detail and the list PDF; a record that does not say is not shown as the domain’s', () => {
     const record = toReportRecord({ id: 1, requester_type: 'analyst', report_type: 'Evidence', settings_used: RAW, payload: {} }, 'evidence');
     expect(record.runRemark.text).toMatch(SAYS);
-    expect(buildReportRows([record], 'evidence').body[0].join(' ')).toContain('Own column mapping');
+    expect(reportListRows([record])[0].values.type).toContain('Own column mapping');
+    expect(reportListFrame({ records: [record], tabId: 'evidence' }).remark).toMatch(/own columns or column mapping/);
     render(<ReportDetail record={record} graph={{ state: 'available' }} download={{ available: false }} onClose={vi.fn()} onCopyPayload={vi.fn()} />);
     expect(screen.getByRole('region', { name: 'Run settings' })).toHaveTextContent(SAYS);
     expect(toReportRecord({ id: 2, requester_type: 'analyst', payload: {} }, 'evidence').runRemark.kind).toBe('unknown');

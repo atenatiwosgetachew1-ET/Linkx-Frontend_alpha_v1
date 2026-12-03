@@ -18,6 +18,17 @@ describe('STR alert model (analysis-results-plan Phase 4)', () => {
     expect(toAlertRecord(raw({ intake_status: 'odd', response_status: 'odd' }), { userId: 'u2' })).toMatchObject({ mine: false, intake: INTAKE.COMPLETE, response: RESPONSE.AWAITING });
   });
 
+  it('says whether the results were modified, only to a Service that reads it (B-68)', () => {
+    const draft = { verdict: 'clean', findings: 'x', modified: true };
+    const older = toAlertRecord(raw(), { userId: 'u1' });
+    expect(older).toMatchObject({ resultsModified: null, takesResultsModified: false });
+    expect(feedbackPayload(older, draft)).not.toHaveProperty('results_modified');
+    const current = toAlertRecord(raw({ results_modified: null }), { userId: 'u1' });
+    expect(feedbackPayload(current, draft).results_modified).toBe(true);
+    expect(feedbackPayload(current, { ...draft, modified: false }).results_modified).toBe(false);
+    expect(toAlertRecord(raw({ results_modified: true }), { userId: 'u1' }).resultsModified).toBe(true);
+  });
+
   it('who may act, and why not', () => {
     const mine = (fields) => toAlertRecord(raw(fields), { userId: 'u1' });
     expect(analyseBlocker(mine())).toBe('');

@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, memo } from 'react';
 
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
+import ErrorBoundary, { WindowFailedScreen } from '../../shared/components/ErrorBoundary.jsx';
 import WindowLoadScreen from '../../shared/components/WindowLoadScreen.jsx';
 
 const SourceWindowBody = lazy(() => import('../../features/source/components/SourceWindowBody.jsx'));
@@ -38,7 +39,7 @@ const areBodyPropsEqual = (prev, next) => {
 };
 
 // hidden: kept mounted but not shown (docked mode; Chart windows only).
-function WorkspaceWindowBody({ windowItem, hidden = false }) {
+function WindowBody({ windowItem, hidden = false }) {
   if (windowItem.type === WORKSPACE_WINDOW_TYPES.SOURCE) {
     return <Suspense fallback={bodyFallback}><SourceWindowBody windowItem={windowItem} /></Suspense>;
   }
@@ -79,6 +80,17 @@ function WorkspaceWindowBody({ windowItem, hidden = false }) {
     <div className="workspace_window_body">
       <p>{windowItem.title} workspace placeholder</p>
     </div>
+  );
+}
+
+// Each window's body is drawn inside its own boundary: if one fails, that
+// window says so and the rest of the workspace is untouched (F-005).
+const windowFailed = <WindowFailedScreen />;
+function WorkspaceWindowBody(props) {
+  return (
+    <ErrorBoundary scope={`${props.windowItem.type} window`} fallback={windowFailed}>
+      <WindowBody {...props} />
+    </ErrorBoundary>
   );
 }
 

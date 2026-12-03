@@ -36,7 +36,7 @@ export const tablePreview = async (rows, allColumns, {
   // that fits, stretched to the page (the others continue on later pages).
   const pxPerMm = paper.width / (paper === A4 ? 210 : 297);
   const sample = rows.slice(0, 40);
-  const natural = columns.map((column) => Math.min(MAX_COLUMN_MM * pxPerMm, Math.max(MIN_COLUMN_MM * pxPerMm, context.measureText(column.label).width + 12, ...sample.map((row) => context.measureText(String(row.values[column.key] ?? '')).width + 12))));
+  const natural = columns.map((column) => Math.min(MAX_COLUMN_MM * pxPerMm, Math.max((column.minWidth || MIN_COLUMN_MM) * pxPerMm, context.measureText(column.label).width + 12, ...sample.map((row) => context.measureText(String(row.values[column.key] ?? '')).width + 12))));
   const firstSet = [];
   let used = 0;
   natural.forEach((value, index) => {

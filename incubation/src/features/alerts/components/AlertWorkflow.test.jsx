@@ -59,6 +59,24 @@ describe('AlertWorkflow (analysis-results-plan Phase 4)', () => {
     expect(within(screen.getByLabelText('Step 2: Extract results')).getByText('Modified')).toBeInTheDocument();
   });
 
+  it('Report back ▸ Options: the PDF\u2019s size and entity naming, kept with the draft', async () => {
+    const { getAlertsSnapshot } = await import('../lib/alertStore.js');
+    show({ response_status: 'analysed' });
+    expect(screen.getByRole('button', { name: 'Options' })).toBeDisabled();
+    act(() => {
+      setAlertDraft('a1', {
+        extractedAt: Date.now(), source: 'G', counts: { nodes: 1, links: 0 }, nameKeys: ['account_no', 'name'],
+        tables: [], charts: [], findings: '', comments: '', verdict: '', include: { graph: true, table: true, charts: true },
+      });
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Options' }));
+    const size = screen.getByLabelText('Report size');
+    expect(size).toHaveValue('standard');
+    await userEvent.selectOptions(size, 'full');
+    await userEvent.selectOptions(screen.getByLabelText('Identify entities by'), 'account_no');
+    expect(getAlertsSnapshot().drafts.a1.pdf).toEqual({ range: 'full', nameKey: 'account_no' });
+  });
+
   it('awaiting analysis: where it stands, step 1 next, the later steps waiting', () => {
     const panel = show();
     expect(panel).toHaveTextContent('Data complete');

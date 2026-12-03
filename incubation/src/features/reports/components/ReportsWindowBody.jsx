@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { recordExport } from '../../../services/exportAudit.js';
 import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
@@ -28,6 +29,8 @@ import {
   SORT_OPTIONS,
   STATUS_FILTERS,
   buildReportsQuery,
+  isDateRangeReversed,
+  reportsLoadMessage,
   filterAndSortRecords,
   formatReportDate,
   getDomainDistribution,
@@ -46,8 +49,19 @@ import { isMockSwitchOn, mockSwitchAvailable, setMockSwitch, subscribeAlertMode 
 import { RESPONSE, VERDICTS, responseInfo } from '../../alerts/lib/alertModel.js';
 import { getAlertScope, reloadAlerts, simulateAlert } from '../../alerts/lib/alertRuntime.js';
 import { useCan } from '../../../auth/useCan.js';
+import { readListAnswer } from '../../../services/listAnswer.js';
+import { cutListNote, isCutList } from '../../../services/cutList.js';
+import { exportIdWithin } from '../../../services/exportAudit.js';
+import { REPORT_LIST_ROW_MODES, leadingEntityNameOptions, reportListColumns, reportListFileName, reportListFrame, reportListRows } from '../lib/reportsPdf.js';
+import TablePrintDialog from '../../table/components/TablePrintDialog.jsx';
+import { tablePreview } from '../../table/lib/tablePreview.js';
+import { buildTablePdf } from '../../table/lib/tablePrint.js';
+import { downloadBlob } from '../../graph/lib/graphFile.js';
+import nbeLogoSvg from '../../graph/report/nbe_logo.svg?raw';
 import { useViewOnly } from '../../../auth/useViewOnly.js';
 import EvidenceHistory, { EvidenceVersionBadge } from './EvidenceHistory.jsx';
+import MyGraphsTab from './MyGraphsTab.jsx';
+import { MY_GRAPHS_PERMISSION, MY_GRAPHS_TAB } from '../lib/myGraphs.js';
 import { evidenceOpenMetadata, evidenceVersionOf, getEvidenceVersionsSnapshot, loadEvidenceVersions } from '../lib/evidenceVersions.js';
 import { ARCHIVED_ORIGINAL_MESSAGE, buildEvidenceVersionPayload, isGraphArchived, isOriginalArchived } from '../../../services/evidenceVersionsApi.js';
 
@@ -132,7 +146,9 @@ function SortMenu({ value, options, onChange }) {
 // What a Reports window was opened for: a tab, and for a Vigilance run its
 // window (dates) and run id (highlight).
 const openRequestFrom = (metadata = {}) => {
-  const tab = REPORT_TABS.some((item) => item.id === metadata.reportsTab) ? metadata.reportsTab : null;
+  // My graphs too (its folder icon in a Graph window opens it); the tab is
+  // still shown only to those who may make graphs (shownTab).
+  const tab = [...REPORT_TABS, MY_GRAPHS_TAB].some((item) => item.id === metadata.reportsTab) ? metadata.reportsTab : null;
   const run = metadata.vigilanceRun ? vigilanceRunView(metadata.vigilanceRun) : null;
   // reportsSelect: a record to show (e.g. an STR alert from its notice);
   // reportsRequester: the evidence tab's requester filter (a saved run).
@@ -142,6 +158,9 @@ const openRequestFrom = (metadata = {}) => {
 
 // STR alerts (analysis-results-plan Phase 4) as Alert reports rows: the
 // report record, with the alert and its response status.
+const NBE_LOGO_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nbeLogoSvg)}`;
+// Typing in Search asks the Service again after this pause.
+const SEARCH_DELAY_MS = 350;
 const ALERT_TONE = { pending: 'pending', progress: 'pending', resolved: 'resolved', error: 'error' };
 // An alert's verdict: the one in its results (the analyst's choice), else
 // the system's (flags: suspicious; else the Service's own).
@@ -226,7 +245,10 @@ export default function ReportsWindowBody({ windowItem }) {
   const shownTabs = useMemo(() => {
     if (!signedIn) return REPORT_TABS;
     const tabs = reportTabsFor(canRead, REPORT_TABS);
-    return tabs.length ? tabs : REPORT_TABS.filter((item) => item.id !== 'parent');
+    const readable = tabs.length ? tabs : REPORT_TABS.filter((item) => item.id !== 'parent');
+    // My graphs (B-67): the account's own saved graphs, for those who may
+    // make graphs. It has its own list and routes (MyGraphsTab).
+    return canRead(MY_GRAPHS_PERMISSION) ? [...readable, MY_GRAPHS_TAB] : readable;
   }, [canRead, signedIn]);
   const shownTab = useCallback((id) => (shownTabs.some((item) => item.id === id) ? id : shownTabs[0].id), [shownTabs]);
   const [tabId, setShownTabId] = useState(() => shownTab(initial.tabId));
@@ -252,7 +274,6 @@ export default function ReportsWindowBody({ windowItem }) {
   const [graphStatus, setGraphStatus] = useState({}); // traceId -> true | false
   const [probingTraceId, setProbingTraceId] = useState(null);
   const [openingTraceId, setOpeningTraceId] = useState(null);
-  const [exporting, setExporting] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const loadRef = useRef(null);
   const openControllerRef = useRef(null);
@@ -295,11 +316,21 @@ export default function ReportsWindowBody({ windowItem }) {
     setResultsOpen(false);
   }, [selectedId]);
 
-  const searchRef = useRef(filters.search);
-  searchRef.current = filters.search;
+  // The search text the list was last asked with: typing waits a moment
+  // before it asks the Service again, from the first page.
+  const [appliedSearch, setAppliedSearch] = useState(filters.search);
+  useEffect(() => {
+    if (filters.search === appliedSearch) return undefined;
+    const timer = setTimeout(() => {
+      setAppliedSearch(filters.search);
+      setOffset(0);
+    }, SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [filters.search, appliedSearch]);
 
-  // Server-side load: tab, page, status, band and dates. Search filters the
-  // loaded page instantly and is sent as `q` on the next load (production).
+  // The Service lists: tab, page, search, status, band, dates and the sort,
+  // all applied over the whole set before the page is cut (B-63, live
+  // 2026-12-03). Nothing is filtered or sorted again here.
   // STR alerts: with the alert service on, the Alert reports tab lists its
   // alerts (the mock's, or the Service's once H-3 is delivered).
   const alertsState = useSyncExternalStore(subscribeAlerts, getAlertsSnapshot);
@@ -318,6 +349,7 @@ export default function ReportsWindowBody({ windowItem }) {
     if (!result.ok && result.message) setAlertScopeError(result.message);
   };
   const alertTab = tabId === 'parent' && alertsActive;
+  const datesReversed = isDateRangeReversed(tabId, filters);
   // The alert service's list again (footer Refresh, Retry): load() does not
   // read that tab.
   const refreshAlerts = async () => {
@@ -328,17 +360,29 @@ export default function ReportsWindowBody({ windowItem }) {
 
   const load = useCallback(async () => {
     if (tabId === 'parent' && getAlertsSnapshot().mode !== 'off') return;
+    // My graphs loads its own list.
+    if (tabId === MY_GRAPHS_TAB.id) {
+      loadRef.current?.abort();
+      setLoading(false);
+      return;
+    }
     loadRef.current?.abort();
     const controller = new AbortController();
     loadRef.current = controller;
-    setLoading(true);
     setError(null);
+    // To not later than From: said on screen (below), nothing is asked.
+    if (isDateRangeReversed(tabId, filters)) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     try {
-      const url = buildReportsQuery({ tabId, offset, filters: { ...filters, search: searchRef.current } });
+      const url = buildReportsQuery({ tabId, offset, filters: { ...filters, search: appliedSearch } });
       const data = await apiFetch(url, { suppressForbiddenHandler: true, signal: controller.signal });
       if (controller.signal.aborted) return;
-      const records = Array.isArray(data?.data) ? data.data : [];
-      const count = Number(data?.count) || 0;
+      // Only a list-shaped answer is a list (F-007): anything else is an
+      // error, never "no records".
+      const { rows: records, count } = readListAnswer(data);
       const loaded = { tabId, records, total: count };
       setPage(loaded);
       cacheReportsPage(windowId, loaded);
@@ -347,7 +391,7 @@ export default function ReportsWindowBody({ windowItem }) {
     } finally {
       if (loadRef.current === controller) setLoading(false);
     }
-  }, [apiFetch, windowId, tabId, offset, filters.status, filters.band, filters.from, filters.to, filters.requester, alertsState.mode, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [apiFetch, windowId, tabId, offset, appliedSearch, filters.status, filters.band, filters.from, filters.to, filters.sort, filters.requester, alertsState.mode, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     load();
@@ -368,7 +412,9 @@ export default function ReportsWindowBody({ windowItem }) {
   const rawRecords = useMemo(() => (alertRows ? alertRows.map((row) => row.raw) : pageForTab?.records || []), [alertRows, pageForTab]);
   const total = alertRows ? alertRows.length : pageForTab?.total || 0;
   const records = useMemo(() => alertRows || rawRecords.map((raw) => toReportRecord(raw, tabId)), [alertRows, rawRecords, tabId]);
-  const visible = useMemo(() => filterAndSortRecords(records, filters, tabId), [records, filters, tabId]);
+  // The alert service's list is held whole here, so it is narrowed and
+  // sorted here; a report list comes from the Service already in order.
+  const visible = useMemo(() => (alertRows ? filterAndSortRecords(records, filters, tabId) : records), [alertRows, records, filters, tabId]);
   const selected = records.find((record) => String(record.id) === String(selectedId)) || null;
   // An STR alert's verdict, for the details' tone.
   const selectedVerdict = selected?.alert ? selected.verdict || '' : '';
@@ -603,22 +649,65 @@ export default function ReportsWindowBody({ windowItem }) {
       : selected.raw.payload;
     const text = JSON.stringify(payload, null, 2);
     navigator.clipboard?.writeText(text).then(
-      () => notify({ title: 'Copied', message: 'Payload copied to clipboard.', level: 'info', source: 'Reports' }),
+      () => {
+        recordExport({ kind: 'copy_json', recordId: selected.id }); // B-64
+        notify({ title: 'Copied', message: 'Payload copied to clipboard.', level: 'info', source: 'Reports' });
+      },
       () => notify({ title: 'Copy failed', message: 'The clipboard is not available.', level: 'warning', source: 'Reports' }),
     );
   };
 
-  const downloadList = async () => {
-    if (!visible.length || exporting) return;
-    setExporting(true);
+  /* ── Download list: the print popup, then a PDF in the NBE frame (owner
+     decision 2026-12-03, quality audit F-012) ── */
+  const [listPrintOpen, setListPrintOpen] = useState(false);
+  const listColumns = useMemo(() => reportListColumns(tabId, { isCdr }), [tabId, isCdr]);
+  // What narrowed and ordered the list, in the words of its controls.
+  const listFilterWords = () => [
+    filters.search.trim() ? `Search “${filters.search.trim()}”` : '',
+    filters.status !== 'all' ? STATUS_FILTERS.find((option) => option.id === filters.status)?.label : '',
+    tab.scored && filters.band !== 'all' ? SCORE_BANDS.find((option) => option.id === filters.band)?.label : '',
+    tab.scored && (filters.from || filters.to) ? `${filters.from ? formatReportDate(filters.from) : 'the start'} to ${filters.to ? formatReportDate(filters.to) : 'now'}` : '',
+    tabId === 'evidence' && filters.requester !== 'all' ? REQUESTER_FILTERS.find((option) => option.id === filters.requester)?.label : '',
+    SORT_OPTIONS.find((option) => option.id === filters.sort)?.label,
+  ].filter(Boolean).join(' · ');
+  const listNameOptions = useMemo(() => (listPrintOpen ? leadingEntityNameOptions(visible) : []), [listPrintOpen, visible]);
+  const listFrame = (nameBy) => reportListFrame({
+    nameBy,
+    records: visible,
+    tabId,
+    isCdr,
+    // The footer's own words, so the PDF and the screen agree.
+    summary: pageSummary({ offset, shown: visible.length, loaded: rawRecords.length, total }),
+    filters: listFilterWords(),
+  });
+  const listPrintColumns = (columnKeys) => columnKeys.map((key) => listColumns.find((column) => column.key === key)).filter(Boolean);
+  const composeListPrint = ({ columnKeys, orientation, choice }) => {
+    const { sections: _sections, ...frame } = listFrame(choice);
+    return tablePreview(reportListRows(visible, { offset, nameBy: choice }), listPrintColumns(columnKeys), { ...frame, logoUrl: NBE_LOGO_URL, orientation });
+  };
+  const submitListPrint = async ({ columnKeys, orientation, action, choice }) => {
+    // Print: a tab opened at once (still the click), filled with the PDF.
+    const printTab = action === 'print' ? window.open('', '_blank') : null;
+    if (printTab) printTab.document.title = 'Preparing the list…';
     try {
-      const { downloadReportsListPdf } = await import('../lib/reportsPdf.js');
-      await downloadReportsListPdf({ records: visible, tabId, offset, total, isCdr });
-      notify({ title: 'Success', message: 'Reports list downloaded successfully.', level: 'success', source: 'Reports' });
+      // Told to the Service (B-64); its record's id goes in the footer when
+      // it comes in time.
+      const exportId = await exportIdWithin(recordExport({ kind: 'reports_list_pdf', rows: visible.length }));
+      const doc = await buildTablePdf({ rows: reportListRows(visible, { offset, nameBy: choice }), columns: listPrintColumns(columnKeys), orientation, exportId, ...listFrame(choice) });
+      if (action === 'print' && printTab) {
+        doc.autoPrint();
+        const url = URL.createObjectURL(doc.output('blob'));
+        printTab.location.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } else {
+        downloadBlob(reportListFileName(tabId), doc.output('blob'));
+        if (action === 'print') notify({ title: 'Print list', message: 'The browser did not open a new tab: the PDF was downloaded instead; print it from there.', level: 'warning', source: 'Reports' });
+        else notify({ title: 'Success', message: 'Reports list downloaded successfully.', level: 'success', source: 'Reports' });
+      }
+      setListPrintOpen(false);
     } catch {
+      printTab?.close();
       notify({ title: 'Error', message: 'Failed to generate PDF.', level: 'error', source: 'Reports' });
-    } finally {
-      setExporting(false);
     }
   };
 
@@ -657,11 +746,19 @@ export default function ReportsWindowBody({ windowItem }) {
         </div>
       );
     }
+    if (datesReversed && !alertTab) {
+      return (
+        <div className="reports_state" role="status">
+          <h4>Check the dates</h4>
+          <p>The <strong>To</strong> time must be later than <strong>From</strong>. Change one of them to see the reports.</p>
+        </div>
+      );
+    }
     if (error && !alertTab) {
       return (
         <div className="reports_state is-error" role="alert">
           <h4>Could not load reports</h4>
-          <p>{error.message || 'The reports request failed.'}</p>
+          <p>{reportsLoadMessage(error)}</p>
           <button type="button" className="reports_action" onClick={load}>Retry</button>
         </div>
       );
@@ -809,6 +906,7 @@ export default function ReportsWindowBody({ windowItem }) {
           ))}
         </div>
 
+        {tabId === MY_GRAPHS_TAB.id ? <MyGraphsTab /> : (<>
         <div className="reports_toolbar" role="search">
           <label className="reports_search">
             <Icon d={ICONS.search} />
@@ -829,9 +927,9 @@ export default function ReportsWindowBody({ windowItem }) {
                 {SCORE_BANDS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
               </select>
               <span className="reports_dates">
-                <input type="datetime-local" className="reports_select" aria-label="From date and time" value={filters.from} onChange={(event) => updateFilter('from', event.target.value)} />
+                <input type="datetime-local" className="reports_select" aria-label="From date and time" aria-invalid={datesReversed || undefined} value={filters.from} onChange={(event) => updateFilter('from', event.target.value)} />
                 <span aria-hidden="true">to</span>
-                <input type="datetime-local" className="reports_select" aria-label="To date and time" value={filters.to} onChange={(event) => updateFilter('to', event.target.value)} />
+                <input type="datetime-local" className="reports_select" aria-label="To date and time" aria-invalid={datesReversed || undefined} value={filters.to} onChange={(event) => updateFilter('to', event.target.value)} />
               </span>
             </>
           )}
@@ -864,7 +962,7 @@ export default function ReportsWindowBody({ windowItem }) {
           <SortMenu
             value={filters.sort}
             options={SORT_OPTIONS.filter((option) => tab.scored || !option.scoredOnly)}
-            onChange={(value) => updateFilter('sort', value, { resetPage: false })}
+            onChange={(value) => updateFilter('sort', value)}
           />
         </div>
 
@@ -884,6 +982,8 @@ export default function ReportsWindowBody({ windowItem }) {
         <footer className="reports_footer">
           <span className="reports_footer_summary">
             {pageSummary({ offset, shown: visible.length, loaded: rawRecords.length, total })}
+            {/* The alert list is the Service's newest page only: said (F-014). */}
+            {alertTab && isCutList({ loaded: alertsState.listed, total: alertsState.total }) ? ` · ${cutListNote({ loaded: alertsState.listed, total: alertsState.total }, 'alerts')}` : ''}
           </span>
           <div className="reports_footer_actions">
             <button type="button" className="reports_action" onClick={refresh} disabled={busy}>
@@ -891,8 +991,8 @@ export default function ReportsWindowBody({ windowItem }) {
             </button>
             {/* A view-only account takes no data out (2026-11-27). */}
             {viewOnly ? null : (
-              <button type="button" className="reports_action" onClick={downloadList} disabled={busy || exporting || !visible.length}>
-                <Icon d={ICONS.download} /> {exporting ? 'Preparing…' : 'Download list'}
+              <button type="button" className="reports_action" onClick={() => setListPrintOpen(true)} disabled={busy || !visible.length}>
+                <Icon d={ICONS.download} /> Download list
               </button>
             )}
             <span className="reports_pager">
@@ -905,6 +1005,30 @@ export default function ReportsWindowBody({ windowItem }) {
             </span>
           </div>
         </footer>
+        </>)}
+        {listPrintOpen && !viewOnly ? (
+          <TablePrintDialog
+            title="Download list"
+            subtitle="NBE LinkX Reports list"
+            pageName="list"
+            rowModes={REPORT_LIST_ROW_MODES}
+            hiddenNote="Optional"
+            rowCounts={{ shown: visible.length }}
+            columns={listColumns.map((column) => ({ key: column.key, label: column.label, hidden: Boolean(column.hidden) }))}
+            defaultOrientation="landscape"
+            columnsInLayer
+            choice={{
+              section: 'Entities',
+              label: 'Identify leading entities by',
+              hint: 'The value that names each record’s leading entity in the PDF. Records without it keep the name listed in the window.',
+              options: listNameOptions,
+              value: '',
+            }}
+            compose={composeListPrint}
+            onSubmit={submitListPrint}
+            onCancel={() => setListPrintOpen(false)}
+          />
+        ) : null}
         {/* The selected record's details, in the default popup over the
             window (the table keeps its full width), under the report form
             and the run settings popup it opens. */}

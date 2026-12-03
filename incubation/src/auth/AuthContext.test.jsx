@@ -47,6 +47,19 @@ describe('auth · signing in as another user while auto-login is on (round 4)', 
     expect(calls('/auth/auto-login')).toBe(2);
   });
 
+  it('stays signed out when a renewal asked for earlier answers after the sign-out', async () => {
+    render(<AuthProvider apiUrl="http://s" autoLogin><Probe /></AuthProvider>);
+    await screen.findByText('admin|auto|no-page');
+    // The Service ends the token during the sign-out: the renewal starts,
+    // the sign-out lands, then the renewal answers.
+    let renewal;
+    act(() => { renewal = auth.signInEnded(); });
+    act(() => auth.logout());
+    await act(async () => { await renewal; });
+    await screen.findByText('nobody|auto|page');
+    expect(localStorage.getItem('linkx_auth_token')).toBeFalsy();
+  });
+
   it('keeps a password sign-in: auto-login never renews it', async () => {
     render(<AuthProvider apiUrl="http://s" autoLogin><Probe /></AuthProvider>);
     await screen.findByText('admin|auto|no-page');

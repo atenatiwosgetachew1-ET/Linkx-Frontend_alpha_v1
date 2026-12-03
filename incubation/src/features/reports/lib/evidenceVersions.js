@@ -19,6 +19,7 @@ import { buildGraphExport } from '../../graph/lib/graphFile.js';
 import { keepGraphForRestore } from '../../graph/lib/graphRestore.js';
 import { getGraphStore, hasGraphStore } from '../../graph/lib/graphStore.js';
 import { cacheEvidenceGraph } from './evidenceGraphs.js';
+import { analystWorkSignature, collectAnalystWork, hasAnalystWork } from '../../graph/lib/analystWork.js';
 
 export { EVIDENCE_EDIT_PERMISSION };
 
@@ -63,8 +64,10 @@ export const versionedEvidenceId = (windowItem) => {
 // What the window shows now, to tell a change.
 export const evidenceSignature = (windowItem) => {
   if (!hasGraphStore(windowItem.id)) return '';
-  const { dataVersion } = getGraphStore(windowItem.id).getSnapshot();
-  return JSON.stringify([dataVersion, ...VIEW_KEYS.map((key) => windowItem.metadata?.[key] ?? null)]);
+  const store = getGraphStore(windowItem.id);
+  const { dataVersion } = store.getSnapshot();
+  // A pin or a saved view on this graph is a change too (B-66).
+  return JSON.stringify([dataVersion, ...VIEW_KEYS.map((key) => windowItem.metadata?.[key] ?? null), analystWorkSignature(store.graph())]);
 };
 
 /* ── The versions of one evidence ──────────────────────────────────── */
@@ -104,7 +107,10 @@ export const evidenceOpenMetadata = (traceId, graph) => {
   if (!drawing || !traceId) return {};
   const key = drawing.positions ? `evidence:${traceId}:${drawing.version}` : '';
   if (key) keepGraphForRestore(key, { nodes: graph.nodes, edges: graph.edges, positions: drawing.positions, runSettings: drawing.runSettings || graph.runSettings || null });
-  return { ...drawing.view, ...(key ? { graphRestore: key } : {}) };
+  // The version's pins and saved views wait in the window's metadata until
+  // its graph is drawn (GraphWindowBody applies them once).
+  const { analyst, ...view } = drawing.view;
+  return { ...view, ...(analyst ? { graphAnalystWork: analyst } : {}), ...(key ? { graphRestore: key } : {}) };
 };
 
 /* ── A window tied to evidence ─────────────────────────────────────── */
@@ -135,6 +141,12 @@ export const evidenceWindowState = (windowItem, snapshot = state) => {
   };
 };
 
+// What the window shows now counts as saved (after a version's pins and
+// saved views were put on the device, which is no change by the analyst).
+export const rebaseEvidenceWindow = (windowItem) => {
+  if (state.windows[windowItem.id]?.baseline) setWindow(windowItem.id, { baseline: evidenceSignature(windowItem) });
+};
+
 // Closing it unsaved: asked first. -> { reference } | null
 export const evidenceCloseWarning = (windowItem) => {
   const current = evidenceWindowState(windowItem);
@@ -152,10 +164,14 @@ export const resetEvidenceVersions = () => emit({ records: {}, windows: {} });
 
 /* ── Saving ────────────────────────────────────────────────────────── */
 
-const graphOf = (windowItem) => {
+// Also what a graph saved to My graphs carries (B-67): the same body.
+export const versionGraphOf = (windowItem) => {
   const store = getGraphStore(windowItem.id);
   const graph = store.graph();
+  // With the hand-style marks (`__customized`): the Service keeps a node as
+  // sent (B-66, answered 2026-12-03).
   const file = buildGraphExport(store, { nodeIds: graph.nodes(), edgeIds: graph.edges() });
+  const work = collectAnalystWork(graph);
   const placed = file.graphData.nodes.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y));
   const nodes = file.graphData.nodes.map((node) => {
     const rest = { ...node };
@@ -168,7 +184,12 @@ const graphOf = (windowItem) => {
     edges: file.graphData.edges,
     positions: placed ? file.graphData.nodes.map((node) => [node.id, { x: node.x, y: node.y }]) : null,
     runSettings: store.getRunSettings?.() || null,
-    view: Object.fromEntries(VIEW_KEYS.filter((key) => windowItem.metadata?.[key] !== undefined).map((key) => [key, windowItem.metadata[key]])),
+    view: {
+      ...Object.fromEntries(VIEW_KEYS.filter((key) => windowItem.metadata?.[key] !== undefined).map((key) => [key, windowItem.metadata[key]])),
+      // The analyst's pins on this graph and its saved views (B-66: `view`
+      // is kept as sent; the 300-pin cap is ours to keep).
+      ...(hasAnalystWork(work) ? { analyst: work } : {}),
+    },
   };
 };
 
@@ -181,11 +202,11 @@ export const saveEvidenceWindow = async (apiFetch, windowItem, { baseVersion, no
   if (status.state !== 'ready' || status.partial) return { ok: false, message: 'The graph has not loaded in full: it cannot be saved.' };
   const base = baseVersion ?? current.baseVersion;
   const reference = windowItem.metadata?.evidence?.externalReferenceId || current.evidenceId;
-  const graph = current.revertedOnly ? null : graphOf(windowItem);
+  const graph = current.revertedOnly ? null : versionGraphOf(windowItem);
   // Within the Service's limits (its versions answer), told before sending.
   const limits = current.record.limits || DEFAULT_LIMITS;
   if (graph) {
-    const over = tooLarge(graph, limits);
+    const over = versionTooLarge(graph, limits);
     if (over) return { ok: false, message: `${reference} cannot be saved: ${over}. Remove some of it, or save it as a file instead (Export).` };
   }
   const signature = evidenceSignature(windowItem);
@@ -225,7 +246,7 @@ export const keepMyEvidence = (apiFetch, windowItem) => {
 };
 
 const count = (value) => Number(value).toLocaleString('en-GB');
-const tooLarge = (graph, limits) => {
+export const versionTooLarge = (graph, limits) => {
   if (graph.nodes.length > limits.nodes) return `${count(graph.nodes.length)} entities, more than the ${count(limits.nodes)} a version may hold`;
   if (graph.edges.length > limits.edges) return `${count(graph.edges.length)} links, more than the ${count(limits.edges)} a version may hold`;
   const bytes = new TextEncoder().encode(JSON.stringify(graph)).length;

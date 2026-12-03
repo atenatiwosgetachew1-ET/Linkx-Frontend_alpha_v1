@@ -57,6 +57,7 @@ import CloseAnalysisDialog from './CloseAnalysisDialog.jsx';
 import SaveBeforeCloseDialog from './SaveBeforeCloseDialog.jsx';
 import RestoreWorkspaceDialog from './RestoreWorkspaceDialog.jsx';
 import Walkthrough from './Walkthrough.jsx';
+import ExternalAccessBanner from './ExternalAccessBanner.jsx';
 import SignOutDialog from './SignOutDialog.jsx';
 import { useWorkspaceCopy } from '../hooks/useWorkspaceCopy.js';
 import { isRunGoing, leaveReasons, ownUnattendedGoing } from '../lib/leaveReasons.js';
@@ -1028,6 +1029,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
               sessionsFull={sessionUsage.available <= 0 ? sessionLimitMessage(sessionUsage) : ''}
               sessionUsage={sessionUsage}
             />
+            <ExternalAccessBanner apiFetch={latestApiFetch} signedIn={Boolean(token && mainSessionId)} />
             {(sessionError || sourceOpenError) && (
               <div className="workspace_session_notice" role="status">
                 {sourceOpenError || sessionError}

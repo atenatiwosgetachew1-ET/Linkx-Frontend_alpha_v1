@@ -105,7 +105,7 @@ The full checklist is `manual-maintenance.md`. In short:
    - on-screen labels in **bold**, exactly as on screen;
    - "To …" step lists, reference tables, limits, and troubleshooting with the app's real messages.
 3. Never invent a feature, a limit or a label: check it in the code. No ticket numbers and no mention of the demo in the manual.
-4. Screenshots come from the demo, docked, at 1440×900: `npm run manual:shots -- <name>`. **Look at every image before keeping it.** An image the demo cannot produce is still referenced: it appears as an "Image to place" template for the owner, and is never added to a shot list.
+4. Screenshots come from the demo, docked, at 1440×900 and double density (sizes kept in `manual/images/sizes.json`): `npm run manual:shots -- <name>`. **Look at every image before keeping it.** An image the demo cannot produce is still referenced: it appears as an "Image to place" template for the owner, and is never added to a shot list.
 5. `npm run manual:build` must pass. Tell the owner what changed in the manual.
 6. If a launcher button or workspace part is renamed, update its guided-tour step (`src/workspace/lib/walkthrough.js`).
 

@@ -96,17 +96,56 @@ The organisation's limits for idle sessions. Each person may choose shorter time
 | **Warn after** | 0 to 1,439 minutes | Minutes without activity before the idle warning shows |
 | **Lock after** | 1 to 1,440 minutes | Minutes without activity before the session locks |
 | **Log out after** | 1 to 1,440 minutes | Minutes without activity before the account is logged out |
-| **Require re-auth after lock** | On or off | Ask for the password again to unlock the session |
 
 The Service says which of these may be changed; the others are shown but disabled.
 
 ### Services
 
-| Switch | Means |
-|---|---|
-| **Auto fill fields** | Fill Source window fields from this configuration |
+| Switch | Who sees it | Means |
+|---|---|---|
+| **Auto fill fields** | Administrators | Fill Source window fields from this configuration |
+| **External access** | Accounts with `config:write` **and** `users:manage` | An emergency switch: off refuses every service account and external party at once |
 
 With **Auto fill fields** on (the default), a new Source window starts with its fields filled from this configuration: the broker, storage tables, source and target columns and search endpoints. With it off, the fields start empty and the window says "Auto fill is off, so saved values are not filled in for you." The change applies to Source windows opened after you save.
+
+### External access
+
+![Configuration: the Services block](images/configuration-external-access.png "Auto fill fields and the External access switch")
+
+**External access** is for emergencies, such as a suspected leak through an outside connection. Turning it off cuts every outside party off at once, instead of deactivating service accounts one by one. It is saved by the Service at once, not with **Save**, and the Service applies it within a few seconds.
+
+While it is off:
+
+| What | What happens |
+|---|---|
+| Requests made with a service account's credentials (alert intake, launch tickets, every other call) | Refused with *External access is turned off.* New service tokens are refused too |
+| Calls with the external API key, and the parent's older shared-secret sign-in | Refused |
+| Live connections opened by service accounts | Closed within a few seconds |
+| Feedback on an STR alert | Kept, and sent when access is back on. The analyst sees *External access is turned off; the feedback is sent when it is turned back on.* |
+| Evidence versions announced to the parent | Not announced if access is still off after about 20 minutes; the parent reads the version list instead |
+| Link-analysis results sent back to outside callers | Not sent. The results are kept for 2 hours, and the caller asks again |
+| People signed in to Linkx (also through the parent's single sign-on) | Go on working, so administrators can investigate |
+| Work already running | Runs to its end. Its results stay in Linkx; nothing it would send out leaves |
+| The data sources Linkx reads (Elasticsearch, Kafka, storage, the graph tool) | Unaffected |
+
+To turn external access off:
+
+1. Open **Configuration** ▸ **System** and find **Services**.
+2. Turn **External access** off.
+3. Type the **Reason** (up to 500 characters), for example "Suspected leak on the alert intake endpoint".
+4. Click **Turn off**.
+
+To turn it back on, turn the switch on, type the reason, and click **Turn on**. Held feedback is sent within a minute.
+
+Every change is written to the Service's security audit: who, when, from which address and browser, on or off, and the reason. While it is off, the switch says since when, by whom and why.
+
+Accounts holding `users:manage` or `config:write` also see a line at the top of the workspace while external access is off, so it is not forgotten after the incident:
+
+![The workspace while external access is off](images/workspace-external-access-off.png "External access is off: since when, by whom and why")
+
+> **Warning:** the switch stops traffic; it does not withdraw credentials. Service-account tokens already issued are refused while it is off, and work again when it is back on, until they expire (60 minutes). If a secret may have been stolen, also deactivate that service account or change its secret (see [Service accounts](#service-accounts)) before turning access back on.
+
+> **Note:** while the shared automatic sign-in is in use, anyone who reaches Linkx signs in as the shared administrator and could turn external access back on; the audit then names that account, not a person. This ends when the parent's single sign-on replaces the automatic sign-in.
 
 ## Connections
 
@@ -247,6 +286,10 @@ To clean up a session:
 | *Could not load detection thresholds.* | The Service did not answer | Click **Retry** |
 | *This domain is inactive: it takes no new searches, dataframes or runs.* | A superuser deactivated the domain | Switch to another domain, or ask a superuser |
 | *The fetch columns no longer hold a field the rules need.* | A required column was removed | Add the column back |
+| *External access is turned off.* (reported by an outside party or a service account) | An administrator turned **External access** off | Check its reason under **Services**; turn it back on when the incident is over |
+| **External access** cannot be turned on or off: *Give the reason for the change.* | The reason is empty | Type the reason |
+| *Only a person signed in to Linkx can do that, not a service account.* | A service account tried to change it | Change it from the app, signed in as a person |
+| **External access** is not under **Services** | The account lacks `config:write` or `users:manage` | Ask an administrator who holds both |
 
 ## Related
 

@@ -25,6 +25,14 @@ describe('the system panel figures', () => {
     ];
     expect(countTasks(tasks, NOW)).toMatchObject({ running: 1, finishedToday: 1, stopped: 1, suspicious: 1, latest: tasks[0] });
     expect(countTasks([], NOW).latest).toBeNull();
+    // As the Tasks window shows them (F-016): flags count, running or not;
+    // a clean run and a flag at zero do not.
+    expect(countTasks([
+      { status: 'running', flags: { 'Fan-out': 3 } },
+      { status: 'completed', endedAt: TODAY, flags: { 'Circular flow': 1 } },
+      { status: 'completed', endedAt: TODAY, verdict: 'clean', endedReason: 'done', flags: { 'Fan-out': 0 } },
+      { status: 'completed', endedAt: TODAY, verdict: 'undetermined' },
+    ], NOW).suspicious).toBe(2);
   });
 
   it('counts STR alerts by where they stand, and leaves out what is not an alert', () => {

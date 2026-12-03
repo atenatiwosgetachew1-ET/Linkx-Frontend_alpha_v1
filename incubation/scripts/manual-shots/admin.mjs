@@ -139,6 +139,26 @@ export default [
     setup: async (page) => { await settle(page, 2500); await domainPart(page, 'Score lineage'); },
   },
   {
+    // B-61: the Services block with the External access switch.
+    file: 'configuration-external-access',
+    url: '?demo=admin',
+    clip: { selector: '.settings_block:has([aria-label="Services"])' },
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Configuration');
+      await settle(page, 1500);
+      await page.locator('.settings_block:has([aria-label="Services"])').first().scrollIntoViewIfNeeded();
+      await away(page);
+      await settle(page, 1000);
+    },
+  },
+  {
+    // B-61: the administrators' line while external access is off.
+    file: 'workspace-external-access-off',
+    url: '?demo=admin&external=off',
+    setup: async (page) => { await settle(page, 3000); await away(page); },
+  },
+  {
     file: 'configuration-tools',
     url: '?demo=admin',
     setup: async (page) => { await settle(page, 2500); await configurationTab(page, 'Tools'); },

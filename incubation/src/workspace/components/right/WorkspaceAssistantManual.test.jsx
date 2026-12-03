@@ -18,21 +18,26 @@ globalThis.ResizeObserver ||= class { observe() {} unobserve() {} disconnect() {
 Element.prototype.scrollIntoView ||= () => {};
 afterEach(cleanup);
 
-const ask = (text) => {
+const ask = async (text) => {
   const box = screen.getByPlaceholderText(/Message assistant/);
   fireEvent.change(box, { target: { value: text } });
   fireEvent.keyDown(box, { key: 'Enter' });
-  act(() => { vi.advanceTimersByTime(1500); });
+  // The manual search is loaded on the first question (F-018, 2026-12-03),
+  // so the answer comes a moment after the timer.
+  await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
 };
 
 describe('the co-analyst and the manual (owner, 2026-12-01)', () => {
-  it('a question about Linkx: the manual’s answer, where it says so, and Open in Help at that section', () => {
+  it('a question about Linkx: the manual’s answer, where it says so, and Open in Help at that section', async () => {
+    // Loaded before the clock is faked, as it would be after a first question.
+    await import('../../lib/helpSearch.js');
     vi.useFakeTimers();
     try {
       render(<NotificationProvider><WorkspaceAssistantTab displayName="Ana" /></NotificationProvider>);
       const asked = [];
       const off = subscribeHelpRequests((chapterId, heading) => asked.push([chapterId, heading]));
-      ask('How do I restart a stream?');
+      await ask('How do I restart a stream?');
       const source = screen.getByLabelText('From the manual');
       expect(source).toHaveTextContent('Platform helpThe Source window ▸ Step 4: run it');
       // One list: the source first, then the related sections.
@@ -50,11 +55,13 @@ describe('the co-analyst and the manual (owner, 2026-12-01)', () => {
     }
   });
 
-  it('anything else: as before, without a manual source', () => {
+  it('anything else: as before, without a manual source', async () => {
+    // Loaded before the clock is faked, as it would be after a first question.
+    await import('../../lib/helpSearch.js');
     vi.useFakeTimers();
     try {
       render(<NotificationProvider><WorkspaceAssistantTab displayName="Ana" /></NotificationProvider>);
-      ask('What is the weather?');
+      await ask('What is the weather?');
       expect(screen.queryByLabelText('From the manual')).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();

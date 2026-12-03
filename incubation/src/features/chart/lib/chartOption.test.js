@@ -74,6 +74,35 @@ describe('buildChartOption', () => {
     expect(line).toContain('<b>3</b>');
   });
 
+  // Quality audit F-002 (2026-12-03): ECharts writes a tooltip as HTML, and
+  // names come from the records under investigation.
+  it('a name that looks like markup is shown as text in every tooltip, never as HTML', () => {
+    const hostile = '<img src=x onerror="alert(1)">';
+    const time = new Date(2026, 0, 5, 9).getTime();
+    const options = [
+      ...['degree', 'degreeDistribution', 'assortativity', 'constraint', 'ego', 'hits', 'inOut', 'moneyFlow']
+        .map((metric) => buildChartOption(computeChartMetric(metric, star(3)), { names: { hub: hostile } }).option),
+      buildChartOption(computeChartMetric('heatMatrix', { nodeIds: [], edges: [{ key: 'e1', source: 'a', target: 'b', time }] })).option,
+    ];
+    const formatters = options.flatMap((option) => [option.tooltip, ...(option.series || []).map((series) => series.tooltip)])
+      .map((tooltip) => tooltip?.formatter)
+      .filter((formatter) => typeof formatter === 'function');
+    expect(formatters.length).toBeGreaterThanOrEqual(options.length);
+    let escaped = 0;
+    for (const formatter of formatters) {
+      for (const params of [
+        { marker: '', name: hostile, seriesName: hostile, value: [0, 0, 1] },
+        { componentType: 'markPoint', marker: '', name: hostile, seriesName: hostile, value: [0, 0, 1] },
+      ]) {
+        const html = formatter(params);
+        expect(html).not.toContain('<img');
+        if (html.includes('&lt;img')) escaped += 1;
+      }
+    }
+    // The heat matrix's cell tooltip names a day and an hour, not the item.
+    expect(escaped).toBeGreaterThanOrEqual(formatters.length * 2 - 1);
+  });
+
   it('dense charts open zoomed on the largest DENSE_BARS (slider and inside zoom alike); sparse ones on everything', () => {
     const dense = buildChartOption(computeChartMetric('degree', star(239))).option;
     expect(dense.dataZoom.map((zoom) => [zoom.type, zoom.start, zoom.end])).toEqual([['slider', 0, (DENSE_BARS / 240) * 100], ['inside', 0, (DENSE_BARS / 240) * 100]]);

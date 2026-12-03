@@ -8,13 +8,17 @@
 // Refusals carry a `code` (task_expired, task_not_completed,
 // graph_unavailable…; services/apiErrors.js getServiceRefusalMessage).
 
+import { readListAnswer, unreadableAnswer } from './listAnswer.js';
+
 export const TASKS_PAGE_SIZE = 50;
 
 export const listTasks = async (apiFetch, { scope = 'mine', archived = false, limit = TASKS_PAGE_SIZE, offset = 0, signal } = {}) => {
   const params = new URLSearchParams({ scope: scope === 'all' ? 'all' : 'mine', limit: String(limit), offset: String(offset) });
   if (archived) params.set('archived', 'true');
   const data = await apiFetch(`/api/v1/tasks?${params.toString()}`, { suppressForbiddenHandler: true, signal });
-  return { tasks: Array.isArray(data?.data) ? data.data : [], count: Number(data?.count) || 0 };
+  // Only a list-shaped answer is a list (F-007).
+  const { rows, count } = readListAnswer(data);
+  return { tasks: rows, count };
 };
 
 export const reconfirmTask = async (apiFetch, serverId) => {
@@ -55,5 +59,9 @@ export const saveTaskEvidence = async (apiFetch, { serverId, title = '', summary
   if (cleanTitle) body.title = cleanTitle;
   if (cleanSummary) body.summary = cleanSummary;
   const data = await apiFetch('/api/v1/reports/evidence', { method: 'POST', body });
-  return { evidence: data?.evidence || null, created: data?.created !== false };
+  // "Saved" is said only for an evidence record the Service returned (F-007).
+  if (!data?.evidence || typeof data.evidence !== 'object' || data.evidence.id === undefined || data.evidence.id === null || data.evidence.id === '') {
+    throw unreadableAnswer('The Service did not confirm that the evidence was saved. Look in Reports ▸ Service evidence before saving again.');
+  }
+  return { evidence: data.evidence, created: data?.created !== false };
 };

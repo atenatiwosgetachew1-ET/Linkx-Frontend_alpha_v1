@@ -1,7 +1,7 @@
 # Independent quality audit plan: workflow, integrity, security, optimization
 
 **Subject:** the Linkx incubation frontend (`incubation/`), React 19 + Vite 6, about 370 source modules, 191 test files.
-**Written:** 2026-12-02. **Status:** plan only; no check has been run yet.
+**Written:** 2026-12-02. **Status:** a first static survey was done on 2026-12-03 (§10a, findings F-001 to F-028 in §11); the formal checks, with saved evidence, are still owed.
 **How to use this file:** run the checks **in order**, one at a time. Record each result in the tracker (§10) and each defect in the findings log (§11). Do not fix during a check (see §2.3).
 
 ---
@@ -369,6 +369,49 @@ Statuses: ☐ Not started · ◐ In progress · ✅ Pass · ❌ Fail · ◑ Part
 | D-04 | ☐ | | | |
 | D-05 | ☐ | | | |
 
+## 10a. First survey, 2026-12-03 (preliminary; the formal checks above are still owed)
+
+A static survey at commit `8a480321` **plus uncommitted work** (P-1 is therefore not met: the tree was not clean). It does not close any check: no evidence folder was saved, IN-4 (calibration) was not done, and nothing ran in a browser or on the live Service. It tells which checks to expect to fail. Findings are in §11.
+
+**Tools run:** `npx eslint src scripts` (0 errors, 5 warnings); `npx vitest run` once (191 files, 1,614 tests, all passed, 150 s); `grep` over `src` and the `dist/` of 2026-12-01. **Not run:** `npm audit` (sends data off the machine; needs approval), build, coverage, mutation tests, secret scan of the history, any browser measurement.
+
+| Check | Preliminary | Findings / note |
+|---|---|---|
+| W-04, W-05, W-06 | ❌ | F-025 |
+| W-07 | ◑ | `dist/` holds no demo Service, bench or source maps; the mock alert service is in the bundle (F-026); `?demo` on a production build not tried |
+| W-08 | ❌ | F-001 |
+| W-09 | ◑ | no `.map` files; logs print ids and status codes only |
+| W-10 | ❌ | F-011; history not scanned |
+| W-11 | ❌ | F-024 |
+| I-01 | ◑ | one green run, not three |
+| I-04 | ◑ | Tasks and STR verdict reading sound; F-007, F-016 |
+| I-05 | ❌ | F-006, F-014, F-015 |
+| I-06 | ❌ | F-012 |
+| I-07 | ✅ (by reading and its test) | `tableExport.js:10-15` neutralises `= + - @`, tab and CR |
+| I-09 | ◑ | workspace copy sound (allow-list, per user, 7 days); F-003 |
+| I-10 | ❌ | F-005 |
+| I-12 | ◑ | 20 privileged actions sampled, all hidden and disabled; not tried per role in the demo |
+| S-04 | ◑ | PKCE, state, launch ticket sound; F-001 |
+| S-05 | ❌ | F-008, F-003 |
+| S-06 | ❌ | F-004 |
+| S-08 | ❌ | F-002 (the only sink found; no `innerHTML`, `eval` or `dangerouslySetInnerHTML` in `src`) |
+| S-09 | ✅ (by reading) | one message listener, origin-checked, replies to `event.origin` |
+| S-10 | ⊘ | served headers not fetched; F-010 |
+| S-11 | ❌ | F-009 (deferral recorded) |
+| S-12 | ◑ | internal addresses in the bundle (from `.env`); no keys or tokens |
+| S-13 | ✅ (by reading) | |
+| S-14 | ❌ | F-003 |
+| S-15 | ◑ | F-012, F-013, F-017 |
+| S-16 | ◑ | extension, size and count limits; names rendered as text; Service side not verified |
+| S-17 | ◑ | no redirect sink; F-026 (`?sso_code`) |
+| P-01 | ❌ | F-018 |
+| P-02 | ❌ | F-019, F-028 |
+| P-04 | ◑ | F-020 |
+| M-01 | ✅ | 0 errors, 5 warnings; rule gaps in F-028 |
+| M-02, M-05 | ❌ | F-022, F-023 |
+| M-07 | ❌ | F-024 |
+| All others | ⊘ | not looked at in this survey |
+
 ---
 
 ## 11. Findings log
@@ -390,7 +433,230 @@ One entry per defect. IDs run `F-001`, `F-002`, … in the order found.
 - Fixed in: <commit>   Re-verified by: <reviewer, date>   Result: <closed | reopened>
 ```
 
+### Findings of the first survey (2026-12-03)
+
+**Basis:** commit `8a480321` plus the uncommitted work in the tree; static reading and the tool runs named in §10a. Nothing was tried in a browser or on the live Service. The three judgement reviews (security, integrity, performance and maintainability) were done by fresh-context reviewers given only the code and the criteria (IN-2); the assistant that helped write the code confirmed F-001 to F-004 against the code. Evidence is the `file:line` in each entry; no evidence folder was saved yet. "Recorded" says whether the gap was already a written decision.
+
+**The Service's answer (2026-12-03)** is saved as `service-response-b62-b65-audit-2026-12-03.md`: the evidence for the checks marked [Service] (S-04 ticket, S-06, S-07, S-16), with nineteen findings of its own (X-1 to X-19) that are the Service's to carry and the owner's to decide. What it changes here:
+- **F-006 and F-015 are worse than recorded:** the Service does not read `start_date` and `end_date` at all, so the Reports date range only narrows the loaded page; and its `q` searches the whole set but only the stored payload, not the id or the external reference. B-63 is accepted, not built.
+- **F-004:** while locked, the Service still answers requests that name no session, jobs, uploads, analyses and sockets. Accepted condition until single sign-on.
+- **F-008:** decision: accepted condition (owner's rule 2026-12-03; the Service: "not possible today").
+- **F-009:** corrected: the deployed address answers over TLS 1.3, but with a self-signed certificate that expired on 2026-08-02 (Service X-6, High); the incubation `.env` names a plain-HTTP address.
+- **F-010:** confirmed live for the served page: no CSP, no framing rule, no HSTS. Who administers that host is still to be named.
+- **F-017:** B-64 accepted, not built.
+- **F-007:** the Service confirms `200` answers that carry a failure, and HTML from the proxy: treating an unexpected shape as an error is right.
+
+### F-001 — A build from this folder ships with sign-in bypassed, and nothing warns or refuses
+- Check: W-08 (also S-04)   Severity: Critical
+- Standard: ISO/IEC 27002 8.5, 8.9, 8.31
+- Where: `.env:9` (`VITE_DISABLE_AUTH=true`, file tracked in git); `src/app/config.js:5`; `src/app/App.jsx:107`; `vite.config.js` (no guard); the `dist/` of 2026-12-01 holds `authDisabled:"true"…` and an `http://` Service address
+- Expected: a production build warns or refuses with authentication off
+- Observed: the flag is honoured in production builds; the visitor becomes the shared auto-login account (`GET /auth/auto-login`)
+- Impact: no per-person accountability; the shared account holds `users:manage` and `config:write`. Depends on the Service keeping `/auth/auto-login` open (B-54 SEC2)
+- Recorded: auto-login itself is the owner's decision (`service-response-b54-2026-11-29.md`, SEC2: "must not exist in production"). The missing build guard and the tracked default are **not recorded**
+- Found by: fresh-context reviewer; confirmed by the assistant   Independent of author: yes (reviewer)
+- Decision: **accepted for now (owner, 2026-12-03).** Auto-login is required today: Linkx is shown inside the parent app's iframe and people enter the workspace without a sign-in page; there is no single sign-on yet, so none may be enforced. The build must **not** refuse this setting. To review when single sign-on is paired. Still open, for the owner: whether to name the mode in writing in the release notes so it is a stated decision, not a default
+
+### F-002 — Chart tooltips put record text into HTML unescaped
+- Check: S-08   Severity: High
+- Standard: ISO/IEC 27002 8.28; CWE-79; ASVS V1
+- Where: `src/features/chart/lib/chartOption.js:318` and the same pattern at lines 92, 102, 166, 360, 388; names come from `ChartWindowBody.jsx:174-187`; no `renderMode` is set, so ECharts writes the formatter's string with `innerHTML`
+- Observed: a node or edge label such as `<img src=x onerror=…>` would run when an analyst hovers a bar. Read from code; **not reproduced in a browser**
+- Impact: script in the analyst's session; it can read the token (F-006); no CSP limits it (F-008)
+- Recorded: no. Breaks `working-guide.md` §3 "Security habits"
+- Decision: fix
+- Fixed in: uncommitted, 2026-12-03 (`chartOption.js`: every name, series name and day or hour label passes through `esc` before it enters a tooltip; `chartOption.test.js`: a name that looks like markup, through every tooltip of nine metrics; the test fails without the fix). Chart tests 132 passed; lint clean.   Re-verified by: _owed_ (someone other than the fixer; not viewed in a browser)   Result: _fixed, not yet re-verified_
+
+### F-003 — Record contents stay in `localStorage` for the whole device and survive sign-out
+- Check: S-14 (also S-05, I-09)   Severity: High
+- Standard: ISO/IEC 27002 8.3, 8.12; ISO/IEC 27701
+- Where: `src/features/graph/lib/pinnedEvidence.js:14-15,52,123-129` (up to 300 items with full attributes); `graphClipboard.js:7,53`; `savedViews.js:18-20`; `analysisPrefs.js:7-8`; not cleared by `WorkspaceFrame.jsx:94-114` nor `AuthContext.jsx:50-57`
+- Observed: the next person on the workstation sees the previous analyst's pinned evidence and can paste their clipboard
+- Recorded: no. Breaks `working-guide.md` §3 "Storage in the browser"; the comments say only "ported from production"
+- Decision: **owner 2026-12-03: not cleared at sign-out.** The Graph window is the analyst's working space, and under auto-login the idle sign-out would wipe pins and the clipboard after a long break. Instead, what an analyst makes travels with the graph: the JSON file now carries pins, hand-style marks, settings and the element filter (done); saved views travel in it too; evidence versions carry the same since the Service's B-66 answer (2026-12-03). The stores stay device-wide in `localStorage`: **accepted until single sign-on**, when they can be kept per person. Recorded for the handover as a known condition, not closed
+
+### F-004 — The idle lock is a screen cover, and a Configuration switch claims it asks for the password
+- Check: S-06   Severity: High
+- Standard: ISO/IEC 27002 8.5; ASVS V7 (L3 re-authentication)
+- Where: `src/auth/SlideToUnlock.jsx:32-39`; `src/app/SessionLifecycle.jsx:89-95,153-155` (workspace stays mounted, not `inert`); `src/main.css:10288-10296`; `ConfigurationPanels.jsx:155-156` ("Ask for the password again to unlock the session"); `manual/chapters/17-configuration.md:99`
+- Observed: unlock is a slide with the existing token; no code asks for a password
+- Recorded: the lock without a password is the Service's stated position (`service-response-b54-2026-11-29.md:248-249,264`). The switch text, the manual line and the non-inert workspace are **not recorded**
+- Decision: **fixed in part 2026-12-03; the rest accepted by the owner until single sign-on**. The switch **Require re-auth after lock** and its manual row are hidden (the stored value is kept); the workspace is `inert` behind the lock screen (`SessionLifecycle.jsx`, `.workspace_lock_scope`); the manual says plainly that the lock asks for no password. A credential on unlock waits for single sign-on (B-62, withdrawn for now). Popups drawn outside the workspace root, if any, are covered by the overlay but not made inert. Checked by tests; not viewed in a browser
+
+### F-005 — No error boundary anywhere
+- Check: I-10   Severity: High
+- Standard: ISO/IEC 25010 fault tolerance, recoverability
+- Where: no `componentDidCatch` / `getDerivedStateFromError` in `src`; `src/main.jsx:31-38`; ten `lazy()` imports
+- Observed: one render error or a lazy chunk that fails to load blanks the whole app; drafts are lost and nothing is said
+- Recorded: no
+- Decision: fix (owner agreed the wording, 2026-12-03)
+- Fixed in: uncommitted, 2026-12-03 (`shared/components/ErrorBoundary.jsx`; each window body wrapped in `WorkspaceWindowBody.jsx`; the app wrapped in `main.jsx`; the log carries the error's name only; `ErrorBoundary.test.jsx`; manual chapters `02-windows.md` and `02-workspace.md`, Troubleshooting). Not viewed in a browser.   Re-verified by: _owed_   Result: _fixed, not yet re-verified_
+
+### F-006 — Reports sort and search work on the loaded 50 only, and the screen does not say so
+- Check: I-05   Severity: High (could change an analyst's conclusion, §9)
+- Where: `src/features/reports/lib/reportModel.js:300,312,323-336`; `ReportsWindowBody.jsx:713-714` ("No reports found")
+- Observed: **Highest fraud score** ranks the loaded page; a search for a record on page 2 reads "No reports found"; an unknown score sorts as 0
+- Recorded: partly (`manual/chapters/12-reports-and-evidence.md:35` says search narrows the loaded page); the sort scope is not
+- Decision: fix, with the Service (B-63, live 2026-12-03)
+- Fixed in: uncommitted, 2026-12-03 (`reportModel.js` sends `sort`, `order` and `q`; `ReportsWindowBody.jsx` no longer filters or sorts a report list itself; tests; manual chapter 12). The alert service's list (Alert reports with alerts on) is still narrowed in the browser: it is held whole, up to the 50 of F-014. Not run on the live Service.   Re-verified by: _owed_   Result: _fixed, not yet re-verified_
+
+### F-007 — A malformed HTTP 200 answer reads as "nothing there" or "saved"
+- Check: I-04   Severity: High (a zero the Service did not prove)
+- Where: `src/services/apiClient.js:33-41`; `ReportsWindowBody.jsx:340-341`; `tasksApi.js:17,58`; `alertService.js:45`; `VigilancePanel.jsx:200`
+- Observed: a proxy's HTML page or a changed shape gives an empty list, "No flagged reports", or "Saved as evidence" without an evidence record
+- Recorded: no (the 2026-11-24 audit's B4 fix does not cover these reads)
+- Decision: **fixed 2026-12-03** (the Service agreed in its answer to C-10). `src/services/listAnswer.js` (`readListAnswer`) refuses a 200 whose `data` is not a list or whose `count` is not a whole number; used by the Reports list, the task list, the STR alert list and the xVigilance window check. Save as evidence says "saved" only for an evidence record with an id. The screens show their existing "could not load" states. Checked by tests; not provoked against the live proxy
+
+### F-008 — The bearer token is in `localStorage`; signing out in one tab leaves the others signed in
+- Check: S-05   Severity: Medium
+- Where: `src/auth/AuthContext.jsx:19,148,313-317`
+- Recorded: mentioned in `working-guide.md` §3, never decided
+- Decision: **in two halves (owner, 2026-12-03).** Tabs: closed as observed. On the owner's live run-through, signing out or in on one tab brought the other tabs of the same browser with it; another browser stayed separate. The owner chose this aligned behaviour as the one to keep. It was observed, not traced in the code: the tabs share the stored token and the Service session, so the Service ending the session is the likely cause. No sign-out signal was built. Token in `localStorage`: still open, the Service's to close with a cookie session (B-65).
+
+### F-009 — Plain HTTP for the Service, the socket and the allowed origins
+- Check: S-11   Severity: Medium
+- Where: `.env:5-8`; `src/shared/socket/createSocket.js:11-19`
+- Recorded: **yes**, deferred to deployment (`service-response-b54-2026-11-29.md`, SEC7)
+- Decision: fix (owner, 2026-12-03: the handed-over build uses the HTTPS address)
+- Fixed in: uncommitted, 2026-12-03 (`.env.production` sets `VITE_API_URL` to the HTTPS address for production builds only; the dev server still reads `.env`). A scratch build was checked: it carries the HTTPS address, and auto-login stays on. **Still open, not the frontend's:** that host's certificate is self-signed and expired on 2026-08-02 (Service X-6); the allowed parent origins in `.env` are plain-HTTP addresses and may not match the parent's HTTPS address (owner to confirm)   Result: _fixed in part_
+
+### F-010 — No Content-Security-Policy or framing policy; no server configuration in the folder
+- Check: S-10   Severity: Medium
+- Where: `index.html`; no nginx or header files under `incubation/`
+- Recorded: known, not decided (`multi-language-delivery-plan.md:81,633`; `service-response-b53-2026-11-27.md:45`)
+- Decision: **accepted by the owner 2026-12-03** as the parent and serving host's to set, not the frontend's. Condition kept: the parent app must stay allowed to frame Linkx.
+
+### F-011 — `.env` is tracked in git with internal addresses and the auth-off default
+- Check: W-10   Severity: Medium
+- Where: `incubation/.env` (no passwords, keys or tokens in it); `.gitignore` has no `.env` entry. The history was not scanned for secrets
+- Recorded: no
+- Decision: **fixed 2026-12-03** (owner's word): `.env` removed from git's index (the file stays on disk), `.env` and `.env.*` ignored except `.env.example`; README and release procedure say a fresh checkout copies the example. The addresses remain in git history; no secret was ever in it.
+
+### F-012 — Reports "Download list" PDF has no CONFIDENTIAL marking and misstates the rows
+- Check: I-06 (also S-15)   Severity: Medium
+- Where: `src/features/reports/lib/reportsPdf.js:10,50-115` (`:67` prints "1 to 50 of N" for a filtered list; scores printed differently from the screen; no Score band column)
+- Recorded: no; `post-sale-backlog.md` §1 says downloads carry the marking
+- Decision: **fixed 2026-12-03** (owner: "look professional and use the dedicated popup window and document template"). **Download list** opens the Table window's print popup (`TablePrintDialog.jsx`, reused) and the PDF is made by the NBE table frame (`tablePdf.js`): logo header, CONFIDENTIAL footer and watermark, page numbers, export record. The header prints the window's own `pageSummary` line and the filters in use; rows print `scoreLabel`, the score band, and the screen's date; the leading-entities summary is kept as a section. Checked by tests and by reading a sample PDF made from invented records; not viewed in a browser
+
+### F-013 — Other exports carry no marking, and no data export carries a user stamp
+- Check: S-15   Severity: Medium
+- Where: table CSV/TSV (`TableWindowBody.jsx:239-242`); graph JSON (`graphFile.js:41-63`); task and stream logs (`TasksWindowBody.jsx:459`, `StreamStep.jsx:33`); Copy JSON (`ReportsWindowBody.jsx:586-597`); xVigilance PDF (`VigilancePanel.jsx:28-76`). The only "Prepared for" stamp is on the manual
+- Recorded: partly (a CSV banner line was declined for the run remark, `tableExport.js:22-24`; B-25 is Later)
+- Decision: **fixed in part 2026-12-03** — the xVigilance summary PDF now uses the print popup and the NBE table frame (marking, watermark, page numbers; `settings/lib/vigilanceSummary.js`), as the Reports list does (owner's word). It is not sent to the export record (B-64 has no kind for it; owner agreed earlier). Table CSV, the graph file and the task and stream logs now carry `_CONFIDENTIAL` in their file name (`shared/exportMarking.js`; owner 2026-12-03: no banner line inside a CSV). Not marked: text copied to the clipboard (Copy JSON, copied rows), which has no name or page. No export carries a user stamp: under auto-login every visitor is the same account, so a stamp would name no one; the Service's export record (B-64) is the trace
+
+### F-014 — Tasks and STR alerts are cut at 50 without saying so; dashboard counts use the cut lists
+- Check: I-05   Severity: Medium
+- Where: `src/services/tasksApi.js:11,17`; `TasksWindowBody.jsx:864-865`; `alertService.js:44`; `SystemDashboard.jsx:342,359`
+- Recorded: only the chart's cap is (B-50)
+- Decision: **fixed 2026-12-03**. The Service's `count` is kept for the task list and the STR alert list (`services/cutList.js`). When it is more than the rows loaded: the Tasks window says "Showing the latest 50 of N tasks.", the Alert reports footer says the same for alerts, and the dashboard's task and alert cards say "Counted from the latest 50 of N". The lists still load 50 (paging them is not part of this fix). Checked by tests; not viewed in a browser
+
+### F-015 — Report dates are read two ways, and filters are sent without a zone
+- Check: I-05   Severity: Medium
+- Where: `reportModel.js:226,304-305,333-334,338-343,364-368`; `VigilancePanel.jsx:22-26,196-198`
+- Observed: if the Service reads zoneless dates as UTC, a filter set in Addis Ababa is 3 hours off. Needs the Service's word (B-63)
+- Recorded: no (same in production)
+- Decision: fix in part, with the Service (B-63)
+- Fixed in: uncommitted, 2026-12-03: report filters, and the xVigilance check of a run's window (`VigilancePanel.jsx`), are sent as UTC with `Z`, and the Service now applies them and answers every time with `+00:00`. **Still open:** `reportModel.js:226` reads a `created_at` without a zone as local time (the Service now always sends an offset, so this no longer bites); no date on screen names its zone   Result: _fixed in part_
+
+### F-016 — The dashboard's "Suspicious results" disagrees with the Tasks window
+- Check: I-04   Severity: Medium
+- Where: `src/workspace/lib/dashboardModel.js:33` against `src/features/tasks/lib/taskFlags.js:240`
+- Decision: **fixed 2026-12-03**. `countTasks` counts with `taskFlagVerdict` (the Service's verdict and flags), as the Tasks window does. Not covered: a verdict the Tasks window reads only from a run's log lines (quick runs), which the dashboard does not hold. Checked by tests
+
+### F-017 — Exports built in the browser leave no audit record
+- Check: S-15   Severity: Medium
+- Recorded: **yes** as a known limitation (`post-sale-backlog.md` §1, B-60); the missing audit event is not named there
+- Decision: fix in part, with the Service (B-64, live 2026-12-03; owner's word the same day)
+- Fixed in: uncommitted, 2026-12-03 (`services/exportAudit.js` and its calls at every agreed export; the record's id printed on report, list and table PDFs; `exportAudit.test.js`; manual chapter 21). **Still as before:** the exports are built in the browser, so the record is a trail of honest use, not a control (`post-sale-backlog.md` §1); under auto-login every record names the shared account. Not run on the live Service.   Result: _fixed in part, not yet re-verified_
+
+### F-018 — The entry chunk is 641 kB gzip (limit proposed: 500 kB); Cytoscape, the manual text and the theme categories load before first paint
+- Check: P-01   Severity: Medium
+- Where: `dist/assets/index-DYwY0rVg.js` (build of 2026-12-01, two days older than the source); chain `alertRuntime.js:26` → `offscreenSnapshot.js` → `cytoscapeInstance.js:1`; `workspace/lib/helpChapters.js:6` (eager glob); `themeCategories.js`
+- Decision: **fixed in part 2026-12-03**: the entry chunk is **409 kB gzip** (was 663 kB at this build; under the 500 kB proposed). Cytoscape (144 kB) loads with the first graph or snapshot (`graph/lib/snapshotOptions.js` holds the option names; the alert runtime imports the drawing on demand); the manual (93 kB) loads when Help is first opened or the co-analyst is first asked (`FooterDocumentPopup.jsx`, `WorkspaceAssistantTab.jsx`). Not done: the theme categories. Measured from `npm run build`; first paint not timed in a browser
+
+### F-019 — The sign-in video is 29.9 MB, not faststart, `preload="auto"`, and the WebM it names does not exist
+- Check: P-02   Severity: Medium   Recorded: **yes** (§12)
+- Where: `public/site_videos/background.mp4`; `src/auth/LoginPage.jsx:15,152`. Shown only with background animations on (off by default)
+- Decision: **left 2026-12-03**. Shown only with background animations on (off by default). A smaller, faststart file needs re-encoding the owner's video; no tool for it on this machine. The missing WebM is deliberate (`LoginPage.jsx:13-14`: offered when there is one)
+
+### F-020 — One 1.0 MB stylesheet loads up front; lazy windows carry no CSS of their own
+- Check: P-04   Severity: Medium   Recorded: partly (P-04; hardening plan 6.7)
+- Where: `src/app/App.jsx:3-24`; `src/main.css` 13,242 lines; up to 9.5% of class names unreferenced (text match, an upper bound)
+- Decision: **deferred by the owner 2026-12-03** to `post-sale-backlog.md` §8: internal restructuring, no change an analyst sees, high risk of breaking what works
+
+### F-021 — Window bodies subscribe to the whole workspace state
+- Check: P-08   Severity: Medium (not measured)
+- Where: `src/workspace/state/WorkspaceContext.jsx:136-139`; thirteen consumers, among them `GraphWindowBody.jsx:208`
+- Decision: **deferred by the owner 2026-12-03** to `post-sale-backlog.md` §8: internal restructuring, no change an analyst sees, high risk of breaking what works
+
+### F-022 — Very large components
+- Check: M-02   Severity: Medium
+- Where: `GraphWindowBody.jsx` 2,910 lines (one function of about 2,700); `SourceWindowBody.jsx` 2,005; `UsersPanel.jsx` 1,422; `WorkspaceFrame.jsx` 1,094; ten more over 800
+- Recorded: the Source split only (`frontend-hardening-plan.md:105`)
+- Decision: **deferred by the owner 2026-12-03** to `post-sale-backlog.md` §8: internal restructuring, no change an analyst sees, high risk of breaking what works
+
+### F-023 — Feature boundaries are porous; shared and services import from features in six places
+- Check: M-05   Severity: Medium
+- Where: 180 imports into another feature's `lib/` or `components/`; `shared/runSettings.js:10`, `shared/domains/domainRegistry.js:9`, `shared/session/SessionProvider.jsx:10`, `shared/brand/partners.js:6`, `services/configurationApi.js:9`, `services/sourceApi.js:5`; about 30 `apiFetch(` calls outside `src/services`
+- Decision: **deferred by the owner 2026-12-03** to `post-sale-backlog.md` §8: internal restructuring, no change an analyst sees, high risk of breaking what works
+
+### F-024 — No release, rollback or deploy procedure for incubation; README and BASELINE are stale
+- Check: W-11, M-07   Severity: Medium
+- Where: `README.md` ("Phase 1 … structural placeholders"); `BASELINE.md`; no `.env.example`, `engines` or `.nvmrc`; the root deploy scripts never name `incubation`
+- Decision: **fixed in part 2026-12-03**: `README.md` rewritten for the app as it is; `BASELINE.md` marked historical; `.env.example`, `.nvmrc` and `engines` (Node 22) added; `docs/release-procedure.md` written as a draft (build, release, check, going back). Open for the owner: where the incubation build is served from and who releases it
+
+### F-025 — No automatic gate, no review step, date-only commit messages
+- Check: W-04, W-05, W-06   Severity: Medium   Recorded: **yes** (§12) for W-04 and W-05
+- Decision: **fixed in part 2026-12-03**: `npm run check` runs lint, all tests, the theme check and a build in one command, named in the release procedure as the gate. No automatic gate, no review step and date-only commit messages remain as recorded (§12): the owner's to decide
+
+### F-026 — Minor security hardening (Low, one entry)
+- A crafted `?sso_code` link signs the user out (`AuthContext.jsx:88-92,206-211,250-251`)
+- Images and previews load URLs taken from record data, which tells the URL's owner the record is being viewed (`GraphNodeProfile.jsx:80`; `graphAnnotations.js:209-212`)
+- Theme import applies any property and value (`ThemeContext.jsx:79-92,113-118`; `index.html:23-26`)
+- A Service-supplied pattern runs as a regex on typed input (`configuration/lib/domainProfile.js:72-78`)
+- The API client would send the token to an absolute URL (`apiClient.js:17-20,76`; no caller does today)
+- Dev and preview servers listen on all interfaces, and the proxy drops `Origin` (`package.json`; `vite.config.js:47,60-64`)
+- The mock alert service is in the production bundle, reachable only by a build flag (`useParentAlerts.js:6`)
+- Decision: **left as recorded by the owner 2026-12-03**: the `?sso_code` link, pictures loaded from record data and the open theme import stay as they are, because each fix could break what works today (no single sign-on yet; pictures and theme files in use). The other points are development-only or have no caller
+
+### F-027 — Minor integrity items (Low, one entry)
+- A JSON string payload and imported graph files lose digits in ids of 16 or more digits (`reportModel.js:85`; `graphFile.js:94,116`)
+- One failed poll fails the job; an unknown status is polled to the time-out (`services/jobs.js:95-116`)
+- xVigilance prints a missing figure as 0 or INACTIVE (`VigilancePanel.jsx:46-47,279`)
+- The export guard test checks the run-settings remark only, by regex, and holds a stale entry (`shared/runSettings.guard.test.jsx:82`)
+- `handleSave` checks `config:write` only where the screen needs both privileges (`ConfigurationWindowBody.jsx:306`; the Service enforces); the Table **Export** menu is disabled, not hidden, for viewers (`TableWindowBody.jsx:466`)
+- Decision: **fixed in part 2026-12-03**. Fixed: long ids keep their digits in a JSON payload and an imported graph file (`shared/parseJsonExact.js`; needs a browser that gives the reviver its source text, otherwise as before); a poll that does not get through is asked again up to 3 times in a row before the job fails (`services/jobs.js`); xVigilance prints a missing total as "not reported" (summary) or – (panel); the Table **Export** menu is hidden for a view-only account. Left as recorded: an unknown job status is polled to the time-out (it may be a new waiting state); a missing engine status still shows as inactive; the export guard test; `handleSave`'s single check (the Service enforces)
+
+### F-028 — Minor performance and maintainability items (Low, one entry)
+- A 4.2 MB unused PNG and a 2.5 MB logo in `public/site_images`; fonts as TTF only
+- Abort listeners pile up in poll loops (`graphApi.js:135`; `sourceApi.js:640`); one blob URL never revoked (`TableWindowBody.jsx:286`)
+- Two timers ignore tab visibility (`useServerTasks.js:30`; `TasksWindowBody.jsx:898`); socket backoff left to defaults (`createSocket.js:11-14`)
+- Repeated download and PDF-loader code (7 and 6 places); 19 unused exports; `@vitejs/plugin-basic-ssl` unused; a dev-only package in `dependencies`; no `engines`
+- ESLint has no security, accessibility or boundary rules; 54 `exhaustive-deps` disables
+- Decision: **fixed in part 2026-12-03**. Fixed: abort listeners removed when a poll wait ends (`graphApi.js`, `sourceApi.js`); the two task timers rest while the tab is hidden; `@vitejs/plugin-basic-ssl` removed; `graphology-layout-forceatlas2` (benchmark page only) moved to development packages; `engines` added (F-024). The unused 4.2 MB `Linkx square (1024x1024).png` removed with the owner's word (nothing referred to it). Left as recorded: the 2.5 MB INSA logo (in use on the sign-in page and the manual's cover; a smaller file would need the owner), TTF-only fonts, the print tab's blob URL (revoking it would break the open PDF), socket backoff defaults, repeated download code, unused exports, lint rule sets
+
 ---
+
+### Checks run with the owner's approval, 2026-12-03 (S-01, W-10)
+
+**S-01. Dependency audit** (`npm audit`; sends the package list to the npm registry).
+
+| | Critical | High | Moderate | Total |
+|---|---|---|---|---|
+| Before | 3 | 11 | 2 | 16 |
+| After `npm audit fix` (no breaking change) | 2 | 3 | 1 | 6 |
+
+- Updated within the declared ranges: vite 6.4.6, vitest 3.2.7, playwright 1.65.2, socket.io-client 4.8.4 and the packages under them. `npm run check` passes afterwards (201 files, 1,659 tests; build).
+- **The 6 that remain:**
+  - `vitest`, `@vitest/mocker`, `tinypool` (2 critical, 1 moderate): the test runner. They concern a machine running the tests with the test server reachable, not the built app. The fix is vitest 5, a major version: not done.
+  - `ws` under `engine.io-client` under `socket.io-client` (3 high): `ws` is the Node side of the socket library. Checked: it is not in the built files (the browser's own WebSocket is used). The registry's proposed fix is a downgrade to 4.2.0, which is not a fix: not done.
+- Result: **no known vulnerability in what is shipped**, as far as this audit shows. The test tools carry known ones until vitest is moved to version 5.
+
+**W-10. Secrets** (local only: pattern search over the tracked files and over the folder's git history; no dedicated scanner was available).
+
+- No token, private key or password found in the tracked files or the history (JWT, cloud key, private key, GitHub token and bearer patterns: 0 matches).
+- `.env` **is tracked in git**. It holds addresses only (the Service, the parent app) and the auto-login switch; no credential. `.env.production` is not tracked. The addresses are internal ones, so the repository shows the network's layout to whoever can read it.
+- Not covered: a dedicated scanner's wider rule set; anything outside `incubation/`.
 
 ## 12. Expected findings, known before starting
 

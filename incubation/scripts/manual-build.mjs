@@ -98,10 +98,10 @@ figcaption { color: var(--muted); font-size: 13px; }
 /* ── PDF ─────────────────────────────────────────────────────────────── */
 
 // Make the missing or stale JPEG copies (in a headless browser's canvas: no
-// image library needed), at most 1100 px wide: about 160 dpi at the page's
-// image width, and quality 0.8, which keeps screen text sharp.
-const JPEG_QUALITY = 0.8;
-const JPEG_MAX_WIDTH = 1100;
+// image library needed), at most 1800 px wide (owner, 2026-12-03: double-density shots), about 260 dpi at the page's
+// image width, and quality 0.85, which keeps screen text sharp.
+const JPEG_QUALITY = 0.85;
+const JPEG_MAX_WIDTH = 1800;
 const jpegOf = (name) => join(pdfImagesDir, name.replace(/\.png$/i, '.jpg'));
 mkdirSync(pdfImagesDir, { recursive: true });
 const stale = existsSync(imagesDir) ? readdirSync(imagesDir).filter((name) => name.toLowerCase().endsWith('.png')

@@ -917,12 +917,88 @@ Service reply (same day, `service-reply-b54-round-4-2026-11-30.md`): `attach` li
 
 **Answered and live 2026-12-02** (`service-response-b60-b50-b51-b55-2026-12-02.md`, commit `36ceddb`): the Viewer gets `reports:read_system` and `reports:read_evidence` instead of `reports:read` (which also writes); `get_graph` of a report now needs the matching privilege; the PDF and list exports cannot be refused on the Service (the frontend builds them), so hiding them stays a convenience; rule upload, removal and the active rule need `users:manage`. Frontend aligned the same day: Reports and each tab by these privileges; reply `frontend-reply-b60-b50-b51-b55-2026-12-02.md`.
 
-### B-61. One switch for external access, for emergencies (P2, open)
+### B-61. One switch for external access, for emergencies (Live 2026-12-03)
 
-**Decided by the owner on 2026-12-03.** The Configuration ▸ System card **Remote requests** (`remote` in the shared configuration) was meant as one control for every endpoint exposed to outside parties, so that a suspected leak can be stopped at once instead of revoking service accounts one by one. Nothing acts on `remote` today, so the card is hidden. We ask the Service to enforce it: while external access is off, every request from a service account or an external party is refused (`403 { code: "external_access_off" }`); signed-in users of the app are unaffected. Changing it needs `config:write` and `users:manage`, takes a reason, is recorded in the audit log, and is reported with the configuration so the app can show a banner.
+**Decided by the owner on 2026-12-03.** One control that cuts every outside party off at once when a leak is suspected, instead of revoking service accounts one by one. The Configuration ▸ System card **Remote requests** (`remote`) was meant for this, but nothing acted on it.
 
 **Full request:** `backend-prompt-b61-external-access-switch-2026-12-03.md`.
 
-**Frontend until then:** the card stays hidden; the saved `remote` value is kept untouched. **Once live:** the card returns as **External access** (weighted privileges, reason asked, banner while off), and the manual gains it (planned in `manual-maintenance.md` ▸ Planned manual amendments). The other hidden card, **Automate across services** (`automation`), is not a request: it waits for after the sale (`post-sale-backlog.md`).
+**Answered and live 2026-12-03** (`service-response-b61-2026-12-03.md`):
+- A dedicated route, `GET`/`PUT /api/v1/system/external-access`. `remote` is not the switch and stays off the screens.
+- Changing it needs both `config:write` and `users:manage`, a person (`users_only`) and a reason of 1 to 500 characters. Each change goes to the security audit.
+- While it is off, service-account tokens, the external API key and the parent's shared-secret sign-in are refused (`external_access_off`). Feedback to the parent is held and sent later; results to outside callers are kept, not sent. People signed in to the app go on working.
+- Running work finishes.
 
-Next free number: **B-62**.
+**Frontend aligned the same day:**
+- The **External access** switch (with both privileges, a reason dialog), and the administrators' banner.
+- Refusal wording; held feedback worded.
+- `external_access` never sent back in a save.
+- The demo answers the route (`&external=off` starts it off).
+- The manual chapter is updated.
+
+Reply with three questions: `frontend-reply-b61-2026-12-03.md`.
+
+### B-62 to B-65. From the quality audit's first survey (open, written 2026-12-03 for the owner to pass on)
+
+**Found 2026-12-03** by the first survey of `quality-audit-plan-2026-12-02.md` (findings F-001 to F-028). The frontend fixes its own part; these need the Service.
+
+- **B-62 (P1). A credential to unlock** when `lock_requires_reauth` is on; every route but unlock and sign-out answers `423` while locked (F-004). **Today:** unlock is a slide with the existing token. **Frontend until then:** the switch's wording is corrected. **Once done:** a password or SSO step replaces the slide.
+- **B-63 (P1). Reports sort and search over the whole set, and one written rule for dates without a zone** (F-006, F-015). **Until then:** the screen says "this page". **Once done:** sort and search ask the Service; filters send UTC.
+- **B-64 (P2). A record of exports** (`POST /api/v1/audit/exports`), since the browser builds them (F-017). **Once done:** each export sends it and can print the returned id.
+- **B-65 (P2). The token out of `localStorage`** (cookie session or cookie-only refresh), asked as a question first (F-008). If refused or late: accepted risk for the owner, post-sale backlog.
+
+The same file carries **18 checks (C-1 to C-18)** for the Service to answer (sign-in and sessions, permissions, data, records and transport): its answers are the audit's evidence for the checks marked [Service].
+
+**Full request:** `backend-prompt-b62-b65-audit-bundle-2026-12-03.md`.
+
+**Corrected the same day** (`backend-prompt-b62-b65-correction-2026-12-03.md`), on the owner's direction: auto-login is required today (Linkx runs in the parent's iframe, no sign-in page) and there is no single sign-on, so nothing may break that. B-62's credential is withdrawn until single sign-on (its `423` list stays as a check; the frontend hides the re-auth switch). B-65's cookie session is withdrawn (it would not work inside the iframe); it stays as a question. C-1 is reworded (auto-login stays on); framing headers must allow the parent. B-63 and B-64 stand.
+
+**Answered 2026-12-03** (`service-response-b62-b65-audit-2026-12-03.md`, Service code at `a724539`; nothing changed on the Service). **B-62:** later, with single sign-on; the lock answers `423` only for requests that name the locked session, never for jobs, uploads, analyses or sockets. **B-63: accepted, not built**, with the Service's shape (`sort`, `order`, dates refused without a zone, `limit` up to 200, `time_zone` named); it also found that `start_date` and `end_date` are **not read today**, so the date filter we send does nothing, and that `q` already searches the whole set but only the stored payload. **B-64: accepted, not built** (`POST /api/v1/audit/exports` → `201 { id, recorded_at }`). **B-65: not possible today** (no cookie sign-in; pointless while auto-login is open): accepted condition for the owner. C-1 to C-18 answered item by item, plus nineteen findings of its own (X-1 to X-19) for the owner. Reply: `frontend-reply-b62-b65-audit-2026-12-03.md` (four questions on B-63). **Frontend until B-63 and B-64 are live:** the Reports screen says its sort, search and dates apply to the loaded page.
+
+**B-63 and B-64 live 2026-12-03** (`service-response-b63-b64-built-2026-12-03.md`, Service commit `4cbf77d`), on the owner's word. B-63 as proposed, with two differences: a `limit` above 200 is answered with 200 rows, and a plain day means the start of that day in the reporting zone. `q` now also covers `id` and `external_reference_id`; `%` and `_` are plain characters; `count` stays the total past the end; `time_zone` is in every list answer. The Service also ran the four tests with two throwaway accounts (made and deleted): another account's data is refused; the lock refuses only requests naming the locked session; a token from before the last refresh and an open socket outlive a sign-out. X-7 withdrawn; **X-2 confirmed** (three analysis routes need no credential on the deployed Service); the certificate on node-18 is the owner's to replace.
+
+**Frontend aligned to B-63 the same day:** `reports/lib/reportModel.js` (`sort`, `order`, dates as UTC with `Z`), `ReportsWindowBody.jsx` (search asks the Service after a pause, from the first page; report lists are no longer filtered or sorted in the browser; the alert service's list still is), the demo Service (`demoReportList`), tests, manual chapter 12. Not run on the live Service. **B-64: frontend not built yet.**
+
+**Changed by the Service 2026-12-03** (`service-reply-b63-zoneless-dates-2026-12-03.md`, commit `e1325fc`, the owner's decision): a time without a zone is accepted again and read in the reporting zone, because the production app sends such times; the refusal returns when the incubation build replaces it, and the Service will say so first. The frontend keeps sending `Z`; the demo Service follows the deployed behaviour.
+
+**Frontend aligned to B-64, 2026-12-03:** `services/exportAudit.js` (`recordExport`, installed by `SessionProvider`), called from the Evidence Report and graph report PDF, Reports **Download list** and **Copy JSON**, Table CSV, copied rows and PDF, the graph's JSON export, graph and chart snaps, prints and their PDFs, and the task and stream log downloads. The export never depends on the call; the record's id is printed on the report, list and table PDFs when it arrives within 600 ms. Not recorded, on the owner's word: single-value copy buttons, the rule template, icon sets, the manual, the co-analyst's messages, the xVigilance summary PDF, a node's attachment; the encrypted configuration export is already recorded by the Service. The demo Service answers the route. Tests: `services/exportAudit.test.js`. Manual: chapter 21. Not run on the live Service.
+
+## B-66. Evidence versions keep everything the analyst made on the graph
+
+**Owner decision 2026-12-03:** whatever an analyst makes on a graph travels with it: in the JSON file, and, for an evidence graph, in the saved version.
+
+- **Frontend, done 2026-12-03 (no Service change):** the graph file now carries the hand-style marks (`__customized`), the pins on what is drawn and the element filter (`linkx.analyst`), and import reads them and the file's settings (`linkx.settings`, written before but never read). `graph/lib/graphFile.js`, `GraphWindowBody.jsx`.
+- **Asked of the Service:** (1) confirm a node attribute `__customized` passes version validation (the evidence save and the alert results leave it out until then); (2) may `view` carry `analyst: { pins: [...] }` and return it unchanged?
+- **Until answered:** pins and `__customized` are not sent with evidence versions.
+
+**Full request:** `backend-prompt-b66-evidence-analyst-work-2026-12-03.md` (written 2026-12-03 for the owner to pass on).
+
+**Answered 2026-12-03** (`service-response-b66-2026-12-03.md`): nothing to change on the Service. A node may carry `__customized`; `view` is not checked key by key, so `view.analyst` is kept as sent. The 300-pin cap is the frontend's to keep. Limits that apply to it as to the rest: nesting 8, 16 MB a version, plain values only.
+
+**Frontend aligned the same day:** `graph/lib/analystWork.js` (the pins on a graph and its saved views, read and bounded); the evidence save sends `__customized` on nodes and `view.analyst: { pins, savedViews }` (`reports/lib/evidenceVersions.js`); opening a version puts them on the analyst's device once its graph is drawn (`GraphWindowBody.jsx`, `graphAnalystWork`); a pin or a saved view on an evidence graph now counts as a change to save. The same travels in the JSON file (`linkx.analyst`). STR alert results still leave `__customized` out (a different route, not asked). Saved views carry node positions, so a version with many views of a large graph is larger: over 16 MB the save is refused with the size message, as before.
+
+## B-67. My graphs: a place in the Service for an analyst's own graphs
+
+**Owner decision 2026-12-03:** analysts with `graph:create` get a place to save the graphs they build or rework, shown as a new Reports tab, **My graphs**. Private to the account that saved it; deletable by it; saved as versions; kept apart from evidence. Sharing and "turn into evidence" are left out of the first version.
+
+- **Asked of the Service:** a list route (B-63 shape), save, versions (B-53 shape and limits, B-66 content), rename, delete; five questions (the shared auto-login account, a limit per account, versions kept, retention, equal names).
+- **Answered 2026-12-03** (`service-response-b67-2026-12-03.md`): built as proposed and live (commit `b4fc6d3`). Own tables, so nothing touches evidence. Differences: answers have no `results` wrapper; versions carry `kind: "saved"`; the list carries `usage` and `limits`. Limits: 200 graphs and 512 MB per account, the newest 20 versions kept, 10 saves a minute. Kept until deleted. Equal names allowed. Under auto-login the one shared account has one list; no `client_id` is kept.
+- **Frontend aligned the same day:** `services/myGraphsApi.js` (the calls, the refusals in plain words); `reports/lib/myGraphs.js` (save and open); the Reports tab **My graphs** (`MyGraphsTab.jsx`: search, sort, open, versions, rename, delete, usage); in the Graph window's toolbar a save icon that opens a naming popup (`MyGraphSaveButton.jsx`, `MyGraphSaveDialog.jsx`) and a **My graphs** icon that opens a saved graph in that window (`MyGraphOpenButton.jsx`; owner, 2026-12-03), neither shown in an evidence or alert window; the demo Service's routes; manual chapters 08 and 12; tests.
+- **Not built:** a tied window is not drawn again after the page is reloaded (the restored workspace does not keep it: reopen it from the tab); no question on closing a window with unsaved changes.
+- **The keys inside `limits`, answered 2026-12-03:** `graphs`, `stored_bytes`, `versions_kept`, `nodes`, `edges`, `bytes`; they follow the owner's settings. Aligned: the footer reads `graphs` and `stored_bytes`; the versions list says "newest n" from `versions_kept`; a save is checked against `nodes`, `edges` and `bytes` as last answered.
+- **Reply:** `frontend-reply-b67-built-2026-12-03.md`. **Not run against the live Service.**
+
+**Full request:** `backend-prompt-b67-my-graphs-2026-12-03.md`.
+
+## B-68. STR feedback says when its results were modified by the analyst
+
+**Found 2026-12-03 (owner's run-through):** results saved from the alert's windows are marked **Modified** in Reports, but neither the feedback PDF nor the feedback sent to the parent said so.
+
+- **Done in the frontend:** the STR Feedback PDF carries **MODIFIED** in every page header and a "Modified results" line in its Method appendix (`graphReportModel.js`, `resultsModified`). Its sections are drawn from the graph kept with the modified results, so text and pictures agree.
+- **Asked of the Service** (`backend-prompt-b68-feedback-modified-2026-12-03.md`): accept one more field in the feedback body, `results_modified` (boolean), keep it with the feedback record and pass it to the parent. Not sent until the Service answers (an unknown field may be refused).
+- **Answered 2026-12-03** (`service-response-b68-2026-12-03.md`): built, **not live until the owner deploys the API**. `results_modified` (`true` / `false`, absent = false; anything else `400 validation_error`). Unknown fields were dropped without a word before. Stored and shown in LinkX from the deployment; sent on to the parent only once their team confirms (`LINKX_PARENT_FEEDBACK_RESULTS_MODIFIED=true` on the API). Each STR alert record then carries `results_modified` (`true` / `false` / `null`). The Service takes the frontend's word: it keeps no record of results saved from the windows.
+- **Frontend aligned the same day:** the field is sent only when the alert record names `results_modified` (even as `null`), which only a Service of that deployment does, so nothing is sent early and nothing needs changing when it goes live (`alertModel.js`). A sent alert whose record says `true` reads "recorded as holding modified results" in Report back. No reply needed.
+- **Open with others:** the parent's team confirming the field (the Service puts it to them). **Not run against the live Service.**
+
+Next free number: **B-69**.
+

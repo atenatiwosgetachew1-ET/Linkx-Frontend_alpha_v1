@@ -8,6 +8,7 @@
 // exports carry. Built with jsPDF + jspdf-autotable, as the graph report.
 
 import { drawWatermark, installEthiopic, pdfText, ETHIOPIC_RE } from '../../graph/report/graphReportPdf.js';
+import { exportRecordLine } from '../../../services/exportAudit.js';
 import { MAX_COLUMN_MM, MIN_COLUMN_MM, planColumnWidths } from './tableColumns.js';
 
 export { MAX_COLUMN_MM, MIN_COLUMN_MM, planColumnWidths };
@@ -50,9 +51,11 @@ export const pageOrientation = (orientation, columnCount) => (orientation === 'a
 // title / source / details: the header's lines; orientation: 'auto' |
 // 'portrait' | 'landscape'; logo: { dataUrl, ratio } (height / width) or
 // null; fonts: Noto Sans Ethiopic ({ regular, bold }) or null.
+// sections: tables after the main one; exportId: the Service's record of
+// this export, printed in the footer.
 // -> the jsPDF document.
 export async function renderTablePdf({
-  rows, columns, title = 'LINK ANALYSIS · TABLE', source = '', details = '', remark = '', orientation = 'auto', logo = null, fonts = null,
+  rows, columns, title = 'LINK ANALYSIS · TABLE', source = '', details = '', remark = '', orientation = 'auto', logo = null, fonts = null, exportId = '', sections = [],
 }) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const landscape = pageOrientation(orientation, columns.length) === 'landscape';
@@ -61,7 +64,7 @@ export async function renderTablePdf({
   const shown = rows.slice(0, TABLE_PDF_MAX_ROWS);
   const body = shown.map((row) => columns.map((column) => pdfText(row.values[column.key] ?? '')));
   const head = [columns.map((column) => pdfText(column.label))];
-  installEthiopic(doc, ETHIOPIC_RE.test(JSON.stringify([head, body, remark])) ? fonts : null);
+  installEthiopic(doc, ETHIOPIC_RE.test(JSON.stringify([head, body, remark, sections])) ? fonts : null);
   doc.setProperties({ title: pdfText(source || 'Table'), subject: 'LinkX table', creator: 'LinkX · NBE LinkX Table' });
 
   // Header and footer bands (page numbers once the pages are known).
@@ -116,7 +119,7 @@ export async function renderTablePdf({
   // fixed widths, so the library breaks the pages at the planned sets.
   const fontSize = landscape ? 7.5 : 7;
   const labelIndex = Math.max(0, columns.findIndex((column) => column.key === '@label'));
-  const widths = planColumnWidths(doc, head[0], body, { fontSize, available: page.width - FRAME.margin * 2, repeat: labelIndex });
+  const widths = planColumnWidths(doc, head[0], body, { fontSize, available: page.width - FRAME.margin * 2, repeat: labelIndex, minimums: columns.map((column) => column.minWidth) });
   const columnStyles = Object.fromEntries(columns.map((column, index) => [index, { cellWidth: widths[index], ...(column.numeric ? { halign: 'right' } : {}) }]));
   autoTable(doc, {
     head,
@@ -137,6 +140,33 @@ export async function renderTablePdf({
     didDrawPage: drawFrame,
   });
 
+  // Smaller tables after the main one, each under its title, in the same
+  // frame (the Reports list's leading entities).
+  // sections: [{ title, columns: [label], rows: [[text]] }].
+  sections.filter((section) => section?.rows?.length).forEach((section) => {
+    let y = (doc.lastAutoTable?.finalY || FRAME.header) + 10;
+    if (y > page.height - FRAME.footer - 32) {
+      doc.addPage();
+      y = FRAME.header + 10;
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...NAVY);
+    doc.text(pdfText(section.title), FRAME.margin, y);
+    autoTable(doc, {
+      head: [section.columns.map((label) => pdfText(label))],
+      body: section.rows.map((row) => row.map((cell) => pdfText(cell))),
+      startY: y + 3,
+      margin: { top: FRAME.header + 6, bottom: FRAME.footer + 6, left: FRAME.margin, right: FRAME.margin },
+      showHead: 'everyPage',
+      theme: 'grid',
+      styles: { font: 'helvetica', fontSize, cellPadding: 1.4, textColor: TEXT, lineColor: GRID, lineWidth: 0.1, overflow: 'linebreak', valign: 'top' },
+      headStyles: { fillColor: NAVY_SOFT, textColor: [255, 255, 255], fontStyle: 'bold', lineColor: NAVY_SOFT },
+      alternateRowStyles: { fillColor: STRIPE },
+      didDrawPage: drawFrame,
+    });
+  });
+
   // Page numbers and the watermark on every page.
   const pages = doc.getNumberOfPages();
   for (let number = 1; number <= pages; number += 1) {
@@ -145,6 +175,8 @@ export async function renderTablePdf({
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.text(`Page ${number} / ${pages}`, page.width - FRAME.margin, page.height - FRAME.footer / 2 + 1.2, { align: 'right' });
+    // The Service's record of this export (B-64), when it came in time.
+    if (exportId) doc.text(pdfText(exportRecordLine(exportId)), page.width / 2, page.height - FRAME.footer / 2 + 1.2, { align: 'center' });
     drawWatermark(doc, { page });
   }
   return doc;

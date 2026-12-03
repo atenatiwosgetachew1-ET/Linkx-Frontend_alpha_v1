@@ -529,6 +529,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
         isSwitchingDomain={Boolean(busy?.label?.startsWith('Switching domain'))}
         canWrite={canWrite}
         canSwitchDomain={canSwitchDomain}
+        canChangeExternalAccess={canWrite && canManageUsers}
         allowedDomains={allowedDomains}
         idleSettings={idleSettings}
         idlePolicyMeta={idlePolicyMeta}

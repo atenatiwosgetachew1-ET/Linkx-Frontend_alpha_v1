@@ -14,11 +14,13 @@ The **Reports** window gathers what other services and Linkx itself have found. 
 
 | Account | What it sees |
 | --- | --- |
-| Analysts, managers, administrators | All three tabs. |
+| Analysts, managers, administrators | All three record tabs, and **My graphs**. |
 | Supervisors (allowed to read every alert) | All three tabs, and **All alerts** on **Alert reports**. |
 | View-only accounts | **System reports** and **Service evidence** only. **Alert reports** is hidden, as STR alerts are for accounts that may analyse. Graphs open read-only, and nothing is taken out: no **Download list**, **Download report** or **Copy JSON**. |
 
 Saving a changed evidence graph as a new version needs the right to edit evidence.
+
+**My graphs** shows for accounts that may make graphs. View-only accounts do not see it.
 
 ## The three tabs
 
@@ -28,26 +30,42 @@ Saving a changed evidence graph as a new version needs the right to edit evidenc
 | **System reports** | What Linkx Vigilance, the automatic monitoring, found on its own. |
 | **Service evidence** | Evidence produced for other services, and runs analysts saved as evidence, with a fraud score and band. |
 
+A fourth tab, **My graphs**, holds the graphs you saved for yourself. It is not a list of records: see **My graphs** further down this chapter.
+
 ## Finding a record
 
 | Control | Tabs | What it does |
 | --- | --- | --- |
-| **Search reports** | all | Narrows the loaded page at once as you type. |
+| **Search reports** | all | Finds records in the whole list, not only on the page shown: by id, by reference, or by any text in the record. The list updates a moment after you stop typing. |
 | **Status** | all | **All statuses**, **Success / Completed**, **Error / Failed** or **Resolved**. |
 | **Score band** | System reports, Service evidence | **All score bands**, **Fatal (90+)**, **Critical (80-89)**, **High (50-79)**, **Medium (20-49)**, **Low (0-19)**. |
-| **From** / **To** date and time | System reports, Service evidence | Only records made in that period. |
+| **From** / **To** date and time | System reports, Service evidence | Only records made from the **From** time up to, but not including, the **To** time. The times are your computer's. |
 | **Requested by** | Service evidence | **All requesters**, **Service accounts** or **Analysts**. |
 | **Assigned** | Alert reports, supervisors | **Assigned to me** or **All alerts**. |
 | **Reset filters** | all | Back to the default filters. |
-| **Sort** | all | **Newest first**, **Oldest first**; on scored tabs also **Highest fraud score** and **Lowest fraud score**. |
+| **Sort** | all | **Newest first**, **Oldest first**; on scored tabs also **Highest fraud score** and **Lowest fraud score**. The whole list is sorted, not only the page shown; records without a score come last. |
 
 The footer says which rows are shown (**Showing 1 to 50 of n**). Lists load **50** records a page; use **Previous page** and **Next page**. **Refresh** loads the list again.
 
 ### To download the list
 
 1. Filter and sort the list as you want it.
-2. Choose **Download list** in the footer.
-3. A PDF of the records shown is saved. A notice confirms **Reports list downloaded successfully.**
+2. Choose **Download list** in the footer. The **Download list** popup opens, with a preview of page 1.
+3. Under **Entities**, choose **Identify leading entities by** if the listed name is not the one you want: for example **Account number**, **Entity ID** or **Title**. Only values the listed records hold are offered; a record without the chosen value keeps the name listed in the window. With nothing to choose, the part is not shown.
+4. Under **Columns**, the popup says how many columns are chosen. Tick **All** to print every column; its box is half-marked while only some are chosen. To choose them one by one, choose **Choose columns…**: a second popup opens over the first. Tick the columns to print (columns marked **Optional** start unticked), then choose **Done**. The preview follows your choice.
+5. Under **Page**, choose **Auto**, **Portrait** or **Landscape**. It starts on **Landscape**.
+6. Choose **Download PDF** to save the file, or **Print** to open it in a new tab, ready to print.
+
+The PDF holds the records listed on the page you are on, not the whole set. It is made in the bank's document frame:
+
+| Part | What it says |
+| --- | --- |
+| Header | The tab, the search, filters and sort in use, the footer's own **Showing … of n** line, and the date and time it was made. |
+| List | Each record as the window shows it: the same fraud score, score band, status and date. |
+| **Leading entities in this list** | After the list: each leading entity, how often it appears, and the reference ID of its highest score. |
+| Footer and watermark | **CONFIDENTIAL · For authorised investigation use only** on every page, the page number, and the **Export record** when the Service gave one (see *What is recorded when you export* in the reference chapter). |
+
+A record made with an analyst's own settings says so beside its type, and the header carries a line explaining the mark.
 
 ## The columns
 
@@ -161,6 +179,8 @@ Service evidence is kept in versions. The original (**Version 0**) is the graph 
 3. Choose the save icon beside **Redo**. Its tooltip reads **Changed since version n: save to evidence as version n+1**.
 4. A notice confirms the new version. The record's **History** lists it as **Current**.
 
+A version keeps everything you made on the graph: added and grouped elements, notes and attachments, Customize edits and icons, positions, the window's settings and element filter, the items you pinned on this graph and the graph's saved views. Pinning an item or saving a view counts as a change to save. Whoever opens the version gets those pins and saved views added to their own.
+
 If someone saved a version meanwhile, you are asked to keep yours or take theirs (see [The Graph window](#graph)).
 
 ### To go back to the original evidence
@@ -171,6 +191,56 @@ If someone saved a version meanwhile, you are asked to keep yours or take theirs
 
 > **Note:** An original older than 180 days is archived: it cannot be drawn or gone back to. The current version stays available.
 
+## My graphs
+
+**My graphs** is where you keep graphs of your own: one you built from scratch, or one you reworked. They are kept by the Service for your account only, so they are there on any computer you sign in on.
+
+A saved graph is **not evidence**. It never appears in **Service evidence**, and saving one never changes an evidence record. To change evidence, use **Save to evidence** in an evidence Graph window (see **Evidence versions** above).
+
+> **Note:** While Linkx is entered without a personal sign-in, everyone shares one account, so everyone sees the same **My graphs** list. Once each person signs in as themselves, each list is that person's own.
+
+### To save a graph to My graphs
+
+1. In the Graph window's toolbar, choose the save icon beside **Redo**. Its tooltip reads **Save to My graphs**.
+2. In the popup, type a **Name**. A **Note** saying what this version is can be added.
+3. Choose **Save**. The window takes the name, and a notice confirms it.
+
+What is saved is everything made on the graph: entities and links, positions, styling, pins, saved views, settings and filters.
+
+The **Table** and **Chart** windows linked to the graph are saved with it: how each was set up (columns, sorting, scope, the charts on the board and their colours), not their rows or figures. Those are worked out again from the graph when it is opened. Up to 4 are kept, as many as can be open beside the graph. Changing only a Table or Chart window does not mark the graph as changed: save the graph again to keep the new setup.
+
+The icon is greyed out while the graph has nothing on it.
+
+### To save it again
+
+1. Change the graph. The save icon shows a dot.
+2. Choose the save icon. The popup says **Saved as version n of this graph**.
+3. Add a **Note** if you wish, and choose **Save**.
+
+To keep it as a separate entry instead, tick **Save as a new graph instead** in the popup and give it its own name.
+
+If the graph was saved from another window while you worked, Linkx asks **Saved elsewhere**. **Save mine** saves yours as the next version; the other stays in the history.
+
+The save icon in a Graph window opened from **Service evidence** or from an STR alert is a different one: it saves to that evidence or alert, never to **My graphs**. The two are kept apart on purpose.
+
+### To open, rename or delete a saved graph
+
+1. Open **Reports** and choose the **My graphs** tab. From a Graph window, the folder icon beside the save icon (tooltip **My graphs**) takes you there directly.
+2. Find the graph: **Search by name**, or change the sort.
+3. Click its row. A popup shows the graph: its versions saved, entities and links, when it was created and last saved.
+4. Choose an action in the popup's footer:
+
+| Action | What it does |
+| --- | --- |
+| **Open** | Draws the newest version in a Graph window, as it was saved, and opens the Table and Chart windows saved with it. If a window already shows it, that window comes to the front. |
+| **Versions** | Lists the kept versions in the popup, with their date, size and note. **Open this version** draws an older one; saving it makes it the newest. |
+| **Rename** | Type the new name and choose **Save name**. Windows showing the graph take the new name. |
+| **Delete** | Asks first, then removes the graph and all its versions for good. |
+
+The footer shows how many graphs you keep and how much space they use.
+
+To pass a graph to a colleague, export it as a JSON file from its Graph window (**Export** ▸ **Export JSON**); they import it in theirs.
+
 ## Limits
 
 | Limit | Value |
@@ -179,13 +249,21 @@ If someone saved a version meanwhile, you are asked to keep yours or take theirs
 | Archive age | 180 days |
 | Graph picture in an evidence report | 1 to 2,000 entities |
 | Evidence version (by default) | 20,000 entities, 50,000 links, 16 MB |
+| A graph saved to My graphs | The same as an evidence version |
+| Graphs in My graphs, per account | 200, and 512 MB in all (set by the administrator of the Service; the tab's footer shows yours) |
+| Versions kept of a saved graph | The newest 20 (shown under a graph's **Versions**) |
+| Saves to My graphs | 10 a minute |
 
 ## Troubleshooting
 
 | Symptom | Cause | What to do |
 | --- | --- | --- |
 | **Access denied**: "You do not have permission to view this report data." | Your account may not read these reports. | Ask an administrator. |
-| **Could not load reports** | The Service did not answer. | Choose **Retry**. |
+| **Check the dates** | The **To** time is the same as, or earlier than, the **From** time. Nothing is asked of the Service until this is put right. | Change one of the two times; the list loads by itself. |
+| No **My graphs** tab, or the save icon says **Save to evidence** | Your account may not make graphs, or the window shows evidence or an STR alert, which have their own save. | Ask an administrator for graph access; in an evidence window use **Save to evidence**. |
+| **Not saved**: the number of saved graphs, or the space, is used up | An account may keep 200 graphs and 512 MB. | Delete one you no longer need in **My graphs**, then save again. |
+| **Not every window opened** when a saved graph opens | Graph, Chart and Table windows together are limited to 5 at a time. | Close a window, then use **Open as table** or **Open as chart** in the Graph window. |
+| **Could not load reports** | The Service did not answer, or its answer could not be read. Linkx shows this instead of an empty list, so an empty list always means the Service said there are no records. | Choose **Retry**. |
 | **No reports found**: "Try adjusting your filters or date range." | The filters exclude every record. | Choose **Reset filters**. |
 | **No graph**: "No graph data found for this evidence report." | The record has no graph. | Use **Payload** and **Overview**. |
 | **Incomplete graph**: "The Service delivered n entities and n links…" | The graph came only in part. | Load it again before relying on it. |

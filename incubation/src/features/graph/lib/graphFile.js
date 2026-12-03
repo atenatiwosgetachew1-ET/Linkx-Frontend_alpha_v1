@@ -15,6 +15,8 @@
 // input: it is bounded and cleaned before it reaches the graph (sanitizeItem).
 // An encrypted, server-checked LinkX format is backend request B-25.
 
+import { parseJsonExact } from '../../../shared/parseJsonExact.js';
+import { markedFileName } from '../../../shared/exportMarking.js';
 import { exportRunSettings, importRunSettings } from '../../../shared/runSettings.js';
 
 export const GRAPH_FILE_MAX_BYTES = 50 * 1024 * 1024;
@@ -31,34 +33,46 @@ export const GRAPH_FILE_LIMITS = Object.freeze({
 });
 
 const stamp = () => Date.now();
-export const exportFileName = (ext) => `LinkxGraph_export_${stamp()}.${ext}`;
+// The graph file is data: its marking is in its name (F-013).
+export const exportFileName = (ext) => markedFileName(`LinkxGraph_export_${stamp()}.${ext}`);
 export const snapshotFileName = () => `LinkxGraph_snapshot_${stamp()}.png`;
 
-// Drawing state never written to a file.
-const DROP = new Set(['__customized']);
-const cleanAttributes = (attributes) => Object.fromEntries(Object.entries(attributes).filter(([key]) => !DROP.has(key)));
+// What an analyst made on the graph travels with it (owner decision
+// 2026-12-03): `__customized` (which of a node's styles were set by hand, so
+// formatting rules leave them alone) is written too. Before, it was dropped
+// and a shared graph's hand styles were overruled by the rules.
+// handMarks false: left out, for what is sent to the Service (evidence
+// versions, alert results) until it confirms the key (B-66).
+const cleanAttributes = (attributes, handMarks) => {
+  const out = { ...attributes };
+  if (!handMarks) delete out.__customized;
+  return out;
+};
 
 // store + the drawn view -> production's export object.
-export const buildGraphExport = (store, view, settings = null) => {
+// analyst: what else the analyst made that is not on a node or link:
+//   { pins, savedViews (lib/analystWork.js), elementFilters }
+// (Graph window ▸ Export JSON; the evidence save does not send it yet: B-66.)
+export const buildGraphExport = (store, view, settings = null, analyst = null, { handMarks = true } = {}) => {
   const graph = store.graph();
   const drawn = view.nodeIds.filter((id) => graph.hasNode(id));
   const nodes = drawn.map((id) => {
     const position = store.getPosition(id);
     return {
-      ...cleanAttributes(graph.getNodeAttributes(id)),
+      ...cleanAttributes(graph.getNodeAttributes(id), handMarks),
       id,
       ...(position ? { x: Math.round(position.x * 100) / 100, y: Math.round(position.y * 100) / 100 } : {}),
     };
   });
   const edges = view.edgeIds.filter((key) => graph.hasEdge(key)).map((key) => ({
-    ...cleanAttributes(graph.getEdgeAttributes(key)),
+    ...cleanAttributes(graph.getEdgeAttributes(key), true),
     from: graph.source(key),
     to: graph.target(key),
   }));
   return {
     graphData: { type: 'Graph', nodes, edges },
     networkOptions: {},
-    linkx: { format: 1, exportedAt: new Date().toISOString(), runSettings: exportRunSettings(store.getRunSettings?.()), ...(settings ? { settings } : {}) },
+    linkx: { format: 1, exportedAt: new Date().toISOString(), runSettings: exportRunSettings(store.getRunSettings?.()), ...(settings ? { settings } : {}), ...(analyst ? { analyst } : {}) },
   };
 };
 
@@ -66,11 +80,12 @@ export const buildGraphExport = (store, view, settings = null) => {
 export class GraphFileError extends Error {}
 
 // Keys never taken from a file: prototype pollution, and our drawing state
-// (`__edits`, the link Customize edits, is kept: our own files carry it).
+// (`__edits`, the link Customize edits, and `__customized`, the node styles
+// set by hand, are kept: our own files carry them).
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const keepKey = (key, depth) => key.length <= GRAPH_FILE_LIMITS.keyLength
   && !FORBIDDEN_KEYS.has(key)
-  && (depth > 0 || !key.startsWith('__') || key === '__edits');
+  && (depth > 0 || !key.startsWith('__') || key === '__edits' || key === '__customized');
 
 // A file value, bounded: plain data only (no prototype keys), strings cut
 // to length, nesting cut at the depth limit (group nodes nest their members).
@@ -106,14 +121,28 @@ const fromParsed = (parsed) => {
   throw new GraphFileError('This JSON file does not contain a valid graph.');
 };
 
-// (file name, its text) -> { nodes, edges, positions: [[id, {x, y}]] | null, runSettings }
+// What our own file says beside the graph (`linkx.settings`, `linkx.analyst`),
+// cleaned as any file value; null when it says nothing. The caller
+// normalises the settings and filters as it does its own.
+const readExtras = (linkx) => {
+  const settings = isPlainObject(linkx?.settings) ? cleanValue(linkx.settings, 1) : null;
+  const analyst = isPlainObject(linkx?.analyst) ? linkx.analyst : null;
+  const elementFilters = isPlainObject(analyst?.elementFilters) ? cleanValue(analyst.elementFilters, 1) : null;
+  // The pins and saved views as the file has them: lib/analystWork.js reads
+  // and bounds them (readAnalystWork).
+  return { settings, elementFilters, analyst: analyst ? { pins: analyst.pins, savedViews: analyst.savedViews } : null };
+};
+
+// (file name, its text) -> { nodes, edges, positions: [[id, {x, y}]] | null,
+//   runSettings, settings | null, elementFilters | null, analyst | null (raw:
+//   read it with readAnalystWork) }
 export const parseGraphFile = (name, text) => {
   const ext = String(name || '').split('.').pop().toLowerCase();
   if (ext !== 'json') throw new GraphFileError('Unsupported file type. Only .json graph files are allowed.');
   const content = String(text || '').replace(/^\uFEFF/, '').trim();
   let parsed;
   try {
-    parsed = JSON.parse(content);
+    parsed = parseJsonExact(content);
   } catch {
     throw new GraphFileError('This JSON file could not be read; it may be corrupted.');
   }
@@ -148,7 +177,7 @@ export const parseGraphFile = (name, text) => {
   const placed = nodes.every((node) => coordinate(node.x) !== null && coordinate(node.y) !== null);
   const positions = placed ? nodes.map((node) => [node.id, { x: coordinate(node.x), y: coordinate(node.y) }]) : null;
   // A file that does not say what its runs were made with: not recorded.
-  return { nodes, edges, positions, runSettings: importRunSettings(parsed?.linkx?.runSettings) };
+  return { nodes, edges, positions, runSettings: importRunSettings(parsed?.linkx?.runSettings), ...readExtras(parsed?.linkx) };
 };
 
 // A file's text (FileReader where Blob.text is missing).

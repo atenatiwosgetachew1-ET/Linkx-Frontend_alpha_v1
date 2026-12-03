@@ -3,76 +3,27 @@ import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 
 import { Section } from '../../../shared/components/form/FormFields.jsx';
 import Modal from '../../../shared/components/Modal.jsx';
+import { readListAnswer } from '../../../services/listAnswer.js';
 import { Masthead, PageHero, Stat, Stats } from './SettingsPage.jsx';
+import { VIGILANCE_ROW_MODES, describeFeed, isSuccessStatus, vigilanceColumns, vigilanceFileName, vigilanceFrame, vigilanceRows, vigilanceRunsFor } from '../lib/vigilanceSummary.js';
+import TablePrintDialog from '../../table/components/TablePrintDialog.jsx';
+import { tablePreview } from '../../table/lib/tablePreview.js';
+import { buildTablePdf } from '../../table/lib/tablePrint.js';
+import { downloadBlob } from '../../graph/lib/graphFile.js';
+import nbeLogoSvg from '../../graph/report/nbe_logo.svg?raw';
+
+const NBE_LOGO_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nbeLogoSvg)}`;
 
 const HEALTH_POLL_MS = 10000;
-const isSuccessStatus = (status) => ['success', 'succeeded'].includes(String(status || '').toLowerCase());
-
-const describeFeed = (rawName, isCdr) => {
-  if (!rawName) return isCdr ? 'CDR Voice/SMS Stream' : 'BDR Transaction Stream';
-  return isCdr ? String(rawName).replace(/transactions?/gi, 'Calls / CDRs').replace(/bdr/gi, 'CDR') : rawName;
-};
-
 const parseWindowTime = (value) => {
   let text = String(value || '').replace(' ', 'T');
   if (!text.endsWith('Z') && text.includes('T') && text.length <= 19) text += 'Z';
   return new Date(text).getTime();
 };
 
-const toLocalQueryTime = (timestamp) => {
-  if (!timestamp || Number.isNaN(timestamp)) return '';
-  const date = new Date(timestamp);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
-
-async function downloadSummaryPdf(data, isCdr) {
-  const { jsPDF } = await import('jspdf');
-  const { default: autoTable } = await import('jspdf-autotable');
-  const doc = new jsPDF();
-  const { checkpoint, recent_runs: runs = [] } = data;
-  doc.setFillColor(49, 73, 97);
-  doc.rect(0, 0, 210, 40, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(22);
-  doc.setFont('helvetica', 'bold');
-  doc.text('xVigilance Health Summary', 14, 25);
-  doc.setTextColor(50, 50, 50);
-  doc.setFontSize(12);
-  doc.setFont('helvetica', 'normal');
-  let y = 55;
-  doc.text(`Feed Name: ${describeFeed(checkpoint.feed_name, isCdr)}`, 14, y);
-  doc.text(`Last Window End: ${checkpoint.last_window_end || 'N/A'}`, 110, y);
-  y += 8;
-  doc.text(`Total ${isCdr ? 'Calls / Sessions' : 'Records'} Analyzed: ${checkpoint.total_graph_analyzed || 0}`, 14, y);
-  doc.text(`Status: ${(checkpoint.status || 'inactive').toUpperCase()}`, 110, y);
-  y += 15;
-  const head = [['Run ID', 'Window', 'Duration (ms)', isCdr ? 'Calls (CDRs)' : 'Records', 'Status']];
-  const rows = (list) => list.map((run) => [run.run_id, `${run.window_start} - ${run.window_end}`, run.duration_ms, run.records_count, run.status]);
-  const ok = runs.filter((run) => isSuccessStatus(run.status));
-  const failed = runs.filter((run) => !isSuccessStatus(run.status));
-  doc.setFontSize(14);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Successful Executions', 14, y);
-  autoTable(doc, {
-    startY: y + 5, head, body: rows(ok), theme: 'striped',
-    headStyles: { fillColor: [49, 73, 97], textColor: 255, fontSize: 10 }, bodyStyles: { fontSize: 9 },
-    alternateRowStyles: { fillColor: [240, 245, 250] }, margin: { left: 14, right: 14 },
-  });
-  y = doc.lastAutoTable.finalY + 15;
-  if (failed.length) {
-    if (y > 250) { doc.addPage(); y = 20; }
-    doc.setFontSize(14);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(200, 50, 50);
-    doc.text('Failed / Incomplete Executions', 14, y);
-    autoTable(doc, {
-      startY: y + 5, head, body: rows(failed), theme: 'striped',
-      headStyles: { fillColor: [200, 50, 50], textColor: 255, fontSize: 10 }, bodyStyles: { fontSize: 9 },
-      alternateRowStyles: { fillColor: [255, 240, 240] }, margin: { left: 14, right: 14 },
-    });
-  }
-  doc.save(`xvigilance_summary_${new Date().toISOString().replace(/[:.]/g, '-')}.pdf`);
-}
+// An instant as the Service reads it on report lists since B-63 (live
+// 2026-12-03): UTC with `Z`. A time without a zone is refused there.
+const toServiceQueryTime = (timestamp) => (!timestamp || Number.isNaN(timestamp) ? '' : new Date(timestamp).toISOString());
 
 const ActionIcon = ({ d }) => (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -90,7 +41,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
   const [rewinding, setRewinding] = useState(false);
   const [errorTrace, setErrorTrace] = useState(null);
   const [checkingRunId, setCheckingRunId] = useState(null);
-  const [exporting, setExporting] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
 
@@ -174,14 +125,41 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
     }
   };
 
-  const exportSummary = async () => {
-    setExporting(true);
+  /* ── Download summary: the print popup, then a PDF in the NBE frame
+     (owner decision 2026-12-03, as Reports ▸ Download list) ── */
+  const summaryColumns = vigilanceColumns(isCdr);
+  const summaryParts = ({ rowsMode, columnKeys }) => {
+    const chosen = vigilanceRunsFor(Array.isArray(data?.recent_runs) ? data.recent_runs : [], rowsMode);
+    return {
+      rows: vigilanceRows(chosen),
+      columns: columnKeys.map((key) => summaryColumns.find((column) => column.key === key)).filter(Boolean),
+      frame: vigilanceFrame({ data, isCdr, rowsMode, shown: chosen.length }),
+    };
+  };
+  const composeSummary = ({ rowsMode, columnKeys, orientation }) => {
+    const { rows, columns, frame } = summaryParts({ rowsMode, columnKeys });
+    return tablePreview(rows, columns, { ...frame, logoUrl: NBE_LOGO_URL, orientation });
+  };
+  const submitSummary = async ({ rowsMode, columnKeys, orientation, action }) => {
+    // Print: a tab opened at once (still the click), filled with the PDF.
+    const printTab = action === 'print' ? window.open('', '_blank') : null;
+    if (printTab) printTab.document.title = 'Preparing the summary\u2026';
     try {
-      await downloadSummaryPdf(data, isCdr);
+      const { rows, columns, frame } = summaryParts({ rowsMode, columnKeys });
+      const doc = await buildTablePdf({ rows, columns, orientation, ...frame });
+      if (action === 'print' && printTab) {
+        doc.autoPrint();
+        const url = URL.createObjectURL(doc.output('blob'));
+        printTab.location.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } else {
+        downloadBlob(vigilanceFileName(), doc.output('blob'));
+        if (action === 'print') notify({ title: 'Summary', message: 'The browser did not open a new tab: the PDF was downloaded instead; print it from there.', level: 'warning', source: 'Vigilance' });
+      }
+      setSummaryOpen(false);
     } catch {
+      printTab?.close();
       notify({ title: 'Summary', message: 'Failed to generate the PDF. Please try again.', level: 'error', source: 'Vigilance' });
-    } finally {
-      setExporting(false);
     }
   };
 
@@ -194,10 +172,12 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
     setCheckingRunId(run.run_id);
     const detail = { tab: 'xvigilance', window_start: run.window_start, window_end: run.window_end, run_id: run.run_id };
     try {
-      const start = encodeURIComponent(toLocalQueryTime(parseWindowTime(run.window_start) - 300000));
-      const end = encodeURIComponent(toLocalQueryTime(parseWindowTime(run.window_end) + 300000));
+      const start = encodeURIComponent(toServiceQueryTime(parseWindowTime(run.window_start) - 300000));
+      const end = encodeURIComponent(toServiceQueryTime(parseWindowTime(run.window_end) + 300000));
       const res = await apiFetch(`/api/v1/reports/xvigilance?limit=1&start_date=${start}&end_date=${end}`, { suppressForbiddenHandler: true });
-      if (!res || res.count === undefined || res.count === 0) {
+      // An answer that is not a list is a failed check (below), not "no
+      // reports" (F-007).
+      if (readListAnswer(res).count === 0) {
         notify({ title: 'No reports found', message: 'No flagged reports are available for this audit window.', level: 'warning', source: 'Vigilance' });
         return;
       }
@@ -276,7 +256,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
           ) : null}
         </PageHero>
         <Stats label="Engine figures" columns={4}>
-          <Stat lead icon="layers" label={isCdr ? 'Total digested calls & sessions' : 'Total digested counter'} value={Number(checkpoint.total_graph_analyzed || 0).toLocaleString()} note={unit} />
+          <Stat lead icon="layers" label={isCdr ? 'Total digested calls & sessions' : 'Total digested counter'} value={formatCount(checkpoint.total_graph_analyzed)} note={unit} />
           <Stat icon="check" tone="success" label="Succeeded" value={succeeded.toLocaleString()} note={`of ${finished.length.toLocaleString()} finished runs`} />
           <Stat icon="cross" tone={failed ? 'danger' : ''} label="Failed" value={failed.toLocaleString()} note={failed ? 'open a run for its error' : 'none in the log'} />
           <Stat icon="clock" label="Average duration" value={averageMs == null ? '–' : averageMs.toLocaleString()} note="ms per run" />
@@ -298,9 +278,9 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
           ) : null}
           <p className="vigilance_log_note">{onOpenFindings ? 'Click a run to open its findings. ' : ''}Refreshes every 10 seconds.</p>
           <div className="vigilance_log_actions">
-            <button type="button" className="vigilance_action" disabled={exporting} onClick={exportSummary}>
+            <button type="button" className="vigilance_action" onClick={() => setSummaryOpen(true)}>
               <ActionIcon d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
-              {exporting ? 'Preparing…' : 'Download summary'}
+              Download summary
             </button>
             {onOpenFindings ? (
             <button type="button" className="vigilance_action is-primary" disabled={!onOpenFindings} onClick={() => onOpenFindings({ tab: 'xvigilance' })}>
@@ -395,6 +375,24 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
         <Modal title="Engine error trace" wide onClose={() => setErrorTrace(null)} footer={<button type="button" className="settings_button" onClick={() => setErrorTrace(null)}>Close</button>}>
           <pre className="vigilance_error_trace">{errorTrace}</pre>
         </Modal>
+      ) : null}
+
+      {summaryOpen && data ? (
+        <TablePrintDialog
+          title="Download summary"
+          subtitle="NBE LinkX xVigilance summary"
+          pageName="summary"
+          backdropClassName="settings_popup_backdrop"
+          rowModes={VIGILANCE_ROW_MODES}
+          hiddenNote="Optional"
+          rowCounts={Object.fromEntries(VIGILANCE_ROW_MODES.map((mode) => [mode.id, vigilanceRunsFor(Array.isArray(data.recent_runs) ? data.recent_runs : [], mode.id).length]))}
+          columns={summaryColumns.map((column) => ({ key: column.key, label: column.label, hidden: Boolean(column.hidden) }))}
+          defaultRowsMode="all"
+          columnsInLayer
+          compose={composeSummary}
+          onSubmit={submitSummary}
+          onCancel={() => setSummaryOpen(false)}
+        />
       ) : null}
     </div>
   );

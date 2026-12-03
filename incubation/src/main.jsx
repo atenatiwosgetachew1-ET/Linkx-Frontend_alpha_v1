@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
+import ErrorBoundary, { AppFailedScreen } from './shared/components/ErrorBoundary.jsx'
 
 /**
  * When embedded via a fixed iframe URL, force one versioned reload so
@@ -31,7 +32,11 @@ const start = () => createRoot(document.getElementById('root')).render(
     <Suspense fallback={null}><GraphBench /></Suspense>
   ) : (
   // <StrictMode>
-    <App />
+    // The last line of defence: an error outside any window shows a page
+    // with Reload instead of an empty screen (quality audit F-005).
+    <ErrorBoundary scope="app" fallback={<AppFailedScreen />}>
+      <App />
+    </ErrorBoundary>
   // </StrictMode>,
   ),
 )

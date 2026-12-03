@@ -5,6 +5,7 @@ import { buildElements, buildStylesheet, edgeCurveFor } from './graphElements.js
 import { compareNodeValues, getNodeValue } from './graphModel.js';
 import { nodeTypeOf } from './graphAnalysis.js';
 import { GRAPH_LIMITS } from './graphSettings.js';
+import { ORDER_BY_DEGREE, SNAPSHOT_DEFAULTS, SNAPSHOT_LAYOUTS, SNAPSHOT_MAX_NODES } from './snapshotOptions.js';
 import { requestLayout } from './layoutClient.js';
 import { readCanvasBackground, readGraphTheme } from './graphTheme.js';
 
@@ -20,33 +21,9 @@ import { readCanvasBackground, readGraphTheme } from './graphTheme.js';
 // with its options, with the links among them; each entity labelled with
 // the report's name for it.
 
-export const ORDER_BY_DEGREE = '__degree';
-// The layout options are the Graph window's (Settings ▸ Layout): layout,
-// flow (hierarchical / layered), level order (hierarchical), layers by
-// (layered) and group by (grouped), with their property.
-export const SNAPSHOT_DEFAULTS = Object.freeze({
-  order: ORDER_BY_DEGREE,
-  direction: 'desc',
-  layout: 'concentric',
-  flow: 'UD',
-  sortMethod: 'directed',
-  layerMode: 'hop_distance',
-  layerKey: '',
-  amount: 250,
-});
-export const SNAPSHOT_MAX_NODES = GRAPH_LIMITS.CANVAS_HARD_CAP;
-export const SNAPSHOT_LAYOUTS = Object.freeze([
-  { id: 'concentric', label: 'Concentric' },
-  { id: 'hierarchical', label: 'Hierarchical' },
-  { id: 'layered', label: 'Layered' },
-  { id: 'circle', label: 'Circle' },
-  { id: 'star', label: 'Star' },
-  { id: 'radial', label: 'Radial' },
-  { id: 'grid', label: 'Grid' },
-  { id: 'spiral', label: 'Spiral' },
-  { id: 'peacock', label: 'Peacock (hubs and their leaves)' },
-  { id: 'grouped', label: 'Grouped (clusters by type or property)' },
-]);
+// The options' names and defaults live in snapshotOptions.js, which loads
+// without the drawing library (quality audit F-018).
+export { ORDER_BY_DEGREE, SNAPSHOT_DEFAULTS, SNAPSHOT_LAYOUTS, SNAPSHOT_MAX_NODES };
 const LAYER_MODES = ['hop_distance', 'node_identity', 'by_key'];
 
 const SNAPSHOT_VIEW_KEY = 'offscreen-snapshot';
@@ -148,11 +125,25 @@ const nextFrames = () => new Promise((resolve) => {
 // store: a graph store (lib/graphStore.js); options: SNAPSHOT_DEFAULTS'
 // fields; nameOf(id): the label each entity is drawn with. Resolves to a JPEG data URL, or null when there is
 // nothing to draw or drawing fails.
-export const renderOffscreenSnapshot = async (store, { isCdr = false, host = document.body, maxSide = 2400, nameOf = null, ...options } = {}) => {
+// drawn: { nodeIds, edgeIds } what a Graph window draws (graphLinkBus). When
+// every one of those entities has a position in the store, the picture is
+// that window's: the same entities and links, where the analyst placed them
+// (no layout is run, no "first n" is taken).
+export const windowView = (store, drawn) => {
+  const graph = store.graph();
+  const nodeIds = (drawn?.nodeIds || []).filter((id) => graph.hasNode(id)).slice(0, SNAPSHOT_MAX_NODES);
+  if (!nodeIds.length || !nodeIds.every((id) => store.getPosition(id))) return null;
+  const shown = new Set(nodeIds);
+  const edgeIds = (drawn?.edgeIds || []).filter((key) => graph.hasEdge(key) && shown.has(graph.source(key)) && shown.has(graph.target(key)));
+  return { nodeIds, edgeIds, searched: false, viewKey: SNAPSHOT_VIEW_KEY };
+};
+
+export const renderOffscreenSnapshot = async (store, { isCdr = false, host = document.body, maxSide = 2400, nameOf = null, drawn = null, ...options } = {}) => {
   const graph = store.graph();
   if (!graph.order || !host) return null;
   const normalized = normalizeSnapshotOptions(options);
-  const view = snapshotView(graph, normalized);
+  const asDrawn = drawn ? windowView(store, drawn) : null;
+  const view = asDrawn || snapshotView(graph, normalized);
   if (!view.nodeIds.length) return null;
   const container = document.createElement('div');
   container.setAttribute('aria-hidden', 'true');
@@ -161,7 +152,9 @@ export const renderOffscreenSnapshot = async (store, { isCdr = false, host = doc
   let cy = null;
   try {
     const theme = readGraphTheme(container);
-    const positions = (await layoutPositions(store, view, normalized)) || {};
+    const positions = asDrawn
+      ? Object.fromEntries(view.nodeIds.map((id) => [id, store.getPosition(id)]))
+      : (await layoutPositions(store, view, normalized)) || {};
     const { nodes, edges } = buildElements(store, view, { showLabels: true, isCdr, iconMode: theme.mode });
     nodes.forEach((node) => {
       // Named as the report names entities (Identify entities by).

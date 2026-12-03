@@ -23,9 +23,9 @@ import { getGraphStore, hasGraphStore } from '../../graph/lib/graphStore.js';
 import { forgetGraphForRestore, keepGraphForRestore } from '../../graph/lib/graphRestore.js';
 import { buildGraphExport } from '../../graph/lib/graphFile.js';
 import { getGraphState } from '../../graph/lib/graphLinkBus.js';
-import { renderOffscreenSnapshot, SNAPSHOT_DEFAULTS } from '../../graph/lib/offscreenSnapshot.js';
+import { SNAPSHOT_DEFAULTS } from '../../graph/lib/snapshotOptions.js';
 import { evidenceReportExtras, graphReportExtras } from '../../graph/report/reportExtras.js';
-import { draftFindings, reportFacts, reportTimeline, reportDateTime, reportRangeOf, DEFAULT_MARKING } from '../../graph/report/graphReportModel.js';
+import { draftFindings, reportFacts, reportTimeline, reportDateTime, reportRangeOf, DEFAULT_MARKING, REPORT_RANGE_PRESETS } from '../../graph/report/graphReportModel.js';
 import { downloadGraphReport, evidenceReportContext } from '../../graph/report/graphReportExport.js';
 import { buildEvidencePayload, buildRelationshipPayload, fetchGraph } from '../../../services/graphApi.js';
 import { getServiceRefusalCode, getServiceRefusalMessage } from '../../../services/apiErrors.js';
@@ -46,6 +46,10 @@ let service = null;
 let stopService = null;
 let alertScope = 'me'; // the list's assignee filter: 'me' | 'all'
 const taskByAlert = new Map(); // alertId -> local task id
+
+// What the list answered: the rows received and the Service's own count
+// (alertService puts it on the rows as `total`; the samples have none).
+const listedOf = (list) => (Array.isArray(list) && Number.isInteger(list.total) ? { listed: list.length, total: list.total } : { listed: null, total: null });
 
 export const setAlertEnvironment = (next) => {
   env = { ...env, ...next };
@@ -101,7 +105,8 @@ export const ensureAlertGraph = async (alert) => {
 const GRAPH_VIEW_KEYS = ['graphSettings', 'graphElementFilters'];
 const keptWorkspace = (store, graphWindow, windows) => {
   const graph = store.graph();
-  const file = buildGraphExport(store, { nodeIds: graph.nodes(), edgeIds: graph.edges() });
+  // Without the hand-style marks until the Service confirms the key (B-66).
+  const file = buildGraphExport(store, { nodeIds: graph.nodes(), edgeIds: graph.edges() }, null, null, { handMarks: false });
   // Positions apart (setPositions); the nodes without them.
   const nodes = file.graphData.nodes.map((node) => {
     const rest = { ...node };
@@ -249,7 +254,7 @@ export const startAlertService = (nextService, { mode, userId = '', username = '
   if (service.list) setAlertsLoad({ loading: true, loadError: '' });
   Promise.resolve(service.list?.({ assignee: alertScope })).then((list) => {
     if (service !== nextService) return;
-    if (nextService.list) setAlertsLoad({ loading: false });
+    if (nextService.list) setAlertsLoad({ loading: false, ...listedOf(list) });
     if (!Array.isArray(list)) return;
     list.forEach((raw) => upsertAlert(raw));
     // Ready for the analyst (data complete; one still arriving is announced when it completes).
@@ -279,7 +284,7 @@ export const reloadAlerts = async (assignee = alertScope) => {
     const list = await asked.list({ assignee: alertScope });
     if (service !== asked) return { ok: false };
     if (Array.isArray(list)) list.forEach((raw) => upsertAlert(raw));
-    setAlertsLoad({ loading: false });
+    setAlertsLoad({ loading: false, ...listedOf(list) });
     return { ok: true };
   } catch (error) {
     const message = getServiceRefusalMessage(error) || 'The alerts could not be loaded from the Service.';
@@ -441,6 +446,8 @@ export const extractAlertResults = async (alertId, { fresh = false } = {}) => {
     let view;
     let source;
     let workspace = null;
+    // What the alert's Graph window draws, for a picture that is its own.
+    let drawn = null;
     if (graphWindow && hasGraphStore(graphWindow.id)) {
       store = getGraphStore(graphWindow.id);
       // Only a graph that loaded in full is extracted.
@@ -464,6 +471,7 @@ export const extractAlertResults = async (alertId, { fresh = false } = {}) => {
       view = whole;
       source = `${graphWindow.customTitle || graphWindow.title} (the alert’s Graph window) and its linked windows`;
       workspace = keptWorkspace(store, graphWindow, windows);
+      drawn = published.live && published.nodeIds.length ? { nodeIds: published.nodeIds, edgeIds: published.edgeIds } : null;
     } else {
       const graphData = await ensureAlertGraph(alert).catch((error) => ({ failed: error?.message || 'The alert\u2019s graph could not be loaded.' }));
       if (graphData?.failed) return { ok: false, message: graphData.failed };
@@ -476,7 +484,8 @@ export const extractAlertResults = async (alertId, { fresh = false } = {}) => {
     const graph = store.graph();
     const facts = reportFacts(graph, view, { markers: store.getMarkers() });
     const findings = draftFindings({ graph, facts, timeline: reportTimeline(graph, view) }).join('\n');
-    const graphImage = await renderOffscreenSnapshot(store, { ...SNAPSHOT_DEFAULTS }).catch(() => null);
+    // The drawing library is loaded when a picture is first wanted (F-018).
+    const graphImage = await import('../../graph/lib/offscreenSnapshot.js').then(({ renderOffscreenSnapshot }) => renderOffscreenSnapshot(store, { ...SNAPSHOT_DEFAULTS, drawn })).catch(() => null);
     const current = getAlertsSnapshot().drafts[String(alertId)] || {};
     const flagged = Object.values(alert.flags).some((count) => count > 0);
     setAlertDraft(alertId, {
@@ -489,6 +498,8 @@ export const extractAlertResults = async (alertId, { fresh = false } = {}) => {
       modified: fresh ? false : Boolean(workspace) || Boolean(current.modified),
       workspace: fresh ? null : workspace || current.workspace || null,
       source,
+      // For the PDF's options (Identify entities by).
+      nameKeys: store.propertyKeys().slice(0, 200),
       graphImage: graphImage || null,
       counts: { nodes: facts.nodeIds.length, links: facts.edgeIds.length },
       tables: extras.tables,
@@ -581,6 +592,9 @@ export const sendAlertFeedback = async (alertId) => {
     if (result?.alert) onEvent({ type: 'upsert', alert: result.alert, reason: 'feedback' });
     // The same feedback was delivered before: nothing was sent again.
     if (result?.outcome === 'already_sent') return { ok: true, message: 'This feedback was already delivered; nothing was sent again.' };
+    // External access is off (B-61): the Service keeps the feedback and sends
+    // it once access is back on (202 held); the alert carries its note.
+    if (result?.outcome === 'held') return { ok: true, message: 'External access is turned off; the feedback is sent when it is turned back on.' };
     return { ok: true };
   } catch (error) {
     const code = getServiceRefusalCode(error);
@@ -606,18 +620,31 @@ export const sendAlertFeedback = async (alertId) => {
   }
 };
 
+// The feedback PDF's options as kept with the draft, with their defaults.
+export const alertPdfOptions = (draft) => ({
+  range: REPORT_RANGE_PRESETS[draft?.pdf?.range] ? draft.pdf.range : 'standard',
+  nameKey: (draft?.nameKeys || []).includes(draft?.pdf?.nameKey) ? draft.pdf.nameKey : '',
+});
+
 // The feedback as a PDF (the NBE report frame, kind "STR Feedback Report").
 export const downloadAlertFeedbackPdf = async (alertId) => {
   const alert = getAlert(alertId);
   const draft = getAlertsSnapshot().drafts[String(alertId)];
-  const graphData = alert ? await ensureAlertGraph(alert).catch(() => null) : null;
+  // Modified results: every section follows the graph as the analyst saved
+  // it from the alert's windows (the same graph the picture, tables and
+  // charts were drawn from), not the alert's graph as first analysed.
+  const kept = draft?.modified && draft.workspace?.graph?.nodes?.length ? draft.workspace.graph : null;
+  const graphData = kept ? { nodes: kept.nodes, edges: kept.edges } : alert ? await ensureAlertGraph(alert).catch(() => null) : null;
   if (!alert || !draft?.extractedAt || !graphData) return { ok: false, message: 'Extract the results first.' };
   const rules = Object.keys(alert.flags).filter((rule) => alert.flags[rule] > 0);
   const context = evidenceReportContext({ graphData, evidence: { traceId: alert.traceId || sessionGraphKey(alert), reportId: alert.reportId || alert.id, externalReferenceId: alert.reference, systemRules: rules } });
   const verdict = { suspicious: 'Suspicious', clean: 'Clean', undetermined: 'Undetermined' }[draft.verdict] || '—';
+  // The PDF's options (Report back ▸ Options): how long, and what entities
+  // are named by. The feedback sent to the parent is not changed by them.
+  const { range, nameKey } = alertPdfOptions(draft);
   await downloadGraphReport({
     // The run's own settings, whichever way its graph was read.
-    input: { ...context.input(''), kind: 'alert', ...(alert.settingsUsed ? { runSettings: [{ id: alert.taskId, settings: alert.settingsUsed }] } : {}) },
+    input: { ...context.input(nameKey), kind: 'alert', resultsModified: Boolean(draft.modified), ...(alert.settingsUsed ? { runSettings: [{ id: alert.taskId, settings: alert.settingsUsed }] } : {}) },
     domain: alert.settingsUsed?.domain ? formatDomainPillarLabel(alert.settingsUsed.domain) : '',
     values: {
       title: `STR Feedback · ${alert.reference || alert.id}`,
@@ -632,8 +659,8 @@ export const downloadAlertFeedbackPdf = async (alertId) => {
       assessment: `Verdict: ${verdict}.${draft.comments ? `\n${draft.comments}` : ''}`,
       actions: '',
       marking: DEFAULT_MARKING,
-      nameKey: '',
-      range: reportRangeOf('standard'),
+      nameKey,
+      range: reportRangeOf(range),
     },
     snapshot: draft.include?.graph ? draft.graphImage : null,
     measures: draft.include?.charts && draft.charts?.length ? [{ title: 'Extracted charts', source: `The charts extracted from ${draft.source}.`, cells: draft.charts, skipped: draft.chartsSkipped || [] }] : null,

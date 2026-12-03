@@ -23,7 +23,7 @@ describe('graph files (G4.1)', () => {
   it('cleans what a file holds: prototype and internal keys, bad ids, repeats, depth, long text', () => {
     const deep = { a: { b: { c: { d: { e: { f: { g: { h: { i: 'too deep' } } } } } } } } };
     const text = `{"nodes": [
-      {"id": "a", "label": "A", "__proto__": {"polluted": true}, "constructor": 1, "__customized": {"fill": true}, "deep": ${JSON.stringify(deep)}, "big": "${'x'.repeat(10)}"},
+      {"id": "a", "label": "A", "__proto__": {"polluted": true}, "constructor": 1, "__internal": {"fill": true}, "deep": ${JSON.stringify(deep)}, "big": "${'x'.repeat(10)}"},
       {"id": "a", "label": "repeat"},
       {"id": {"no": 1}},
       {"id": "${'z'.repeat(GRAPH_FILE_LIMITS.idLength + 1)}"},
@@ -39,7 +39,7 @@ describe('graph files (G4.1)', () => {
     expect(nodes[0].label).toBe('A');
     expect(Object.prototype.hasOwnProperty.call(nodes[0], '__proto__')).toBe(false);
     expect(nodes[0].constructor).toBe(Object); // the key was dropped, not kept
-    expect(nodes[0].__customized).toBeUndefined();
+    expect(nodes[0].__internal).toBeUndefined(); // (`__customized` is kept since 2026-12-03: see below)
     expect({}.polluted).toBeUndefined();
     expect(nodes[0].deep.a.b.c.d.e.f).toEqual({}); // g is past the depth limit
     expect(nodes[1].members).toEqual([{ id: 'm1', label: 'M' }]);
@@ -96,5 +96,31 @@ describe('graph files (G4.1)', () => {
     const back = parseGraphFile('x.json', JSON.stringify(exported));
     expect(back.nodes.map((node) => node.id)).toEqual(['a', 'b']);
     expect(back.positions).toEqual([['a', { x: 10.12, y: -4 }], ['b', { x: 0, y: 0 }]]);
+  });
+});
+
+// Owner decision 2026-12-03: what an analyst made on the graph travels with
+// its file.
+describe('graph file: what the analyst made', () => {
+  it('reads the hand-style marks, the settings, the pins and the element filter of our own file', () => {
+    const text = JSON.stringify({
+      graphData: { nodes: [{ id: 'a', color: '#f00', __customized: { color: true }, __other: 1 }, { id: 'b' }], edges: [{ id: 'e1', from: 'a', to: 'b' }] },
+      linkx: {
+        format: 1,
+        settings: { labels: { show: false }, __proto__: { x: 1 } },
+        analyst: { pins: [{ type: 'node', id: 'a', pinnedAt: '2026-12-01T00:00:00Z' }, { type: 'edge', id: 'e1' }, { type: 'other', id: 'x' }, { type: 'node' }], elementFilters: { account: false } },
+      },
+    });
+    const parsed = parseGraphFile('g.json', text);
+    expect(parsed.nodes[0].__customized).toEqual({ color: true });
+    expect(parsed.nodes[0].__other).toBeUndefined();
+    expect(parsed.settings).toEqual({ labels: { show: false } });
+    expect(parsed.analyst.pins).toHaveLength(4); // as the file has them; readAnalystWork bounds them
+    expect(parsed.elementFilters).toEqual({ account: false });
+  });
+
+  it('a file that says nothing beside its graph: no settings, no pins, no filter', () => {
+    const parsed = parseGraphFile('old.json', JSON.stringify({ nodes: [{ id: 'a' }], edges: [] }));
+    expect(parsed).toMatchObject({ settings: null, analyst: null, elementFilters: null });
   });
 });

@@ -105,6 +105,7 @@ If a message is not listed, note what you were doing, the window and the exact w
 | *The alert was reassigned; you can no longer send its feedback.* | The parent gave it to someone else | Nothing to do |
 | *An image is larger than 3 MB.* | A picture in the feedback is too large | Use a smaller picture |
 | *Your account cannot see every alert.* | **All alerts** needs `alerts:read_all` | Ask an administrator |
+| *External access is turned off; the feedback is sent when it is turned back on.* | An administrator turned external access off; the feedback is kept | Nothing to do: it is sent when access is back on |
 
 ## Domains
 
@@ -139,6 +140,10 @@ If a message is not listed, note what you were doing, the window and the exact w
 | *Rule upload failed.* | The rule file was refused | Check the file against the rule template |
 | *This rule name belongs to a built-in rule set. Choose another.* | The name is reserved | Choose another name |
 | *A relationship in this rule is a built-in pattern. Rename it.* | A relationship name is reserved | Rename it in the file |
+| *External access is turned off.* | Service accounts and external parties are refused | Turn it back on under **Services** when the incident is over |
+| *Give the reason for the change.* | Turning external access on or off needs a reason | Type the reason |
+| *The reason is longer than 500 characters.* | The reason is too long | Shorten it |
+| *Only a person signed in to Linkx can do that, not a service account.* | Only people change external access | Change it from the app |
 
 ## Users and service accounts
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { recordExport } from '../../../services/exportAudit.js';
 
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
 import { useCan } from '../../../auth/useCan.js';
@@ -28,6 +29,7 @@ import {
 } from '../lib/taskRegistry.js';
 import { overrideLabel } from '../../../shared/runSettings.js';
 import { FLAG_STATES, taskFlagVerdict } from '../lib/taskFlags.js';
+import { cutListNote, isCutList } from '../../../services/cutList.js';
 import { getServerTaskLoad, getServerTaskScope, loadServerTasks, subscribeServerTaskLoad } from '../lib/serverTasks.js';
 import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 import KeptSessionsDialog from './KeptSessionsDialog.jsx';
@@ -456,6 +458,7 @@ function TaskLog({ task, lines, isActive }) {
   };
 
   const downloadLog = () => {
+    recordExport({ kind: 'log', recordId: task?.id, rows: lines.length }); // B-64
     const blob = new Blob([taskLogHead(task) + formatStreamLog(lines)], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -895,7 +898,7 @@ export default function TasksWindowBody() {
   // Elapsed times tick while something runs.
   useEffect(() => {
     if (!hasActive) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const timer = setInterval(() => { if (document.visibilityState !== 'hidden') setNow(Date.now()); }, 1000);
     return () => clearInterval(timer);
   }, [hasActive]);
   const clock = hasActive ? now : Date.now();
@@ -932,9 +935,20 @@ export default function TasksWindowBody() {
     requestAnimationFrame(() => listRef.current?.querySelector(`[data-task-id="${next.id}"]`)?.focus());
   };
 
-  const renderSection = (title, items) => (items.length ? (
+  // The Service sent its newest page only (F-014): History says how many of
+  // its tasks are here, as "50/95" (owner, 2026-12-03). The ones not loaded
+  // are older, so they are counted as history. With a filter on, the plain
+  // count stays: the Service's total is of all tasks.
+  const taskCut = { loaded: serverLoad.fetched, total: serverLoad.total };
+  const historyOf = isCutList(taskCut) && filter === 'all' ? historyTasks.length + (taskCut.total - taskCut.loaded) : null;
+  const renderSection = (title, items, outOf = null) => (items.length ? (
     <div className="tasks_list_section" role="group" aria-label={title}>
-      <h4 className="tasks_list_section_title">{title} <span>{items.length}</span></h4>
+      <h4 className="tasks_list_section_title">
+        {title}{' '}
+        {outOf === null
+          ? <span>{items.length}</span>
+          : <span className="linkx_tooltip_anchor" data-tooltip={cutListNote(taskCut, 'tasks')} aria-label={`${items.length} of ${outOf}. ${cutListNote(taskCut, 'tasks')}`}>{items.length}/{outOf}</span>}
+      </h4>
       {items.map((task) => (
         <TaskRow key={task.id} task={task} now={clock} isSelected={selected?.id === task.id} isTabStop={tabStopId === task.id} onSelect={setSelectedId} />
       ))}
@@ -1025,7 +1039,7 @@ export default function TasksWindowBody() {
               onKeyDown={handleListKeyDown}
             >
               {renderSection('Active', activeTasks)}
-              {renderSection('History', historyTasks)}
+              {renderSection('History', historyTasks, historyOf)}
               {!ordered.length && <p className="tasks_list_empty">{TASK_FILTERS.find((item) => item.id === filter)?.empty || 'No tasks match this filter.'}</p>}
             </div>
             {selected ? (

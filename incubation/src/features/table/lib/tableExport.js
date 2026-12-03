@@ -26,6 +26,8 @@ const withRun = (rows, columns, run) => (run
   ? { rows: rows.map((row) => ({ ...row, values: { ...row.values, '@runSettings': run } })), columns: [...columns, { key: '@runSettings', label: 'Run settings' }] }
   : { rows, columns });
 
+import { markedFileName } from '../../../shared/exportMarking.js';
+
 export const rowsToCsv = (givenRows, givenColumns, run = '') => {
   const { rows, columns } = withRun(givenRows, givenColumns, run);
   const lines = [columns.map((column) => csvCell(column.label)).join(',')];
@@ -49,5 +51,8 @@ export const tableFileName = (title, tab, extension = 'csv', now = new Date()) =
   const pad = (value) => String(value).padStart(2, '0');
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
   const name = String(title || 'Table').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'Table';
-  return `LinkxTable_${name}_${tab}_${stamp}.${extension}`;
+  // A data file carries its marking in its name (F-013); the PDF has it on
+  // every page.
+  const file = `LinkxTable_${name}_${tab}_${stamp}.${extension}`;
+  return extension === 'pdf' ? file : markedFileName(file);
 };

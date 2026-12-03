@@ -47,6 +47,10 @@ When an analysis of yours is running, the warning and the lock notices add, for 
 | **Sign out** | Ends your session from the locked screen |
 | **Slide to unlock** | The slider: drag its handle to the end to unlock. It reads **Unlocking…** while Linkx checks your session |
 
+While the workspace is locked, nothing behind the lock screen can be clicked, typed into or reached with the keyboard.
+
+> **Note:** The lock hides your work from someone passing by. It does not ask for a password: anyone at the computer can slide to unlock. Sign out when you leave the computer unattended.
+
 ### Unlocking
 
 To unlock with the mouse or a touch screen:

@@ -10,7 +10,7 @@ A graph can also be read as a table and as charts. The **Table** window lists th
 
 ## Who can use them
 
-Every account that can open a Graph window can open Table and Chart windows. A **view-only** account can read, sort, filter and select, but cannot export, add or close charts, or change their colours. Those controls are disabled with the tooltip "Your account can view this graph, not change or export it."
+Every account that can open a Graph window can open Table and Chart windows. A **view-only** account can read, sort, filter and select, but cannot export, add or close charts, or change their colours. The **Export** menu is not shown in either window; the other chart controls are disabled with the tooltip "Your account can view this graph, not change or export it."
 
 Graph, Chart and Table windows together are limited to **5** open at a time.
 
@@ -71,7 +71,7 @@ Node rows start with **Label**, **ID**, **Type**, **Links** (links in this scope
 
 | Item | What you get |
 | --- | --- |
-| **Export CSV** | The rows as shown: filtered, sorted, with the columns in sight. The file is named like `LinkxTable_<title>_<nodes or links>_<date-time>.csv` and opens in a spreadsheet with names in any script. |
+| **Export CSV** | The rows as shown: filtered, sorted, with the columns in sight. The file is named like `LinkxTable_<title>_<nodes or links>_<date-time>_CONFIDENTIAL.csv` and opens in a spreadsheet with names in any script. |
 | **Copy rows** | The same rows, tab-separated, to paste into a spreadsheet. |
 | **Print table…** | A PDF in the NBE frame, to download or print. At most 5,000 rows. |
 
@@ -177,7 +177,8 @@ With colour on, a chart's values are coloured along its schema, from the smalles
 | **The linked graph could not be loaded.** | The Graph window's load failed. | Load it again in the Graph window. |
 | "… is limited to 5,000 entities; this scope has n. Draw fewer, or choose Drawn or Selected." | A heavy measure on a large scope. | Narrow the scope. |
 | "You can have up to 5 Graph, Chart and Table windows open at a time. Close one to open another." | The window limit is reached. | Close a Graph, Chart or Table window. |
-| Export, **New chart** or **Colours** greyed | A view-only account, or nothing to export yet. | Ask an administrator for graph access if you need it. |
+| **Export** greyed | Nothing to export yet. | Load or link a graph with rows. |
+| No **Export** menu; **New chart** or **Colours** greyed | A view-only account. | Ask an administrator for graph access if you need it. |
 
 ## Related
 

@@ -70,10 +70,10 @@ const bodyRows = () => within(screen.getByRole('grid')).getAllByRole('row').slic
 const firstCells = () => bodyRows().map((row) => within(row).getAllByRole('gridcell')[0].textContent);
 
 describe('TableWindowBody view only (the Viewer role)', () => {
-  it('reads the rows; Export (CSV, copy, print) is off', async () => {
+  it('reads the rows; Export (CSV, copy, print) is not shown', async () => {
     setup({ auth: { hasPermission: (key) => key === 'graph:read' } });
     expect(await screen.findByRole('grid', { name: 'Nodes' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
   });
 });
 

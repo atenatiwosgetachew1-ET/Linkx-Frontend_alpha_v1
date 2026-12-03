@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { SessionContext } from './sessionContext.js';
 import { createApiClient } from '../../services/apiClient.js';
 import { initializeMainSession, readStoredSessionId } from '../../services/sessionApi.js';
+import { installExportRecorder } from '../../services/exportAudit.js';
 import { createBackendSocket, waitForSocketId } from '../socket/createSocket.js';
 import { useNotifications } from '../notifications/useNotifications.js';
 import { fetchSessionPolicy, patchSessionPolicy } from '../../services/configurationApi.js';
@@ -101,9 +102,15 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
   // Set below: what follows a session the Service says has ended.
   const sessionEndedRef = useRef(null);
   const endedTokenRef = useRef('');
+  // The user is signing out (or timed out): the Service ending the session
+  // and the token is the answer to that, not a loss to recover from. Without
+  // this the sign-out raced a renewal and the default account came back.
+  const leavingRef = useRef(false);
+  useEffect(() => { leavingRef.current = false; }, [token]);
   const reportEndedToken = useCallback((saidByService = false) => {
     const current = tokenRef.current;
     if (!current || !(saidByService || isTokenEnded(current))) return false;
+    if (leavingRef.current) return true;
     if (endedTokenRef.current !== current) {
       endedTokenRef.current = current;
       log.warn('Sign-in token ended; requests are held back until it is renewed');
@@ -249,7 +256,10 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
         setIsSessionReady(Boolean(sessionId));
       })
       .catch((error) => {
-        if (!cancelled) setSessionError(error?.message || 'Session initialization failed.');
+        // A locked session (the token was renewed behind the lock screen)
+        // is not a failure to show: the lock screen says it, and the
+        // unlock binds the session again (owner's live check, 2026-12-03).
+        if (!cancelled && error?.status !== 423) setSessionError(error?.message || 'Session initialization failed.');
       });
 
     return () => {
@@ -300,13 +310,20 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
       confirmedSessionRef.current = sessionId;
     }
     if (nextConfiguration && Object.keys(nextConfiguration).length) setConfiguration(toSessionConfiguration(nextConfiguration));
-    if (sessionId) setIsSessionReady(true);
+    if (sessionId) {
+      setIsSessionReady(true);
+      // Whatever a call refused during the lock left on screen is over.
+      setSessionError('');
+    }
     return sessionId;
   }, [runInit, socket]);
 
   // Lock, unlock, sign-out and idle time-out name this browser's main session
   // (B-54 E11): the call then reaches that session only. Without it they act
   // on the whole account, every browser and visitor of it.
+  // Exports tell the Service through this session's client (B-64).
+  useEffect(() => installExportRecorder(apiFetch, () => confirmedSessionRef.current), [apiFetch]);
+
   const ownSession = () => (confirmedSessionRef.current ? { session_id: confirmedSessionRef.current } : {});
   const hasOwnSession = useCallback(() => Boolean(confirmedSessionRef.current), []);
 
@@ -315,6 +332,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
   // answer names the new session and what it has of the old one (runInit).
   const endedSessionsRef = useRef(new Set());
   sessionEndedRef.current = (data = {}) => {
+    if (leavingRef.current) return;
     const ended = String(data.session_id ?? data.details?.session_id ?? '').trim();
     const own = confirmedSessionRef.current;
     // Its own main session, or one of that session's Source windows.
@@ -364,6 +382,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
   }, [apiFetch]);
 
   const notifyBackendLogout = useCallback(async (reason = 'user_logout') => {
+    leavingRef.current = true;
     try {
       await apiFetch('/auth/logout', { method: 'POST', body: { id: 'logout', reason, ...ownSession() }, ...QUIET_AUTH_REQUEST });
     } catch (error) {
@@ -372,6 +391,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
   }, [apiFetch]);
 
   const notifyIdleTimeout = useCallback(async () => {
+    leavingRef.current = true;
     try {
       await apiFetch('/auth/idle-timeout', { method: 'POST', body: { id: 'idle_timeout', reason: 'max_idle_expired', cleanup: true, ...ownSession() }, ...QUIET_AUTH_REQUEST });
     } catch (error) {

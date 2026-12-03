@@ -23,11 +23,12 @@ import { CONFIG_PROFILE_KEY, PROFILE_FIELDS, profileToConfiguration, resolveProf
 import { CONFIG_FORMATTING_KEY, describeRule, resolveDomainFormatting } from '../../graph/lib/conditionalFormatting.js';
 import GraphFormattingBox, { RuleSample } from '../../graph/components/GraphFormattingBox.jsx';
 import { OriginBadge } from './DomainHistory.jsx';
+import ExternalAccessCard from './ExternalAccessCard.jsx';
 import { Block, Masthead, Option, PageHero, Pill, SettingsPage, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
 
 /* ── System ─────────────────────────────────────────────────────────── */
 
-export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain, canWrite, canSwitchDomain = canWrite, allowedDomains = null, idleSettings, idlePolicyMeta, onIdleSettingsChange }) {
+export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain, canWrite, canSwitchDomain = canWrite, canChangeExternalAccess = false, allowedDomains = null, idleSettings, idlePolicyMeta, onIdleSettingsChange }) {
   const activeDomain = getActiveDomainKey(draft);
   const registeredDomains = grantedDomains(getRegisteredDomains(draft), allowedDomains, activeDomain);
   const domainConnections = draft?.domain_connections && typeof draft.domain_connections === 'object' ? draft.domain_connections : {};
@@ -55,11 +56,11 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
     ['timeoutMs', 'Log out after', 1, 1440, 'max_idle_timeout_ms', 'Minutes without activity before the account is logged out. Range 1 to 1,440 · whole minutes'],
   ];
   // Owner, 2026-12-03: "Automate across services" (`automation`, Linkx
-  // instances working as peers) and "Remote requests" (`remote`, one switch
-  // for external access) are hidden: nothing acts on them yet. Their saved
-  // values stay in the configuration untouched. External access returns as an
-  // emergency switch once the Service enforces it (B-61); peers wait until
-  // after the sale (post-sale-backlog.md).
+  // instances working as peers) and "Remote requests" (`remote`) are hidden:
+  // nothing acts on them, and the Service asks for `remote` to stay off the
+  // screens (B-61). Their saved values stay untouched. External access is its
+  // own switch on its own route (ExternalAccessCard); peers wait until after
+  // the sale (post-sale-backlog.md).
   const services = [
     { icon: 'edit', title: 'Auto fill fields', description: 'Fill Source window fields from this configuration.', checked: isConfigAutoFillEnabled(draft), onChange: (checked) => onChange('auto_fill_fields', checked) },
   ];
@@ -149,23 +150,20 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
               </label>
             ))}
           </div>
-          <div className="settings_options">
-            <Option
-              icon="lock"
-              title="Require re-auth after lock"
-              description="Ask for the password again to unlock the session."
-              checked={idleSettings?.lockRequiresReauth !== false}
-              disabled={!canWrite || !canEditPolicy('lock_requires_reauth')}
-              onChange={(checked) => onIdleSettingsChange((previous) => ({ ...previous, lockRequiresReauth: checked }))}
-            />
-          </div>
+          {/* "Require re-auth after lock" is not shown until single sign-on
+              exists (owner decision 2026-12-03; quality audit F-004): unlock
+              is a slide with the session's own token, and the Service serves
+              lock_requires_reauth without enforcing it (its B-54 and B-62
+              answers), so the switch promised a password nothing asks for.
+              The stored value is kept and saved back unchanged. */}
           {policyNotes.map((note) => <p key={note} className="settings_hint">{note}</p>)}
           {idlePolicyMeta?.error ? <div className="settings_error">{idlePolicyMeta.error}</div> : null}
         </Block>
 
-        <Block title="Services" description="Saved with the configuration.">
+        <Block title="Services" description={canChangeExternalAccess ? 'Auto fill is saved with the configuration; External access applies at once.' : 'Saved with the configuration.'}>
           <div className="settings_options" role="group" aria-label="Services">
             {services.map((service) => <Option key={service.title} {...service} disabled={!canWrite} />)}
+            {canChangeExternalAccess ? <ExternalAccessCard /> : null}
           </div>
         </Block>
       </fieldset>

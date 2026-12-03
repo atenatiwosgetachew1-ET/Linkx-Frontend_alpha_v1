@@ -161,6 +161,9 @@ const CODE_MESSAGES = {
   rule_name_reserved: 'This rule name belongs to a built-in rule set. Choose another.',
   relationship_name_reserved: 'A relationship in this rule is a built-in pattern. Rename it.',
   field_not_editable: 'This part of a domain’s profile cannot be changed from a screen.',
+  // B-61 (live 2026-12-03): the emergency switch for external access.
+  external_access_off: 'External access is turned off.',
+  users_only: 'Only a person signed in to Linkx can do that, not a service account.',
 };
 const SHOW_DETAIL = new Set(['session_limit', 'intake_not_complete', 'invalid_dataframe_filter', 'delivery_failed', 'quick_limit']);
 
@@ -180,6 +183,8 @@ export const getServiceRefusalMessage = (input) => {
   const payload = getApiProblemPayload(input);
   const code = getServiceRefusalCode(input);
   if (!code) return '';
+  // B-61: { code: "forbidden", permission } words the missing permission.
+  if (code === 'forbidden' && payload?.permission) return `Your account lacks the “${String(payload.permission).slice(0, 60)}” permission.`;
   if (code === 'permission') return `Your account lacks the “${String(payload.permission).slice(0, 60)}” permission.`;
   const detail = sanitizeBackendUserMessage(payload?.detail, '');
   if (SHOW_DETAIL.has(code) && detail) return detail;

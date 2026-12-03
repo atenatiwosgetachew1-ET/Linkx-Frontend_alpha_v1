@@ -355,6 +355,14 @@ export const THEME_COMPONENT_CATEGORIES = [
       { key: '--central-option-active-border', label: '🔘 Source Option (Active) — Border', type: 'color', default: '#FCC676', group: 'Source Options Active & Hover Controls' },
       { key: '--central-option-active-radio-color', label: '🔘 Source Option (Active) — Radio Color', type: 'color', default: '#131e2a', group: 'Source Options Active & Hover Controls' },
 
+      // === External access banner (B-61, owner 2026-12-03) ===
+      { key: '--external-access-banner-bg', label: 'External access off — Background', type: 'color', default: 'rgba(185, 28, 28, 0.08)', group: 'External Access Banner' },
+      { key: '--external-access-banner-border', label: 'External access off — Border', type: 'color', default: 'rgba(185, 28, 28, 0.35)', group: 'External Access Banner' },
+      { key: '--external-access-banner-radius', label: 'External access off — Corner radius', type: 'text', default: '6px', group: 'External Access Banner' },
+      { key: '--external-access-banner-title', label: 'External access off — Title', type: 'color', default: '#b91c1c', group: 'External Access Banner' },
+      { key: '--external-access-banner-text', label: 'External access off — Text', type: 'color', default: 'var(--central-text-secondary)', group: 'External Access Banner' },
+      { key: '--external-access-banner-icon', label: 'External access off — Icon', type: 'color', default: '#b91c1c', group: 'External Access Banner' },
+
       // === Canvas & User Avatar ===
       { key: '--central-card-bg', label: 'General Card Background', type: 'color', default: '#FFFFFF', group: 'Canvas & User Avatar' },
       { key: '--central-card-border', label: 'General Card Border', type: 'color', default: 'rgba(174, 135, 79, 0.45)', group: 'Canvas & User Avatar' },
@@ -1488,6 +1496,9 @@ export const THEME_COMPONENT_CATEGORIES = [
       { key: '--reports-text', label: 'Text — Primary', type: 'color', default: '#131E2A' },
       { key: '--reports-muted-text', label: 'Text — Secondary', type: 'color', default: '#54595F' },
       { key: '--reports-accent', label: 'Accent (heading icon, active tab)', type: 'color', default: '#AE874F' },
+      { key: '--reports-policy-note-border', label: 'Policy Note — Border', type: 'color', default: 'rgba(174, 135, 79, 0.4)' },
+      { key: '--reports-policy-note-bg', label: 'Policy Note — Accent Wash', type: 'color', default: 'rgba(174, 135, 79, 0.11)' },
+      { key: '--reports-policy-note-bg-2', label: 'Policy Note — Background', type: 'color', default: '#FFFFFF' },
       { key: '--reports-header-bg', label: 'Table — Header Background', type: 'color', default: '#F8FAFC' },
       { key: '--reports-row-hover-bg', label: 'Table Row — Hover Background', type: 'color', default: 'rgba(174, 135, 79, 0.07)' },
       { key: '--reports-row-selected-bg', label: 'Table Row — Selected Background', type: 'color', default: 'rgba(174, 135, 79, 0.13)' },

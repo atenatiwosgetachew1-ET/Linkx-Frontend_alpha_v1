@@ -1,6 +1,374 @@
 {
+  "alerts-analyse.png": [
+    1440,
+    900
+  ],
+  "alerts-extract.png": [
+    1440,
+    900
+  ],
+  "alerts-feedback.png": [
+    1440,
+    900
+  ],
+  "alerts-list.png": [
+    1440,
+    900
+  ],
+  "alerts-overview.png": [
+    1440,
+    900
+  ],
+  "alerts-sent.png": [
+    1440,
+    900
+  ],
+  "alerts-supervisor.png": [
+    1440,
+    900
+  ],
+  "analyst-note.png": [
+    1440,
+    900
+  ],
+  "chart-new-menu.png": [
+    1440,
+    900
+  ],
+  "chart-window.png": [
+    1440,
+    900
+  ],
+  "configuration-activity.png": [
+    1440,
+    900
+  ],
+  "configuration-connections.png": [
+    1440,
+    900
+  ],
+  "configuration-domains.png": [
+    1440,
+    900
+  ],
+  "configuration-export.png": [
+    420,
+    428
+  ],
+  "configuration-external-access.png": [
+    738,
+    145
+  ],
+  "configuration-lineage.png": [
+    1440,
+    900
+  ],
+  "configuration-reader.png": [
+    1440,
+    900
+  ],
+  "configuration-rules.png": [
+    1440,
+    900
+  ],
+  "configuration-system.png": [
+    1440,
+    900
+  ],
+  "configuration-tools.png": [
+    1440,
+    900
+  ],
+  "graph-cards.png": [
+    1440,
+    900
+  ],
+  "graph-context-menu.png": [
+    1440,
+    900
+  ],
+  "graph-export-menu.png": [
+    1440,
+    900
+  ],
+  "graph-filter.png": [
+    1440,
+    900
+  ],
+  "graph-overlay-menu.png": [
+    1440,
+    900
+  ],
+  "graph-pinned.png": [
+    1440,
+    900
+  ],
+  "graph-report-dialog.png": [
+    1440,
+    900
+  ],
+  "graph-timeline.png": [
+    1440,
+    900
+  ],
+  "graph-window.png": [
+    1440,
+    900
+  ],
+  "libraries-icons.png": [
+    1440,
+    900
+  ],
+  "libraries-rules.png": [
+    1440,
+    900
+  ],
+  "lock-screen.png": [
+    1440,
+    900
+  ],
+  "lock-warning.png": [
+    320,
+    83
+  ],
+  "preferences-inactivity.png": [
+    738,
+    133
+  ],
+  "preferences-theme-studio.png": [
+    1440,
+    900
+  ],
+  "preferences.png": [
+    1440,
+    900
+  ],
+  "profile-summary.png": [
+    738,
+    135
+  ],
+  "profile.png": [
+    1440,
+    900
+  ],
+  "quick-file.png": [
+    1440,
+    900
+  ],
+  "quick-folded-batch.png": [
+    922,
+    608
+  ],
+  "quick-folded-realtime.png": [
+    922,
+    592
+  ],
+  "quick-panel.png": [
+    1440,
+    900
+  ],
+  "quick-review.png": [
+    1440,
+    900
+  ],
+  "quick-running.png": [
+    1440,
+    900
+  ],
+  "report-details.png": [
+    1440,
+    900
+  ],
+  "report-download.png": [
+    1440,
+    900
+  ],
+  "report-payload.png": [
+    1440,
+    900
+  ],
+  "report-run-settings.png": [
+    1440,
+    900
+  ],
+  "reports-window.png": [
+    1440,
+    900
+  ],
+  "service-accounts-create.png": [
+    640,
+    589
+  ],
+  "service-accounts-existing.png": [
+    540,
+    330
+  ],
+  "service-accounts.png": [
+    1440,
+    900
+  ],
+  "shortcuts-close-all.png": [
+    440,
+    184
+  ],
+  "source-broker.png": [
+    1440,
+    900
+  ],
+  "source-close.png": [
+    1440,
+    900
+  ],
+  "source-dataframe.png": [
+    1440,
+    900
+  ],
+  "source-elastic.png": [
+    1440,
+    900
+  ],
+  "source-filter.png": [
+    540,
+    484
+  ],
+  "source-mapping.png": [
+    540,
+    358
+  ],
+  "source-modes.png": [
+    1440,
+    900
+  ],
+  "source-start.png": [
+    1440,
+    900
+  ],
+  "source-storage.png": [
+    1440,
+    900
+  ],
+  "source-stream.png": [
+    1440,
+    900
+  ],
+  "source-upload.png": [
+    1440,
+    900
+  ],
+  "system-panel-admin.png": [
+    1440,
+    900
+  ],
+  "table-columns.png": [
+    1440,
+    900
+  ],
+  "table-window.png": [
+    1440,
+    900
+  ],
+  "tasks-evidence.png": [
+    480,
+    425
+  ],
+  "tasks-finished.png": [
+    1440,
+    900
+  ],
+  "tasks-log.png": [
+    1440,
+    900
+  ],
+  "tasks-window.png": [
+    1440,
+    900
+  ],
+  "team-tasks.png": [
+    1440,
+    900
+  ],
+  "users-create-level.png": [
+    540,
+    343
+  ],
+  "users-create.png": [
+    540,
+    559
+  ],
+  "users-domains.png": [
+    1440,
+    900
+  ],
+  "users-existing.png": [
+    1440,
+    900
+  ],
+  "users-grant-history.png": [
+    760,
+    811
+  ],
+  "users-privileges.png": [
+    1440,
+    900
+  ],
+  "vigilance.png": [
+    1440,
+    900
+  ],
+  "welcome-sign-in.png": [
+    1440,
+    900
+  ],
+  "welcome-tour.png": [
+    1440,
+    900
+  ],
+  "welcome-workspace.png": [
+    1440,
+    900
+  ],
+  "windows-docked.png": [
+    1440,
+    900
+  ],
+  "windows-floating.png": [
+    1440,
+    900
+  ],
+  "windows-restore.png": [
+    1440,
+    900
+  ],
+  "workspace-external-access-off.png": [
+    1440,
+    900
+  ],
+  "workspace-help.png": [
+    1440,
+    900
+  ],
+  "workspace-launcher-viewer.png": [
+    200,
+    884
+  ],
   "workspace-launcher.png": [
     200,
     884
+  ],
+  "workspace-privacy.png": [
+    980,
+    704
+  ],
+  "workspace-right-overview.png": [
+    350,
+    884
+  ],
+  "workspace-switcher.png": [
+    1440,
+    900
+  ],
+  "workspace-system-panel.png": [
+    1440,
+    900
   ]
 }

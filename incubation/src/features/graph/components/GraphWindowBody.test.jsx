@@ -2734,7 +2734,7 @@ describe('GraphWindowBody view only (no graph:create: the Viewer role)', () => {
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Fit graph' })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Switch layout/ })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
     expect(screen.queryByRole('form', { name: 'Link to a source' })).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from 'react';
+import { markedFileName } from '../../../../shared/exportMarking.js';
+import { recordExport } from '../../../../services/exportAudit.js';
 
 import { formatLogTimestamp, formatStreamLog, STREAM_STATUSES } from '../../lib/sourceModel.js';
 import { taskLogHead } from '../../../tasks/lib/taskFormat.js';
@@ -29,12 +31,13 @@ export function StreamStep({ state, sessionId, windowId = '', logLines = [], val
 
   const downloadLog = () => {
     if (!logEntries.length) return;
+    recordExport({ kind: 'log', recordId: sessionId, rows: logEntries.length }); // B-64
     const stamp = formatLogTimestamp().replace(/[: ]/g, '-');
     const blob = new Blob([taskLogHead(getLatestTaskForWindow(windowId)) + formatStreamLog(logEntries) + '\n'], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `linkx-stream-${sessionId || 'session'}-${stamp}.log`;
+    link.download = markedFileName(`linkx-stream-${sessionId || 'session'}-${stamp}.log`); // F-013
     document.body.appendChild(link);
     link.click();
     link.remove();

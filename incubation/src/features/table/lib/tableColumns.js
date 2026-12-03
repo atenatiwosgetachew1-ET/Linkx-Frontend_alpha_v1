@@ -17,7 +17,9 @@ const PADDING_MM = 1.4 * 2 + 0.6;
 // between MIN_COLUMN_MM and MAX_COLUMN_MM; then the columns packed into page
 // sets (the repeated column in each), and each set's other columns
 // stretched to fill the page width. -> [width] by column.
-export const planColumnWidths = (doc, labels, body, { fontSize = 7, available, repeat = 0 }) => {
+// minimums: a column's own least width (mm) in place of MIN_COLUMN_MM, for a
+// column known to be short (a row number, a score); by column, or nothing.
+export const planColumnWidths = (doc, labels, body, { fontSize = 7, available, repeat = 0, minimums = [] }) => {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(fontSize);
   const headWidths = labels.map((label) => doc.getTextWidth(String(label)));
@@ -26,7 +28,7 @@ export const planColumnWidths = (doc, labels, body, { fontSize = 7, available, r
   const natural = labels.map((_, index) => {
     const lengths = sample.map((row) => doc.getTextWidth(String(row[index] ?? ''))).sort((a, b) => a - b);
     const typical = lengths.length ? lengths[Math.min(lengths.length - 1, Math.floor(lengths.length * 0.9))] : 0;
-    return Math.min(MAX_COLUMN_MM, Math.max(MIN_COLUMN_MM, Math.max(headWidths[index], typical) + PADDING_MM));
+    return Math.min(MAX_COLUMN_MM, Math.max(minimums[index] || MIN_COLUMN_MM, Math.max(headWidths[index], typical) + PADDING_MM));
   });
   const widths = [...natural];
   const repeated = labels.length > 1 ? repeat : -1;

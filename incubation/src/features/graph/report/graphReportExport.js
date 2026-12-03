@@ -1,8 +1,9 @@
 import { UNKNOWN_RUN, runRemark } from '../../../shared/runSettings.js';
+import { exportIdWithin, recordExport } from '../../../services/exportAudit.js';
 import { createGraphStore } from '../lib/graphStore.js';
 import { systemRulesOf } from '../lib/graphAnalysis.js';
 import { downloadBlob } from '../lib/graphFile.js';
-import { SNAPSHOT_DEFAULTS } from '../lib/offscreenSnapshot.js';
+import { SNAPSHOT_DEFAULTS } from '../lib/snapshotOptions.js';
 import { profileOf as nodeProfileOf } from '../lib/nodeProfile.js';
 import { buildGraphReport, describeReportDomain, draftFindings, reportDateTime, reportFacts, reportTimeline, DEFAULT_MARKING } from './graphReportModel.js';
 import { loadPortrait, rasterizeSvg, renderGraphReportPdf, reportFileName, reportHasEthiopic, svgDataUrl } from './graphReportPdf.js';
@@ -22,6 +23,9 @@ export const downloadGraphReport = async ({ input, values, domain = '', snapshot
   // An override is said beside every chart set and table too: they may be read
   // on their own.
   const remark = runRemark(input.runSettings);
+  // Told to the Service as the work starts (B-64); the report takes a while
+  // to draw, so the record's id is usually back in time for the footer.
+  const recorded = recordExport({ kind: 'evidence_report_pdf', recordId: values.reference });
   const marked = (list) => (remark?.kind === 'overridden' ? (list || []).map((item) => ({ ...item, source: `${item.source ? `${String(item.source).replace(/\.$/, '')}. ` : ''}${remark.short}` })) : list);
   const report = buildGraphReport({
     ...input,
@@ -40,7 +44,7 @@ export const downloadGraphReport = async ({ input, values, domain = '', snapshot
   const portraits = Object.fromEntries((await Promise.all(portraitLinks.map(async (link) => [link, await loadPortrait(link)]))).filter(([, image]) => image));
   // Noto Sans Ethiopic, only when the report has Ethiopic text.
   const fonts = reportHasEthiopic(report) ? await loadEthiopicFonts() : null;
-  const doc = await renderGraphReportPdf(report, { snapshot, logo, portraits, fonts });
+  const doc = await renderGraphReportPdf(report, { snapshot, logo, portraits, fonts, exportId: await exportIdWithin(recorded) });
   downloadBlob(reportFileName(values.reference, report.kind), doc.output('blob'));
 };
 

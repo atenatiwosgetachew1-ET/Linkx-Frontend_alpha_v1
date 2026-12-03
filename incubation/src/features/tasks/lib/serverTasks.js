@@ -11,8 +11,10 @@ let current = { scope: 'mine', archived: false };
 export const getServerTaskScope = () => current;
 
 // The list request, for the Tasks window: loading (asked, not answered),
-// loaded (answered once), error (why the last one failed, '' if it did not).
-let loadState = { loading: false, loaded: false, error: '' };
+// loaded (answered once), error (why the last one failed, '' if it did not),
+// fetched and total (the rows received and the Service's own count: more
+// than the page means the list is cut, and the window says so; F-014).
+let loadState = { loading: false, loaded: false, error: '', fetched: null, total: null };
 const loadListeners = new Set();
 const setLoadState = (patch) => {
   loadState = { ...loadState, ...patch };
@@ -24,7 +26,7 @@ export const subscribeServerTaskLoad = (listener) => {
 };
 export const getServerTaskLoad = () => loadState;
 // Tests and sign-out.
-export const resetServerTaskLoad = () => setLoadState({ loading: false, loaded: false, error: '' });
+export const resetServerTaskLoad = () => setLoadState({ loading: false, loaded: false, error: '', fetched: null, total: null });
 
 // scope: 'mine' | 'all' (needs tasks:read_all); archived: also archived tasks.
 // -> { ok, count, message? }
@@ -42,7 +44,7 @@ export const loadServerTasks = async (apiFetch, { scope = 'mine', archived = fal
     [...tasks].reverse().forEach(applyServerTask);
     dropRemoteTasks(tasks.map((task) => task.task_id));
     attachOwnRuns((task) => endStreamRequest(apiFetch, { sourceSessionId: task.sourceSessionId, logFile: task.logFile }));
-    setLoadState({ loading: false, loaded: true });
+    setLoadState({ loading: false, loaded: true, fetched: tasks.length, total: count });
     return { ok: true, count };
   } catch (error) {
     // Aborted: a newer load is on its way and settles the state.

@@ -42,7 +42,7 @@ describe('tableExport', () => {
   });
 
   it('file name: the window title, the tab, the time', () => {
-    expect(tableFileName('Table 1 / Nodes', 'nodes', 'csv', new Date(2026, 10, 18, 9, 5))).toBe('LinkxTable_Table-1-Nodes_nodes_20261118-0905.csv');
+    expect(tableFileName('Table 1 / Nodes', 'nodes', 'csv', new Date(2026, 10, 18, 9, 5))).toBe('LinkxTable_Table-1-Nodes_nodes_20261118-0905_CONFIDENTIAL.csv'); // the marking, in the name (F-013)
   });
 
 

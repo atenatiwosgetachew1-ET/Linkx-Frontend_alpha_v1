@@ -26,13 +26,28 @@ const ORIENTATIONS = Object.freeze([
 
 // defaultRowsMode / defaultOrientation: how the dialog starts (Libraries ▸
 // Table defaults).
-export default function TablePrintDialog({ title = 'Print table', rowCounts, columns, defaultRowsMode = 'shown', defaultOrientation = 'auto', compose, onSubmit, onCancel }) {
-  const [rowsMode, setRowsMode] = useState(() => (ROW_MODES.some((mode) => mode.id === defaultRowsMode) ? defaultRowsMode : 'shown'));
+//
+// The Reports window uses the same popup for its list (owner decision
+// 2026-12-03): rowModes (its own choices of rows), subtitle, hiddenNote (what
+// to say beside a column that starts unticked) and pageName (what page 1
+// shows) say what differs. choice: one more thing to choose, as a list
+// ({ section, label, hint, options: [{ value, label }], value }); shown only
+// with more than one option, and given back as `choice` to compose and
+// onSubmit. columnsInLayer: the columns are chosen on a layer of their own,
+// opened by Choose columns… (the popup shows only how many are chosen).
+// backdropClassName: the host window's own popup backdrop (Settings).
+export default function TablePrintDialog({
+  title = 'Print table', subtitle = 'NBE LinkX Table', rowModes = ROW_MODES, hiddenNote = 'Hidden in the window', pageName = 'table',
+  rowCounts, columns, defaultRowsMode = 'shown', defaultOrientation = 'auto', choice: choiceField = null, columnsInLayer = false, backdropClassName = '', compose, onSubmit, onCancel,
+}) {
+  const [rowsMode, setRowsMode] = useState(() => (rowModes.some((mode) => mode.id === defaultRowsMode) ? defaultRowsMode : rowModes[0].id));
   const [chosen, setChosen] = useState(() => new Set(columns.filter((column) => !column.hidden).map((column) => column.key)));
   const [orientation, setOrientation] = useState(() => (ORIENTATIONS.some((entry) => entry.id === defaultOrientation) ? defaultOrientation : 'auto'));
+  const [choice, setChoice] = useState(() => choiceField?.value ?? '');
   const [busy, setBusy] = useState('');
+  const [layerOpen, setLayerOpen] = useState(false);
+  const layerRef = useRef(null);
   const ref = useRef(null);
-  const allRef = useRef(null);
   const idBase = useId();
   const titleId = `${idBase}-title`;
   const columnKeys = useMemo(() => columns.filter((column) => chosen.has(column.key)).map((column) => column.key), [chosen, columns]);
@@ -40,27 +55,35 @@ export default function TablePrintDialog({ title = 'Print table', rowCounts, col
   const some = columnKeys.length > 0 && !all;
   const rowCount = rowCounts[rowsMode] || 0;
 
-  useEffect(() => {
-    if (allRef.current) allRef.current.indeterminate = some;
-  }, [some]);
+  // The All box: half-marked while only some columns are chosen (set on
+  // each render, as it is drawn in the popup and on the columns layer).
+  const markAll = (element) => {
+    if (element) element.indeterminate = some;
+  };
   useEffect(() => {
     ref.current?.querySelector('input')?.focus();
   }, []);
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape' && !busy) onCancel();
+      if (event.key !== 'Escape' || busy) return;
+      // The columns layer closes first; the popup stays.
+      if (layerOpen) setLayerOpen(false);
+      else onCancel();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [busy, onCancel]);
+  }, [busy, layerOpen, onCancel]);
+  useEffect(() => {
+    if (layerOpen) layerRef.current?.querySelector('input')?.focus();
+  }, [layerOpen]);
 
   // Page 1, made again for each choice (the latest one only).
-  const previewKey = `${rowsMode}|${orientation}|${columnKeys.join('|')}`;
+  const previewKey = `${rowsMode}|${orientation}|${choice}|${columnKeys.join('|')}`;
   const [preview, setPreview] = useState({ key: '', url: null });
   useEffect(() => {
     if (!columnKeys.length) return undefined;
     let alive = true;
-    Promise.resolve(compose?.({ rowsMode, columnKeys, orientation })).then((url) => { if (alive) setPreview({ key: previewKey, url: url || null }); });
+    Promise.resolve(compose?.({ rowsMode, columnKeys, orientation, choice })).then((url) => { if (alive) setPreview({ key: previewKey, url: url || null }); });
     return () => { alive = false; };
     // By the choice (previewKey).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,7 +101,7 @@ export default function TablePrintDialog({ title = 'Print table', rowCounts, col
     if (busy || !columnKeys.length) return;
     setBusy(action);
     try {
-      await onSubmit({ rowsMode, columnKeys, orientation, action });
+      await onSubmit({ rowsMode, columnKeys, orientation, action, choice });
     } finally {
       setBusy('');
     }
@@ -95,13 +118,35 @@ export default function TablePrintDialog({ title = 'Print table', rowCounts, col
     </fieldset>
   );
 
+  const columnPicker = (
+    <>
+          <label className="graph_report_check chart_snap_all">
+            <input ref={markAll} type="checkbox" checked={all} onChange={toggleAll} />
+            <span>All</span>
+            <small className="chart_snap_count">{columnKeys.length} of {columns.length}</small>
+          </label>
+          <ul className="chart_snap_list" aria-label="Columns">
+            {columns.map((column) => (
+              <li key={column.key}>
+                <label className="graph_report_check">
+                  <input type="checkbox" checked={chosen.has(column.key)} onChange={() => toggle(column.key)} />
+                  <span>{column.label}</span>
+                  {column.hidden ? <small className="chart_snap_level">{hiddenNote}</small> : null}
+                </label>
+              </li>
+            ))}
+          </ul>
+    </>
+  );
+
   return (
-    <div className="graph_customize_backdrop" onPointerDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
+    <>
+    <div className={`graph_customize_backdrop${backdropClassName ? ` ${backdropClassName}` : ''}`} onPointerDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
       <form ref={ref} className="graph_customize is-report chart_snap table_print" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={(event) => { event.preventDefault(); run('print'); }}>
         <header className="graph_customize_header">
           <div className="graph_customize_heading">
             <strong id={titleId}>{title}</strong>
-            <span>NBE LinkX Table</span>
+            <span>{subtitle}</span>
           </div>
           <button type="button" className="graph_customize_close" aria-label="Close" title="Close (Esc)" disabled={Boolean(busy)} onClick={onCancel}>×</button>
         </header>
@@ -109,7 +154,7 @@ export default function TablePrintDialog({ title = 'Print table', rowCounts, col
           <div className="graph_customize_options">
             {section('Rows', (
               <div className="chart_snap_modes" role="radiogroup" aria-label="Rows">
-                {ROW_MODES.map((entry) => (
+                {rowModes.map((entry) => (
                   <label key={entry.id} className="graph_report_check">
                     <input type="radio" name={`${idBase}-rows`} value={entry.id} checked={rowsMode === entry.id} onChange={() => setRowsMode(entry.id)} />
                     <span>{entry.label}</span>
@@ -118,26 +163,27 @@ export default function TablePrintDialog({ title = 'Print table', rowCounts, col
                 ))}
               </div>
             ))}
-            {section('Columns', (
-              <>
-                <label className="graph_report_check chart_snap_all">
-                  <input ref={allRef} type="checkbox" checked={all} onChange={toggleAll} />
-                  <span>All</span>
-                  <small className="chart_snap_count">{columnKeys.length} of {columns.length}</small>
+            {choiceField && choiceField.options.length > 1 ? section(choiceField.section, (
+              <div className="graph_report_row">
+                <label className="graph_customize_field">
+                  <span className="graph_customize_field_label">{choiceField.label}</span>
+                  <select className="graph_customize_input" value={choice} aria-describedby={`${idBase}-choice`} onChange={(event) => setChoice(event.target.value)}>
+                    {choiceField.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
                 </label>
-                <ul className="chart_snap_list" aria-label="Columns">
-                  {columns.map((column) => (
-                    <li key={column.key}>
-                      <label className="graph_report_check">
-                        <input type="checkbox" checked={chosen.has(column.key)} onChange={() => toggle(column.key)} />
-                        <span>{column.label}</span>
-                        {column.hidden ? <small className="chart_snap_level">Hidden in the window</small> : null}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ))}
+                <small id={`${idBase}-choice`} className="graph_customize_hint">{choiceField.hint}</small>
+              </div>
+            )) : null}
+            {section('Columns', columnsInLayer ? (
+              <div className="table_print_columns_row">
+                <label className="graph_report_check chart_snap_all">
+                  <input ref={markAll} type="checkbox" checked={all} onChange={toggleAll} />
+                  <span>All</span>
+                  <small className="chart_snap_count">{columnKeys.length} of {columns.length} chosen</small>
+                </label>
+                <button type="button" className="graph_customize_button" aria-haspopup="dialog" onClick={() => setLayerOpen(true)}>Choose columns…</button>
+              </div>
+            ) : columnPicker)}
             {sets > 1 ? (
               <p className="graph_customize_hint table_print_sets" role="note">
                 {columnKeys.length} columns: printed in about {sets} page sets, Label repeated in each (no column narrower than {MIN_COLUMN_MM} mm).
@@ -162,7 +208,7 @@ export default function TablePrintDialog({ title = 'Print table', rowCounts, col
               {!columnKeys.length ? (
                 <p className="chart_snap_empty">Choose a column to print.</p>
               ) : current && preview.url
-                ? <img className="chart_snap_image" src={preview.url} alt={`Page 1 of the table, A4 ${paper}`} />
+                ? <img className="chart_snap_image" src={preview.url} alt={`Page 1 of the ${pageName}, A4 ${paper}`} />
                 : <p className="chart_snap_empty">{current ? 'No preview' : 'Composing…'}</p>}
             </div>
             <figcaption className="graph_customize_caption">
@@ -180,5 +226,28 @@ export default function TablePrintDialog({ title = 'Print table', rowCounts, col
         </footer>
       </form>
     </div>
+    {/* The columns on a layer of their own, over the popup (owner decision
+        2026-12-03, Reports ▸ Download list). */}
+    {columnsInLayer && layerOpen ? (
+      <div className={`graph_customize_backdrop table_print_layer${backdropClassName ? ` ${backdropClassName}` : ''}`} onPointerDown={(event) => { if (event.target === event.currentTarget) setLayerOpen(false); }}>
+        <div ref={layerRef} className="graph_customize is-report table_print_columns" role="dialog" aria-modal="true" aria-labelledby={`${idBase}-columns`}>
+          <header className="graph_customize_header">
+            <div className="graph_customize_heading">
+              <strong id={`${idBase}-columns`}>Columns</strong>
+              <span>{columnKeys.length} of {columns.length} chosen</span>
+            </div>
+            <button type="button" className="graph_customize_close" aria-label="Close columns" title="Close (Esc)" onClick={() => setLayerOpen(false)}>×</button>
+          </header>
+          <div className="graph_customize_body">
+            <div className="graph_customize_options">{columnPicker}</div>
+          </div>
+          <footer className="graph_customize_footer">
+            <span className="graph_customize_hint">{columnKeys.length ? 'The preview follows your choice.' : 'Choose at least one column.'}</span>
+            <button type="button" className="graph_customize_button is-primary" onClick={() => setLayerOpen(false)}>Done</button>
+          </footer>
+        </div>
+      </div>
+    ) : null}
+    </>
   );
 }

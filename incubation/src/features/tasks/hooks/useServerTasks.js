@@ -27,7 +27,7 @@ export function useServerTasks({ user }) {
     socket.on('connect', reload);
     // A run waiting for the Service's word is asked about too, in case an
     // event was missed.
-    const timer = setInterval(() => { if (hasTaskAwaitingService()) reload(); }, 30000);
+    const timer = setInterval(() => { if (document.visibilityState !== 'hidden' && hasTaskAwaitingService()) reload(); }, 30000);
     return () => {
       clearInterval(timer);
       socket.off('task_updated', handleTaskUpdated);

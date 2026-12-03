@@ -24,7 +24,7 @@ export const WORKSPACE_WINDOW_LIMITS = Object.freeze([
   Object.freeze({ types: Object.freeze([WORKSPACE_WINDOW_TYPES.GRAPH, WORKSPACE_WINDOW_TYPES.CHART, WORKSPACE_WINDOW_TYPES.TABLE]), limit: 5, label: 'Graph, Chart and Table' }),
 ]);
 
-const findWindowLimitGroup = (type) => WORKSPACE_WINDOW_LIMITS.find((group) => group.types.includes(type)) || null;
+export const findWindowLimitGroup = (type) => WORKSPACE_WINDOW_LIMITS.find((group) => group.types.includes(type)) || null;
 
 // Null when the window may open, otherwise { type, types, limit, label, count }.
 export const getWindowLimitBlock = (windows = [], type) => {

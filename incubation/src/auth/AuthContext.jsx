@@ -159,7 +159,11 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
   // Every end of a sign-in. With auto-login on it lands on the sign-in page
   // (sign in as another user, or continue with the default account), never
   // straight back into the default account.
+  // Counts the sign-outs: a renewal asked for before one must not sign the
+  // default account back in after it.
+  const signOutsRef = useRef(0);
   const logout = useCallback(() => {
+    signOutsRef.current += 1;
     clearClientSessionState();
     if (autoLogin) requestSignIn(true);
     setToken("");
@@ -177,8 +181,9 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
       return Promise.resolve();
     }
     if (!renewingRef.current) {
+      const signOuts = signOutsRef.current;
       renewingRef.current = fetchAutoLoginAuth(apiUrl)
-        .then((auth) => { applyAuth(auth.token, auth.user, "auto"); })
+        .then((auth) => { if (signOutsRef.current === signOuts) applyAuth(auth.token, auth.user, "auto"); })
         .catch((err) => { log.warn('Auto-login renewal failed', { status: err?.status, message: err?.message }); })
         .finally(() => { renewingRef.current = null; });
     }

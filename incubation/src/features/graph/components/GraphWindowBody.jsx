@@ -1,4 +1,5 @@
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { recordExport } from '../../../services/exportAudit.js';
 import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 
 import { useSession } from '../../../shared/session/useSession.js';
@@ -6,7 +7,9 @@ import { useNotifications } from '../../../shared/notifications/useNotifications
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
 import AlertResultsSaveButton from '../../alerts/components/AlertResultsSaveButton.jsx';
 import EvidenceSaveButton from '../../reports/components/EvidenceSaveButton.jsx';
-import { evidenceWindowState, revertEvidenceToOriginal } from '../../reports/lib/evidenceVersions.js';
+import MyGraphSaveButton from '../../reports/components/MyGraphSaveButton.jsx';
+import MyGraphOpenButton from '../../reports/components/MyGraphOpenButton.jsx';
+import { evidenceWindowState, rebaseEvidenceWindow, revertEvidenceToOriginal } from '../../reports/lib/evidenceVersions.js';
 import { isPresentationLoaded } from '../lib/domainPresentation.js';
 import { formatDomainPillarLabel, getActiveDomainKey } from '../../configuration/lib/configModel.js';
 import { buildEvidencePayload, buildRelationshipPayload, buildTaskGraphPayload } from '../../../services/graphApi.js';
@@ -35,7 +38,7 @@ import {
 import { getGraphDefaults, subscribeGraphDefaults } from '../lib/graphDefaults.js';
 import { getGpuLimits, shouldPromptBenchmark, subscribeGpuBenchmark } from '../lib/gpuBenchmark.js';
 import { RENDERERS, markGpuSuggested, resolveRenderer, shouldSuggestGpu, subscribeRenderer } from '../lib/rendererPreference.js';
-import { WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../../../workspace/state/workspaceTypes.js';
+import { WORKSPACE_WINDOW_TYPES, findWindowLimitGroup, getWindowLimitBlock } from '../../../workspace/state/workspaceTypes.js';
 
 import { READ_ONLY_BLOCKED, READ_ONLY_HINT, allPairsLinked, contextMenuItems } from '../lib/graphContextMenu.js';
 import {
@@ -96,7 +99,8 @@ import {
 } from '../lib/graphAnnotations.js';
 import { getOverlayPrefs, setOverlayPref, subscribeOverlayPrefs } from '../lib/overlayPrefs.js';
 import { getClipboard, setClipboard, subscribeClipboard } from '../lib/graphClipboard.js';
-import { nodeTypeOf } from '../lib/graphAnalysis.js';
+import { nodeTypeOf, normalizeElementFilters } from '../lib/graphAnalysis.js';
+import { applyAnalystWork, collectAnalystWork } from '../lib/analystWork.js';
 import { getNodeValue } from '../lib/graphModel.js';
 import GraphDialog from './GraphDialog.jsx';
 import GraphCanvas from './GraphCanvas.jsx';
@@ -430,6 +434,47 @@ export default function GraphWindowBody({ windowItem }) {
     }
     store.setStatus({ state: 'ready', source: 'restored' });
   }, [metadata.graphRestore, store]);
+
+  /* ── What the analyst made, saved with an evidence version (B-66) ──── */
+  // Opening a version puts its pins and saved views in the window's
+  // metadata (evidenceOpenMetadata); once the graph is drawn they are added
+  // to this device's, and what the window shows then counts as saved.
+  useEffect(() => {
+    if (!metadata.graphAnalystWork || snapshot.nodes === 0 || snapshot.status?.state !== 'ready') return;
+    const made = runRemark(snapshot.runSettings);
+    applyAnalystWork(store.graph(), metadata.graphAnalystWork, made?.marked ? made.text : '');
+    updateWindowMetadata(windowId, { metadata: { graphAnalystWork: null } });
+    rebaseEvidenceWindow({ ...windowItem, metadata: { ...metadata, graphAnalystWork: null } });
+    // Once per opening (the metadata key is cleared).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metadata.graphAnalystWork, snapshot.nodes, snapshot.status?.state]);
+
+  /* ── A graph from My graphs: its Table and Chart windows ──────────── */
+  // Opened as they were set up when it was saved (owner, 2026-12-03), once
+  // the graph is drawn, within the window limit; the graph stays in front.
+  useEffect(() => {
+    const companions = metadata.myGraphCompanions;
+    if (!Array.isArray(companions) || !companions.length || snapshot.nodes === 0 || snapshot.status?.state !== 'ready') return;
+    updateWindowMetadata(windowId, { metadata: { myGraphCompanions: null } });
+    const group = findWindowLimitGroup(WORKSPACE_WINDOW_TYPES.GRAPH);
+    const room = group ? Math.max(0, group.limit - workspace.windows.filter((item) => group.types.includes(item.type)).length) : companions.length;
+    const opened = companions.slice(0, room);
+    opened.forEach(({ type, state }) => openWindow(type, type === WORKSPACE_WINDOW_TYPES.TABLE
+      ? { title: 'Table', metadata: { tableGraph: windowId, tableState: state } }
+      : { title: 'Chart', metadata: { chartGraph: windowId, chartState: state } }));
+    if (opened.length) workspace.focusWindow(windowId);
+    if (opened.length < companions.length) {
+      const left = companions.length - opened.length;
+      notify({
+        title: 'Not every window opened',
+        message: `${left} of the Table and Chart windows saved with this graph did not open: ${group?.label || 'Graph, Chart and Table'} windows together are limited to ${group?.limit ?? 5} at a time. Close one and use Open as table or Open as chart.`,
+        level: 'warning',
+        source: windowItem.title,
+      });
+    }
+    // Once per opening (the metadata key is cleared).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [metadata.myGraphCompanions, snapshot.nodes, snapshot.status?.state]);
 
   /* ── Evidence (Reports) ─────────────────────────────────────────────── */
   const loadEvidence = useCallback(() => {
@@ -1928,6 +1973,7 @@ export default function GraphWindowBody({ windowItem }) {
       notify({ title: snapPopup?.purpose === 'print' ? 'Print graph' : 'Take a snap', message: 'The picture could not be drawn on a page.', level: 'warning', source: windowItem.title });
       return;
     }
+    recordExport({ kind: 'snap', rows: 1 }); // B-64: a snap, a print or its PDF
     if (snapPopup?.purpose === 'print' && choice.action === 'download') {
       // Print ▸ Download PDF: the page as a PDF.
       const doc = await pagesToPdf([page], { orientation: choice.orientation, title: `${windowItem.title} \u00b7 graph` });
@@ -1961,7 +2007,12 @@ export default function GraphWindowBody({ windowItem }) {
         return;
       }
       try {
-        const data = buildGraphExport(store, view, settingsRef.current);
+        // With what the analyst made beside the nodes and links: the pins on
+        // what is drawn, this graph's saved views and the element filter
+        // (owner decision 2026-12-03).
+        const work = collectAnalystWork(store.graph(), { nodeIds: new Set(view.nodeIds), edgeKeys: new Set(view.edgeIds) });
+        const data = buildGraphExport(store, view, settingsRef.current, { ...work, elementFilters });
+        recordExport({ kind: 'graph_file', rows: view.nodeIds.length }); // B-64
         downloadBlob(exportFileName('json'), new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
       } catch (error) {
         notify({ title: 'Export JSON', message: `Could not export the graph: ${error?.message || error}`, level: 'error', source: windowItem.title });
@@ -2104,7 +2155,14 @@ export default function GraphWindowBody({ windowItem }) {
     if (source.kind === 'session') await handleUnlink();
     store.abortFetch();
     updateWindowMetadata(windowId, {
-      metadata: { evidence: null, graphLinkSource: null, graphTaskId: null, graphLinkAction: null, graphRelationship: null, graphSearch: null, graphBlank: true, graphImported: file.name.slice(0, 200) },
+      metadata: {
+        evidence: null, graphLinkSource: null, graphTaskId: null, graphLinkAction: null, graphRelationship: null, graphSearch: null, graphBlank: true, graphImported: file.name.slice(0, 200),
+        // Our own file brings the settings it was drawn with (formatting
+        // rules, labels, layout…) and its element filter (owner decision
+        // 2026-12-03). Another file says nothing: the window's stay.
+        ...(parsed.settings ? { graphSettings: normalizeGraphSettings(parsed.settings) } : {}),
+        ...(parsed.elementFilters ? { graphElementFilters: normalizeElementFilters(parsed.elementFilters) } : {}),
+      },
     });
     store.replace({ nodes: parsed.nodes, edges: parsed.edges });
     store.setRunSettings(parsed.runSettings);
@@ -2113,8 +2171,12 @@ export default function GraphWindowBody({ windowItem }) {
       store.setPositions(parsed.positions);
       store.setLayoutSignature(layoutSignatureOf(settingsRef.current.layout));
     }
+    // The file's pins and saved views, for the graph as it is now: added to
+    // this device's (lib/analystWork.js).
+    const fileRemark = runRemark(parsed.runSettings);
+    const brought = applyAnalystWork(store.graph(), parsed.analyst, fileRemark?.marked ? fileRemark.text : '');
     store.setStatus({ state: 'ready', source: 'import' });
-    notify({ title: 'Graph imported', message: `${file.name}: ${store.getSnapshot().nodes} nodes, ${store.getSnapshot().edges} links.`, level: 'success', source: windowItem.title });
+    notify({ title: 'Graph imported', message: `${file.name}: ${store.getSnapshot().nodes} nodes, ${store.getSnapshot().edges} links${brought.pins ? `, ${brought.pins} pinned` : ''}${brought.views ? `, ${brought.views} saved ${brought.views === 1 ? 'view' : 'views'}` : ''}.`, level: 'success', source: windowItem.title });
   };
 
   /* ── Table / Chart window link (G3.5 i2 #5, G5; analyst decisions
@@ -2559,6 +2621,11 @@ export default function GraphWindowBody({ windowItem }) {
             <AlertResultsSaveButton windowItem={windowItem} />
             {/* Service evidence: saved as its next version from here (B-53). */}
             <EvidenceSaveButton windowItem={windowItem} />
+            {/* The analyst's own copy, in Reports ▸ My graphs (B-67): a
+                different icon and menu, and never in a window that has
+                one of the two saves above. */}
+            <MyGraphSaveButton windowItem={windowItem} />
+            <MyGraphOpenButton windowItem={windowItem} />
           </div>
           <div className="graph_window_tools" role="group" aria-label="Edit">
             <button
@@ -2620,10 +2687,12 @@ export default function GraphWindowBody({ windowItem }) {
               <Icon d={ICONS.importFile} />
             </button>
             <input ref={fileInputRef} type="file" accept={GRAPH_FILE_ACCEPT} hidden aria-label="Graph file" onChange={importGraphFile} />
-            <GraphFileMenu
+            {/* Hidden for a view-only account (owner, 2026-12-03: hide what
+                cannot be used), as in the Table window. */}
+            {readOnly ? null : <GraphFileMenu
               label="Export"
               icon={<Icon d={ICONS.exportFile} />}
-              disabled={readOnly || !hasData}
+              disabled={!hasData}
               onPick={runFileAction}
               items={[
                 { id: 'snapshot', label: 'Take a snap…', hint: 'The current view on an A4 page (PNG), in the NBE frame' },
@@ -2631,7 +2700,7 @@ export default function GraphWindowBody({ windowItem }) {
                 { id: 'json', label: 'Export JSON', hint: 'Download what is drawn as a graph file (production format)' },
                 { id: 'report', label: 'Generate report…', hint: 'A PDF report of this graph (LinkX Graph Report template)' },
               ]}
-            />
+            />}
           </div>
           <div className="graph_window_tools" role="group" aria-label="View">
             <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Zoom in" data-tooltip-placement="bottom" data-tooltip="Zoom in" disabled={!hasData} onClick={() => canvasRef.current?.zoomBy(1.25)}><Icon d={ICONS.zoomIn} /></button>

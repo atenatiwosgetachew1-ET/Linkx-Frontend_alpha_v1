@@ -7,10 +7,10 @@ import { PARTS } from '../../shared/markdown/markdown.js';
 import { HELP_CHAPTERS, helpImageSize, helpImageSrc } from './helpChapters.js';
 import { PARTNERS } from '../../shared/brand/partners.js';
 
-const JPEG_QUALITY = 0.8;
-const JPEG_MAX_WIDTH = 1100;
+const JPEG_QUALITY = 0.85;
+const JPEG_MAX_WIDTH = 1800;
 
-// An image of the manual as a JPEG, at most 1100 px wide (null when it is
+// An image of the manual as a JPEG, at most 1800 px wide (null when it is
 // not placed yet).
 const loadImage = async (name) => {
   const src = helpImageSrc(`images/${name}`);

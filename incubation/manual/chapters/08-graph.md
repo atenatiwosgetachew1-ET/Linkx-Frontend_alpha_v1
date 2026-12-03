@@ -15,7 +15,7 @@ The **Graph** window draws entities (people, companies, accounts) as nodes and t
 Every account that can read graphs can open a Graph window. What you can do in it depends on your access:
 
 - With full graph access you can change the graph, style it, save it and export it.
-- A **view-only** account sees the same graph read-only. A **View only** flag shows in the toolbar, and the buttons that would change, save or export the graph are disabled. Their tooltip says: "Your account can view this graph, not change or export it." You can still move around, select, search, expand neighbours, find paths, use the timeline and open the same graph as a table or chart.
+- A **view-only** account sees the same graph read-only. A **View only** flag shows in the toolbar, the **Export** menu is not shown, and the buttons that would change or save the graph are disabled. Their tooltip says: "Your account can view this graph, not change or export it." You can still move around, select, search, expand neighbours, find paths, use the timeline and open the same graph as a table or chart.
 - **Save to evidence** shows only for accounts allowed to edit evidence.
 
 ## Opening a Graph window
@@ -107,9 +107,11 @@ Hover any button to see its tooltip. The buttons, left to right:
 | Reset graph | **Reset graph: its view back to the defaults** | Puts settings, formatting, filters, search, node styles and what is shown back to the defaults. Entities and links stay. You can undo it. |
 | Save to evidence | **Save to evidence** | Service evidence only: saves your changes as the evidence's next version. A dot marks unsaved changes. A search is not a change. |
 | Save to STR results | **Save to STR results** | An STR alert's graph only (see [STR alerts](#alerts)). |
+| Save to My graphs | **Save to My graphs** | Opens a popup to name the graph and keep it for yourself, in **Reports** ▸ **My graphs**; later saves are its next versions, and a dot marks unsaved changes. Not evidence. Not shown in an evidence or STR alert graph, which have their own save (see [Reports and evidence](#reports-and-evidence)). |
+| My graphs | **My graphs: open your saved graphs in Reports** | Opens **Reports** on the **My graphs** tab (or brings the Reports window to the front with that tab shown). Not shown in an evidence or STR alert graph, or in a window linked to a Source. |
 | Conditional formatting | **Conditional formatting: style nodes and links by rules** | Colours and sizes nodes and links by their values. |
 | Customize | **Customize: select a node or a link first** | Changes the look of the selected nodes or links. |
-| Import graph | **Import graph: a JSON graph file (replaces what is shown)** | Loads a graph file into this window. |
+| Import graph | **Import graph: a JSON graph file (replaces what is shown)** | Loads a graph file into this window. A Linkx graph file brings its settings, element filter and pins with it; its pins are added to your pinned evidence and its saved views to this graph's **Saved views** (a view you already have under the same name is kept). |
 | Export | **Export** | A menu: **Take a snap…**, **Print graph…**, **Export JSON**, **Generate report…** |
 | Zoom in / Zoom out | **Zoom in**, **Zoom out** | Zooms the view. |
 | Zoom to area | **Zoom to area: drag a box over the graph** | Drag a box; the view zooms to it. |
@@ -128,7 +130,7 @@ Hover any button to see its tooltip. The buttons, left to right:
 | --- | --- |
 | **Take a snap…** | The current view on an A4 page (PNG), in the NBE frame. |
 | **Print graph…** | The current view on an A4 page, in the NBE frame, to print. |
-| **Export JSON** | What is drawn, as a graph file you can import again. |
+| **Export JSON** | What is drawn, as a graph file you can import again or give to another analyst. The file carries what you made on the graph: added and grouped elements, notes and attachments, Customize edits and icons, positions, the window's settings with its formatting rules, the element filter, the pins on what is drawn, and the graph's saved views. |
 | **Generate report…** | A PDF report of this graph. |
 
 ### To generate a graph report

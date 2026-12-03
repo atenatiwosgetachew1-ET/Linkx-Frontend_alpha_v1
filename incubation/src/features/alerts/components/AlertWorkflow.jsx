@@ -3,12 +3,13 @@ import React, { useId, useState, useSyncExternalStore } from 'react';
 import { INTAKE, RESPONSE, VERDICTS, analyseBlocker, intakeInfo, responseInfo } from '../lib/alertModel.js';
 import { getAlertsSnapshot, setAlertDraft, subscribeAlerts } from '../lib/alertStore.js';
 import {
-  alertHasGraph, alertTaskId, downloadAlertFeedbackPdf, openAlertCompanion, saveAlertResults, extractAlertResults, feedbackBlocker, openAlertGraph, runAlertAnalysis, sendAlertFeedback,
+  alertHasGraph, alertPdfOptions, alertTaskId, downloadAlertFeedbackPdf, openAlertCompanion, saveAlertResults, extractAlertResults, feedbackBlocker, openAlertGraph, runAlertAnalysis, sendAlertFeedback,
 } from '../lib/alertRuntime.js';
 import { useCan } from '../../../auth/useCan.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { useAlertResultsStale } from '../hooks/useAlertResults.js';
 import { SettingsPopup } from '../../settings/components/SettingsPage.jsx';
+import { REPORT_RANGE_PRESETS } from '../../graph/report/graphReportModel.js';
 import { SOURCE_PERMISSIONS } from '../../../auth/permissions.js';
 import { settingsRemark } from '../../../shared/runSettings.js';
 import { requestTaskFocus } from '../../tasks/lib/taskRegistry.js';
@@ -48,6 +49,7 @@ const BUTTON_ICONS = {
   result: ['M14 3H6v18h12V7z', 'M14 3v4h4', 'M9 13h6', 'M9 17h4'],
   send: ['M21 3 10 14', 'M21 3l-7 18-4-7-7-4z'],
   pdf: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
+  options: ['M4 7h10', 'M18 7h2', 'M4 17h2', 'M10 17h10', 'M16 5v4', 'M8 15v4'],
 };
 
 function ButtonIcon({ name, spin = false }) {
@@ -88,6 +90,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
   const [ownResultsOpen, setOwnResultsOpen] = useState(false); // the Extracted results popup
   const resultsOpen = resultsOpenProp ?? ownResultsOpen;
   const setResultsOpen = onResultsOpenChange || setOwnResultsOpen;
+  const [pdfOptionsOpen, setPdfOptionsOpen] = useState(false); // Report back ▸ Options
   const [resultsNote, setResultsNote] = useState(''); // why an Open in that popup did not work
   const fieldId = useId();
   const { requestConfirmation } = useNotifications();
@@ -113,6 +116,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
   const taskId = alertTaskId(alert.id);
   const flags = Object.entries(alert.flags).filter(([, count]) => count > 0);
   const setDraft = (patch) => setAlertDraft(alert.id, patch);
+  const pdfOptions = alertPdfOptions(draft);
   const run = async (action) => {
     setMessage(null);
     const result = await action();
@@ -258,6 +262,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
               : alert.response === RESPONSE.FAILED
                 ? `Delivery failed: ${alert.responseNote || 'the parent service did not accept it'}. Retry when ready.`
                 : sendNote || 'Send the findings to the parent service for this alert.'}
+          {sent && alert.resultsModified ? ' The feedback is recorded as holding modified results.' : ''}
         </p>
         <div className="reports_alert_actions">
           {!sent ? (
@@ -268,9 +273,48 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
             </button>
           ) : null}
           <button type="button" className="graph_customize_button reports_alert_pdf_button" disabled={analysing || !draft?.extractedAt} title={waitNote} onClick={() => run(() => downloadAlertFeedbackPdf(alert.id))}><ButtonIcon name="pdf" />Download PDF</button>
+          <button type="button" className="graph_customize_button" disabled={analysing || !draft?.extractedAt} title={waitNote || 'How long the PDF is, and what its entities are named by'} onClick={() => setPdfOptionsOpen(true)}><ButtonIcon name="options" />Options</button>
         </div>
       </Step>
       </ol>
+
+      {pdfOptionsOpen && draft?.extractedAt ? (
+        <SettingsPopup
+          hostSelector=".reports_window"
+          title="PDF options"
+          subtitle={alert.reference || undefined}
+          onClose={() => setPdfOptionsOpen(false)}
+          footer={(
+            <>
+              <button type="button" className="graph_customize_button" onClick={() => setPdfOptionsOpen(false)}>Done</button>
+              <button type="button" className="graph_customize_button is-primary" onClick={() => { setPdfOptionsOpen(false); run(() => downloadAlertFeedbackPdf(alert.id)); }}><ButtonIcon name="pdf" />Download PDF</button>
+            </>
+          )}
+        >
+          <div className="reports_alert_pdf_options">
+            <div className="graph_report_row">
+              <label className="graph_customize_field">
+                <span className="graph_customize_field_label">Report size</span>
+                <select className="graph_customize_input" aria-label="Report size" value={pdfOptions.range} onChange={(event) => setDraft({ pdf: { ...pdfOptions, range: event.target.value } })}>
+                  {['brief', 'standard', 'full'].map((id) => <option key={id} value={id}>{REPORT_RANGE_PRESETS[id].label}</option>)}
+                </select>
+              </label>
+              <small className="graph_customize_hint">{REPORT_RANGE_PRESETS[pdfOptions.range].hint}.</small>
+            </div>
+            <div className="graph_report_row">
+              <label className="graph_customize_field">
+                <span className="graph_customize_field_label">Identify entities by</span>
+                <select className="graph_customize_input" aria-label="Identify entities by" value={pdfOptions.nameKey} onChange={(event) => setDraft({ pdf: { ...pdfOptions, nameKey: event.target.value } })}>
+                  <option value="">Label (as on the graph)</option>
+                  {(draft.nameKeys || []).map((key) => <option key={key} value={key}>{key}</option>)}
+                </select>
+              </label>
+              <small className="graph_customize_hint">Names the entities in the PDF’s written sections. The graph picture, tables and charts keep the names they were extracted with.</small>
+            </div>
+            <small className="graph_customize_hint">For the downloaded PDF only. The feedback sent to the parent service is not changed by these.</small>
+          </div>
+        </SettingsPopup>
+      ) : null}
 
       {resultsOpen && draft?.extractedAt ? (
         <SettingsPopup

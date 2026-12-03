@@ -61,7 +61,9 @@ export const readVersion = (item) => {
 // The original is archived (version 0 says so in the list).
 export const isOriginalArchived = (versions = []) => Boolean(versions.find((item) => item.version === 0)?.archived);
 
-const VIEW_KEYS = ['graphSettings', 'graphElementFilters', 'graphSearch'];
+// analyst: the pins and saved views saved with a version (B-66); read and
+// bounded where they are applied (graph/lib/analystWork.js).
+const VIEW_KEYS = ['graphSettings', 'graphElementFilters', 'graphSearch', 'analyst'];
 const POSITION_LIMIT = 10000000;
 const point = (value) => (isObject(value) && [value.x, value.y].every((n) => Number.isFinite(n) && Math.abs(n) <= POSITION_LIMIT) ? { x: value.x, y: value.y } : null);
 const readPositions = (value) => {
@@ -77,6 +79,7 @@ const readView = (value) => {
   if (isObject(value.graphSettings)) view.graphSettings = value.graphSettings;
   if (isObject(value.graphElementFilters) || Array.isArray(value.graphElementFilters)) view.graphElementFilters = value.graphElementFilters;
   if (typeof value.graphSearch === 'string' || value.graphSearch === null) view.graphSearch = value.graphSearch;
+  if (isObject(value.analyst)) view.analyst = value.analyst;
   return Object.fromEntries(VIEW_KEYS.filter((key) => key in view).map((key) => [key, view[key]]));
 };
 
@@ -93,7 +96,14 @@ export const readVersionDrawing = (data) => {
     runSettings: readRunSettingsBody(body.run_settings),
     view: readView(body.view),
   };
-  return drawing.positions || Object.keys(drawing.view).length ? drawing : null;
+  // A graph saved to My graphs also keeps its linked Table and Chart
+  // windows' settings (view.tables, view.charts; owner, 2026-12-03). Kept
+  // apart from the view, which becomes the Graph window's metadata; cleaned
+  // where they are opened (reports/lib/myGraphs.js).
+  const tables = Array.isArray(body.view?.tables) ? body.view.tables.slice(0, 10) : [];
+  const charts = Array.isArray(body.view?.charts) ? body.view.charts.slice(0, 10) : [];
+  if (tables.length || charts.length) drawing.linked = { tables, charts };
+  return drawing.positions || drawing.linked || Object.keys(drawing.view).length ? drawing : null;
 };
 
 // What the person is told when the Service refused a save for its size.

@@ -1,16 +1,19 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 
 import { SettingsPopup } from '../../features/settings/components/SettingsPage.jsx';
 import StrokeIcon from '../../shared/icons/StrokeIcon.jsx';
 import { FOOTER_DOCUMENTS, FOOTER_ICONS } from '../lib/footerDocuments.js';
-import HelpPopup from './HelpPopup.jsx';
+
+// Help carries the whole manual: loaded when Help is first opened, not with
+// the app (quality audit F-018, 2026-12-03).
+const HelpPopup = lazy(() => import('./HelpPopup.jsx'));
 
 // A footer link's document (Privacy Policy, …) in the popup the windows use,
 // over the central panel (owner, 2026-12-01). Esc, × or the backdrop close it.
 // helpTopic: the Help chapter to open at (the co-analyst's Open in Help).
 export default function FooterDocumentPopup({ id, helpTopic = '', helpSection = '', onClose }) {
   // Help is the manual's chapters, with topics and a search (HelpPopup).
-  if (id === 'help') return <HelpPopup key={`${helpTopic}|${helpSection}`} startId={helpTopic} startSection={helpSection} onClose={onClose} />;
+  if (id === 'help') return <Suspense fallback={null}><HelpPopup key={`${helpTopic}|${helpSection}`} startId={helpTopic} startSection={helpSection} onClose={onClose} /></Suspense>;
   const document = FOOTER_DOCUMENTS[id];
   if (!document) return null;
   return (

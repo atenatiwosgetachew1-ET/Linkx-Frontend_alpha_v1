@@ -14,6 +14,7 @@
 // until a Unicode font is bundled.
 
 import { REPORT_TEMPLATE, reportKindOf } from './graphReportModel.js';
+import { exportRecordLine } from '../../../services/exportAudit.js';
 import { planColumnWidths } from '../../table/lib/tableColumns.js';
 
 const PAGE = { width: 210, height: 297, margin: 18, top: 30, bottom: 22 };
@@ -223,7 +224,7 @@ export const loadPortrait = (url, width = 360, timeout = 5000) => new Promise((r
 // fonts: { regular, bold } Noto Sans Ethiopic (base64), for reports with
 // Ethiopic text (reportHasEthiopic).
 export const reportHasEthiopic = (report) => ETHIOPIC_RE.test(JSON.stringify(report));
-export async function renderGraphReportPdf(report, { snapshot = null, logo = null, portraits = {}, fonts = null } = {}) {
+export async function renderGraphReportPdf(report, { snapshot = null, logo = null, portraits = {}, fonts = null, exportId = '' } = {}) {
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   installEthiopic(doc, reportHasEthiopic(report) ? fonts : null);
@@ -860,6 +861,8 @@ export async function renderGraphReportPdf(report, { snapshot = null, logo = nul
     doc.setFontSize(7.5);
     doc.text(pdfText(report.cover.marking), PAGE.margin, PAGE.height - 10);
     doc.text(`${page - 1} / ${pages - 1}`, PAGE.width - PAGE.margin, PAGE.height - 10, { align: 'right' });
+    // The Service's record of this export (B-64), when it came in time.
+    if (exportId) doc.text(pdfText(exportRecordLine(exportId)), PAGE.width / 2, PAGE.height - 6, { align: 'center' });
   }
   // CONFIDENTIAL across every page but the cover (analyst decisions
   // 2026-11-18 and 2026-11-19: the cover carries the marking, not the

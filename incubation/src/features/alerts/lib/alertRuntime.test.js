@@ -8,6 +8,8 @@ vi.mock('../../chart/lib/chartReport.js', () => ({
   autoReportCards: () => [],
 }));
 vi.mock('../../graph/lib/offscreenSnapshot.js', async (original) => ({ ...(await original()), renderOffscreenSnapshot: vi.fn(async () => 'data:image/png;base64,G') }));
+// The PDF is not drawn here: what it would be drawn from is read.
+vi.mock('../../graph/report/graphReportExport.js', async (original) => ({ ...(await original()), downloadGraphReport: vi.fn(async () => {}) }));
 
 const { createMockAlertService } = await import('../mock/mockAlertService.js');
 const runtime = await import('./alertRuntime.js');
@@ -170,6 +172,34 @@ describe('STR alert workflow on the mock service', () => {
     windows.push({ id: 'graph-10', type: 'graph', title: 'G', metadata: { alert: { id: 'mock-141' } } });
     await flush(400);
     expect(openWindow).toHaveBeenCalledWith('table', { title: 'Table', metadata: { tableGraph: 'graph-10', tableState: { tab: 'links', scope: 'all' } } });
+  });
+
+  it('the feedback PDF of modified results follows the graph as saved, and is marked', async () => {
+    const { patchAlert, setAlertDraft } = await import('./alertStore.js');
+    const { downloadGraphReport } = await import('../../graph/report/graphReportExport.js');
+    await flush(0);
+    await withWindow();
+    runtime.setAlertEnvironment({ getWindows: () => [{ id: 'graph-9', type: 'graph', title: 'G', metadata: { alert: { id: 'mock-141' } } }] });
+    patchAlert('mock-141', { response: 'analysed', hasGraph: true, traceId: 'mock-141' });
+    await runtime.saveAlertResults('mock-141');
+    // The analyst had removed an entity before saving.
+    const { workspace } = getAlertsSnapshot().drafts['mock-141'];
+    const nodes = workspace.graph.nodes.filter((node) => node.id !== 'd');
+    const edges = workspace.graph.edges.filter((edge) => edge.source !== 'd' && edge.target !== 'd');
+    setAlertDraft('mock-141', { workspace: { ...workspace, graph: { ...workspace.graph, nodes, edges } } });
+    downloadGraphReport.mockClear();
+    expect((await runtime.downloadAlertFeedbackPdf('mock-141')).ok).toBe(true);
+    const { input } = downloadGraphReport.mock.calls[0][0];
+    expect(input.resultsModified).toBe(true);
+    // The picture was asked for as the window draws it; the options reach the PDF.
+    const { renderOffscreenSnapshot } = await import('../../graph/lib/offscreenSnapshot.js');
+    expect(renderOffscreenSnapshot.mock.calls.at(-1)[1]).toHaveProperty('drawn');
+    setAlertDraft('mock-141', { pdf: { range: 'full', nameKey: 'nope' } });
+    await runtime.downloadAlertFeedbackPdf('mock-141');
+    const { values } = downloadGraphReport.mock.calls.at(-1)[0];
+    expect(values.range.preset).toBe('full');
+    expect(values.nameKey).toBe('');
+    expect(input.graph.nodes().sort()).toEqual(['a', 'b', 'c']);
   });
 
   it('Extract again (fresh) drops the modified results and what was kept with them', async () => {

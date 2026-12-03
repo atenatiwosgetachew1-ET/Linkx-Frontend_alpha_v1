@@ -1,4 +1,5 @@
 import { VIEW_ONLY_HINT, useViewOnly } from '../../../auth/useViewOnly.js';
+import { recordExport } from '../../../services/exportAudit.js';
 import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
@@ -592,6 +593,7 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
         exportWarning('The charts could not be drawn on a page. Try Individual.');
         return;
       }
+      recordExport({ kind: 'snap', rows: pages.length }); // B-64: snaps, a print or its PDF
       if (exportPopup === 'print' && action === 'download') await downloadPagesPdf(pages, now);
       else if (exportPopup === 'print') printImage(pages, { pages: true });
       else pages.forEach((url, index) => downloadDataUrl(snapFileName(windowItem.title, '', now, pages.length > 1 ? { number: index + 1, count: pages.length } : null), url));
@@ -601,6 +603,7 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
         exportWarning('The charts could not be drawn on a page.');
         return;
       }
+      recordExport({ kind: 'snap', rows: pages.length }); // B-64
       if (exportPopup === 'print' && action === 'download') await downloadPagesPdf(pages.map((entry) => entry.page), now);
       else if (exportPopup === 'print') printImage(pages.map((entry) => entry.page), { pages: true });
       else pages.forEach((entry) => downloadDataUrl(snapFileName(windowItem.title, entry.title, now), entry.page));
@@ -795,16 +798,18 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
             >
               <StrokeIcon d={TOOL_ICONS.follow} />
             </button>
-            <GraphFileMenu
+            {/* Hidden for a view-only account (owner, 2026-12-03: hide what
+                cannot be used), as in the Table window. */}
+            {viewOnly ? null : <GraphFileMenu
               label="Export"
               icon={<StrokeIcon d={TOOL_ICONS.export} />}
-              disabled={viewOnly || !state.cards.length}
+              disabled={!state.cards.length}
               onPick={(id) => openExport(id === 'snaps' ? 'snap' : 'print')}
               items={[
                 { id: 'snaps', label: 'Take snaps…', hint: 'A4 PNG pages: all or some charts, two across or one each' },
                 { id: 'print', label: 'Print charts…', hint: 'A4 pages: all or some charts, two across or one each' },
               ]}
-            />
+            />}
             <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Reset" data-tooltip-placement="bottom" data-tooltip={viewOnly ? VIEW_ONLY_HINT : 'Reset: remove every chart'} disabled={viewOnly || !state.cards.length} onClick={resetCharts}>
               <StrokeIcon d={TOOL_ICONS.reset} />
             </button>

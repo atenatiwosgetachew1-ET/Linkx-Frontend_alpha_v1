@@ -114,10 +114,10 @@ const lastChart = () => charts.filter((chart) => !chart.disposed).at(-1);
 const barsOf = (chart, index = 0) => chart.option.series[index].data.map((point) => [point.name, point.value]);
 
 describe('ChartWindowBody view only (the Viewer role)', () => {
-  it('adds no chart: New chart, Colours, Export and Reset are off', async () => {
+  it('adds no chart: New chart, Colours and Reset are off; Export is not shown', async () => {
     setup({ auth: { hasPermission: (key) => key === 'graph:read' } });
     expect(await screen.findByRole('button', { name: 'New chart' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
   });
 });

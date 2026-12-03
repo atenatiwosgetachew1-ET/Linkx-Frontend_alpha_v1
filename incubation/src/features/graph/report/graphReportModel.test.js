@@ -86,6 +86,16 @@ describe('graph report model (G4.2)', () => {
     expect(method(unchanged)).toMatch(/nothing in its graph was changed by an analyst/);
   });
 
+  it('STR results saved from the alert\u2019s windows are marked Modified in the report', () => {
+    const method = (report) => report.sections.find((section) => section.id === 'method').blocks[0].items.join('\n');
+    const modified = buildGraphReport(baseInput(graphOf(), { kind: 'alert', resultsModified: true }));
+    expect(modified.cover.stamp).toBe('MODIFIED');
+    expect(method(modified)).toMatch(/Modified results: this report follows the alert\u2019s graph as the analyst adjusted/);
+    const plain = buildGraphReport(baseInput(graphOf(), { kind: 'alert' }));
+    expect(plain.cover.stamp).toBe('');
+    expect(method(plain)).not.toMatch(/Modified results/);
+  });
+
   it('sections round the investigation; those with nothing to show are left out', () => {
     const report = buildGraphReport(baseInput(graphOf()));
     expect(report.sections.map((section) => `${section.number} ${section.id}`)).toEqual([

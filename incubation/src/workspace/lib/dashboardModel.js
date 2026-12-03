@@ -3,6 +3,7 @@
 // answers. Nothing here is estimated or made up.
 import { RESPONSE } from '../../features/alerts/lib/alertModel.js';
 import { MAX_TASKS, TASK_STATUSES, isTaskActive } from '../../features/tasks/lib/taskRegistry.js';
+import { FLAG_STATES, taskFlagVerdict } from '../../features/tasks/lib/taskFlags.js';
 
 // What the signed-in user may see, from their permissions (never from role
 // names; frontend alignment H-9 / H-16).
@@ -30,7 +31,11 @@ export const countTasks = (tasks = [], now = Date.now()) => {
     running: tasks.filter(isTaskActive).length,
     finishedToday: tasks.filter((task) => task.status === TASK_STATUSES.COMPLETED && ended(task)).length,
     stopped: tasks.filter((task) => (task.status === TASK_STATUSES.FAILED || task.status === TASK_STATUSES.TERMINATED) && ended(task)).length,
-    suspicious: tasks.filter((task) => task.verdict === 'suspicious').length,
+    // By the Tasks window's own rule (taskFlagVerdict), so the two agree: a
+    // run with flags counts while it is still running, as it shows there
+    // (quality audit F-016, 2026-12-03). Before, only the Service's final
+    // word "suspicious" was counted.
+    suspicious: tasks.filter((task) => taskFlagVerdict(task).state === FLAG_STATES.SUSPICIOUS).length,
     latest: tasks[0] || null,
   };
 };

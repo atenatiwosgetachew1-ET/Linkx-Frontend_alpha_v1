@@ -19,6 +19,7 @@ import { useNotifications } from '../../../shared/notifications/useNotifications
 import { rowsToCsv, rowsToTsv, tableFileName } from '../lib/tableExport.js';
 import { TABLE_PDF_MAX_ROWS, tablePdfFileName } from '../lib/tablePdf.js';
 import { buildTablePdf } from '../lib/tablePrint.js';
+import { exportIdWithin, recordExport } from '../../../services/exportAudit.js';
 import { tablePreview } from '../lib/tablePreview.js';
 import TablePrintDialog from './TablePrintDialog.jsx';
 import { getTableDefaults, subscribeTableDefaults } from '../lib/tableDefaults.js';
@@ -236,10 +237,12 @@ export default function TableWindowBody({ windowItem }) {
       return;
     }
     if (id === 'csv') {
+      recordExport({ kind: 'table_csv', rows: rows.length });
       downloadBlob(tableFileName(windowItem.title, tabKey), new Blob([rowsToCsv(rows, shownColumns, runSettingsCell(remark))], { type: 'text/csv;charset=utf-8' }));
     } else if (id === 'copy') {
       try {
         await navigator.clipboard.writeText(rowsToTsv(rows, shownColumns, runSettingsCell(remark)));
+        recordExport({ kind: 'table_csv', rows: rows.length });
         notify({ title: 'Copy rows', message: `${rows.length.toLocaleString()} ${rows.length === 1 ? 'row' : 'rows'} copied; paste them into a spreadsheet.`, level: 'success', source: windowItem.title });
       } catch {
         notify({ title: 'Copy rows', message: 'The browser did not allow copying. Export CSV instead.', level: 'warning', source: windowItem.title });
@@ -279,7 +282,10 @@ export default function TableWindowBody({ windowItem }) {
     if (tab) tab.document.title = 'Preparing the table…';
     try {
       const chosenRows = rowsFor(rowsMode);
-      const doc = await buildTablePdf({ rows: chosenRows, columns: printColumns(columnKeys), orientation, ...printFrame(rowsMode, chosenRows.length) });
+      // Told to the Service (B-64); its record's id goes in the footer when
+      // it comes in time.
+      const exportId = await exportIdWithin(recordExport({ kind: 'table_pdf', rows: Math.min(chosenRows.length, TABLE_PDF_MAX_ROWS) }));
+      const doc = await buildTablePdf({ rows: chosenRows, columns: printColumns(columnKeys), orientation, exportId, ...printFrame(rowsMode, chosenRows.length) });
       const name = tablePdfFileName(windowItem.title, tabKey);
       if (action === 'print' && tab) {
         doc.autoPrint();
@@ -460,17 +466,19 @@ export default function TableWindowBody({ windowItem }) {
             >
               <StrokeIcon d={TOOL_ICONS.follow} />
             </button>
-            <GraphFileMenu
+            {/* Hidden for a view-only account, like the Graph window's export
+                (owner rule: hide what cannot be used; audit F-027). */}
+            {viewOnly ? null : <GraphFileMenu
               label="Export"
               icon={<StrokeIcon d={TOOL_ICONS.export} />}
-              disabled={viewOnly || Boolean(empty)}
+              disabled={Boolean(empty)}
               onPick={exportRows}
               items={[
                 { id: 'csv', label: 'Export CSV', hint: 'The rows as shown: filtered, sorted, the columns in sight' },
                 { id: 'copy', label: 'Copy rows', hint: 'Tab-separated, to paste into a spreadsheet' },
                 { id: 'print', label: 'Print table…', hint: 'A PDF in the NBE frame: download it or print it' },
               ]}
-            />
+            />}
             <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Refresh" data-tooltip-placement="bottom" data-tooltip="Refresh: read the linked graph again" onClick={refresh}>
               <StrokeIcon d={TOOL_ICONS.refresh} />
             </button>

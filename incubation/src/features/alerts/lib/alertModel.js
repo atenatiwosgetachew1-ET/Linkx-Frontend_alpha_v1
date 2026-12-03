@@ -105,6 +105,12 @@ export const toAlertRecord = (raw = {}, identity = {}) => {
     analysedAt: iso(raw.analysed_at),
     feedbackSentAt: iso(raw.feedback_sent_at),
     acknowledgedAt: iso(raw.acknowledged_at),
+    // B-68: what the delivered feedback said of its results (true / false;
+    // null: none delivered yet, or sent before the Service recorded it). A
+    // Service that reads the field names it on every alert, even as null:
+    // only then is it sent (an older one would drop it without a word).
+    resultsModified: typeof raw.results_modified === 'boolean' ? raw.results_modified : null,
+    takesResultsModified: Object.prototype.hasOwnProperty.call(raw, 'results_modified'),
     receivedAt: iso(raw.created_at),
     updatedAt: iso(raw.updated_at || raw.created_at),
     mock: raw.mock === true,
@@ -198,6 +204,8 @@ export const noticeTypesFor = (previous, alert) => {
 export const feedbackPayload = (alert, draft) => ({
   task_id: alert.taskId || null,
   verdict: draft.verdict,
+  // Results saved from the alert's windows (B-68).
+  ...(alert.takesResultsModified ? { results_modified: Boolean(draft.modified) } : {}),
   flags: draft.flags || {},
   summary: {
     findings: String(draft.findings || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, FEEDBACK_LIMITS.findings),

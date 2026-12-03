@@ -160,6 +160,7 @@ If closing the tab or reloading would lose work, such as an analysis still runni
 | "Workspace restored in part" | Some windows could not come back, for example "a window you have no permission for" or "a Source window (all analysis sessions are in use)" | Open them again by hand once you can |
 | "Source window data gone" | The Service no longer held a Source window's work | The window opened new with its setup: connect and build the dataframe again |
 | "Source windows kept" | Source windows came back with their work on the Service | Nothing to do; a running analysis is followed in Tasks |
+| "This window ran into a problem." | The window met something it could not show | Close the window and open it again. Your other windows are not affected; if it happens again with the same record, tell your administrator |
 
 ## Related
 

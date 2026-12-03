@@ -1175,6 +1175,54 @@ body{
 	line-height: 1.35;
 }
 
+/* External access is off (B-61, owner 2026-12-03): one quiet line at the top
+   centre of the central workspace, for administrators, until it is back on. */
+.workspace_external_access_banner {
+	position: absolute;
+	top: 14px;
+	left: 50%;
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	max-width: min(620px, calc(100% - 36px));
+	border: 1px solid var(--external-access-banner-border, rgba(185, 28, 28, 0.35));
+	border-radius: var(--external-access-banner-radius, 6px);
+	background: var(--external-access-banner-bg, rgba(185, 28, 28, 0.08));
+	color: var(--external-access-banner-text, var(--central-text-secondary));
+	padding: 7px 12px;
+	font-size: 12px;
+	line-height: 1.35;
+	transform: translateX(-50%);
+}
+
+.workspace_external_access_banner svg {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	fill: none;
+	stroke: var(--external-access-banner-icon, #b91c1c);
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.workspace_external_access_banner span {
+	display: grid;
+	gap: 1px;
+	min-width: 0;
+}
+
+.workspace_external_access_banner strong {
+	color: var(--external-access-banner-title, #b91c1c);
+	font-weight: 700;
+}
+
+.workspace_external_access_banner small {
+	font-size: 11px;
+	overflow-wrap: anywhere;
+}
+
 .workspace_avatar {
 	display: inline-grid;
 	place-items: center;
@@ -10285,6 +10333,12 @@ body{
 }
 
 /* Workspace Lock Overlay Styles */
+/* The workspace behind the lock screen: a wrapper without a box of its own
+   (the layout is its children's), made inert while locked (F-004). */
+.workspace_lock_scope {
+	display: contents;
+}
+
 .workspace_lock_overlay {
 	position: fixed;
 	inset: 0;

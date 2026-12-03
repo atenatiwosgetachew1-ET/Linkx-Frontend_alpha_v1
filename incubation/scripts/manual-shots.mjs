@@ -302,9 +302,10 @@ if (!chosen.length) {
   process.exit(1);
 }
 
-// Pixel density (owner, 2026-12-03, on trial): MANUAL_SCALE=2 takes a shot
-// at twice the pixels, same layout, for sharper images. Default 1.
-const SCALE = Math.min(3, Math.max(1, Number(process.env.MANUAL_SCALE) || 1));
+// Pixel density (owner, 2026-12-03): every shot at twice the pixels, same
+// layout, for sharper images (sizes.json keeps their display size).
+// MANUAL_SCALE=1 takes one at the old density.
+const SCALE = Math.min(3, Math.max(1, Number(process.env.MANUAL_SCALE) || 2));
 
 // sizes.json beside the images: the display size (CSS pixels) of each image
 // taken at a density above 1, so Help, the web manual and the PDF show it at

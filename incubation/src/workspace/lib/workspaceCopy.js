@@ -103,6 +103,11 @@ const only = (value, keys) => (isObject(value)
   ? Object.fromEntries(keys.filter((key) => key in value).map((key) => [key, plain(value[key])]).filter(([, item]) => item !== undefined))
   : undefined);
 
+// A Table or Chart window's own settings, cleaned as the last workspace
+// keeps them; also what a graph saved to My graphs carries of its linked
+// windows (owner, 2026-12-03). {} when it has none of its own.
+export const companionStateOf = (type, state) => (type === TABLE ? only(state, TABLE_STATE) : type === CHART ? only(state, CHART_STATE) : undefined) || {};
+
 const idOf = (value) => (typeof value === 'number' ? value : text(value));
 // The record an evidence graph is loaded from, and what its report's cover says.
 const evidenceOf = (evidence) => (isObject(evidence) && text(evidence.traceId) ? clean({

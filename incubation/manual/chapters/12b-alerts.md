@@ -60,7 +60,7 @@ Open **Reports** and the **Alert reports** tab (it is the first tab).
 | **Acknowledged** | The parent service confirmed it received the findings. The alert is closed. |
 | **Feedback failed** | The parent service did not accept it. Send it again. |
 
-Search, filter by status and sort as on the other tabs (see [Reports and evidence](#reports-and-evidence)). Supervisors choose **Assigned to me** or **All alerts**.
+Search, filter by status and sort as on the other tabs (see [Reports and evidence](#reports-and-evidence)). Supervisors choose **Assigned to me** or **All alerts**. The tab loads the newest **50** alerts; when the Service holds more, the footer says so, for example *Showing the latest 50 of 80 alerts.*
 
 ![All alerts](images/alerts-supervisor.png "A supervisor's view: every alert, not only their own")
 
@@ -149,11 +149,20 @@ Changing away from the system's verdict asks **Change the verdict** first, namin
 2. In step 3, choose **Send feedback**. The status becomes **Sending feedback**, then **Feedback sent**.
 3. When the parent service confirms, the status becomes **Acknowledged** and a notice says **STR feedback acknowledged**.
 
-**Download PDF** saves the feedback as a PDF report (an "STR Feedback" report with the verdict, findings, comments and the parts you included). It is available once the results are extracted, before or after sending.
+**Download PDF** saves the feedback as a PDF report (an "STR Feedback" report with the verdict, findings, comments and the parts you included). It is available once the results are extracted, before or after sending. When the results are **Modified**, the PDF says so: **MODIFIED** in the header of every page, and a "Modified results" line in its Method appendix. Every section of it then follows the graph as you saved it, not the alert's graph as first analysed.
+
+**Options**, beside **Download PDF**, sets two things for the PDF only (the feedback sent to the parent service is not changed by them):
+
+- **Report size**: Brief, Standard (the default) or Full.
+- **Identify entities by**: the label, or one of the graph's properties, for the names in the PDF's written sections. The graph picture, tables and charts keep the names they were extracted with.
+
+The graph picture in results saved from your windows is the alert's Graph window as you arranged it: the same entities and links, in the same places. Results extracted without a Graph window open show the default picture (the most connected entities, laid out automatically). Save the results again after rearranging the graph.
 
 ![Acknowledged](images/alerts-sent.png "Sent and acknowledged: the steps are done and the answer is locked")
 
 ### After sending
+
+When the results were **Modified**, the feedback tells the Service so, and once sent the step reads "recorded as holding modified results". Whether the parent service is told as well depends on the parent's side being ready for it.
 
 Once the feedback is sent, the alert is locked: **Send feedback**, **Run again** and **Extract again** are gone or disabled, and the verdict, findings, comments and switches cannot be changed. **Download PDF** stays available. The parent service may acknowledge later, or not at all; until then the step says "awaiting acknowledgement".
 
