@@ -84,3 +84,24 @@ The owner ran the dev instance against the live Service. The rating in §1 is no
 
 Still open: the token half of F-008 (in `localStorage` until the Service offers a cookie session, B-65). Its tab half is closed as observed by the owner: tabs of one browser sign out and in together, and the owner chose to keep that. Screenshots retaken at double density on 2026-12-03 (97, with four new ones for My graphs and the PDF options); 4 images remain the owner's to place. Still owed: a preview-build pass for the split loading, the release procedure's open points, the commit.
 
+
+## 7. Re-rating after the owner's run-through (2026-12-03, evening)
+
+Scored the same way as §1 (the mean of the six areas, Security counted twice). What changed since §1: the owner ran the dev instance against the live Service and confirmed each item in §6; the work is committed and pushed; the screenshots are retaken.
+
+| Area | §1 | Now | Why it moved | What still holds it back |
+|---|---|---|---|---|
+| Security | 6.5 | 7 | Sign-out no longer signs the default account back in; tabs of one browser sign out together (observed by the owner); `.env` no longer tracked; viewer exports hidden in all three windows | The shared auto-login account; the token in `localStorage` (B-65); the serving host's certificate and headers, which are the host's to set |
+| Integrity | 8.5 | 9 | The items of §6 were seen working by the owner against the live Service, which §1 lacked; the STR feedback PDF follows the analyst's graph and says it is modified; the mark is recorded by the Service (B-68) | Tasks and alerts still load 50; the parent is not told of modified results until its team confirms the field |
+| Performance | 7.5 | 7.5 | Nothing new | The split loading has not been tried from a preview build; first paint not timed; the two deferred items |
+| Workflow and process | 6 | 6.5 | The rated state is now a commit on the remote, the first with a message that says what is in it | No automatic gate, no second reviewer; the commit after it is date-only again; the release procedure's open points |
+| Maintainability | 7 | 7 | 1,698 tests; My graphs came with its own tests | As in §1 |
+| Handoff documents | 9 | 9.5 | All 97 screenshots retaken at double density, four new; manual and findings log current | Four images are the owner's to place |
+
+**Overall: 7.6 out of 10 (§1: 7.3; first evaluation: 6.2).**
+
+The run-through did find faults (the reversed-dates message, the lock notice, the sign-out, the PDF not matching the adjusted graph). Each was fixed and then confirmed by the owner, which is why Integrity rises and does not fall. The auditor still viewed nothing in a browser except the manual's demo screenshots.
+
+What would raise it further is unchanged from §5: a valid certificate and headers on the serving host (about 8), then single sign-on and an automatic gate with a second reviewer (8.5 to 9).
+
+**This remains an evaluation against criteria taken from ISO/IEC 25010, ISO/IEC 27002 and OWASP ASVS. It is not a certification.**
