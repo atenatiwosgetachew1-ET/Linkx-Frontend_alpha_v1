@@ -96,7 +96,7 @@ Under **Change what you like**, find the part of the workspace you want to chang
 
 - **The menus.** Choose a menu (**Workspace**, **Windows**, **Settings window**, **Notices & tooltips**) and then a part of the app, for example **Background & Central Workspace**. Its settings are listed in groups; choose a group to open it.
 - **Search.** Type in **Search everything: border, hover, footer, tab…**. Every matching setting is listed, by part. **Show more** lists further results.
-- **Pick on screen.** Choose **Pick on screen**, then click any part of the workspace to see and change its colours. The button reads **Picking… click to stop** while it is on.
+- **Pick on screen.** Choose **Pick on screen**, then click any part of the workspace to see and change its colours. The button reads **Picking… click to stop** while it is on. The sign-in page has its own colours too, in the **Sign-in Page** category: to pick them on screen, keep picking, hold [[Ctrl]] and click **Sign out** (with [[Ctrl]] held, clicks act as usual), then pick the parts of the sign-in page.
 
 To change a colour:
 

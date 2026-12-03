@@ -78,16 +78,18 @@ describe('Configuration · System', () => {
     expect(update({ lockMs: 1 })).toEqual({ lockMs: 15 * 60000 });
 
     const services = screen.getByRole('group', { name: 'Services' });
-    expect(within(services).getByRole('switch', { name: /Automate across services/ })).toBeChecked();
-    await userEvent.click(within(services).getByRole('switch', { name: /Remote requests/ }));
-    expect(onChange).toHaveBeenCalledWith('remote', true);
+    await userEvent.click(within(services).getByRole('switch', { name: /Auto fill fields/ }));
+    expect(onChange).toHaveBeenCalledWith('auto_fill_fields', false);
+    // Hidden until something acts on them (owner, 2026-12-03; B-61).
+    expect(within(services).queryByRole('switch', { name: /Automate across services/ })).not.toBeInTheDocument();
+    expect(within(services).queryByRole('switch', { name: /Remote requests/ })).not.toBeInTheDocument();
   });
 
   it('without config:write: the domain switch only, no timeout policy or services (2026-11-29)', () => {
     renderSystem({ canWrite: false, canSwitchDomain: true });
     within(screen.getByRole('radiogroup', { name: 'Active domain pillar' })).getAllByRole('radio').forEach((pill) => expect(pill).toBeEnabled());
     expect(screen.queryByLabelText('Lock after (min)')).not.toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: /Remote requests/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Auto fill fields/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Remember to back up (Export).')).not.toBeInTheDocument();
   });
 

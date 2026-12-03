@@ -104,9 +104,9 @@ The Service says which of these may be changed; the others are shown but disable
 
 | Switch | Means |
 |---|---|
-| **Automate across services** | Let the services hand work on to each other |
-| **Remote requests** | Allow requests to remote endpoints |
 | **Auto fill fields** | Fill Source window fields from this configuration |
+
+With **Auto fill fields** on (the default), a new Source window starts with its fields filled from this configuration: the broker, storage tables, source and target columns and search endpoints. With it off, the fields start empty and the window says "Auto fill is off, so saved values are not filled in for you." The change applies to Source windows opened after you save.
 
 ## Connections
 

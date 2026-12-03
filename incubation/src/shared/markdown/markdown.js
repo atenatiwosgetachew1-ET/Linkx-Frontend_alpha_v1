@@ -170,7 +170,7 @@ export const spansToHtml = (spans) => spans.map((span) => {
 }).join('');
 
 // imageSrc(src): where an image is served from; '' when it is not there yet.
-export const blocksToHtml = (blocks, { imageSrc = (src) => src } = {}) => blocks.map((block) => {
+export const blocksToHtml = (blocks, { imageSrc = (src) => src, imageSize = () => null } = {}) => blocks.map((block) => {
   if (block.type === 'heading') return `<h${block.level + 1}>${spansToHtml(block.spans)}</h${block.level + 1}>`;
   if (block.type === 'paragraph') return `<p>${spansToHtml(block.spans)}</p>`;
   if (block.type === 'list') {
@@ -183,9 +183,11 @@ export const blocksToHtml = (blocks, { imageSrc = (src) => src } = {}) => blocks
   }
   if (block.type === 'image') {
     const src = imageSrc(block.src);
+    const size = src ? imageSize(block.src) : null;
+    const dims = size ? ` width="${Number(size[0])}" height="${Number(size[1])}"` : '';
     const caption = block.caption ? `<figcaption>${escape(block.caption)}</figcaption>` : '';
     return src
-      ? `<figure><img src="${escape(src)}" alt="${escape(block.alt)}" loading="lazy">${caption}</figure>`
+      ? `<figure><img src="${escape(src)}" alt="${escape(block.alt)}"${dims} loading="lazy">${caption}</figure>`
       : `<figure class="is-missing"><div class="shot-to-come"><strong>Image to place</strong><code>images/${escape(imageFileName(block.src))}</code><span>${escape(block.alt)}</span></div>${caption}</figure>`;
   }
   return '';

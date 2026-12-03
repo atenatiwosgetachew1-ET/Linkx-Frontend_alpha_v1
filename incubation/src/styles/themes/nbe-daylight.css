@@ -748,4 +748,30 @@ html[data-theme="nbe-daylight"] {
   --right-chat-help-divider-color: #dce4ee;
   --right-chat-help-link-color: #86888a;
   --graph-accent: #ae874f;
+
+  /* Sealed 2026-12-03 (owner's export): the Source window tables, the
+     launcher's borders and call-to-action, and the sign-in page. The dark
+     rail keeps its own white --launcher-text-secondary (.workspace_zone_left
+     above; owner's second export the same day); #a6a6a6 is for the rest. */
+  --source-table-bg: #ffffff;
+  --source-table-head-bg: #efefef;
+  --source-table-head-line: #efefef;
+  --source-table-row-line: #f5f5f5;
+  --launcher-text-secondary: #a6a6a6;
+  --launcher-border: rgba(31, 45, 61, 1);
+  --launcher-cta-bg: #202f40;
+  --launcher-cta-bg-hover: rgba(31, 45, 61, 0.5);
+  --launcher-cta-border: #192634;
+  --login-shell-bg: #000000;
+  --login-panel-bg: rgba(31, 45, 61, 0.6);
+  --login-brand-title: #ffffff;
+  --login-brand-logo-border: #d5a35c;
+  --login-brand-logo-radius: 50%;
+  --login-button-bg: #e6e6e6;
+  --login-button-hover-bg: #ffffff;
+  --login-button-text: #202f40;
+  --login-note-text: #ce9d58;
+  --login-secondary-bg: transparent;
+  --login-secondary-hover-bg: #1a2837;
+  --login-secondary-hover-text: #bababa;
 }

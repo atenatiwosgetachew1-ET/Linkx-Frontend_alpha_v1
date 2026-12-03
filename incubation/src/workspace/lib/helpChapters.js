@@ -12,6 +12,14 @@ const imageUrls = Object.fromEntries(Object.entries(images).map(([path, url]) =>
 // "images/shortcuts-1.png" -> its URL, '' when the screenshot is not taken yet.
 export const helpImageSrc = (src) => imageUrls[String(src || '').split('/').pop()] || '';
 
+// Images taken at double density (sizes.json, written by the shots script):
+// [width, height] to show them at, null for the others.
+const sizes = Object.values(import.meta.glob('../../../manual/images/sizes.json', { import: 'default', eager: true }))[0] || {};
+export const helpImageSize = (src) => {
+  const size = sizes[String(src || '').split('/').pop()];
+  return Array.isArray(size) && size.length === 2 ? size : null;
+};
+
 // Scrolling on to the next Help topic (owner, 2026-12-01): one continuous
 // scroll. At a topic's edge the bar shows; scrolling on fills it, and the
 // next topic opens when it is full. A fast scroll does not carry over: for a

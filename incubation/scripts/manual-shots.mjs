@@ -7,7 +7,7 @@
 //   npm run manual:shots -- welcome-workspace   only the shots named
 // Each shot is saved as manual/images/<file>.png, the name a chapter uses.
 // Shots are taken with docked windows, except those marked `floating`.
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -302,11 +302,26 @@ if (!chosen.length) {
   process.exit(1);
 }
 
+// Pixel density (owner, 2026-12-03, on trial): MANUAL_SCALE=2 takes a shot
+// at twice the pixels, same layout, for sharper images. Default 1.
+const SCALE = Math.min(3, Math.max(1, Number(process.env.MANUAL_SCALE) || 1));
+
+// sizes.json beside the images: the display size (CSS pixels) of each image
+// taken at a density above 1, so Help, the web manual and the PDF show it at
+// its normal size, only sharper. Images not listed show at their own size.
+const sizesFile = join(out, 'sizes.json');
+const sizes = existsSync(sizesFile) ? JSON.parse(readFileSync(sizesFile, 'utf8')) : {};
+const recordSize = (path, name) => {
+  const buffer = readFileSync(path);
+  if (SCALE > 1) sizes[name] = [Math.round(buffer.readUInt32BE(16) / SCALE), Math.round(buffer.readUInt32BE(20) / SCALE)];
+  else delete sizes[name];
+};
+
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const failures = [];
 for (const shot of chosen) {
-  const context = await browser.newContext({ viewport: shot.viewport || VIEWPORT, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport: shot.viewport || VIEWPORT, deviceScaleFactor: SCALE, reducedMotion: 'reduce' });
   const page = await context.newPage();
   // Every shot is a fresh browser, so a first arrival: the guided tour would
   // cover it. Kept away, unless a shot shows the tour itself.
@@ -333,6 +348,7 @@ for (const shot of chosen) {
     const path = join(out, `${shot.file}.png`);
     if (shot.clip?.selector) await page.locator(shot.clip.selector).first().screenshot({ path });
     else await page.screenshot({ path });
+    recordSize(path, `${shot.file}.png`);
     console.log(`✓ ${shot.file}${unanswered.size ? `  (demo had no answer for: ${[...unanswered].join(', ')})` : ''}`);
   } catch (error) {
     failures.push(shot.file);
@@ -341,4 +357,5 @@ for (const shot of chosen) {
   await context.close();
 }
 await browser.close();
+writeFileSync(sizesFile, `${JSON.stringify(Object.fromEntries(Object.entries(sizes).sort()), null, 2)}\n`);
 if (failures.length) process.exit(1);

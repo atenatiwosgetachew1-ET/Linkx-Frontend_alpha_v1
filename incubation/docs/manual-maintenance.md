@@ -47,6 +47,15 @@ This file is for every session that works on the frontend (`incubation/`).
 - The guided tour (`src/workspace/lib/walkthrough.js`) points at parts of the workspace by their labels: if a launcher button or a workspace part is renamed or moved, update its step too, and its Help section link.
 - The co-analyst answers from the chapters: a renamed heading changes its "Platform help" links; nothing else to do.
 
+## Planned manual amendments (waiting on other work)
+
+Changes the manual must take when the work they depend on is done. Make them in the same piece of work that finishes it, then remove the item here.
+
+| Waits on | Amendment |
+| --- | --- |
+| **The Service's answer to B-61** (owner, 2026-12-03: images at double density) | Retake every shot at double density: `MANUAL_SCALE=2 npm run manual:shots`. `manual/images/sizes.json` records each image's display size, so they show at their normal size, only sharper. Raise the PDF's image limit in `scripts/manual-build.mjs` and `src/workspace/lib/manualDownload.js` (`JPEG_MAX_WIDTH` 1100 → about 1800, quality 0.8 → 0.85), rebuild, and check the PDF's size (about 6.4 MB today; expect 12–16 MB). Make double density the default in `scripts/manual-shots.mjs` once done. Trial image already at double density: `workspace-launcher`. |
+| **B-61** (one switch for external access; the Service to enforce it) | `17-configuration.md` ▸ System ▸ **Services**: add **External access**, with what it refuses (service accounts and external parties; signed-in users go on working), who may change it (`config:write` and `users:manage`), the reason asked, the banner while it is off, and the refusal message external callers get. Add a troubleshooting row for "External access is turned off." Retake `configuration-system` (scroll to the Services block, or a clipped shot of it). Add the banner to the chapter if it shows outside Configuration. Add a line to the PDF's revision history (`src/shared/manual/manualPdf.js`, the `Revision history` table) if the manual's version changes for it. |
+
 ## Planned: `npm run manual:check` (not built yet)
 
 Agreed with the owner on 2026-12-02 as the way to catch changes before they are forgotten. When built, run it before each release and after any round of UI changes.

@@ -4,7 +4,7 @@
 // images Help shows, made JPEG here; each copy is stamped with whom it was
 // prepared for and when, under the CONFIDENTIAL watermark.
 import { PARTS } from '../../shared/markdown/markdown.js';
-import { HELP_CHAPTERS, helpImageSrc } from './helpChapters.js';
+import { HELP_CHAPTERS, helpImageSize, helpImageSrc } from './helpChapters.js';
 import { PARTNERS } from '../../shared/brand/partners.js';
 
 const JPEG_QUALITY = 0.8;
@@ -28,7 +28,9 @@ const loadImage = async (name) => {
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.imageSmoothingQuality = 'high';
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return { data: canvas.toDataURL('image/jpeg', JPEG_QUALITY), w: image.naturalWidth, h: image.naturalHeight };
+    // Double-density images are laid out at their display size.
+    const size = helpImageSize(`images/${name}`);
+    return { data: canvas.toDataURL('image/jpeg', JPEG_QUALITY), w: size?.[0] || image.naturalWidth, h: size?.[1] || image.naturalHeight };
   } catch {
     return null;
   }

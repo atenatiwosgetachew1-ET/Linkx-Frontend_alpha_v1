@@ -11,7 +11,7 @@ import { requestWalkthrough } from '../lib/walkthrough.js';
 import { downloadManual } from '../lib/manualDownload.js';
 import { PARTNERS, partnerLogo } from '../../shared/brand/partners.js';
 import { useNotifications } from '../../shared/notifications/useNotifications.js';
-import { HELP_CHAPTERS, HELP_PULL, helpImageSrc } from '../lib/helpChapters.js';
+import { HELP_CHAPTERS, HELP_PULL, helpImageSrc, helpImageSize } from '../lib/helpChapters.js';
 
 // The in-app Help (owner, 2026-12-01): the manual's own chapters, one source
 // for both. Topics by part on the left, with a search; the chosen chapter
@@ -274,7 +274,7 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
               ) : null}
               <h3>{current.title}</h3>
               {current.summary ? <p className="help_summary">{current.summary}</p> : null}
-              <MarkdownView blocks={current.blocks} imageSrc={helpImageSrc} onLink={(id) => (chapters.some((item) => item.id === id) ? open(id) : null)} />
+              <MarkdownView blocks={current.blocks} imageSrc={helpImageSrc} imageSize={helpImageSize} onLink={(id) => (chapters.some((item) => item.id === id) ? open(id) : null)} />
             </>
           ) : <p className="help_empty">Choose a topic.</p>}
         </article>

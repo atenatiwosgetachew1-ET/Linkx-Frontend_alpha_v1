@@ -25,8 +25,6 @@ import GraphFormattingBox, { RuleSample } from '../../graph/components/GraphForm
 import { OriginBadge } from './DomainHistory.jsx';
 import { Block, Masthead, Option, PageHero, Pill, SettingsPage, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
 
-const truthy = (value) => value === true || value === 'true';
-
 /* ── System ─────────────────────────────────────────────────────────── */
 
 export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain, canWrite, canSwitchDomain = canWrite, allowedDomains = null, idleSettings, idlePolicyMeta, onIdleSettingsChange }) {
@@ -56,9 +54,13 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
     ['lockMs', 'Lock after', 1, 1440, 'idle_lock_ms', 'Minutes without activity before the session locks. Range 1 to 1,440 · whole minutes'],
     ['timeoutMs', 'Log out after', 1, 1440, 'max_idle_timeout_ms', 'Minutes without activity before the account is logged out. Range 1 to 1,440 · whole minutes'],
   ];
+  // Owner, 2026-12-03: "Automate across services" (`automation`, Linkx
+  // instances working as peers) and "Remote requests" (`remote`, one switch
+  // for external access) are hidden: nothing acts on them yet. Their saved
+  // values stay in the configuration untouched. External access returns as an
+  // emergency switch once the Service enforces it (B-61); peers wait until
+  // after the sale (post-sale-backlog.md).
   const services = [
-    { icon: 'link', title: 'Automate across services', description: 'Let the services hand work on to each other.', checked: truthy(draft?.automation), onChange: (checked) => onChange('automation', checked) },
-    { icon: 'globe', title: 'Remote requests', description: 'Allow requests to remote endpoints.', checked: truthy(draft?.remote), onChange: (checked) => onChange('remote', checked) },
     { icon: 'edit', title: 'Auto fill fields', description: 'Fill Source window fields from this configuration.', checked: isConfigAutoFillEnabled(draft), onChange: (checked) => onChange('auto_fill_fields', checked) },
   ];
   const policyNotes = [

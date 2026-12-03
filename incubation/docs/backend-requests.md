@@ -917,4 +917,12 @@ Service reply (same day, `service-reply-b54-round-4-2026-11-30.md`): `attach` li
 
 **Answered and live 2026-12-02** (`service-response-b60-b50-b51-b55-2026-12-02.md`, commit `36ceddb`): the Viewer gets `reports:read_system` and `reports:read_evidence` instead of `reports:read` (which also writes); `get_graph` of a report now needs the matching privilege; the PDF and list exports cannot be refused on the Service (the frontend builds them), so hiding them stays a convenience; rule upload, removal and the active rule need `users:manage`. Frontend aligned the same day: Reports and each tab by these privileges; reply `frontend-reply-b60-b50-b51-b55-2026-12-02.md`.
 
-Next free number: **B-61**.
+### B-61. One switch for external access, for emergencies (P2, open)
+
+**Decided by the owner on 2026-12-03.** The Configuration ▸ System card **Remote requests** (`remote` in the shared configuration) was meant as one control for every endpoint exposed to outside parties, so that a suspected leak can be stopped at once instead of revoking service accounts one by one. Nothing acts on `remote` today, so the card is hidden. We ask the Service to enforce it: while external access is off, every request from a service account or an external party is refused (`403 { code: "external_access_off" }`); signed-in users of the app are unaffected. Changing it needs `config:write` and `users:manage`, takes a reason, is recorded in the audit log, and is reported with the configuration so the app can show a banner.
+
+**Full request:** `backend-prompt-b61-external-access-switch-2026-12-03.md`.
+
+**Frontend until then:** the card stays hidden; the saved `remote` value is kept untouched. **Once live:** the card returns as **External access** (weighted privileges, reason asked, banner while off), and the manual gains it (planned in `manual-maintenance.md` ▸ Planned manual amendments). The other hidden card, **Automate across services** (`automation`), is not a request: it waits for after the sale (`post-sale-backlog.md`).
+
+Next free number: **B-62**.

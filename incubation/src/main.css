@@ -99,6 +99,9 @@ body{
 	overflow: auto;
 }
 
+/* The sign-in page (owner, 2026-12-02): every part has its own --login-*
+   setting, for the Theme Studio and the picker; each falls back to the
+   launcher setting it used before, so nothing changes until one is set. */
 .linkx_login_shell {
 	position: fixed;
 	inset: 0;
@@ -108,8 +111,8 @@ body{
 	display: grid;
 	grid-template-rows: minmax(0, 1fr) auto;
 	padding: 20px 24px 14px;
-	background-color: var(--launcher-shell-bg);
-	color: var(--launcher-text-secondary);
+	background-color: var(--login-shell-bg, var(--launcher-shell-bg));
+	color: var(--login-text, var(--launcher-text-secondary));
 }
 .linkx_login_content {
 	position: relative;
@@ -122,6 +125,8 @@ body{
 .linkx_login_video {
 	display: block;
 	position: absolute;
+	opacity: var(--login-media-opacity, 1);
+	filter: var(--login-media-filter, none);
 	inset: 0;
 	width: 100%;
 	height: 100%;
@@ -135,7 +140,15 @@ body{
 	transition: opacity 280ms ease;
 }
 .linkx_login_image.is-loaded {
-	opacity: 1;
+	opacity: var(--login-media-opacity, 1);
+}
+/* The video over the image: hidden until it plays, then faded in. */
+.linkx_login_motion {
+	opacity: 0;
+	transition: opacity 600ms ease;
+}
+.linkx_login_motion.is-playing {
+	opacity: var(--login-media-opacity, 1);
 }
 .linkx_login_overlay {
 	position: absolute;
@@ -150,12 +163,12 @@ body{
 	width: min(92vw, 380px);
 	max-height: calc(100dvh - 126px);
 	overflow: auto;
-	border: 1px solid var(--launcher-border);
-	border-radius: 10px;
-	background: var(--launcher-dock-active);
+	border: 1px solid var(--login-panel-border, var(--launcher-border));
+	border-radius: var(--login-panel-radius, 10px);
+	background: var(--login-panel-bg, var(--launcher-dock-active));
 	box-shadow: var(--login-panel-shadow);
 	padding: 28px;
-	backdrop-filter: blur(4px);
+	backdrop-filter: blur(var(--login-panel-blur, 4px));
 }
 .linkx_login_brand {
 	display: flex;
@@ -170,19 +183,23 @@ body{
 	gap: 14px;
 }
 .linkx_login_brand_logo {
+	box-sizing: border-box;
 	width: 34px;
 	height: 34px;
-	border-radius: 6px;
+	border: 1px solid var(--login-brand-logo-border, transparent);
+	border-radius: var(--login-brand-logo-radius, 6px);
+	background: var(--login-brand-logo-bg, transparent);
 	object-fit: cover;
 	flex: 0 0 auto;
 }
 .linkx_login_brand span {
+	color: var(--login-brand-title, inherit);
 	font-size: 24px;
 	font-weight: 700;
 	letter-spacing: 0;
 }
 .linkx_login_brand small {
-	color: var(--launcher-text-secondary);
+	color: var(--login-brand-subtitle, var(--launcher-text-secondary));
 	font-size: 14px;
 }
 .linkx_login_form {
@@ -192,29 +209,35 @@ body{
 .linkx_login_form label {
 	display: grid;
 	gap: 4px;
-	color: var(--launcher-text-secondary);
+	color: var(--login-label-text, var(--launcher-text-secondary));
 	font-size: 13px;
 }
 .linkx_login_form input {
 	width: 100%;
 	box-sizing: border-box;
 	border: 1px solid var(--login-input-border);
-	border-radius: 4px;
-	background: var(--launcher-highlight);
-	color: var(--launcher-text);
+	border-radius: var(--login-input-radius, 4px);
+	background: var(--login-input-bg, var(--launcher-highlight));
+	color: var(--login-input-text, var(--launcher-text));
 	padding: 11px 12px;
 	outline: none;
 }
+.linkx_login_form input::placeholder {
+	color: var(--login-input-placeholder, rgba(84, 89, 95, 0.7));
+}
+.linkx_login_form input:hover:not(:focus) {
+	border-color: var(--login-input-hover-border, var(--login-input-border));
+}
 .linkx_login_form input:focus {
-	border-color: var(--launcher-accent);
-	box-shadow: 0 0 0 2px var(--launcher-accent);
+	border-color: var(--login-input-focus, var(--launcher-accent));
+	box-shadow: 0 0 0 2px var(--login-input-focus, var(--launcher-accent));
 }
 .linkx_login_form button {
 	margin-top: 4px;
-	border: 1px solid var(--launcher-cta-border);
-	border-radius: 4px;
-	background: var(--launcher-cta-bg);
-	color: var(--launcher-cta-text);
+	border: 1px solid var(--login-button-border, var(--launcher-cta-border));
+	border-radius: var(--login-button-radius, 4px);
+	background: var(--login-button-bg, var(--launcher-cta-bg));
+	color: var(--login-button-text, var(--launcher-cta-text));
 	padding: 11px 14px;
   font-size: 0.7em;
 	cursor: pointer;
@@ -223,36 +246,43 @@ body{
 	transition: background-color 160ms ease, border-color 160ms ease, transform 120ms ease, background-color 160ms ease;
 }
 .linkx_login_form button:hover:not(:disabled) {
-	background: var(--launcher-cta-bg-hover);
-	border-color: var(--launcher-cta-border);
+	background: var(--login-button-hover-bg, var(--launcher-cta-bg-hover));
+	border-color: var(--login-button-border, var(--launcher-cta-border));
 	box-shadow: var(--login-button-hover-shadow);
 }
 .linkx_login_form button:active:not(:disabled) {
-	background: var(--launcher-cta-bg);
-	border-color: var(--launcher-cta-border);
+	background: var(--login-button-bg, var(--launcher-cta-bg));
+	border-color: var(--login-button-border, var(--launcher-cta-border));
 	transform: translateY(1px);
 	box-shadow: var(--login-button-active-shadow);
 }
 .linkx_login_form button:disabled {
 	cursor: wait;
-	opacity: 0.68;
+	opacity: var(--login-button-disabled-opacity, 0.68);
 }
 .linkx_login_note {
 	margin: 6px 0 0;
+	color: var(--login-note-text, inherit);
 	font-size: 12px;
 	line-height: 1.45;
-	opacity: 0.8;
+	opacity: var(--login-note-opacity, 0.8);
 }
 .linkx_login_form button.linkx_login_secondary {
 	margin-top: 0;
-	background: transparent;
-	color: inherit;
+	border-color: var(--login-secondary-border, var(--login-button-border, var(--launcher-cta-border)));
+	background: var(--login-secondary-bg, transparent);
+	color: var(--login-secondary-text, inherit);
+}
+.linkx_login_form button.linkx_login_secondary:hover:not(:disabled) {
+	border-color: var(--login-secondary-border, var(--login-button-border, var(--launcher-cta-border)));
+	background: var(--login-secondary-hover-bg, var(--login-button-hover-bg, var(--launcher-cta-bg-hover)));
+	color: var(--login-secondary-hover-text, var(--login-secondary-text, inherit));
 }
 .linkx_login_error {
-	border: 1px solid var(--launcher-danger-border);
-	border-radius: 4px;
-	background: var(--launcher-danger-bg);
-	color: var(--launcher-danger-text);
+	border: 1px solid var(--login-error-border, var(--launcher-danger-border));
+	border-radius: var(--login-error-radius, 4px);
+	background: var(--login-error-bg, var(--launcher-danger-bg));
+	color: var(--login-error-text, var(--launcher-danger-text));
 	padding: 9px 10px;
 	font-size: 13px;
 }
@@ -262,12 +292,13 @@ body{
 	width: min(92vw, 640px);
 	margin: 0 auto;
 	text-align: center;
-	color: var(--launcher-text-secondary);
+	color: var(--login-footer-text, var(--launcher-text-secondary));
 	font-size: 12px;
 	line-height: 1.45;
 }
 .linkx_login_footer p {
 	margin: 0;
+	color: var(--login-footer-text, var(--launcher-text-secondary));
 }
 
 /* The institutions behind Linkx (owner, 2026-12-01): their logos, side by
@@ -276,7 +307,7 @@ body{
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: 22px;
+	gap: var(--login-partners-gap, 22px);
 	margin-bottom: 10px;
 }
 
@@ -284,6 +315,11 @@ body{
 	display: block;
 	width: auto;
 	height: 48px;
+	opacity: var(--login-partners-opacity, 1);
+	transition: opacity 160ms ease;
+}
+.linkx_login_partner:hover {
+	opacity: var(--login-partners-hover-opacity, 1);
 }
 
 .linkx_login_partner.is-nbe {
@@ -291,7 +327,9 @@ body{
 }
 
 .linkx_login_partner.is-linkx {
+	box-sizing: border-box;
 	height: 34px;
+	border: 1px solid var(--login-linkx-mark-border, transparent);
 	border-radius: 50%;
 }
 
@@ -300,7 +338,7 @@ body{
 	display: grid;
 	place-items: center;
 	height: auto;
-	color: #d9bd8c;
+	color: var(--login-ctms-text, #d9bd8c);
 	font-size: 20px;
 	font-weight: 800;
 	letter-spacing: 0.12em;
@@ -730,6 +768,8 @@ body{
 	transform: translateY(-50%);
 }
 
+/* The sidebar window list takes the docked tabs' overview menu colours
+   (owner, 2026-12-02): one look for both lists, in every theme. */
 .workspace_switcher_panel {
 	position: absolute;
 	bottom: 0;
@@ -739,9 +779,9 @@ body{
 	gap: 6px;
 	width: 300px;
 	max-height: min(460px, calc(100dvh - 40px));
-	border: 1px solid var(--launcher-border);
+	border: 1px solid var(--dock-menu-border);
 	border-radius: 6px;
-	background: var(--launcher-shell-bg);
+	background: var(--dock-menu-bg);
 	box-shadow: var(--window-switcher-shadow);
 	padding: 8px;
 	text-align: left;
@@ -750,10 +790,10 @@ body{
 .workspace_switcher_search {
 	width: 100%;
 	box-sizing: border-box;
-	border: 1px solid var(--launcher-border);
+	border: 1px solid var(--dock-menu-border);
 	border-radius: 4px;
 	background: transparent;
-	color: var(--launcher-text);
+	color: var(--dock-menu-item-hover-text);
 	font: inherit;
 	font-size: 12px;
 	padding: 6px 8px;
@@ -780,17 +820,38 @@ body{
 	align-items: center;
 	border: 1px solid transparent;
 	border-radius: 4px;
-	color: var(--launcher-text-secondary);
+	color: var(--dock-menu-item-text);
+}
+
+.workspace_switcher_item:hover {
+	border-color: var(--dock-menu-item-hover-border);
+	background: var(--dock-menu-item-hover-bg);
+	color: var(--dock-menu-item-hover-text);
+}
+
+.workspace_switcher_item .workspace_switcher_icon {
+	color: var(--dock-menu-item-icon);
+}
+
+.workspace_switcher_item:hover .workspace_switcher_icon,
+.workspace_switcher_item.is-highlighted .workspace_switcher_icon {
+	color: var(--dock-menu-item-hover-icon);
+}
+
+.workspace_switcher_item.is-active .workspace_switcher_icon {
+	color: var(--dock-menu-item-active-icon);
 }
 
 .workspace_switcher_item.is-highlighted {
-	border-color: var(--launcher-hover-border);
-	background: var(--launcher-hover-bg);
-	color: var(--launcher-hover-text);
+	border-color: var(--dock-menu-item-hover-border);
+	background: var(--dock-menu-item-hover-bg);
+	color: var(--dock-menu-item-hover-text);
 }
 
 .workspace_switcher_item.is-active {
-	border-color: var(--launcher-active-border);
+	border-color: var(--dock-menu-item-active-border);
+	background: var(--dock-menu-item-active-bg);
+	color: var(--dock-menu-item-active-text);
 }
 
 .workspace_switcher_focus {
@@ -838,7 +899,7 @@ body{
 }
 
 .workspace_switcher_text small {
-	color: var(--launcher-text-secondary);
+	color: var(--dock-menu-item-subtext);
 	font-size: 10.5px;
 	line-height: 1.25;
 }
@@ -868,7 +929,7 @@ body{
 }
 
 .workspace_switcher_current {
-	color: var(--launcher-active-text);
+	color: var(--dock-menu-item-active-text);
 }
 
 .workspace_switcher_close {
@@ -878,7 +939,7 @@ body{
 	border: 1px solid transparent;
 	border-radius: 4px;
 	background: transparent;
-	color: var(--launcher-text-secondary);
+	color: var(--dock-menu-item-icon);
 	font-size: 15px;
 	line-height: 1;
 	cursor: pointer;
@@ -892,20 +953,20 @@ body{
 }
 
 .workspace_switcher_close:hover {
-	border-color: var(--launcher-hover-border);
-	color: var(--launcher-hover-text);
+	border-color: var(--dock-menu-item-hover-border);
+	color: var(--dock-menu-item-hover-text);
 }
 
 .workspace_switcher_empty,
 .workspace_switcher_hint {
 	margin: 0;
-	color: var(--launcher-text-secondary);
+	color: var(--dock-menu-item-subtext);
 	font-size: 10.5px;
 }
 
 .workspace_switcher_hint {
 	padding: 2px 2px 0;
-	border-top: 1px dashed var(--launcher-border);
+	border-top: 1px dashed var(--dock-menu-border);
 	padding-top: 6px;
 }
 
@@ -12963,6 +13024,7 @@ html[data-glass="on"] .linkx_tooltip {
 
 .md_figure img {
 	max-width: 100%;
+	height: auto;
 	border: 1px solid var(--settings-popup-line, var(--panel-border));
 	border-radius: 3px;
 }

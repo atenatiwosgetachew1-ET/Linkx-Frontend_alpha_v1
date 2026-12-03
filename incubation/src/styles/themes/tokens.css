@@ -1283,7 +1283,9 @@
   --scrollbar-thumb-hover-bottom: rgba(103, 152, 166, 0.72);
   /* Sign-in page. */
   --login-overlay-top: #131e2a;
-  --login-overlay-mid: rgba(19, 30, 42, 0.9);
+  /* 80% in the middle, as before 10 Aug 2026 and in production, so the video
+     shows through (it was 90%, which hid it). */
+  --login-overlay-mid: rgba(19, 30, 42, 0.8);
   --login-overlay-bottom: #0d151e;
   --login-panel-shadow: 0 18px 42px rgba(0, 0, 0, 0.32);
   --login-input-border: rgb(108 133 139 / 38%);

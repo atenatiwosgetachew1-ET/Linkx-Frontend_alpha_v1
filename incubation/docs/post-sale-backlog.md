@@ -39,6 +39,16 @@ When the real model arrives: give it the manual sections that match a question (
 
 The backend is ready (B-51, live 2026-12-02: `preferred_language` on `/auth/me`, `PATCH /api/v1/me`, codes on every refusal). The frontend has English only; the plan and the owner's open decisions are in `multi-language-delivery-plan.md`.
 
+## 7. Linkx instances working as peers (owner's idea, 2026-12-03)
+
+**The idea, in the owner's words, summarised:** Linkx installations working alongside each other as a group, for resource management. One installation acts as the source and analysis side (with all three Source window paths in use), while others read and explore its findings as observers, so the load is shared among several Linkx installations, like a cluster of peers.
+
+**What exists already** (within one installation): analyses run on the Service's workers, not the analyst's machine; roles decide who acts and who observes (analysts run, managers see everyone's tasks, viewers read reports and evidence and explore graphs read-only); findings are shared through the Service.
+
+**What it would add:** separate installations trusting each other, discovering each other, following each other's runs and sharing findings and load. Mostly Service architecture (federation): trust between installations, data ownership and access across them, which installation answers for a finding.
+
+**Today:** the Configuration ▸ System card **Automate across services** (`automation`), added for this idea, is hidden because nothing acts on it; its saved value is kept. **First step:** a design note with the Service on federation, then a backend request.
+
 ---
 
 ## Declined (not to be built)

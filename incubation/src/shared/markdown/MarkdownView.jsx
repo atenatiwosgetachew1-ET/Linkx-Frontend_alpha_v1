@@ -23,7 +23,7 @@ const Spans = ({ spans, onLink }) => spans.map((span, index) => {
   return <React.Fragment key={key}>{span.text}</React.Fragment>;
 });
 
-export default function MarkdownView({ blocks, imageSrc = () => '', onLink }) {
+export default function MarkdownView({ blocks, imageSrc = () => '', imageSize = () => null, onLink }) {
   return (
     <div className="md_view">
       {blocks.map((block, index) => {
@@ -48,9 +48,10 @@ export default function MarkdownView({ blocks, imageSrc = () => '', onLink }) {
         }
         if (block.type === 'image') {
           const src = imageSrc(block.src);
+          const size = src ? imageSize(block.src) : null;
           return (
             <figure key={key} className={'md_figure' + (src ? '' : ' is-missing')}>
-              {src ? <img src={src} alt={block.alt} loading="lazy" /> : (
+              {src ? <img src={src} alt={block.alt} loading="lazy" width={size?.[0]} height={size?.[1]} /> : (
                 <div className="md_shot_to_come" role="img" aria-label={`Image to place: images/${imageFileName(block.src)}. ${block.alt}`}>
                   <strong>Image to place</strong>
                   <code>images/{imageFileName(block.src)}</code>

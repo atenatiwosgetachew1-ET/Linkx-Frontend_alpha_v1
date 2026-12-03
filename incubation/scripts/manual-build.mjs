@@ -17,6 +17,9 @@ import { buildManualPdf } from '../src/shared/manual/manualPdf.js';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'manual');
 const chaptersDir = join(root, 'chapters');
 const imagesDir = join(root, 'images');
+// Images taken at double density show at their display size (sizes.json).
+const imageSizes = existsSync(join(imagesDir, 'sizes.json')) ? JSON.parse(readFileSync(join(imagesDir, 'sizes.json'), 'utf8')) : {};
+const displaySize = (name) => (Array.isArray(imageSizes[name]) ? { w: imageSizes[name][0], h: imageSizes[name][1] } : null);
 const out = join(root, 'dist');
 // JPEG copies of the screenshots for the PDF, so it stays small enough to
 // e-mail; the web manual and the in-app Help keep the PNGs.
@@ -46,7 +49,7 @@ const body = chapters.map((chapter) => `
   <p class="part">${escape(chapter.part)}</p>
   <h1>${escape(chapter.title)}</h1>
   ${chapter.summary ? `<p class="summary">${escape(chapter.summary)}</p>` : ''}
-  ${blocksToHtml(chapter.blocks, { imageSrc: (src) => (imageFile(src) ? `images/${imageFile(src)}` : '') })}
+  ${blocksToHtml(chapter.blocks, { imageSrc: (src) => (imageFile(src) ? `images/${imageFile(src)}` : ''), imageSize: (src) => { const size = displaySize(String(src).split('/').pop()); return size ? [size.w, size.h] : null; } })}
 </article>`).join('\n');
 
 writeFileSync(join(out, 'index.html'), `<!doctype html>
@@ -76,7 +79,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 6px; border: 1px solid 
 .note.is-warning { border-left-color: #b45309; background: rgba(180,83,9,.08); }
 table { width: 100%; margin: 10px 0; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 6px 10px; border-bottom: 1px solid var(--ice); text-align: left; vertical-align: top; } th { background: var(--ice); }
-body::before { content: 'CONFIDENTIAL'; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-45deg); font: 700 120px/1 system-ui, sans-serif; color: rgba(141, 151, 163, 0.1); pointer-events: none; z-index: 0; white-space: nowrap; } figure { margin: 14px 0; text-align: center; } figure img { max-width: 100%; border: 1px solid var(--ice); border-radius: 3px; }
+body::before { content: 'CONFIDENTIAL'; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-45deg); font: 700 120px/1 system-ui, sans-serif; color: rgba(141, 151, 163, 0.1); pointer-events: none; z-index: 0; white-space: nowrap; } figure { margin: 14px 0; text-align: center; } figure img { max-width: 100%; height: auto; border: 1px solid var(--ice); border-radius: 3px; }
 figcaption { color: var(--muted); font-size: 13px; }
 .shot-to-come { display: grid; place-content: center; justify-items: center; gap: 4px; aspect-ratio: 16 / 10; max-width: 100%; border: 1px dashed #c9d3df; border-radius: 3px; background: #f7f9fc; color: var(--muted); } .shot-to-come strong { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; } .shot-to-come code { color: var(--navy); }
 @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } nav { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--ice); } main { padding: 8px 16px 48px; } }
@@ -134,7 +137,7 @@ if (stale.length) {
 const pngSize = (buffer) => ({ w: buffer.readUInt32BE(16), h: buffer.readUInt32BE(20) });
 const loadImage = async (name) => {
   if (!name.toLowerCase().endsWith('.png') || !existsSync(join(imagesDir, name)) || !existsSync(jpegOf(name))) return null;
-  const size = pngSize(readFileSync(join(imagesDir, name)));
+  const size = displaySize(name) || pngSize(readFileSync(join(imagesDir, name)));
   return { data: `data:image/jpeg;base64,${readFileSync(jpegOf(name)).toString('base64')}`, w: size.w, h: size.h };
 };
 // The affiliations on the cover, in the order of src/shared/brand/partners.js
