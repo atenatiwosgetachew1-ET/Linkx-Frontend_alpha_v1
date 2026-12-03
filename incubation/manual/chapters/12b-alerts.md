@@ -156,6 +156,8 @@ Changing away from the system's verdict asks **Change the verdict** first, namin
 - **Report size**: Brief, Standard (the default) or Full.
 - **Identify entities by**: the label, or one of the graph's properties, for the names in the PDF's written sections. The graph picture, tables and charts keep the names they were extracted with.
 
+![PDF options](images/alerts-pdf-options.png "Options beside Download PDF: the report's size and how its entities are named")
+
 The graph picture in results saved from your windows is the alert's Graph window as you arranged it: the same entities and links, in the same places. Results extracted without a Graph window open show the default picture (the most connected entities, laid out automatically). Save the results again after rearranging the graph.
 
 ![Acknowledged](images/alerts-sent.png "Sent and acknowledged: the steps are done and the answer is locked")

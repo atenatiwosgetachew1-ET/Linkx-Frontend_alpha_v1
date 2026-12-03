@@ -77,10 +77,10 @@ The owner ran the dev instance against the live Service. The rating in §1 is no
 | Viewer export in Graph, Table and Chart | Hidden in all three |
 | **My graphs** (B-67, new) | Reports tab plus save and open icons in the Graph window; private, deletable, versioned, kept apart from evidence. Service live. Confirmed working by the owner |
 | Sign-out signed the default account straight back in | Fixed: the Service ending the session during a sign-out is no longer taken for a lost session, and a late renewal is discarded. Owner's check owed |
-| STR feedback PDF did not say its results were modified | Fixed: `MODIFIED` in every page header, a line in the Method appendix, and every section drawn from the graph as the analyst saved it. Owner's check owed. The feedback sent to the parent carries no mark yet (B-68, waiting for the Service) |
+| STR feedback PDF did not say its results were modified | Fixed: `MODIFIED` in every page header, a line in the Method appendix, and every section drawn from the graph as the analyst saved it. Owner's check owed. The mark is sent to the Service and recorded in LinkX (B-68, deployed 2026-12-03); the parent is not told until its team confirms the field |
 | F-010 | Accepted by the owner as the parent and host's to set |
 | F-011 | Fixed: `.env` no longer tracked |
 | STR feedback PDF picture and options | The picture of results saved from the alert's Graph window is that window's (same entities, same places); **Options** beside **Download PDF** sets the report size and entity naming. Confirmed by the owner |
 
-Still open: the token half of F-008 (in `localStorage` until the Service offers a cookie session, B-65). Its tab half is closed as observed by the owner: tabs of one browser sign out and in together, and the owner chose to keep that. Still owed: screenshots (4 images missing), a preview-build pass for the split loading, the release procedure's open points, the commit.
+Still open: the token half of F-008 (in `localStorage` until the Service offers a cookie session, B-65). Its tab half is closed as observed by the owner: tabs of one browser sign out and in together, and the owner chose to keep that. Screenshots retaken at double density on 2026-12-03 (97, with four new ones for My graphs and the PDF options); 4 images remain the owner's to place. Still owed: a preview-build pass for the split loading, the release procedure's open points, the commit.
 

@@ -199,6 +199,8 @@ A saved graph is **not evidence**. It never appears in **Service evidence**, and
 
 > **Note:** While Linkx is entered without a personal sign-in, everyone shares one account, so everyone sees the same **My graphs** list. Once each person signs in as themselves, each list is that person's own.
 
+![The My graphs tab](images/my-graphs-tab.png "Your saved graphs: version, entities, links and when each was last saved")
+
 ### To save a graph to My graphs
 
 1. In the Graph window's toolbar, choose the save icon beside **Redo**. Its tooltip reads **Save to My graphs**.
@@ -223,12 +225,16 @@ If the graph was saved from another window while you worked, Linkx asks **Saved 
 
 The save icon in a Graph window opened from **Service evidence** or from an STR alert is a different one: it saves to that evidence or alert, never to **My graphs**. The two are kept apart on purpose.
 
+![Save to My graphs](images/my-graphs-save.png "Saving the next version of a graph the window already follows; tick the box to keep it as a new graph instead")
+
 ### To open, rename or delete a saved graph
 
 1. Open **Reports** and choose the **My graphs** tab. From a Graph window, the folder icon beside the save icon (tooltip **My graphs**) takes you there directly.
 2. Find the graph: **Search by name**, or change the sort.
 3. Click its row. A popup shows the graph: its versions saved, entities and links, when it was created and last saved.
 4. Choose an action in the popup's footer:
+
+![A saved graph](images/my-graphs-details.png "A saved graph: its versions, size and dates, with Delete, Rename, Versions and Open")
 
 | Action | What it does |
 | --- | --- |

@@ -19,6 +19,10 @@
     1440,
     900
   ],
+  "alerts-pdf-options.png": [
+    1440,
+    900
+  ],
   "alerts-sent.png": [
     1440,
     900
@@ -130,6 +134,18 @@
   "lock-warning.png": [
     320,
     83
+  ],
+  "my-graphs-details.png": [
+    1440,
+    900
+  ],
+  "my-graphs-save.png": [
+    1440,
+    900
+  ],
+  "my-graphs-tab.png": [
+    1440,
+    900
   ],
   "preferences-inactivity.png": [
     738,

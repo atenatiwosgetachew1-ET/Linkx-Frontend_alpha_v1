@@ -28,6 +28,14 @@ const alertDetails = async (page, row, tab = 'Analysis') => {
   await settle(page, 1000);
 };
 
+// Reports ▸ My graphs.
+const myGraphs = async (page) => {
+  await launch(page, 'Reports');
+  await frontWindow(page).getByRole('tab', { name: /My graphs/ }).first().click();
+  await away(page);
+  await settle(page, 1500);
+};
+
 export default [
   {
     file: 'alerts-list',
@@ -82,6 +90,51 @@ export default [
       await frontWindow(page).getByRole('combobox', { name: 'Assigned' }).selectOption('all');
       await away(page);
       await settle(page, 1500);
+    },
+  },
+  {
+    file: 'alerts-pdf-options',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await alertDetails(page, 1);
+      await page.getByRole('button', { name: 'Extract results' }).click();
+      await settle(page, 5000);
+      await page.getByRole('button', { name: 'Options', exact: true }).click();
+      await away(page);
+      await settle(page, 1200);
+    },
+  },
+  // Reports ▸ My graphs.
+  {
+    file: 'my-graphs-tab',
+    url: '?demo=analyst',
+    setup: async (page) => { await settle(page, 2500); await myGraphs(page); },
+  },
+  {
+    file: 'my-graphs-details',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await myGraphs(page);
+      await frontWindow(page).locator('table tbody tr').first().click();
+      await away(page);
+      await settle(page, 1200);
+    },
+  },
+  {
+    file: 'my-graphs-save',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await myGraphs(page);
+      await frontWindow(page).locator('table tbody tr').first().click();
+      await settle(page, 1000);
+      await page.getByRole('button', { name: 'Open', exact: true }).click();
+      await settle(page, 5000);
+      await page.getByRole('button', { name: 'Save to My graphs' }).last().click();
+      await away(page);
+      await settle(page, 1200);
     },
   },
   // The Graph window.
