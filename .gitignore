@@ -1,4 +1,6 @@
 
 # The served build of incubation/ (2026-12-03): made on the host, not kept in git
-/linkx/
+/linkx
 /linkx-prev-*/
+/linkx-releases/
+/.linkx.next

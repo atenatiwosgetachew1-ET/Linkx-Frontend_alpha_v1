@@ -131,6 +131,10 @@ Headless screenshots are for the **manual** (and when the owner asks to see some
 
 ---
 
+## 6b. Branches and releases (owner, 2026-12-03)
+
+Linkx is live at `https://172.27.23.21/linkx/`. Work on `develop` (or a branch from it), never straight on `main`: `main` is what is live. The automatic check on GitHub runs on every push. A release raises the version, adds to `CHANGELOG.md`, is tagged and goes live with `scripts/release.sh deploy`, only when the owner says so; `scripts/release.sh rollback` goes back. Never run the root `deploy.sh` or `release_manager.sh`. Details: `docs/release-procedure.md`.
+
 ## 7. Checking your work
 
 Before you report:

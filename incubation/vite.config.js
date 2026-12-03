@@ -1,4 +1,17 @@
 import { defineConfig, loadEnv } from "vite";
+import { execSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+// The release this build is (package.json) and the commit it was made from,
+// shown in the workspace footer and written to the release's RELEASE file.
+const appVersion = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
+const appCommit = (() => {
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  } catch {
+    return "";
+  }
+})();
 import react from "@vitejs/plugin-react";
 import process from "node:process";
 
@@ -40,6 +53,10 @@ export default defineConfig(({ mode }) => {
     // the production host (owner, 2026-12-03), where "/" belongs to the
     // Service. Set by VITE_BASE_PATH in .env.production.
     base: basePath(env.VITE_BASE_PATH),
+    define: {
+      __LINKX_VERSION__: JSON.stringify(appVersion),
+      __LINKX_COMMIT__: JSON.stringify(appCommit),
+    },
     // Unit tests (Vitest): pure model/service modules, Node environment.
     test: {
       environment: "node",

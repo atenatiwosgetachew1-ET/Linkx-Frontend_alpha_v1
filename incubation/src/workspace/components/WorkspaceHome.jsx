@@ -17,6 +17,7 @@ import SystemDashboard from './SystemDashboard.jsx';
 import FooterDocumentPopup from './FooterDocumentPopup.jsx';
 import { subscribeHelpRequests } from '../state/helpRequests.js';
 import { COPYRIGHT, PARTNERS, partnerLogo } from '../../shared/brand/partners.js';
+import { APP_COMMIT, appVersionLabel } from '../../shared/appVersion.js';
 
 // The quick analysis panel (B-35; analyst decision 2026-11-24): a real, short
 // run on the formal pipeline with the Service's limits (quick/lib/quickRun.js);
@@ -814,6 +815,7 @@ function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenT
               : <img key={partner.id} className={`workspace_home_footer_partner is-${partner.id}`} src={logo.src} alt={partner.name} title={partner.name} />;
           })}
           <span>{COPYRIGHT}</span>
+          <span title={APP_COMMIT ? `Build ${APP_COMMIT}` : undefined}>{appVersionLabel()}</span>
         </p>
         <button
           type="button"

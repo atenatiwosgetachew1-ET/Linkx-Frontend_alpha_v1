@@ -68,7 +68,7 @@ What you may do with the evidence then follows your own access. A link made for 
 | **Launcher** | Left edge | Opens the windows your account may use; at its foot, the window list, the analyst note, **Dock** or **Float**, and **Sign out** |
 | **Your name** | Top left of the centre | Shows who is signed in |
 | **Central panel** | Centre | First page: the quick analysis panel. Second page: the system panel |
-| **Footer** | Bottom of the centre | **Privacy Policy**, **Terms of Service**, **Contact Us** and **Help** |
+| **Footer** | Bottom of the centre | The partners' logos, the copyright and the version of Linkx (for example **Linkx v1.0.0**; quote it when you report a problem), then **Privacy Policy**, **Terms of Service**, **Contact Us** and **Help** |
 | **Right panel** | Right edge | An overview of the session and details of the Graph, Table or Chart window in front |
 | **Notices** | Bottom right | Short messages from the workspace; some carry a button, such as **View task** |
 
