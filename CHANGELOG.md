@@ -2,7 +2,7 @@
 
 What changed in each release of Linkx, in plain words. Newest first. Each release is tagged `v<version>` in git; how to release: `docs/release-procedure.md`.
 
-## Unreleased
+## v1.1.3 (2026-12-04)
 
 - Settings window ▸ Style customization sealing.
 
