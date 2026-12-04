@@ -41,6 +41,10 @@ git checkout develop && git merge main && git push
 - Keeps the newest five releases, never removing the live or the previous one.
 - The first run turned the plain `linkx/` folder of 2026-12-03 into a release named `before-releases-…`.
 
+## Never check out old commits in this folder
+
+This folder is also where the live site sits (`linkx`, `linkx-releases/`, `linkxCDR2026/`, all outside git). Checking out a commit from before 2026-12-04 (for example the tag `legacy-final` or `v1.0.0`) brings back files that git then deletes again on the way back, and it took `linkxCDR2026/` and `.env` with it once (2026-12-04, restored within minutes). To look at old code, use another folder: `git worktree add ../linkx-old legacy-final`, or `git show legacy-final:<path>`.
+
 ## Before releasing
 
 - `.env.production` settings that follow the Service: `VITE_REFRESH_COOKIE=true` only once the Service with the refresh cookie (B-69) is live.
