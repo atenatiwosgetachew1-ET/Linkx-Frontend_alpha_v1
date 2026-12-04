@@ -1,3 +1,5 @@
+import { readClientId } from './sessionApi.js';
+
 const trimBaseUrl = (apiUrl = '') => String(apiUrl || '').replace(/\/$/, '');
 
 const parseJsonResponse = async (response) => {
@@ -56,10 +58,18 @@ export const authRequest = async (apiUrl, path, options = {}) => {
   return data;
 };
 
-export const loginWithPassword = async (apiUrl, username, password) => {
+// The refresh cookie (B-69, Service answer 2026-12-04): a sign-in that says
+// it comes from the browser build gets an HttpOnly cookie the page cannot
+// read, and later tokens come from that cookie. Off until the owner deploys
+// the Service and sets VITE_REFRESH_COOKIE=true.
+const cookieOptions = (cookie, headers = {}) => (cookie
+  ? { headers: { ...headers, 'X-Linkx-Client': 'web', 'X-Linkx-Client-Id': readClientId() }, credentials: 'include' }
+  : { headers });
+
+export const loginWithPassword = async (apiUrl, username, password, { cookie = false } = {}) => {
   const data = await authRequest(apiUrl, '/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    ...cookieOptions(cookie, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ username, password }),
   });
   return parseAuthResponse(data);
@@ -69,10 +79,10 @@ export const loginWithPassword = async (apiUrl, username, password) => {
 // redirect_uri }; any other key is refused. The state is checked by the page
 // (auth/ssoPkce.js) and not sent. 503 parent_oauth_disabled until the Service
 // switches single sign-on on.
-export const exchangeSsoCodeForAuth = async (apiUrl, { code, codeVerifier, redirectUri }) => {
+export const exchangeSsoCodeForAuth = async (apiUrl, { code, codeVerifier, redirectUri }, { cookie = false } = {}) => {
   const data = await authRequest(apiUrl, '/auth/exchange', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    ...cookieOptions(cookie, { 'Content-Type': 'application/json' }),
     body: JSON.stringify({ code, code_verifier: codeVerifier, redirect_uri: redirectUri }),
   });
   return parseAuthResponse(data);
@@ -110,7 +120,29 @@ export const refreshAuthToken = async (apiUrl, token) => {
 
 // Dev/unattended sign-in: the backend issues a token for its default actor
 // (same endpoint the main Linkx app uses when it has no stored token).
-export const fetchAutoLoginAuth = async (apiUrl) => {
-  const data = await authRequest(apiUrl, '/auth/auto-login', { method: 'GET' });
+export const fetchAutoLoginAuth = async (apiUrl, { cookie = false } = {}) => {
+  const data = await authRequest(apiUrl, '/auth/auto-login', { method: 'GET', ...(cookie ? cookieOptions(true) : {}) });
   return parseAuthResponse(data);
+};
+
+const REFRESH_RACE_RETRY_MS = 300;
+
+// A new token from the refresh cookie (B-69): no Authorization header. The
+// Service rotates the cookie each time. `refresh_raced` (two tabs at once)
+// is retried once: the browser already holds the new value. 401 with a code
+// (`refresh_missing`, `refresh_revoked`, `reauth_required`, ...) when there
+// is no usable sign-in behind it.
+export const refreshWithCookie = async (apiUrl) => {
+  const send = () => authRequest(apiUrl, '/auth/refresh', {
+    method: 'POST',
+    ...cookieOptions(true, { 'Content-Type': 'application/json' }),
+    body: '{}',
+  });
+  try {
+    return parseAuthResponse(await send());
+  } catch (error) {
+    if (Number(error?.status) !== 409 || error?.data?.code !== 'refresh_raced') throw error;
+    await new Promise((resolve) => { setTimeout(resolve, REFRESH_RACE_RETRY_MS); });
+    return parseAuthResponse(await send());
+  }
 };

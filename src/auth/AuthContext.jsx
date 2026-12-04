@@ -6,6 +6,7 @@ import {
   fetchCurrentActor,
   loginWithPassword,
   refreshAuthToken,
+  refreshWithCookie,
   normalizeAuthUser,
   verifyAuthToken,
 } from "../services/authApi.js";
@@ -27,8 +28,10 @@ const SESSION_STORAGE_KEY = "session";
 // How this tab's token was got: 'auto' (auto-login), 'password' or 'sso'.
 // Only an auto-login token is renewed by auto-login: renewing any other one
 // that way would turn a person's own sign-in (a superuser's, round 4) into the
-// default account without a word. Kept for the tab (it is no credential), so
-// a reload after a person's own sign-in shows the sign-in page instead.
+// default account without a word. Kept for the browser (it is no credential,
+// and the refresh cookie is the browser's too), so a page opened after a
+// person's own sign-in, with no other tab to ask, never becomes the default
+// account in its place.
 const AUTH_METHOD_KEY = "linkx_auth_method";
 // With auto-login on: the sign-in page was asked for (signed out, or a
 // person's own sign-in ended). Kept for the tab, so a reload stays there.
@@ -53,13 +56,13 @@ const writeStorage = (storage, key, value) => {
 const clearLegacyTokenStorage = () => {
   writeStorage(localStorage, LEGACY_TOKEN_KEY, "");
   writeStorage(sessionStorage, LEGACY_TOKEN_KEY, "");
-  writeStorage(localStorage, AUTH_METHOD_KEY, "");
+  writeStorage(sessionStorage, AUTH_METHOD_KEY, "");
 };
 
 const clearClientSessionState = () => {
   writeStorage(sessionStorage, SESSION_STORAGE_KEY, "");
   writeStorage(localStorage, SESSION_STORAGE_KEY, "");
-  writeStorage(sessionStorage, AUTH_METHOD_KEY, "");
+  writeStorage(localStorage, AUTH_METHOD_KEY, "");
   forgetTokenDeadline();
 };
 
@@ -100,7 +103,12 @@ const clearSsoParams = () => {
   window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
 };
 
-export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false, children }) {
+// The refresh cookie's answers that mean "no sign-in behind it" (B-69).
+const isCookieRefused = (error) => Number(error?.status) === 401;
+
+// `refreshCookie`: tokens are renewed from the Service's HttpOnly cookie
+// (B-69), once the Service with it is deployed (VITE_REFRESH_COOKIE).
+export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false, refreshCookie = false, children }) {
   // Opened from the parent (`#launch=<ticket>`, B-53): taken from the address
   // before anything else runs, and kept for the tab until the signed-in
   // user's session redeems it (the workspace, launchTicket.js). It signs no
@@ -130,7 +138,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
   // The method of the sign-in this tab had before a reload ('' if none).
   // Read once at the start; any sign-in or choice after it clears it.
   const lastMethodRef = useRef(null);
-  if (lastMethodRef.current === null) lastMethodRef.current = readStorage(sessionStorage, AUTH_METHOD_KEY);
+  if (lastMethodRef.current === null) lastMethodRef.current = readStorage(localStorage, AUTH_METHOD_KEY);
   const [authMethod, setAuthMethod] = useState(() => lastMethodRef.current || (autoLogin ? "auto" : "password"));
   const [signInRequested, setSignInRequested] = useState(() => autoLogin && readStorage(sessionStorage, SIGN_IN_KEY) === "1");
   const requestSignIn = useCallback((value) => {
@@ -165,7 +173,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
     else if (isNew) noteTokenReceived(nextToken);
     const nextMethod = method || heldRef.current.method;
     if (method) {
-      writeStorage(sessionStorage, AUTH_METHOD_KEY, method);
+      writeStorage(localStorage, AUTH_METHOD_KEY, method);
       setAuthMethod(method);
     }
     heldRef.current = { token: nextToken, user: nextUser, method: nextMethod };
@@ -223,13 +231,18 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
     }
     if (!renewingRef.current) {
       const signOuts = signOutsRef.current;
-      renewingRef.current = fetchAutoLoginAuth(apiUrl)
+      // The cookie first (B-69): the same sign-in goes on; auto-login only
+      // when it has none.
+      const renewal = refreshCookie
+        ? refreshWithCookie(apiUrl).catch(() => fetchAutoLoginAuth(apiUrl, { cookie: true }))
+        : fetchAutoLoginAuth(apiUrl);
+      renewingRef.current = renewal
         .then((auth) => { if (signOutsRef.current === signOuts) applyAuth(auth.token, auth.user, "auto"); })
         .catch((err) => { log.warn('Auto-login renewal failed', { status: err?.status, message: err?.message }); })
         .finally(() => { renewingRef.current = null; });
     }
     return renewingRef.current;
-  }, [apiUrl, applyAuth, autoLogin, authMethod, logout]);
+  }, [apiUrl, applyAuth, autoLogin, authMethod, logout, refreshCookie]);
 
   // With auto-login on: leave the sign-in page for the default account.
   const continueWithDefault = useCallback(() => {
@@ -237,11 +250,11 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
   }, [requestSignIn]);
 
   const login = useCallback(async (username, password) => {
-    const auth = await loginWithPassword(apiUrl, username, password);
+    const auth = await loginWithPassword(apiUrl, username, password, { cookie: refreshCookie });
     applyAuth(auth.token, auth.user, "password");
     if (auth.token && auth.user) requestSignIn(false);
     return auth.user;
-  }, [apiUrl, applyAuth, requestSignIn]);
+  }, [apiUrl, applyAuth, refreshCookie, requestSignIn]);
 
   const exchangeSsoCode = useCallback(async (code, state = "") => {
     const cleanCode = String(code || "").trim();
@@ -262,7 +275,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
         code: cleanCode,
         codeVerifier: flow.verifier,
         redirectUri: flow.redirectUri,
-      });
+      }, { cookie: refreshCookie });
       applyAuth(auth.token, auth.user, "sso");
       if (auth.token && auth.user) requestSignIn(false);
       return auth.user;
@@ -274,7 +287,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
     } finally {
       setIsSsoAuthenticating(false);
     }
-  }, [apiUrl, applyAuth, requestSignIn]);
+  }, [apiUrl, applyAuth, refreshCookie, requestSignIn]);
 
   const verifyToken = useCallback(async (incomingToken) => {
     const candidateToken = incomingToken || token;
@@ -314,9 +327,25 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
             return;
           }
         }
-        // A person's own sign-in does not survive a reload with no other tab
-        // open (its token was in memory only): the sign-in page, never the
-        // default account in its place.
+        // No tab to ask: the browser's refresh cookie (B-69) carries the
+        // sign-in over a reload, a person's own included.
+        if (!signInRequested && refreshCookie) {
+          try {
+            const auth = await refreshWithCookie(apiUrl);
+            if (cancelled) return;
+            if (auth.token && auth.user) {
+              applyAuth(auth.token, auth.user, lastMethodRef.current || (autoLogin ? "auto" : "password"));
+              setIsAuthReady(true);
+              return;
+            }
+          } catch (err) {
+            if (cancelled) return;
+            if (!isCookieRefused(err)) log.warn('Refresh cookie not usable', { status: err?.status, code: err?.data?.code });
+          }
+        }
+        // Without it, a person's own sign-in does not survive a reload with
+        // no other tab open (its token was in memory only): the sign-in page,
+        // never the default account in its place.
         if (autoLogin && !signInRequested && ["password", "sso"].includes(lastMethodRef.current)) {
           requestSignIn(true);
           if (!cancelled) setIsAuthReady(true);
@@ -326,7 +355,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
         // auto-login endpoint so session/source calls carry a real token.
         if (autoLogin && !signInRequested) {
           try {
-            const auth = await fetchAutoLoginAuth(apiUrl);
+            const auth = await fetchAutoLoginAuth(apiUrl, { cookie: refreshCookie });
             if (!cancelled) applyAuth(auth.token, auth.user, "auto");
           } catch (err) {
             log.warn('Auto-login failed', { status: err?.status, message: err?.message });
@@ -374,7 +403,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, applyAuth, autoLogin, authMethod, exchangeSsoCode, logout, requestSignIn, signInRequested, token]);
+  }, [apiUrl, applyAuth, autoLogin, authMethod, exchangeSsoCode, logout, refreshCookie, requestSignIn, signInRequested, token]);
 
   // Tokens are short-lived (30 minutes). Each is renewed shortly before its
   // time, and again whenever the tab regains focus after it lapsed (timers
@@ -387,9 +416,26 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
 
     let cancelled = false;
     const renew = async () => {
+      // The refresh cookie first (B-69), for every kind of sign-in. Its
+      // refusal ends a person's sign-in; the auto-login account signs in
+      // again. Anything else (no answer, a refused origin) falls back below.
+      if (refreshCookie) {
+        try {
+          const auth = await refreshWithCookie(apiUrl);
+          if (!cancelled && auth.token && auth.user) applyAuth(auth.token, auth.user);
+          return;
+        } catch (err) {
+          if (cancelled) return;
+          log.warn('Cookie renewal failed', { status: err?.status, code: err?.data?.code });
+          if (isCookieRefused(err) && !byAutoLogin) {
+            logout();
+            return;
+          }
+        }
+      }
       try {
         if (byAutoLogin) {
-          const auth = await fetchAutoLoginAuth(apiUrl);
+          const auth = await fetchAutoLoginAuth(apiUrl, { cookie: refreshCookie });
           if (!cancelled) applyAuth(auth.token, auth.user, "auto");
           return;
         }
@@ -422,7 +468,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
       document.removeEventListener('visibilitychange', handleWake);
       window.removeEventListener('focus', handleWake);
     };
-  }, [apiUrl, applyAuth, autoLogin, authMethod, logout, token]);
+  }, [apiUrl, applyAuth, autoLogin, authMethod, logout, refreshCookie, token]);
 
   useEffect(() => {
     const handleSsoMessage = async (event) => {

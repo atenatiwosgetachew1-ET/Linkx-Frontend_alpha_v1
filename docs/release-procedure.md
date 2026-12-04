@@ -43,6 +43,8 @@ git checkout develop && git merge main && git push
 
 ## Before releasing
 
+- `.env.production` settings that follow the Service: `VITE_REFRESH_COOKIE=true` only once the Service with the refresh cookie (B-69) is live.
+
 - Every Service route the release needs is live (its B-n entry in `docs/backend-requests.md`).
 - Visible changes are in the manual, and their screenshots retaken (`docs/manual-maintenance.md`).
 - What the app keeps in the browser still reads its old form, or starts fresh cleanly.

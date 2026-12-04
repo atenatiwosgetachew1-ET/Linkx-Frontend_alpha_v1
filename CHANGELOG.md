@@ -2,9 +2,9 @@
 
 What changed in each release of Linkx, in plain words. Newest first. Each release is tagged `v<version>` in git; how to release: `docs/release-procedure.md`.
 
-## Unreleased
+## v1.1.0 (2026-12-04)
 
-- Security: the sign-in token is kept in the page's memory only, never in browser storage; open tabs share it. After signing in with your own account, a reload with no other Linkx tab open asks you to sign in again (B-69 will keep it across reloads with a cookie the page cannot read).
+- Security: the sign-in token is kept in the page's memory only, never in browser storage; open tabs share it. A reload gets the sign-in back from the Service through a cookie the page cannot read (B-69), for up to 12 hours from signing in.
 - The repository is a fresh start: the app is at its root; the earlier app is kept only at the git tag `legacy-final`.
 
 ## v1.0.0 (2026-12-03)

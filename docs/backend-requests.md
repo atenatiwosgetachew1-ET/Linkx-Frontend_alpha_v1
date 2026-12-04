@@ -1018,6 +1018,9 @@ Written 2026-12-04 (`backend-prompt-b69-token-out-of-browser-storage-2026-12-04.
   - an Origin check and the `X-Linkx-Client` header against other sites;
   - sign-outs clearing the cookie, and the lock kept;
   - possibly 10 to 15 minute tokens.
-- **Open:** the Service's answer. The frontend sends nothing new until the cookie is live.
+- **Answered 2026-12-04** (`service-response-b69-2026-12-04.md`): built, **not live yet**. The cookie is set only for sign-ins that send `X-Linkx-Client: web` from an allowed origin. Logout still takes the bearer token and always clears the cookie. `409 refresh_raced` (two tabs within 10 s) is retried once. A session sign-out ends this browser's value; an account sign-out ends every browser's. `client_id` is recorded (`X-Linkx-Client-Id`), not enforced. Token life is set by `LINKX_AUTH_TOKEN_SECONDS` (default 3600; 900 recommended once our build is live).
+- **Path confirmed:** in production the browser reaches `https://172.27.23.21/auth/refresh` (nginx passes `/` to the Service with no prefix), so the default `Path=/auth` is right.
+- **Live 2026-12-04** (owner deployed the Service). Checked from the host: the cookie is set with `Secure; HttpOnly; Path=/auth; SameSite=None; Partitioned`, about 12 h; a cookie-only refresh answers 200 with `refresh_cookie: true`; another origin gets 403. Token life on the server is 1800 s. `.env.production` now has `VITE_REFRESH_COOKIE=true`; it reaches users with the next release.
+- **Frontend built 2026-12-04:** `VITE_REFRESH_COOKIE=true` turns it on. Sign-ins then ask for the cookie. A reload with no other tab gets the sign-in back from the cookie, a person's own included. Renewals use the cookie for every kind of sign-in: a refusal ends a person's sign-in, and the auto-login account signs in again. **Owner, in order:** deploy the Service; set `VITE_REFRESH_COOKIE=true` in `.env.production`; release; then set `LINKX_AUTH_TOKEN_SECONDS=900` on the API.
 
 Next free number: **B-70**.

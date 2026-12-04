@@ -143,7 +143,7 @@ function IncubationApp() {
 export default function App() {
   return (
     <ThemeProvider>
-      <AuthProvider apiUrl={appConfig.apiUrl} allowedSsoOrigins={appConfig.allowedSsoOrigins} autoLogin={appConfig.authDisabled}>
+      <AuthProvider apiUrl={appConfig.apiUrl} allowedSsoOrigins={appConfig.allowedSsoOrigins} autoLogin={appConfig.authDisabled} refreshCookie={appConfig.refreshCookie}>
         <NotificationProvider>
           <IncubationApp />
         </NotificationProvider>

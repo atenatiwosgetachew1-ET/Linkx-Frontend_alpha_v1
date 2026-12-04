@@ -27,6 +27,8 @@ Read `docs/working-guide.md` (the owner's rules and the way of working) and `CLA
 
 ## Where things are
 
+`Linkx_xGraph_SDK/` is a separate package: a read-only graph preview for the parent and sibling modules. The app does not use it. It is kept, and is to follow the Graph window's current way of drawing graphs (owner, 2026-12-04).
+
 | Folder | Holds |
 | --- | --- |
 | `src/app`, `src/auth`, `src/workspace` | The shell: sign-in, session, lock, windows, launcher, panels |

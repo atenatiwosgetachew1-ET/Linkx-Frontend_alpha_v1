@@ -123,7 +123,7 @@ Reloading the page or closing the browser tab is not the same as signing out. Yo
 
 Your Linkx tabs in one browser share one sign-in. A new tab takes it from the tabs already open, and signing out or signing in on one tab is followed by the others. Another browser has its own.
 
-For your security, Linkx keeps your sign-in in the page only, never saved in the browser. So if you signed in with your own account (not the default one) and reload while no other Linkx tab is open, the sign-in page appears: sign in again, or continue with the default account. Your session and workspace are kept.
+For your security, the page never saves your sign-in where its own scripts could read it. When you reload with no other Linkx tab open, Linkx gets your sign-in back from the Service, for up to 12 hours from when you signed in. After that, or in a browser that blocks this, a sign-in you made with your own account (not the default one) shows the sign-in page: sign in again, or continue with the default account. Your session and workspace are kept.
 
 ## Troubleshooting
 

@@ -84,7 +84,7 @@ describe('auth · signing in as another user while auto-login is on (round 4)', 
     await screen.findByText('nobody|auto|page');
     await act(async () => { await auth.login('su', 'secret-pass'); });
     await screen.findByText('su|password|no-page');
-    expect(sessionStorage.getItem('linkx_auth_method')).toBe('password');
+    expect(localStorage.getItem('linkx_auth_method')).toBe('password');
     // Its token lapses in a minute: no auto-login renewal is scheduled.
     act(() => window.dispatchEvent(new Event('focus')));
     await new Promise((resolve) => { setTimeout(resolve, 50); });
@@ -210,12 +210,13 @@ describe('auth · the token is kept in memory only (F-008, owner 2026-12-04)', (
   });
 
   it('clears a token an earlier build stored, and does not use it', async () => {
-    localStorage.setItem('linkx_auth_token', jwt('su', 3600));
-    localStorage.setItem('linkx_auth_method', 'password');
+    localStorage.setItem('linkx_auth_token', jwt('admin', 3600));
+    sessionStorage.setItem('linkx_auth_token', jwt('admin', 3600));
     render(<AuthProvider apiUrl="http://s" autoLogin><Probe /></AuthProvider>);
     await screen.findByText('admin|auto|no-page');
     expect(localStorage.getItem('linkx_auth_token')).toBeNull();
-    expect(localStorage.getItem('linkx_auth_method')).toBeNull();
+    expect(sessionStorage.getItem('linkx_auth_token')).toBeNull();
+    expect(calls('/auth/auto-login')).toBe(1);
   });
 
   it('a new tab takes the open tab’s sign-in instead of signing in on its own', async () => {
@@ -242,11 +243,77 @@ describe('auth · the token is kept in memory only (F-008, owner 2026-12-04)', (
   });
 
   it('a reload after a person’s own sign-in, with no other tab open, shows the sign-in page, not the default account', async () => {
-    sessionStorage.setItem('linkx_auth_method', 'password');
+    localStorage.setItem('linkx_auth_method', 'password');
     render(<AuthProvider apiUrl="http://s" autoLogin><Probe /></AuthProvider>);
     await screen.findByText('nobody|password|page');
     expect(calls('/auth/auto-login')).toBe(0);
     act(() => auth.continueWithDefault());
     await screen.findByText('admin|auto|no-page');
+  });
+});
+
+describe('auth · the refresh cookie (B-69, Service answer 2026-12-04)', () => {
+  const sent = (path) => globalThis.fetch.mock.calls.filter(([url]) => String(url).endsWith(path)).map(([, options = {}]) => options);
+  const withCookie = (refresh) => {
+    const base = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, options = {}) => (String(url).endsWith('/auth/refresh') ? refresh(options) : base(url, options)));
+  };
+  const refused = (status, code) => ({ ok: false, status, text: async () => JSON.stringify({ code }) });
+
+  it('switched off, nothing new is sent (the Service is not live yet)', async () => {
+    render(<AuthProvider apiUrl="http://s" autoLogin><Probe /></AuthProvider>);
+    await screen.findByText('admin|auto|no-page');
+    expect(calls('/auth/refresh')).toBe(0);
+    globalThis.fetch.mock.calls.forEach(([, options = {}]) => {
+      expect(options.headers?.['X-Linkx-Client']).toBeUndefined();
+      expect(options.credentials).toBeUndefined();
+    });
+  });
+
+  it('a reload with no other tab keeps a person’s own sign-in through the cookie', async () => {
+    localStorage.setItem('linkx_auth_method', 'password');
+    withCookie(() => answer({ token: jwt('su', 900), expires_in: 900, actor: { username: 'su' }, refresh_cookie: true }));
+    render(<AuthProvider apiUrl="http://s" autoLogin refreshCookie><Probe /></AuthProvider>);
+    await screen.findByText('su|password|no-page');
+    expect(calls('/auth/auto-login')).toBe(0);
+    const [request] = sent('/auth/refresh');
+    expect(request.credentials).toBe('include');
+    expect(request.headers['X-Linkx-Client']).toBe('web');
+    expect(request.headers.Authorization).toBeUndefined();
+  });
+
+  it('no cookie: the default account signs in by auto-login, asking for a cookie', async () => {
+    withCookie(() => refused(401, 'refresh_missing'));
+    render(<AuthProvider apiUrl="http://s" autoLogin refreshCookie><Probe /></AuthProvider>);
+    await screen.findByText('admin|auto|no-page');
+    const [autoLogin] = sent('/auth/auto-login');
+    expect(autoLogin.credentials).toBe('include');
+    expect(autoLogin.headers['X-Linkx-Client']).toBe('web');
+  });
+
+  it('two tabs refreshing together: retried once', async () => {
+    let first = true;
+    withCookie(() => {
+      if (first) { first = false; return refused(409, 'refresh_raced'); }
+      return answer({ token: jwt('admin', 900), actor: { username: 'admin' }, refresh_cookie: true });
+    });
+    render(<AuthProvider apiUrl="http://s" autoLogin refreshCookie><Probe /></AuthProvider>);
+    await screen.findByText('admin|auto|no-page');
+    expect(calls('/auth/refresh')).toBe(2);
+    expect(calls('/auth/auto-login')).toBe(0);
+  });
+
+  it('a person’s sign-in renewed from the cookie; its refusal ends it', async () => {
+    localStorage.setItem('linkx_auth_method', 'password');
+    let round = 0;
+    withCookie(() => {
+      round += 1;
+      return round === 1 ? answer({ token: jwt('su', 60), actor: { username: 'su' } }) : refused(401, 'reauth_required');
+    });
+    render(<AuthProvider apiUrl="http://s" autoLogin refreshCookie><Probe /></AuthProvider>);
+    await screen.findByText('su|password|no-page');
+    await screen.findByText(/nobody\|.*\|page/);
+    expect(calls('/auth/refresh')).toBe(2);
+    expect(calls('/auth/auto-login')).toBe(0);
   });
 });
