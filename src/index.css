@@ -1,4 +1,4 @@
-/* Manrope Font — Self-hosted (offline/intranet safe) */
+/* Manrope: self-hosted like the deployed app (offline/intranet safe). */
 @font-face {
   font-family: 'Manrope';
   font-style: normal;
@@ -44,6 +44,7 @@
 
 :root {
   font-synthesis: none;
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }

@@ -1,0 +1,61 @@
+# Releasing Linkx
+
+Updated 2026-12-03 (owner: versions, a release script with rollback, an automatic check, a `develop` branch). Linkx is served at `https://172.27.23.21/linkx/`.
+
+## The flow
+
+| Place | Address | What it is |
+|---|---|---|
+| Dev | `http://172.27.23.21:7153` (`npm run dev`) | Where work happens. Never shown to users. It talks to the same Service as live: real data and sessions |
+| Live | `https://172.27.23.21/linkx/` | What users get. Changed only by a release |
+
+1. **Work on `develop`** (or a branch from it). Commit with a one-line summary after the date.
+2. **The automatic check** (GitHub Actions, `.github/workflows/linkx-check.yml`) runs lint, every test, the theme check and a build on every push. A red mark means do not release.
+3. **Release:** merge `develop` into `main`, raise the version, tag it, push, run the script:
+
+```bash
+git checkout main && git merge develop
+npm version patch --no-git-tag-version   # or minor / major, see below
+# add the release to CHANGELOG.md
+git commit -am "v1.0.1: <what changed>"
+git tag v1.0.1
+git push && git push --tags
+scripts/release.sh deploy
+git checkout develop && git merge main && git push
+```
+
+4. **Check it** (part 4 below), from the parent app.
+5. **Going back:** `scripts/release.sh rollback` makes the previous release live again in a second. Run again, it goes forward again.
+
+`scripts/release.sh status` shows what is live and the releases kept.
+
+## Versions
+
+`MAJOR.MINOR.PATCH`, in `package.json`, tagged `vMAJOR.MINOR.PATCH`. A fix: PATCH (1.0.1). A new feature: MINOR (1.1.0). A large change, such as single sign-on: MAJOR (2.0.0). The version is shown in the workspace footer ("Linkx v1.0.0", the commit in its tooltip) and written to each release's `RELEASE` file.
+
+## What the script does
+
+- Refuses unless the repository is clean, HEAD carries the tag `v<version>` of `package.json`, and `.env.production` sets `VITE_BASE_PATH=/linkx/`.
+- Runs `npm run check`; any failure stops it.
+- Builds into `/var/www/linkx-frontend/linkx-releases/<tag>/` and switches the link `linkx` to it in one step. The web server needs no change.
+- Keeps the newest five releases, never removing the live or the previous one.
+- The first run turned the plain `linkx/` folder of 2026-12-03 into a release named `before-releases-…`.
+
+## Before releasing
+
+- Every Service route the release needs is live (its B-n entry in `docs/backend-requests.md`).
+- Visible changes are in the manual, and their screenshots retaken (`docs/manual-maintenance.md`).
+- What the app keeps in the browser still reads its old form, or starts fresh cleanly.
+
+## Part 4. Check after release
+
+1. Open Linkx from the parent app: the workspace appears without a sign-in page, and the footer shows the new version.
+2. Open a Graph window and a Reports list; download one list PDF.
+3. Lock and unlock.
+4. The browser console shows no error.
+
+
+## History
+
+- 2026-12-03: Linkx (then in the `incubation/` folder) replaced the old app at `/linkx/` (`cutover-plan-2026-12-03.md`); v1.0.0 was the first release through `scripts/release.sh`.
+- 2026-12-04: fresh start. The app moved to the repository root; the old app was removed from the files (git tag `legacy-final` keeps it; its last build and `.env` files are archived in `/home/uadmin/linkx-legacy-20261204/`). `deploy.sh` and `release_manager.sh` are gone.

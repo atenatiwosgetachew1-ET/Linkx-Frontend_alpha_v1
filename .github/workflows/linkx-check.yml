@@ -1,31 +1,21 @@
-# The automatic check for Linkx (incubation/): lint, every test, the theme
-# check and a production build, on every push and pull request that touches
-# it (quality audit F-025, owner 2026-12-03). A red mark means do not release.
+# The automatic check for Linkx: lint, every test, the theme check and a
+# production build, on every push and pull request (quality audit F-025,
+# owner 2026-12-03). A red mark means do not release.
 name: Linkx check
 
 on:
   push:
-    paths:
-      - "incubation/**"
-      - ".github/workflows/linkx-check.yml"
   pull_request:
-    paths:
-      - "incubation/**"
-      - ".github/workflows/linkx-check.yml"
 
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: incubation
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: incubation/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: incubation/package-lock.json
       - run: npm ci
       - run: npm run check

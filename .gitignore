@@ -1,6 +1,19 @@
+node_modules/
+dist/
+.vite/
+*.local
+manual/dist/
+manual/.pdf-images/
 
-# The served build of incubation/ (2026-12-03): made on the host, not kept in git
+# Local build settings: each machine keeps its own (copy .env.example)
+.env
+.env.*
+!.env.example
+
+# The served builds, made on this host, never kept in git
+# (docs/release-procedure.md): linkx is a link into linkx-releases/.
 /linkx
-/linkx-prev-*/
 /linkx-releases/
 /.linkx.next
+# The CDR copy, served at /linkxCDR2026/ and left as it is (owner, 2026-12-03).
+/linkxCDR2026/
