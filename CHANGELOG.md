@@ -2,7 +2,7 @@
 
 What changed in each release of Linkx, in plain words. Newest first. Each release is tagged `v<version>` in git; how to release: `docs/release-procedure.md`.
 
-## Unreleased
+## v1.1.1 (2026-12-04)
 
 - Releasing is one command: `scripts/release.sh <version>` (no visible change in the app).
 - Fix: with two tabs open, reloading one could sign both out (a personal sign-in). A new tab's first requests waited no longer for the open tab's sign-in, and their refusals were taken as the sign-in ending. Requests now wait for the sign-in, and a refusal of an older or missing token never ends the current one.
