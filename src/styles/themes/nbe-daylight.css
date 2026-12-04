@@ -776,3 +776,12 @@ html[data-theme="nbe-daylight"] {
   --login-secondary-hover-bg: #1a2837;
   --login-secondary-hover-text: #bababa;
 }
+
+/* Theme Studio overrides sealed into NBE Daylight (2026-12-04 export). */
+[data-theme="nbe-daylight"] {
+  --settings-card-bg: #ffffff;
+  --primary-action-text: #ffffff;
+  --session-chip-btn-hover-icon: #f9fafa;
+  /* The Analyze button keeps full strength on hover, under its sliding fill. */
+  --central-analyze-btn-hover-opacity: 1;
+}
