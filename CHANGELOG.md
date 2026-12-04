@@ -2,6 +2,10 @@
 
 What changed in each release of Linkx, in plain words. Newest first. Each release is tagged `v<version>` in git; how to release: `docs/release-procedure.md`.
 
+## v1.1.3 (2026-12-04)
+
+- Settings window ▸ Style customization sealing.
+
 ## v1.1.2 (2026-12-04)
 
 - Source window ▸ Storage reads **ClickHouse** tables beside HDFS files: choose **ClickHouse** in the page's header, connect, search tables (with an optional date), tick them and continue. The Service reads them with its own read-only account (B-70).
