@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Releasing Linkx on this host (owner, 2026-12-03).
 #
+#   scripts/release.sh 1.2.0      the whole release in one command (below)
 #   scripts/release.sh deploy     build the tagged commit and make it live
 #   scripts/release.sh rollback   make the previous release live again
 #   scripts/release.sh status     what is live, and the releases kept
@@ -102,8 +103,13 @@ cmd_deploy() {
   local name="$tag"
   [[ ! -e "$RELEASES/$name" ]] || fail "release $name already exists; a new release needs a new version"
 
-  say "Checking $tag (lint, tests, theme, build)…"
-  npm run check
+  if [[ "${LINKX_CHECKED:-}" == "$tag" ]]; then
+    say "Building $tag (checked already)…"
+    npm run build
+  else
+    say "Checking $tag (lint, tests, theme, build)…"
+    npm run check
+  fi
 
   adopt_plain_folder
   mkdir -p "$RELEASES"
@@ -117,6 +123,42 @@ cmd_deploy() {
   switch_to "$name"
   prune
   say "Done. Check https://172.27.23.21/linkx/ from the parent app (release-procedure.md part 4)."
+}
+
+# The whole release from develop, in one command (owner, 2026-12-04):
+# check -> version and changelog -> commit on develop -> main follows develop
+# -> tag -> push -> build and switch -> back on develop. Nothing is committed
+# or pushed unless the check passes first.
+cmd_release() {
+  local version="$1" tag="v$1" current today
+  cd "$APP_DIR"
+  [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "give the new version as 1.2.3"
+  [[ "$(git branch --show-current)" == "develop" ]] || fail "switch to develop first (bottom left in VS Code)"
+  [[ -z "$(git status --porcelain)" ]] || fail "there are uncommitted changes; commit and push them first"
+  current="$(node -p "require('./package.json').version")"
+  node -e "const [a,b]=['$current','$version'].map(v=>v.split('.').map(Number));process.exit(b[0]>a[0]||(b[0]===a[0]&&(b[1]>a[1]||(b[1]===a[1]&&b[2]>a[2])))?0:1)" \
+    || fail "the new version $version must be higher than the current $current"
+  git fetch -q origin
+  [[ -z "$(git tag -l "$tag")" && -z "$(git ls-remote --tags origin "refs/tags/$tag")" ]] || fail "$tag exists already"
+  [[ "$(git rev-list --count HEAD..origin/develop)" == "0" ]] || fail "GitHub has newer commits on develop; pull them first"
+  git merge-base --is-ancestor origin/main HEAD || fail "main has commits that develop lacks; ask before releasing"
+  grep -q '^## Unreleased' CHANGELOG.md || fail "CHANGELOG.md needs a '## Unreleased' section saying what changed"
+
+  say "Checking develop before anything is committed (lint, tests, theme, build)…"
+  npm run check
+
+  today="$(date +%F)"
+  npm version "$version" --no-git-tag-version >/dev/null
+  sed -i "0,/^## Unreleased/s//## $tag ($today)/" CHANGELOG.md
+  git commit -q -am "$tag: release"
+  git checkout -q main
+  git merge -q --ff-only develop
+  git tag -a "$tag" -m "Linkx $tag"
+  git push -q origin develop main "$tag"
+  say "Committed, tagged and pushed $tag."
+  LINKX_CHECKED="$tag" cmd_deploy
+  git checkout -q develop
+  say "Back on develop. Add a new '## Unreleased' section to CHANGELOG.md as you work."
 }
 
 cmd_rollback() {
@@ -138,8 +180,9 @@ cmd_status() {
 }
 
 case "${1:-}" in
+  [0-9]*) cmd_release "$1" ;;
   deploy) cmd_deploy ;;
   rollback) cmd_rollback ;;
   status) cmd_status ;;
-  *) say "Usage: scripts/release.sh deploy | rollback | status"; exit 2 ;;
+  *) say "Usage: scripts/release.sh <new version, e.g. 1.2.0> | rollback | status | deploy"; exit 2 ;;
 esac

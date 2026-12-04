@@ -287,6 +287,7 @@ describe('auth · the refresh cookie (B-69, Service answer 2026-12-04)', () => {
     render(<AuthProvider apiUrl="http://s" autoLogin refreshCookie><Probe /></AuthProvider>);
     await screen.findByText('admin|auto|no-page');
     const [autoLogin] = sent('/auth/auto-login');
+    expect(autoLogin.method).toBe('POST');
     expect(autoLogin.credentials).toBe('include');
     expect(autoLogin.headers['X-Linkx-Client']).toBe('web');
   });

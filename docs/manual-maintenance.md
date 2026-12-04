@@ -32,7 +32,7 @@ This file is for every session that works on the frontend (the repository root).
    `npm run manual:shots -- <name> <name>`
    Look at every image you take before keeping it.
 4. **A new screen or state needs a picture?** Add a shot to the right file in `scripts/manual-shots/` (shape: `{ file, url: '?demo=<role>', setup(page), clip?, floating?, tour? }`; docked by default, 1440×900).
-   If the demo cannot show it, **do not skip the content**: reference the image in the chapter anyway. A missing file shows as a named "Image to place" template in Help, the web manual and the PDF, and the build lists it. The owner places those by hand; never add them to a shot list (a retake would overwrite the owner's file).
+   If the demo cannot show it, **do not skip the content**: reference the image in the chapter anyway. A missing file shows as a named "Image to place" template in Help, the web manual and the PDF, and the build lists it. The owner places those by hand; never add them to a shot list (a retake would overwrite the owner's file). An image placed by hand at double density (a screenshot from a high-resolution screen) also needs its display size in `manual/images/sizes.json`, half its pixel size (a right-panel capture: 350 wide, like `workspace-right-overview.png`); without it, it shows at double size.
 5. **Rebuild and check:**
    `npm run manual:build` — must succeed; it prints the images still to place.
    `npx vitest run` and `npx eslint src scripts`.

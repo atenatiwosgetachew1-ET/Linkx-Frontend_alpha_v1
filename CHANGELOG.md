@@ -2,6 +2,12 @@
 
 What changed in each release of Linkx, in plain words. Newest first. Each release is tagged `v<version>` in git; how to release: `docs/release-procedure.md`.
 
+## Unreleased
+
+- Releasing is one command: `scripts/release.sh <version>` (no visible change in the app).
+- Fix: with two tabs open, reloading one could sign both out (a personal sign-in). A new tab's first requests waited no longer for the open tab's sign-in, and their refusals were taken as the sign-in ending. Requests now wait for the sign-in, and a refusal of an older or missing token never ends the current one.
+- Fix: the default account now gets the refresh cookie too (auto-login is sent as POST, so the browser includes its Origin).
+
 ## v1.1.0 (2026-12-04)
 
 - Security: the sign-in token is kept in the page's memory only, never in browser storage; open tabs share it. A reload gets the sign-in back from the Service through a cookie the page cannot read (B-69), for up to 12 hours from signing in.

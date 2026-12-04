@@ -157,4 +157,32 @@ describe('aligned to the Service’s answer (B-54)', () => {
     expect(onSignInEnded).toHaveBeenCalledTimes(1);
     expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Sign-in required' }));
   });
+
+  // Owner's check 2026-12-04: a new tab's first requests went out before the
+  // open tab's sign-in arrived; their "no token" answers signed every tab out.
+  it('a request made before the sign-in arrived waits for it, and goes with it', async () => {
+    const view = render(element(''));
+    const early = current.apiFetch('/early');
+    expect(sent.some(([url]) => url === '/early')).toBe(false);
+    view.rerender(element(jwt('a')));
+    await early;
+    const call = globalThis.fetch.mock.calls.find(([url]) => String(url).endsWith('/early'));
+    expect(call[1].headers.get('Authorization')).toBe(`Bearer ${jwt('a')}`);
+    expect(onSignInEnded).not.toHaveBeenCalled();
+  });
+
+  it('a refusal of a request sent with a token since renewed leaves the new one alone', async () => {
+    let release;
+    const base = globalThis.fetch;
+    globalThis.fetch = vi.fn((url, options) => (String(url).endsWith('/early')
+      ? new Promise((resolve) => { release = () => resolve(answer({ code: 'token_expired', message: 'unauthorized' }, 401)); })
+      : base(url, options)));
+    const view = render(element(jwt('a')));
+    await screen.findByText('ready:961376|');
+    const early = current.apiFetch('/early').catch(() => null);
+    view.rerender(element(jwt('b')));
+    release();
+    await early;
+    expect(onSignInEnded).not.toHaveBeenCalled();
+  });
 });

@@ -43,9 +43,17 @@
     1440,
     900
   ],
+  "co-analyst.png": [
+    350,
+    760
+  ],
   "configuration-activity.png": [
     1440,
     900
+  ],
+  "configuration-column-mapping.png": [
+    1536,
+    781
   ],
   "configuration-connections.png": [
     1440,
@@ -106,6 +114,10 @@
   "graph-pinned.png": [
     1440,
     900
+  ],
+  "graph-profile.png": [
+    1536,
+    781
   ],
   "graph-report-dialog.png": [
     1440,
@@ -170,6 +182,10 @@
   "quick-file.png": [
     1440,
     900
+  ],
+  "quick-finished.png": [
+    1536,
+    781
   ],
   "quick-folded-batch.png": [
     922,

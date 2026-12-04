@@ -51,6 +51,10 @@ const isPlainObjectBody = (body) => (
 export const createApiClient = ({
   baseUrl,
   getToken,
+  // Optional: resolves to the token once there is one (or '' after a while).
+  // A request made before the sign-in arrives waits for it instead of going
+  // out without one and being refused (owner's check 2026-12-04).
+  awaitToken,
   onUnauthorized,
   onForbidden,
   onLocked,
@@ -70,7 +74,8 @@ export const createApiClient = ({
     ...fetchOptions
   } = options;
   const headers = new Headers(fetchOptions.headers || {});
-  const token = typeof getToken === 'function' ? getToken() : null;
+  let token = typeof getToken === 'function' ? getToken() : null;
+  if (!token && typeof awaitToken === 'function') token = await awaitToken();
   const plainBody = isPlainObjectBody(fetchOptions.body);
 
   if (token && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`);
@@ -100,6 +105,9 @@ export const createApiClient = ({
     path: String(path || ''),
     method: String(fetchOptions.method || 'GET').toUpperCase(),
     status: response.status,
+    // The token this request carried ('' for none): an answer to an older
+    // token, or to none, says nothing about the sign-in held now.
+    sentToken: token || '',
   };
 
   // A refusal with a `code` (session_limit, not_assignee, task_expired…) is

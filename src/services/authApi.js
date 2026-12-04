@@ -121,7 +121,10 @@ export const refreshAuthToken = async (apiUrl, token) => {
 // Dev/unattended sign-in: the backend issues a token for its default actor
 // (same endpoint the main Linkx app uses when it has no stored token).
 export const fetchAutoLoginAuth = async (apiUrl, { cookie = false } = {}) => {
-  const data = await authRequest(apiUrl, '/auth/auto-login', { method: 'GET', ...(cookie ? cookieOptions(true) : {}) });
+  // With the cookie: POST, so the browser sends its Origin (it sends none on
+  // a same-origin GET, and the Service sets the cookie only for an allowed
+  // Origin; live check 2026-12-04). The Service takes both methods.
+  const data = await authRequest(apiUrl, '/auth/auto-login', cookie ? { method: 'POST', ...cookieOptions(true) } : { method: 'GET' });
   return parseAuthResponse(data);
 };
 

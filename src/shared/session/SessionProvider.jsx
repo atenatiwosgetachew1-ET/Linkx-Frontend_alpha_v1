@@ -28,6 +28,7 @@ const STR_REPORT_REGISTER_RECEIVER = 'str_report_register_receiver';
 // Lock / unlock / logout requests must not trigger the 401 sign-out or the
 // 423 lock handlers themselves (production passes the same flags).
 // 401 codes that say the token itself is no longer accepted.
+const TOKEN_WAIT_MS = 4000;
 const DEAD_TOKEN_CODES = new Set(['token_missing', 'token_invalid', 'token_expired', 'token_revoked', 'reauth_required']);
 
 // Why the Service did not go on with a session (`previous_session.ended_reason`).
@@ -87,6 +88,13 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
 
   const tokenRef = useRef(token);
   tokenRef.current = token;
+  // Requests made before the sign-in arrives (a new tab takes the open tabs'
+  // sign-in a moment after it renders) wait for it, up to a few seconds.
+  const tokenWaitersRef = useRef([]);
+  useEffect(() => {
+    if (!token) return;
+    tokenWaitersRef.current.splice(0).forEach((resolve) => resolve(token));
+  }, [token]);
   const handlersRef = useRef({ notify, onLogout, onLocked, onSignInEnded });
   handlersRef.current = { notify, onLogout, onLocked, onSignInEnded };
 
@@ -107,8 +115,14 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
   // this the sign-out raced a renewal and the default account came back.
   const leavingRef = useRef(false);
   useEffect(() => { leavingRef.current = false; }, [token]);
-  const reportEndedToken = useCallback((saidByService = false) => {
+  // `sentToken`: the token the refused request carried. A request sent before
+  // this sign-in arrived (none, while a new tab takes the open tabs' sign-in)
+  // or with a token since renewed is answered for that one: handled, quietly,
+  // and the sign-in held now goes on (owner's check 2026-12-04: a reload
+  // signed every tab out).
+  const reportEndedToken = useCallback((saidByService = false, sentToken = tokenRef.current) => {
     const current = tokenRef.current;
+    if (sentToken !== current) return true;
     if (!current || !(saidByService || isTokenEnded(current))) return false;
     if (leavingRef.current) return true;
     if (endedTokenRef.current !== current) {
@@ -122,9 +136,13 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
   const apiFetch = useMemo(() => createApiClient({
     baseUrl: apiUrl,
     getToken: () => tokenRef.current,
+    awaitToken: () => new Promise((resolve) => {
+      tokenWaitersRef.current.push(resolve);
+      setTimeout(() => resolve(tokenRef.current || ''), TOKEN_WAIT_MS);
+    }),
     onUnauthorized: (data, meta) => {
       // The Service's own word that the token is dead (B-54 E1).
-      if (reportEndedToken(DEAD_TOKEN_CODES.has(String(data?.code || '')))) return;
+      if (reportEndedToken(DEAD_TOKEN_CODES.has(String(data?.code || '')), meta?.sentToken ?? tokenRef.current)) return;
       if (LOGOUT_ON_UNAUTHORIZED_PATHS.has(meta.path)) {
         handlersRef.current.notify({ title: 'Session expired', message: 'Your session expired. Please sign in again.', source: 'Auth', level: 'warning' });
         handlersRef.current.onLogout?.();
@@ -132,9 +150,9 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
       }
       handlersRef.current.notify({ title: 'Sign-in required', message: 'Your sign-in could not be verified for this action.', level: 'warning' });
     },
-    onForbidden: (data) => {
+    onForbidden: (data, meta) => {
       // A dead token is answered "forbidden": not a missing permission.
-      if (reportEndedToken()) return;
+      if (reportEndedToken(false, meta?.sentToken ?? tokenRef.current)) return;
       handlersRef.current.notify({
         title: 'Not allowed',
         message: data?.message || 'Your account does not have permission for this action.',

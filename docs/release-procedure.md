@@ -11,18 +11,17 @@ Updated 2026-12-03 (owner: versions, a release script with rollback, an automati
 
 1. **Work on `develop`** (or a branch from it). Commit with a one-line summary after the date.
 2. **The automatic check** (GitHub Actions, `.github/workflows/linkx-check.yml`) runs lint, every test, the theme check and a build on every push. A red mark means do not release.
-3. **Release:** merge `develop` into `main`, raise the version, tag it, push, run the script:
+3. **Release, one command,** in the VS Code terminal (**Terminal ▸ New Terminal**, it opens in `/var/www/linkx-frontend` on the server):
 
 ```bash
-git checkout main && git merge develop
-npm version patch --no-git-tag-version   # or minor / major, see below
-# add the release to CHANGELOG.md
-git commit -am "v1.0.1: <what changed>"
-git tag v1.0.1
-git push && git push --tags
-scripts/release.sh deploy
-git checkout develop && git merge main && git push
+scripts/release.sh 1.2.0      # the new version: see "Versions" below
 ```
+
+   Before that: you are on `develop`, everything is committed and pushed, and `CHANGELOG.md` has a `## Unreleased` section saying what changed. The script then:
+   - checks everything (lint, tests, theme, build). If anything fails it stops, and nothing has been committed;
+   - sets the version, turns `## Unreleased` into `## v1.2.0 (date)`, and commits;
+   - moves `main` up to `develop`, tags `v1.2.0`, and pushes all three;
+   - builds, switches `/linkx/` to the new release, and puts you back on `develop`.
 
 4. **Check it** (part 4 below), from the parent app.
 5. **Going back:** `scripts/release.sh rollback` makes the previous release live again in a second. Run again, it goes forward again.
