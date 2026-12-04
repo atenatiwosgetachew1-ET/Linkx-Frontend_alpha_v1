@@ -84,7 +84,7 @@ export const WALKTHROUGH_STEPS = Object.freeze([
     id: 'layout',
     target: launcherButton('Switch to docked tabs', 'Switch to floating windows'),
     title: 'Floating or docked',
-    body: 'Windows float freely, or sit as tabs. Ctrl+` minimizes them all and brings them back; ` alone moves between them.',
+    body: 'Windows sit as tabs, or float freely; Settings ▸ Preferences keeps your choice. Ctrl+` minimizes them all and brings them back; ` alone moves between them.',
     help: ['windows', 'Docked tabs'],
   },
   {

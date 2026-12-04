@@ -64,3 +64,42 @@ describe('edits and the drawing limit', () => {
     expect(store.applyVisibility({ nodeIds: ['1', '2'], edgeIds: [] }, 'v', 30).nodeIds).toHaveLength(30);
   });
 });
+
+describe('view steps in the history (owner, 2026-12-04)', () => {
+  // A graph past the size undo copies: 5 000 nodes, no links.
+  const big = () => ({ nodes: Array.from({ length: 5000 }, (_, i) => ({ id: i + 1 })), edges: [] });
+  const drawn = (store) => store.applyVisibility({ nodeIds: ['1', '2', '3', '4'], edgeIds: [], searched: false }, 'v').nodeIds;
+
+  it('are kept at any graph size, one focus after another, and step back and forth', () => {
+    const store = createGraphStore();
+    store.replace(big());
+    expect(store.recordHistory({})).toBe(false);
+    store.setViewport({ zoom: 1, pan: { x: 0, y: 0 } });
+
+    expect(store.recordViewHistory({})).toBe(true);
+    store.restoreVisibility('v', ['1', '2', '3', '4'], ['1', '2']);
+    store.setMarkers('path', { nodes: ['1'], edges: [] });
+    store.setViewport({ zoom: 2, pan: { x: 5, y: 5 } });
+    store.recordViewHistory({});
+    store.restoreVisibility('v', ['1', '2', '3', '4'], ['3']);
+    store.setMarkers('path', { nodes: ['3'], edges: [] });
+    expect(drawn(store)).toEqual(['3']);
+    const dataVersion = store.getSnapshot().dataVersion;
+
+    const back = store.undo({});
+    expect(drawn(store)).toEqual(['1', '2']);
+    expect([...store.getMarkers().path.nodes]).toEqual(['1']);
+    expect(back.viewport).toMatchObject({ zoom: 2 });
+    expect(store.undo({}).viewport).toMatchObject({ zoom: 1 });
+    expect(drawn(store)).toEqual(['1', '2', '3', '4']);
+    expect(store.getSnapshot().history.canUndo).toBe(false);
+
+    store.redo({});
+    expect(drawn(store)).toEqual(['1', '2']);
+    store.redo({});
+    expect(drawn(store)).toEqual(['3']);
+    // Only the view moved: the graph was not copied or replaced.
+    expect(store.getSnapshot().dataVersion).toBe(dataVersion);
+    expect(store.graph().order).toBe(5000);
+  });
+});

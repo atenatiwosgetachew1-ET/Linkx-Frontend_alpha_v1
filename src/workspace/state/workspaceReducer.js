@@ -15,7 +15,9 @@ export const initialWorkspaceState = Object.freeze({
   // not the one next to it.
   focusOrder: [],
   contextTab: WORKSPACE_CONTEXT_TABS.OVERVIEW,
-  orientation: WORKSPACE_ORIENTATIONS.FLOATING,
+  // Docked tabs by default (owner, 2026-12-04); each user's own choice is
+  // applied once signed in (lib/windowLayout.js).
+  orientation: WORKSPACE_ORIENTATIONS.DOCKED,
   nextWindowIndex: 1,
   nextSourceWindowId: 1,
 });

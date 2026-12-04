@@ -202,6 +202,8 @@
   --source-table-row-bg: transparent;
   --source-table-row-selected-text: var(--source-table-cell-text);
   --source-table-name-text: var(--source-table-cell-text);
+  /* The icon before a ClickHouse table's name (2026-12-04). */
+  --source-table-icon-color: var(--source-table-name-text);
   --source-table-date-cell-text: var(--source-table-cell-text);
   --source-table-size-text: var(--source-table-cell-text);
   --source-table-check-border: var(--config-table-index-text);

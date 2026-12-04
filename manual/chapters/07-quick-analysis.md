@@ -34,7 +34,7 @@ Choose one input:
 - **Real-time Source:** then **Kafka broker** (the configured topic) or **REST API** (the configured endpoint), for the next 15 minutes, analysed as the data arrives.
 - **Batch Source (1hr):** then **Kafka Broker** (the last hour of the configured topic) or **Hadoop Cluster** (the configured storage: files written in the last hour, their rows kept to that hour).
 
-A card that is greyed out cannot be used for a quick analysis; its note says why and what to use instead. **REST API** is always greyed out under **Batch Source (1hr)**, because its data cannot be limited to the last hour. **Hadoop Cluster** is greyed out while the Service does not offer it for quick runs.
+A card that is greyed out cannot be used for a quick analysis; its note says why and what to use instead. **Hadoop Cluster** is greyed out while your session searches ClickHouse, because a quick analysis reads HDFS storage only. **REST API** is always greyed out under **Batch Source (1hr)**, because its data cannot be limited to the last hour. **Hadoop Cluster** is greyed out while the Service does not offer it for quick runs.
 
 The two other buttons on the same row are shortcuts: **Tasks** opens the Tasks window (its number counts the runs going), and **Reports** opens the Reports window.
 
@@ -84,15 +84,15 @@ To run one:
 2. Check the **Session configuration** card, and the line under **Analyze**: it states the limits of the input you chose.
 3. Press **Analyze**.
 
-While it gets ready, the button reads **Getting ready…** and the status line shows each step: *Opening a session…*, *Uploading the file…* or *Connecting to the source…*, *Connecting to the graph tool…*, *Reading the file…* (or the last hour), then *Starting the analysis…*. **Cancel** stops it before it is sent.
+While it gets ready, the **Analyze** button is hidden and the status line shows each step: *Opening a session…*, *Uploading the file…* or *Connecting to the source…*, *Connecting to the graph tool…*, *Reading the file…* (or the last hour), then *Starting the analysis…*. **Cancel** stops it before it is sent.
 
 ![A running quick analysis](images/quick-running.png "The state, the input and rows read, with View task and Stop")
 
-Once it is running, the button reads **Analyzing…** and the inputs are locked; Tasks and Reports stay open to you. The run goes on in the background, so you can open and close windows meanwhile.
+Once it is running, the **Analyze** button stays hidden until the run ends, and the inputs are locked; Tasks and Reports stay open to you. The run goes on in the background, so you can open and close windows meanwhile. While it goes, a thin line passes along the top of the status line and a soft sheen drifts across its background, in your theme's colours; both stop when the run ends.
 
 | Status line | What it means |
 | --- | --- |
-| **Queued**, **Running** | The run's state, with the input and the rows read so far. |
+| **Queued**, **Running** | The run's state, with the input and the rows read so far. While it is **Running**, its mark beats and the word is red, as a live stream in the Source window; **Queued** keeps a still mark. |
 | **Flags so far:** … / **No flags so far** | What the rules have flagged up to now. |
 | A verdict, such as **Suspicious: FUND_FLOW (7)** | The run has ended. Its detail line says why it ended, if it did not simply finish. |
 | A message in the error colour | The run could not start. The message says why. |

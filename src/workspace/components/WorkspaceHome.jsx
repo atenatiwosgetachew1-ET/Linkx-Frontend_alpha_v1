@@ -6,10 +6,10 @@ import { useCan } from '../../auth/useCan.js';
 import { SOURCE_PERMISSIONS } from '../../auth/permissions.js';
 import { resolveSourceDefaults } from '../../features/source/lib/sourceConfig.js';
 import { quickReview } from '../lib/quickReview.js';
-import { QUICK_INPUTS, QUICK_LIMITS, cancelQuickPreparation, clearQuickRun, getQuickRun, isQuickRunGoing, quickBlocker, quickFileProblem, quickInputOffered, startQuickRun, subscribeQuickRun } from '../../features/quick/lib/quickRun.js';
+import { QUICK_INPUTS, QUICK_LIMITS, cancelQuickPreparation, clearQuickRun, getQuickRun, isQuickRunGoing, quickBlocker, quickFileProblem, quickInputOffered, quickStorageIsClickHouse, startQuickRun, subscribeQuickRun } from '../../features/quick/lib/quickRun.js';
 import { taskFlagVerdict } from '../../features/tasks/lib/taskFlags.js';
 import { endedText, taskStatusLabel } from '../../features/tasks/lib/taskFormat.js';
-import { canTerminateTask, getTasksSnapshot, isTaskActive, subscribeTasks, terminateTask } from '../../features/tasks/lib/taskRegistry.js';
+import { canTerminateTask, getTasksSnapshot, isTaskActive, subscribeTasks, TASK_STATUSES, terminateTask } from '../../features/tasks/lib/taskRegistry.js';
 import { formatRowProgress, rowProgress } from '../../features/source/lib/rowProgress.js';
 import { getStreamLogLines, getStreamRowTally, subscribeStreamLog } from '../../features/source/lib/streamLogs.js';
 import { uploadAcceptValue } from '../../features/source/lib/sourceModel.js';
@@ -378,7 +378,10 @@ function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenT
   const quickStop = quickGoing ? 'A quick analysis is going.'
     : !signedIn ? 'Sign in to run an analysis.'
       : missing.length ? `Your account needs ${missing.join(', ')} for this.`
-        : sessionsFull || quickBlocker({ input: quickInput, file: uploadedFiles[0]?.file, defaults: sourceDefaults });
+        : sessionsFull
+          // Chosen before the session moved to ClickHouse (Service 2026-12-04).
+          || (quickInput === 'batch_storage' && quickStorageIsClickHouse(configuration) ? 'A quick analysis reads HDFS storage only, and this session searches ClickHouse. Use a Source window.' : '')
+          || quickBlocker({ input: quickInput, file: uploadedFiles[0]?.file, defaults: sourceDefaults });
   const quickLines = useQuickLog(quickTask);
   const quickVerdict = quickTask ? taskFlagVerdict(quickTask, quickLines) : null;
   const quickActive = isTaskActive(quickTask);
@@ -645,6 +648,17 @@ function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenT
                     <p>The configured storage: files written in the last hour, kept to that hour.</p>
                   </div>
                 </button>
+              ) : quickStorageIsClickHouse(configuration) ? (
+                // The session searches ClickHouse: quick runs read HDFS only (Service 2026-12-04).
+                <button type="button" className="workspace_home_realtime_card is-disabled" disabled title="A quick analysis reads HDFS storage only, and this session searches ClickHouse. Use a Source window.">
+                  <div className="workspace_home_realtime_icon">
+                    <HadoopIcon />
+                  </div>
+                  <div className="workspace_home_realtime_info">
+                    <strong>Hadoop Cluster</strong>
+                    <p>This session searches ClickHouse: use a Source window.</p>
+                  </div>
+                </button>
               ) : (
                 <button type="button" className="workspace_home_realtime_card is-disabled" disabled title="Not for quick runs yet: the Service cannot keep storage files to the last hour (requested, B-59). Use a Source window.">
                   <div className="workspace_home_realtime_icon">
@@ -701,15 +715,19 @@ function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenT
             </div>
 
             <div className="workspace_home_analyze_bar">
-              <button
-                type="button"
-                className={'workspace_home_analyze_btn' + (quickStop ? ' is-disabled' : '') + (quickGoing ? ' is-analyzing' : '')}
-                disabled={Boolean(quickStop)}
-                title={quickStop || undefined}
-                onClick={analyze}
-              >
-                <ShockIcon /> {quick.phase === 'preparing' ? 'Getting ready…' : quickGoing ? 'Analyzing…' : analyzeButtonLabelText}
-              </button>
+              {/* Hidden while a run gets ready or goes (owner, 2026-12-04): the
+                  status line below says so, with Cancel or Stop. */}
+              {quickGoing ? null : (
+                <button
+                  type="button"
+                  className={'workspace_home_analyze_btn' + (quickStop ? ' is-disabled' : '')}
+                  disabled={Boolean(quickStop)}
+                  title={quickStop || undefined}
+                  onClick={analyze}
+                >
+                  <ShockIcon /> {analyzeButtonLabelText}
+                </button>
+              )}
               {/* The run's state as a status line (2026-11-30): a mark in its
                   tone, what it is doing, then the details and its actions. */}
               {(() => {
@@ -718,7 +736,7 @@ function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenT
                   : quickTask ? ({ suspicious: 'warning', clean: 'ok' }[quickVerdict?.state] || 'neutral')
                     : failed ? 'error' : 'note';
                 return (
-                  <div className={`workspace_home_quick_status is-${tone}${quickTask || quick.phase === 'preparing' ? ' is-inline' : ''}`} role="status">
+                  <div className={`workspace_home_quick_status is-${tone}${quickTask || quick.phase === 'preparing' ? ' is-inline' : ''}${quickActive && quickTask.status === TASK_STATUSES.RUNNING ? ' is-running' : ''}`} role="status">
                     {quick.phase === 'preparing' ? (
                       <>
                         <div className="workspace_home_quick_status_head">

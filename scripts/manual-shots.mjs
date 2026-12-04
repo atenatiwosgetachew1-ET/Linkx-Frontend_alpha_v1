@@ -6,7 +6,7 @@
 //   npm run manual:shots        every shot
 //   npm run manual:shots -- welcome-workspace   only the shots named
 // Each shot is saved as manual/images/<file>.png, the name a chapter uses.
-// Shots are taken with docked windows, except those marked `floating`.
+// Shots are taken with docked windows (the app's default), except those marked `floating`.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,7 @@ const VIEWPORT = { width: 1440, height: 900 };
 
 import { readdirSync } from 'node:fs';
 
-import { existingUsers, frontWindow, launch, openEvidenceGraph, settingsTab, settle, sourceTo } from './manual-shots/helpers.mjs';
+import { existingUsers, frontWindow, homeAtTop, launch, openEvidenceGraph, settingsTab, settle, sourceTo } from './manual-shots/helpers.mjs';
 
 // The shot list. url: the demo's address part (role, sign-in); setup(page):
 // what to click before the picture; clip: a part of the screen ({ selector }).
@@ -113,6 +113,7 @@ const SHOTS = [
       await panel.getByText('Batch Source (1hr)').click();
       await panel.getByRole('button', { name: /Kafka Broker/ }).click();
       await page.mouse.move(1300, 880);
+      await homeAtTop(page);
       await settle(page, 1000);
     },
   },
@@ -126,7 +127,8 @@ const SHOTS = [
       await panel.getByRole('button', { name: /Kafka Broker/ }).click();
       await panel.getByRole('button', { name: /Analyze/ }).click();
       await page.mouse.move(1300, 880);
-      await settle(page, 3500);
+      await settle(page, 2900);
+      await homeAtTop(page);
     },
   },
   {
@@ -337,11 +339,13 @@ for (const shot of chosen) {
   try {
     await page.goto(new URL(shot.url, BASE).toString(), { waitUntil: 'networkidle', timeout: 60000 });
     // Docked, so each window has the room its screen is made for (owner,
-    // 2026-12-01); the Windows chapter's floating shots stay floating.
-    if (!shot.floating && !shot.url.includes('signin')) {
-      const dock = page.getByRole('navigation', { name: 'Workspace launcher' }).getByRole('button', { name: 'Switch to docked tabs', exact: true });
-      if (await dock.count()) {
-        await dock.first().click();
+    // 2026-12-01); the Windows chapter's floating shots are made floating
+    // (docked is the app's default since 2026-12-04).
+    if (!shot.url.includes('signin')) {
+      const name = shot.floating ? 'Switch to floating windows' : 'Switch to docked tabs';
+      const toggle = page.getByRole('navigation', { name: 'Workspace launcher' }).getByRole('button', { name, exact: true });
+      if (await toggle.count()) {
+        await toggle.first().click();
         await page.mouse.move(1300, 880);
       }
     }

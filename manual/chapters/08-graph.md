@@ -60,7 +60,7 @@ To stop following the session, choose **Unlink** in the toolbar.
 | **Kept at N** | Your changes were made on a smaller view; the view stays at that size. Change the range in **Settings** to start again. |
 | **Large view: may be slow** | More nodes are drawn than the warning level. |
 | **Incomplete** | The Service finished with part of the graph missing. Load it again before relying on it. |
-| **Run going: reload** / **Run finished: reload** | The graph was loaded while its run was still going. Click to load it again. |
+| A red dot before the counts | The graph was loaded while its run was still going. While the run goes, the dot sends out ripples, a streak runs along the toolbar's lower edge, and the note *Run going: new data is arriving* appears by itself every few seconds. Once the run has finished, the dot holds still and its note says *Run finished*. Click the dot to load the latest graph; the dot then goes away. |
 | **N links without ends** | Links whose entities were not in the data. They are not drawn or counted. |
 | **View only** | Your account can look but not change. |
 | Run settings flag | Whether the run behind the graph used the domain's settings or the analyst's own (for example **Settings not recorded**). |
@@ -102,7 +102,7 @@ Hover any button to see its tooltip. The buttons, left to right:
 
 | Button | Tooltip | What it does |
 | --- | --- | --- |
-| Undo | **Undo** | Steps back through your changes. |
+| Undo | **Undo** ([[Ctrl+Z]]; **Redo** [[Ctrl+Shift+Z]]) | Steps back through your changes, including changes to what is drawn (**Bring to Front**, a card's **Show only these**). Each step also brings back where you were zoomed and panned. |
 | Redo | **Redo** | Steps forward again. |
 | Reset graph | **Reset graph: its view back to the defaults** | Puts settings, formatting, filters, search, node styles and what is shown back to the defaults. Entities and links stay. You can undo it. |
 | Save to evidence | **Save to evidence** | Service evidence only: saves your changes as the evidence's next version. A dot marks unsaved changes. A search is not a change. |
@@ -204,7 +204,7 @@ Right-click a node, a selection, a link or the background to see what you can do
 | --- | --- |
 | (top) | **Expand Neighborhood**, **Collapse Neighborhood** |
 | **Select** | **Select Linked**, **Select Same Type**, **Hide Node** |
-| **Edit** | **Copy**, **Delete Node**, **Ungroup** (a group), **Unlink Node** (a linked node), **Bring to Front** |
+| **Edit** | **Copy**, **Delete Node**, **Ungroup** (a group), **Unlink Node** (a linked node), **Bring to Front** (only the node and its neighbours stay drawn; use it on one node after another, and **Undo** to step back through them) |
 | **Evidence** | **Pin Evidence**, **Unpin Evidence** |
 | **Analyze** | **Link Traversal (5 degrees)**, **Cut Points** |
 
@@ -327,6 +327,7 @@ Closing such a window with unsaved changes asks **Close without saving?** first.
 | Hierarchical layout, physics | fewer than 300 drawn nodes |
 | Actor profile cards open at once | 4 |
 | Automatic alert scan | up to 5,000 drawn nodes and 25,000 drawn links |
+| Undo steps | the last 50. Edits to the graph can be undone up to 4,500 entities and links in all; **Bring to Front** and a card's **Show only these** at any size |
 | Search text | 200 characters |
 | Evidence version (by default) | 20,000 entities, 50,000 links, 16 MB |
 

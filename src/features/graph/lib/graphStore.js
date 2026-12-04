@@ -912,9 +912,35 @@ export const createGraphStore = () => {
     path: copyMarker(markers.path),
     traversal: copyMarker(markers.traversal),
     selection: [...selection],
+    // Where the camera stood (owner, 2026-12-04: undo brings back the view
+    // as it was drawn, zoom and pan too).
+    viewport: viewport ? cloneDeep(viewport) : null,
     context: cloneDeep(context ?? null),
   });
+  // A view step (owner, 2026-12-04: Bring to Front, a card's "Show only
+  // these"): only what is drawn, the highlights, the selection and the
+  // camera; the graph itself is not copied, so it is kept at any size.
+  const takeViewSnapshot = (context) => ({
+    viewOnly: true,
+    visibility: { viewKey: visibility.viewKey, added: [...visibility.added], removed: [...visibility.removed], cap: visibility.cap },
+    path: copyMarker(markers.path),
+    traversal: copyMarker(markers.traversal),
+    selection: [...selection],
+    viewport: viewport ? cloneDeep(viewport) : null,
+    context: cloneDeep(context ?? null),
+  });
+  const restoreView = (taken) => {
+    visibility = { viewKey: taken.visibility.viewKey, added: [...taken.visibility.added], removed: new Set(taken.visibility.removed), cap: taken.visibility.cap ?? drawingCap };
+    const marker = (saved) => ({ nodes: new Set(saved.nodes), edges: new Set(saved.edges), ...(saved.viewKey !== undefined ? { viewKey: saved.viewKey } : {}) });
+    markers.path = marker(taken.path);
+    markers.traversal = marker(taken.traversal);
+    selection = [...taken.selection].filter((id) => graph.hasNode(id) || graph.hasEdge(id));
+  };
   const restoreSnapshot = (taken) => {
+    if (taken.viewOnly) {
+      restoreView(taken);
+      return;
+    }
     clearTimeout(flashTimer);
     flashTimer = null;
     graph.clear();
@@ -941,14 +967,23 @@ export const createGraphStore = () => {
     emit({ dataChanged: false });
     return true;
   };
+  // Before a view step: kept whatever the graph's size.
+  const recordViewHistory = (context) => {
+    pushLimited(history.undo, takeViewSnapshot(context));
+    history.redo = [];
+    emit({ dataChanged: false });
+    return true;
+  };
   // -> { context, selection } of the restored state, or null if none
   const stepHistory = (from, to, context) => {
     if (!history[from].length) return null;
     const target = history[from].pop();
-    if (historyAllowed()) pushLimited(history[to], takeSnapshot(context));
+    // The way back is of the same kind as the step.
+    if (target.viewOnly) pushLimited(history[to], takeViewSnapshot(context));
+    else if (historyAllowed()) pushLimited(history[to], takeSnapshot(context));
     restoreSnapshot(target);
-    emit();
-    return { context: target.context, selection: target.selection };
+    emit(target.viewOnly ? { dataChanged: false } : undefined);
+    return { context: target.context, selection: target.selection, viewport: target.viewport ?? null };
   };
 
   /* ── Node style patches (production MODIFIED_NODES / persistNodeChange) ─ */
@@ -1041,6 +1076,7 @@ export const createGraphStore = () => {
     getUi: (key, fallback) => (ui.has(key) ? ui.get(key) : fallback),
     setUi: (key, value) => { ui.set(key, value); },
     recordHistory,
+    recordViewHistory,
     undo: (context) => stepHistory('undo', 'redo', context),
     redo: (context) => stepHistory('redo', 'undo', context),
     historyAllowed,

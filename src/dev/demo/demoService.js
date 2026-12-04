@@ -296,10 +296,20 @@ const route = async (path, method, init) => {
     const number = body?.window_id || 1;
     return ok({ source_id: `${number}_${DEMO_MAIN_SESSION}`, window_id: number, session_id: DEMO_MAIN_SESSION, attached: Boolean(body?.attach), chosen_by_service: !body?.window_id, run: 'none' });
   }
+  if (pathname === '/disconnect_source' && body?.addressType === 'clickhouse') return json({ success: true, code: 'disconnected', message: 'Disconnected.' });
   if (['/close_source_window', '/disconnect_source', '/disconnect_tool', '/graph_link'].includes(pathname)) return ok({});
   if (pathname === '/upload_batch_files') return ok({ uploaded: true });
   if (pathname === '/live_batch_files') {
     const columns = ['ACCOUNTNO', 'ACCOWNERNAME', 'BENACCOUNTNO', 'BENFULLNAME', 'AMOUNT', 'TRANSACTIONDATE', 'TRANSACTIONID', 'BRANCH'];
+    // ClickHouse tables (Service 2026-12-04): one invented table without a
+    // date column fails the whole dataframe, as the Service does.
+    const clickHouseItems = body?.id === 'create_DF' && Array.isArray(body?.value) ? body.value.filter((item) => item?.type === 'clickhouse') : [];
+    const undated = clickHouseItems.find((item) => item.name === 'demodb.branch_directory');
+    if (undated && (body.start_date || body.end_date)) {
+      return json({ message: 'Selected dataframe sources failed. No partial dataframe was saved.', code: 'sources_failed', results: {
+        failed_sources: [{ type: 'clickhouse', name: undated.name, path: undated.path, message: 'ClickHouse table failed', error: `${undated.name} has no TRANSACTIONDATE column, so it cannot be kept to the dates.` }],
+      } });
+    }
     if (body?.id === 'create_DF') {
       return ok({
         columns, total_columns: columns.length, total_rows: 18400,
@@ -317,6 +327,22 @@ const route = async (path, method, init) => {
         .map((column, index) => ({ name: `transactions_bank_${column.toLowerCase()}`, column, size: 420 - index * 130, keyword, type: 'hive' }));
       return json({ message: 'success', results, has_more: false });
     }
+    if (body?.id === 'search' && body?.value?.storage_kind === 'clickhouse') {
+      const keyword = String(body.value.keyword || '').toLowerCase();
+      const day = body.value.date || body.value.start_date || '';
+      const tables = [
+        { name: 'demodb.individual_transactions', size: 20480, rows: 1200, engine: 'MergeTree' },
+        { name: 'demodb.corporate_transfers', size: 8840.5, rows: 640, engine: 'MergeTree' },
+        { name: 'demodb.wire_batches', size: 3120, rows: 215, engine: 'ReplacingMergeTree' },
+        { name: 'demodb.transfers_all', size: 0, rows: null, engine: 'Distributed', date: null },
+        { name: 'demodb.branch_directory', size: 96, rows: 48, engine: 'MergeTree' },
+      ].filter((table) => !keyword || table.name.includes(keyword))
+        .map((table) => {
+          const [database, name] = table.name.split('.');
+          return { date: '2026-12-03', strict: '', ...table, ...(day && table.rows ? { rows: Math.round(table.rows / 3) } : {}), path: `clickhouse://demo-clickhouse:8123/${database}/${name}`, type: 'clickhouse', storage: 'clickhouse' };
+        });
+      return json({ message: tables.length ? 'success' : 'No tables matched the search filters.', results: tables, has_more: false, offset: 0, limit: 50, errors: [] });
+    }
     if (body?.id === 'search') {
       const files = ['transactions_2026-11-28.csv', 'transactions_2026-11-29.csv', 'transactions_2026-11-30.csv', 'branch_transfers_2026-11.parquet', 'wire_batch_0412.json']
         .map((name, index) => ({ name, size: `${(2.4 + index * 1.7).toFixed(1)} MB`, date: `2026-11-${28 + Math.min(index, 2)}`, path: `/demo/landing/${name}`, type: name.split('.').pop() }));
@@ -325,6 +351,14 @@ const route = async (path, method, init) => {
     if (body?.id === 'preview_DF_filter') return ok({ rows: 6120, total_rows: 18400 });
     if (body?.id === 'stream') return ok({ task_id: 'demo-task-new', log_file: 'demo_stream.log' });
     if (body?.id === 'end_session') return ok({ ended: true });
+  }
+  if (pathname === '/connect_to_source' && body?.addressType === 'clickhouse') {
+    const address = String(body.address || '').trim();
+    if (!address) return json({ success: false, code: 'address_required', message: 'address_required' }, 400);
+    if (/^(localhost|127\.|169\.254\.)/i.test(address)) return json({ success: false, code: 'unsafe_host_address', message: 'unsafe_host_address' }, 400);
+    // An address with "refused" in it shows the answer the clients' server gives today.
+    if (/refused/i.test(address)) return json({ success: false, code: 'connection_failed', status: 'Warning', message: 'ClickHouse connection failed.' });
+    return json({ success: true, code: 'connected', message: 'Connection established!' });
   }
   if (pathname === '/connect_to_source') return json({ message: 'Connection established!' });
   if (pathname === '/connect_to_tool') return json({ message: 'Connected!' });

@@ -61,7 +61,7 @@ export function GraphOverlayDock({ children }) {
 }
 
 export default function GraphOverlayPanel({
-  label, icon, title, summary, collapsed = false, onToggleCollapsed, onClose, position = null, onMoved, front = false, onActivate, className = '', bubble = null, mark = null, size = null, onResized, escapeFolds = false, tip = null, corner = 'bottom-right', empty = false, onRefresh, refreshing = false, children,
+  label, icon, title, summary, collapsed = false, onToggleCollapsed, onClose, position = null, onMoved, front = false, onActivate, className = '', bubble = null, mark = null, size = null, onResized, escapeFolds = false, tip = null, corner = 'bottom-right', empty = false, onRefresh, refreshing = false, showOnly = null, children,
 }) {
   const resizing = useRef(null);
   const onResizedRef = useRef(onResized);
@@ -322,6 +322,24 @@ export default function GraphOverlayPanel({
           <span role="status">{summary}</span>
         </div>
         <div className="graph_overlay_header_actions">
+          {showOnly ? (
+            // Show only this card's entities on the graph (owner, 2026-12-04);
+            // pressed again, the whole view comes back.
+            <button
+              type="button"
+              className={`graph_overlay_only linkx_tooltip_anchor${showOnly.active ? ' is-active' : ''}`}
+              aria-label={showOnly.active ? 'Show the whole view again' : `Show only these (${showOnly.count})`}
+              aria-pressed={showOnly.active}
+              data-tooltip-placement="bottom"
+              data-tooltip={showOnly.active
+                ? 'Showing only these. Click to bring the whole view back (Undo does too).'
+                : `Show only ${showOnly.count === 1 ? 'this 1 entity and its' : `these ${showOnly.count} entities and their`} neighbours on the graph. Click again, or Undo, to bring the view back.`}
+              disabled={showOnly.disabled}
+              onClick={showOnly.onToggle}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16l-6.2 7.4V18l-3.6 1.8v-7.4Z" /></svg>
+            </button>
+          ) : null}
           {bubble ? (
             <button type="button" className="graph_overlay_close" aria-label={`Collapse ${title}`} aria-expanded="true" title="Collapse" onClick={fold}>×</button>
           ) : (

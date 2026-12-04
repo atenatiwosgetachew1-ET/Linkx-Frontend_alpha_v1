@@ -3,12 +3,16 @@ import React from 'react';
 import { storageFileKey } from '../../../../services/sourceApi.js';
 import { sanitizeConnectionValue, sanitizeText } from '../../../../utils/inputSecurity.js';
 import {
+  DATAFRAME_STATUSES,
   displaySourceMessage,
   formatDomainOption,
   formatStorageSize,
   isSourceBusy,
+  isStreamActive,
   SOURCE_STATUSES,
   STALE_DATAFRAME_PATCH,
+  STORAGE_KINDS,
+  usesClickHouse,
 } from '../../lib/sourceModel.js';
 import { Field, SourceModeIcon, StatusPill, ToolbarToggle } from '../sourceUi.jsx';
 import SearchResultBrowser from '../SearchResultBrowser.jsx';
@@ -19,10 +23,19 @@ import { SOURCE_FLOW } from '../../lib/sourceFrame.js';
 // The restyled search row and table, or the list it replaced.
 const ResultList = SOURCE_FLOW ? SearchResultTable : SearchResultBrowser;
 
-// Batch > Storage (HDFS). Mirrors production's batch input "Search" page with
-// the Files radio on: connect the storage, raw-search files by keyword/date
-// (paged, 50 at a time), pick files, then Continue runs create_DF kind 'hdfs'.
-export function StorageStep({ state, defaults, windowId, validationMessage, toolPanel, onPatchModeState, onSourceAction, onSearch, onSwitchDomain }) {
+// A ClickHouse count or date the Service could not give (views,
+// Distributed tables answer null): "—".
+const tableRows = (value) => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? '—' : Number(value).toLocaleString());
+
+// Batch > Storage (HDFS or ClickHouse). Mirrors production's batch input
+// "Search" page with the Files radio on: connect the storage, raw-search
+// files by keyword/date (paged, 50 at a time), pick files, then Continue runs
+// create_DF kind 'hdfs'. ClickHouse (Service 2026-12-04) works the same way
+// with tables for files.
+export function StorageStep({ state, defaults, windowId, validationMessage, toolPanel, onPatchModeState, onSourceAction, onSearch, onStorageKindChange, onSwitchDomain }) {
+  const clickHouse = usesClickHouse(state);
+  const clickHouseDefaults = defaults.clickhouse || {};
+  const suggestionsId = `source-clickhouse-addresses-${windowId}`;
   const domains = defaults.domains || [];
   const selectedFiles = state.selectedStorageFiles || [];
   const selectedKeys = new Set(selectedFiles.map(storageFileKey));
@@ -40,15 +53,20 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
   const storageBusy = isSourceBusy(state);
   const searching = searchStatus === 'loading';
   const loadingMore = searchStatus === 'loading_more';
-  const canSearch = storageConnected && !searching && !loadingMore && Boolean(String(state.storageSearchQuery || '').trim());
+  // ClickHouse lists every table for an empty keyword.
+  const canSearch = storageConnected && !searching && !loadingMore && (clickHouse || Boolean(String(state.storageSearchQuery || '').trim()));
+  // The storage is chosen only while nothing of this window is going.
+  const domainDiscarded = !clickHouse && storageUsesDefault;
+  const kindLocked = storageBusy || searching || loadingMore || state.dataframeStatus === DATAFRAME_STATUSES.CREATING || isStreamActive(state);
 
+  const words = clickHouse ? 'clickhouse' : 'storage';
   const emptyMessage = !storageConnected
-    ? (storageBusy ? displaySourceMessage(state.sourceStatus) : t('source.search.storage.connectFirst'))
+    ? (storageBusy ? displaySourceMessage(state.sourceStatus) : t(`source.search.${words}.connectFirst`))
     : searching
       ? t('source.search.searching')
       : searchStatus === 'idle'
-        ? t('source.search.storage.idle')
-        : state.storageSearchMessage || t('source.search.storage.none');
+        ? t(`source.search.${words}.idle`)
+        : state.storageSearchMessage || t(`source.search.${words}.none`);
 
   const toggleFile = (file) => {
     const key = storageFileKey(file);
@@ -67,7 +85,16 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
             <StatusPill label="Storage" status={state.sourceStatus} />
           </div>
           <div className="source_window_storage_type_buttons" role="group" aria-label="Storage source type">
-            <button type="button" className="is-selected" aria-pressed="true">
+            {/* HDFS / ClickHouse: one storage at a time; choosing the other
+                closes this one's connection. Without the right to connect,
+                the choice is not offered. */}
+            <button
+              type="button"
+              className={clickHouse ? '' : 'is-selected'}
+              aria-pressed={!clickHouse}
+              disabled={kindLocked || !onStorageKindChange}
+              onClick={() => onStorageKindChange?.(STORAGE_KINDS.HDFS)}
+            >
               <SourceModeIcon type="hadoop" />
               <span>HDFS</span>
             </button>
@@ -75,10 +102,19 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
               <SourceModeIcon type="hive" />
               <span>Apache Hive</span>
             </button>
-            <button type="button" disabled aria-pressed="false" title="ClickHouse is not available yet">
-              <SourceModeIcon type="clickhouse" />
-              <span>ClickHouse</span>
-            </button>
+            {onStorageKindChange || clickHouse ? (
+              <button
+                type="button"
+                className={clickHouse ? 'is-selected' : ''}
+                aria-pressed={clickHouse}
+                disabled={kindLocked || !onStorageKindChange}
+                title={storageConnected && !clickHouse ? 'Choosing ClickHouse closes the HDFS connection.' : undefined}
+                onClick={() => onStorageKindChange?.(STORAGE_KINDS.CLICKHOUSE)}
+              >
+                <SourceModeIcon type="clickhouse" />
+                <span>ClickHouse</span>
+              </button>
+            ) : null}
           </div>
           <ToolbarToggle
             collapsed={toolbarCollapsed}
@@ -88,6 +124,40 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
         </header>
 
         <div className="source_window_storage_fields" id={toolbarId} hidden={toolbarCollapsed}>
+          {clickHouse ? (
+            <>
+              {/* No login: the Service reads ClickHouse with its own read-only account. */}
+              <Field label="ClickHouse address">
+                <input
+                  type="text"
+                  value={state.clickhouseAddress || ''}
+                  list={clickHouseDefaults.addresses?.length ? suggestionsId : undefined}
+                  placeholder="ClickHouse host address"
+                  disabled={storageBusy || storageConnected}
+                  title={storageConnected ? 'Disconnect to change the storage target.' : undefined}
+                  onChange={(event) => onPatchModeState({ clickhouseAddress: sanitizeConnectionValue(event.target.value) })}
+                />
+                {clickHouseDefaults.addresses?.length ? (
+                  <datalist id={suggestionsId}>
+                    {clickHouseDefaults.addresses.map((item) => <option key={item} value={item} />)}
+                  </datalist>
+                ) : null}
+              </Field>
+              <Field label="HTTP port">
+                <input
+                  type="text"
+                  value={state.clickhousePort || ''}
+                  inputMode="numeric"
+                  maxLength={5}
+                  placeholder={clickHouseDefaults.port || '8123'}
+                  title={`Empty: port ${clickHouseDefaults.port || '8123'}.`}
+                  disabled={storageBusy || storageConnected}
+                  onChange={(event) => onPatchModeState({ clickhousePort: String(event.target.value || '').replace(/\D/g, '').slice(0, 5) })}
+                />
+              </Field>
+            </>
+          ) : null}
+{clickHouse ? null : (
           <label className="source_window_storage_default_toggle">
             <input
               type="checkbox"
@@ -104,6 +174,9 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
             />
             <span>Use Default</span>
           </label>
+          )}
+          {clickHouse ? null : (
+          <>
           <Field label="Storage address" className={storageUsesDefault ? 'is-discarded' : ''}>
             <input
               type="text"
@@ -127,23 +200,27 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
               onChange={(event) => onPatchModeState({ storagePort: String(event.target.value || '').replace(/\D/g, '').slice(0, 5) })}
             />
           </Field>
+          </>
+          )}
           {/* The backend only searches the session configuration's storage path,
-              which follows the domain; switching the domain changes the path. */}
-          <Field label="Domain / path" className={storageUsesDefault ? 'is-discarded' : ''}>
+              which follows the domain; switching the domain changes the path.
+              ClickHouse has no path, but the domain's date column keeps its
+              tables to the searched days. */}
+          <Field label={clickHouse ? 'Domain' : 'Domain / path'} className={domainDiscarded ? 'is-discarded' : ''}>
             <select
               value={defaults.domain}
-              title={storageUsesDefault
+              title={domainDiscarded
                 ? 'Not used: "Use Default" keeps the session domain. Untick it to pick another domain here.'
-                : (defaults.storage.path ? `Searches ${defaults.storage.path}` : undefined)}
+                : (!clickHouse && defaults.storage.path ? `Searches ${defaults.storage.path}` : undefined)}
               // Without the right to switch the domain: the one in use, not offered.
-              disabled={storageUsesDefault || storageBusy || storageConnected || domains.length < 2 || !onSwitchDomain}
+              disabled={domainDiscarded || storageBusy || storageConnected || domains.length < 2 || !onSwitchDomain}
               onChange={(event) => onSwitchDomain?.(event.target.value)}
             >
               {!domains.some((item) => item.key === defaults.domain) ? (
-                <option value={defaults.domain}>{formatDomainOption(defaults.domain, defaults.storage.path)}</option>
+                <option value={defaults.domain}>{formatDomainOption(defaults.domain, clickHouse ? '' : defaults.storage.path)}</option>
               ) : null}
               {domains.map((item) => (
-                <option key={item.key} value={item.key}>{formatDomainOption(item.key, item.storagePath)}</option>
+                <option key={item.key} value={item.key}>{formatDomainOption(item.key, clickHouse ? '' : item.storagePath)}</option>
               ))}
             </select>
           </Field>
@@ -160,30 +237,37 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
         </div>
 
         <ResultList
-          label={t('source.search.storage.label')}
+          label={t(`source.search.${words}.label`)}
           icon="storage"
           query={state.storageSearchQuery}
-          queryLabel={t('source.search.storage.queryLabel')}
-          queryPlaceholder={t(storageConnected ? 'source.search.storage.placeholder' : 'source.search.connectToSearch')}
+          queryLabel={t(`source.search.${words}.queryLabel`)}
+          queryPlaceholder={t(storageConnected ? `source.search.${words}.placeholder` : 'source.search.connectToSearch')}
           queryDisabled={!storageConnected}
           canSearch={canSearch}
           onQueryChange={(value) => onPatchModeState({ storageSearchQuery: sanitizeText(value, { maxLength: 500 }) })}
           onSearch={onSearch}
           date={state.storageSearchDate}
-          dateLabel={t('source.search.storage.dateLabel')}
-          dateTitle={t('source.search.storage.dateTitle')}
+          dateLabel={t(`source.search.${words}.dateLabel`)}
+          dateTitle={t(`source.search.${words}.dateTitle`)}
           dateDisabled={!storageConnected}
           onDateChange={(value) => onPatchModeState({ storageSearchDate: value })}
           selectedCount={selectedFiles.length}
-          selectedKey="source.search.selectedFiles"
+          selectedKey={clickHouse ? 'source.search.selectedTables' : 'source.search.selectedFiles'}
           onClearSelection={() => onPatchModeState({ selectedStorageFiles: [], ...STALE_DATAFRAME_PATCH })}
-          columns={[t('source.search.storage.colName'), t('source.search.storage.colDate'), t('source.search.storage.colSize')]}
+          // ClickHouse tables: name, rows (of the searched days), last write, size.
+          columns={clickHouse
+            ? [t('source.search.clickhouse.colName'), t('source.search.clickhouse.colRows'), t('source.search.clickhouse.colDate'), t('source.search.clickhouse.colSize')]
+            : [t('source.search.storage.colName'), t('source.search.storage.colDate'), t('source.search.storage.colSize')]}
+          columnClasses={clickHouse ? ['is-name', 'is-number', 'is-date', 'is-number'] : undefined}
           rows={results.map((file, index) => ({
             key: storageFileKey(file) + index,
             file,
             selected: selectedKeys.has(storageFileKey(file)),
             title: file.path || file.name,
-            cells: [file.name, file.date || '—', formatStorageSize(file.size)],
+            icon: file.type === 'clickhouse' ? 'table' : '',
+            cells: file.type === 'clickhouse'
+              ? [file.name, tableRows(file.rows), file.date || '—', formatStorageSize(file.size)]
+              : [file.name, file.date || '—', formatStorageSize(file.size)],
           }))}
           searching={searching}
           hasMore={state.storageSearchHasMore}

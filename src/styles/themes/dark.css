@@ -185,6 +185,7 @@
   --central-analyze-btn-gradient-top: #FCC676;
   --central-analyze-btn-gradient-bottom: #fdb84d;
   --central-analyze-btn-gradient-angle: 135deg;
+  --central-analyze-btn-hover-fill: #FCC676;
   /* Analyzing Active Button Identity Variables */
   --central-analyze-btn-hover-opacity: 0.85;
   /* Analyze CTA Button Disabled State Variables */

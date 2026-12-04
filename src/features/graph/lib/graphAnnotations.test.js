@@ -62,6 +62,14 @@ describe('drawing annotations', () => {
     expect(comment.data.boxWidth).toBeGreaterThan(comment.data.boxHeight);
     const label = toCyNode('l', annotationNode('add_label', 'Hi'), { showLabels: false });
     expect(label.data).toMatchObject({ label: 'Hi', textOnly: 1, fontFamily: 'Georgia', fontSize: 18 });
+    // Clicked anywhere on its words (owner, 2026-12-04): sized to the text,
+    // not a square of one letter.
+    const long = toCyNode('l2', annotationNode('add_label', 'Suspicious cluster'), { showLabels: false });
+    expect(long.data.textWidth).toBeGreaterThan(long.data.fontSize * 5);
+    expect(long.data.textWidth).toBeGreaterThan(label.data.textWidth);
+    expect(long.data.textHeight).toBeGreaterThanOrEqual(long.data.fontSize);
+    const twoLines = toCyNode('l3', annotationNode('add_label', 'One\nTwo'), { showLabels: false });
+    expect(twoLines.data.textHeight).toBeGreaterThan(long.data.textHeight);
     expect(toCyNode('o', annotationNode('add_ole_object', 'Doc')).data).toMatchObject({ imageOnly: 1, diameter: 50 });
     expect(toCyNode('n', { label: 'plain' }, { showLabels: false }).data.label).toBe('');
   });

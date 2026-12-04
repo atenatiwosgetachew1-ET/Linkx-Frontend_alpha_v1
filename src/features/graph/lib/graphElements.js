@@ -104,6 +104,9 @@ export const toCyNode = (id, node, { showLabels = false, labels = {}, iconMode =
   const textOnly = node?.shape === 'text';
   const boxed = node?.shape === 'box' && shownLabel !== '';
   const box = boxed ? boxSizeFor(shownLabel, fontSize, Number.isFinite(Number(node?.margin)) ? Number(node.margin) : 5) : null;
+  // A text label is clicked anywhere on its words (owner, 2026-12-04): its
+  // node is sized to the text, not a square of one letter.
+  const textBox = textOnly ? boxSizeFor(shownLabel || ' ', fontSize, 2) : null;
   const borderPx = Number(node?.borderWidth);
   return {
     group: 'nodes',
@@ -115,7 +118,7 @@ export const toCyNode = (id, node, { showLabels = false, labels = {}, iconMode =
       ...(font.size ? { fontSize } : {}),
       ...(font.face ? { fontFamily: String(font.face) } : {}),
       ...(font.color ? { fontColor: String(font.color) } : {}),
-      ...(textOnly ? { textOnly: 1 } : {}),
+      ...(textBox ? { textOnly: 1, textWidth: textBox.width, textHeight: textBox.height } : {}),
       ...(box ? { boxed: 1, boxWidth: box.width, boxHeight: box.height } : {}),
       ...(Number.isFinite(borderPx) && borderPx >= 0 && node?.annotationType ? { borderPx } : {}),
       ...(colors.fill ? { fill: colors.fill } : {}),
@@ -470,7 +473,7 @@ export const buildStylesheet = (theme, { curve = 'bezier', zoom = 1 } = {}) => {
   // vis "text": the label alone, at the node's place.
   {
     selector: 'node[textOnly]',
-    style: { 'background-opacity': 0, 'border-width': 0, 'text-valign': 'center', 'text-margin-y': 0, width: 'data(fontSize)', height: 'data(fontSize)' },
+    style: { 'background-opacity': 0, 'border-width': 0, 'text-valign': 'center', 'text-halign': 'center', 'text-margin-y': 0, 'text-wrap': 'wrap', width: 'data(textWidth)', height: 'data(textHeight)' },
   },
   // vis "box": the label inside, the box sized to it.
   {

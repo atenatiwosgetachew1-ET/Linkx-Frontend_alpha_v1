@@ -11,7 +11,11 @@ import { t, tn } from '../../../shared/i18n/index.js';
 //
 // `dateRange` ({ from, to, onFromChange, onToChange, fromLabel, toLabel,
 // disabled }) replaces the single date with a start / end range.
-// rows: [{ key, selected, title, cells: [primary, second, third] }]
+// rows: [{ key, selected, title, icon?, cells: [primary, second, third, …] }]
+// columnClasses: one class per column (default name, date, number); a row's
+// `icon` is drawn before its name (ClickHouse tables, 2026-12-04).
+const DEFAULT_COLUMN_CLASSES = ['is-name', 'is-date', 'is-number'];
+
 export default function SearchResultTable({
   label,
   dateRange,
@@ -31,6 +35,7 @@ export default function SearchResultTable({
   selectedKey,
   onClearSelection,
   columns,
+  columnClasses = DEFAULT_COLUMN_CLASSES,
   rows,
   searching,
   hasMore,
@@ -123,7 +128,7 @@ export default function SearchResultTable({
               <tr>
                 <th className="is-check" aria-label={t('source.search.selected')} />
                 <th className="is-index">#</th>
-                {columns.map((column, index) => <th key={column} className={['is-name', 'is-date', 'is-number'][index]}>{column}</th>)}
+                {columns.map((column, index) => <th key={column} className={columnClasses[index]}>{column}</th>)}
               </tr>
             </thead>
             {listed ? (
@@ -141,9 +146,12 @@ export default function SearchResultTable({
                       />
                     </td>
                     <td className="is-index">{index + 1}</td>
-                    <td className="is-name">{row.cells[0]}</td>
-                    <td className="is-date">{row.cells[1]}</td>
-                    <td className="is-number">{row.cells[2]}</td>
+                    {row.cells.map((cell, cellIndex) => (
+                      <td key={cellIndex} className={columnClasses[cellIndex]}>
+                        {cellIndex === 0 && row.icon ? <span className="source_window_flow_table_icon"><SourceModeIcon type={row.icon} /></span> : null}
+                        {cell}
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>

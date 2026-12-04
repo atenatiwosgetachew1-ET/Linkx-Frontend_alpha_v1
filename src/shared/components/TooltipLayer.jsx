@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
+import { TOOLTIP_ANNOUNCE_EVENT } from './tooltipAnnounce.js';
+
 /*
  * Global tooltip layer.
  *
@@ -51,6 +53,7 @@ export default function TooltipLayer() {
 
     let current = null;
     let showTimer = 0;
+    let announceTimer = 0;
 
     const position = () => {
       if (!current || !current.isConnected) return;
@@ -89,6 +92,7 @@ export default function TooltipLayer() {
 
     const hide = () => {
       window.clearTimeout(showTimer);
+      window.clearTimeout(announceTimer);
       current = null;
       tip.classList.remove('is-visible');
     };
@@ -125,6 +129,21 @@ export default function TooltipLayer() {
       if (anchor && anchor.matches(':focus-visible')) show(anchor);
     };
 
+    // Shown by itself for a while (tooltipAnnounce.js): never over a tooltip
+    // being looked at, never for an anchor off screen or in a hidden tab;
+    // a hover meanwhile keeps it open.
+    const onAnnounce = (event) => {
+      const { anchor, ms } = event.detail || {};
+      if (!anchor?.isConnected || document.hidden) return;
+      if (current && current !== anchor) return;
+      if (!anchor.getClientRects().length) return;
+      show(anchor);
+      window.clearTimeout(announceTimer);
+      announceTimer = window.setTimeout(() => {
+        if (current === anchor && !anchor.matches(':hover')) hide();
+      }, Math.max(1000, Number(ms) || 4000));
+    };
+
     // Tooltip text can change while it is open (e.g. Expand/Collapse labels).
     const observer = new MutationObserver(() => {
       if (!current) return;
@@ -152,9 +171,12 @@ export default function TooltipLayer() {
     window.addEventListener('scroll', hide, true);
     window.addEventListener('resize', hide);
     window.addEventListener('blur', hide);
+    window.addEventListener(TOOLTIP_ANNOUNCE_EVENT, onAnnounce);
 
     return () => {
       window.clearTimeout(showTimer);
+      window.clearTimeout(announceTimer);
+      window.removeEventListener(TOOLTIP_ANNOUNCE_EVENT, onAnnounce);
       observer.disconnect();
       document.removeEventListener('pointerover', onPointerOver, true);
       document.removeEventListener('pointerout', onPointerOut, true);

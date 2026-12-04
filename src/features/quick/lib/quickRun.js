@@ -41,9 +41,14 @@ export const QUICK_INPUTS = Object.freeze({
 
 // Whether the Service runs this input as a quick run. Most always; storage
 // only once the session configuration lists it (`quick_inputs`, B-59).
+// The session searches ClickHouse (Service 2026-12-04): a quick storage
+// batch reads HDFS only, and the Service refuses it (400 quick_limit).
+export const quickStorageIsClickHouse = (configuration) => String(configuration?.active_storage_kind || '').trim().toLowerCase() === 'clickhouse';
+
 export const quickInputOffered = (input, configuration) => {
   const entry = QUICK_INPUTS[input];
   if (!entry) return false;
+  if (input === 'batch_storage' && quickStorageIsClickHouse(configuration)) return false;
   if (entry.offered !== 'service') return true;
   const listed = configuration?.quick_inputs;
   return Array.isArray(listed) && listed.includes(input);

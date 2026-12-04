@@ -108,7 +108,7 @@ export default function SettingsWindowBody({ windowItem }) {
       default:
         return null;
     }
-  }, [activeDomain, activeTab, activeTabMeta.id, apiFetch, areBackgroundAnimationsEnabled, canManageSuperusers, canManageUsers, isCdr, notify, openFindings, persistSettingsUi, refreshSignal, requestConfirmation, sessionId, settingsUiState, setBackgroundAnimationsEnabled, token, user, idleSettings]);
+  }, [activeDomain, activeTab, activeTabMeta.id, apiFetch, areBackgroundAnimationsEnabled, canManageSuperusers, canOpenReports, canManageUsers, isCdr, notify, openFindings, persistSettingsUi, refreshSignal, requestConfirmation, sessionId, settingsUiState, setBackgroundAnimationsEnabled, token, user, idleSettings]);
 
   return (
     <div className="workspace_window_body settings_window_body">

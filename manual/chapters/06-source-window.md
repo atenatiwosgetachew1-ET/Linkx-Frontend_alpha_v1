@@ -49,7 +49,7 @@ A new window opens on **Analysis Source**. The path at the top draws your choice
 | Connection | What it reads |
 | --- | --- |
 | **Upload file** | Files from your computer: CSV, JSON, Parquet or XLSX. |
-| **Storage** | Files in the organisation's storage (HDFS). Apache Hive and ClickHouse are shown but not yet available. |
+| **Storage** | Files in the organisation's storage (HDFS), or tables in its ClickHouse database. Apache Hive is shown but not yet available. |
 | **Message broker** | An Apache Kafka topic or a REST API. |
 | **Elasticsearch** | A hybrid search across Elasticsearch and Apache Hive. |
 | **Cloud dataset** | Marked **Coming soon**; it cannot be chosen. |
@@ -97,6 +97,33 @@ The table lists each file's **File name**, **Last modified Date** and **Size**. 
 | **RPC/Web port** | Digits only, 1 to 65535. Give the port here or in the address, not in both. |
 | **Domain / path** | The domain whose storage path is searched. Switching it switches the session's domain. It can be changed only with **Use Default** off, while disconnected, and if your account may switch domains. |
 | **Connect** / **Disconnect** | Opens or closes the connection. Disconnect before you change the fields. |
+
+#### ClickHouse tables
+
+The Storage page reads either HDFS files or ClickHouse tables, one at a time. The choice is in the page's header: **HDFS** or **ClickHouse**. From the dataframe on, a run on ClickHouse tables works exactly like one on files.
+
+![Searching ClickHouse](images/source-storage-clickhouse.png "ClickHouse chosen: connected, every table listed, two ticked")
+
+To read ClickHouse tables:
+
+1. In the header, choose **ClickHouse**. If HDFS was connected, its connection closes, and its search results and ticked files are cleared. The connection form opens.
+2. Type the **ClickHouse address**. Addresses your organisation has set up are offered as you type. Give an **HTTP port** only if it is not the usual one (8123 when empty).
+3. Press **Connect**. No login is asked: the Service reads ClickHouse with its own read-only account.
+4. If you like, type part of a table's name in **Search tables by name**, and pick a date. An empty search lists every table you may read.
+5. Press [[Enter]] or the search button, tick the tables you want, and press **Continue**.
+
+| Column | What it shows |
+| --- | --- |
+| **Table** | The table, as `database.table` |
+| **Rows** | Its row count. With a date: only the rows of that day. **—** when the Service cannot count it (views, for example) |
+| **Last written** | When the table last changed. **—** when unknown |
+| **Size** | Its size on disk |
+
+With a date, only tables holding rows of that day are listed, and only those rows go into the dataframe; without one, whole tables are read, up to your domain's row limit for each. The tables you tick belong to the date they were found with: a search on another date clears them.
+
+ClickHouse is never connected for you when you open the page; press **Connect** each time. The **Domain** field chooses the domain whose date column keeps tables to the day.
+
+> **Note:** If one ticked table cannot be read, no dataframe is made. The message names the table and says why, for example that it has no date column to keep it to the day. Untick it and press **Continue** again.
 
 ### Message broker
 

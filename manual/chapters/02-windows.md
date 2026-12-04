@@ -24,7 +24,7 @@ Windows that can be opened more than once are numbered in their title, for examp
 
 ## Floating windows
 
-Windows float over the workspace by default. The window you click comes to the front and is highlighted.
+With floating windows, windows float over the workspace. The window you click comes to the front and is highlighted. To use them, choose **Float** on the launcher, or turn off **Dock windows as tabs** in Settings ▸ **Preferences**.
 
 ![Two floating windows](images/windows-floating.png "Windows float over the workspace; the one in front is highlighted")
 
@@ -52,7 +52,9 @@ The label also shows in the window list, in docked tabs and in the restore offer
 
 ## Docked tabs
 
-The launcher's **Dock** button turns the windows into tabs along the top of the workspace, one window shown at a time. **Float** turns them back.
+Windows open docked by default: as tabs along the top of the workspace, one window shown at a time. The launcher's **Float** button turns them into floating windows, and **Dock** turns them back.
+
+The switch **Dock windows as tabs** in Settings ▸ **Preferences** makes the same choice. Linkx remembers your choice in this browser, for your account, whichever of the two you used.
 
 ![Windows docked as tabs](images/windows-docked.png "Docked: one window at a time, the others as tabs")
 

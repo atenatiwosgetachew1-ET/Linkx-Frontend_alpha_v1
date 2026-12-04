@@ -146,7 +146,18 @@ export default function GraphAlertsPanel({
           </div>
         )}
       </div>
-      <footer className="graph_card_footer">Click an alert to focus it · drag the top-left corner to resize</footer>
+      <footer className="graph_card_footer">
+        {/* What the scan reads (owner, 2026-12-04): the drawn view only. */}
+        <span className="graph_card_scope">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M10.3 3.9a2 2 0 0 1 3.4 0l8 13.8a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3Z" />
+            <path d="M12 9v4.5" />
+            <path d="M12 16.8h.01" />
+          </svg>
+          <span>Scans only what is drawn: entities and links not drawn are not checked or counted.</span>
+        </span>
+        Click an alert to focus it · drag the top-left corner to resize
+      </footer>
     </GraphOverlayPanel>
   );
 }

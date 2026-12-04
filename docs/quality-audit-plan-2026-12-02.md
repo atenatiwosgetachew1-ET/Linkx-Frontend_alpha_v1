@@ -511,7 +511,7 @@ One entry per defect. IDs run `F-001`, `F-002`, … in the order found.
 - Check: S-05   Severity: Medium
 - Where: `src/auth/AuthContext.jsx:19,148,313-317`
 - Recorded: mentioned in `working-guide.md` §3, never decided
-- Decision: **in two halves (owner, 2026-12-03).** Tabs: closed as observed. On the owner's live run-through, signing out or in on one tab brought the other tabs of the same browser with it; another browser stayed separate. The owner chose this aligned behaviour as the one to keep. It was observed, not traced in the code: the tabs share the stored token and the Service session, so the Service ending the session is the likely cause. No sign-out signal was built. Token in `localStorage`: **not negotiable (owner, 2026-12-04), done on both sides.** Frontend fixed 2026-12-04: the token is kept in memory only and handed between tabs, and what was stored is erased. The Service's part, a refresh cookie the page cannot read, is asked as B-69.
+- Decision: **in two halves (owner, 2026-12-03).** Tabs: closed as observed. On the owner's live run-through, signing out or in on one tab brought the other tabs of the same browser with it; another browser stayed separate. The owner chose this aligned behaviour as the one to keep. It was observed, not traced in the code: the tabs share the stored token and the Service session, so the Service ending the session is the likely cause. No sign-out signal was built. Token in `localStorage`: **not negotiable (owner, 2026-12-04), done on both sides.** Frontend fixed 2026-12-04: the token is kept in memory only and handed between tabs, and what was stored is erased. The Service's part, a refresh cookie the page cannot read, was asked as B-69 and went live 2026-12-04. Released in v1.1.0, with the two-tab fault fixed in v1.1.1. **Closed 2026-12-04:** the owner confirmed in the parent app that the sign-in survives reloads, tabs follow each other's sign-in and sign-out, and nothing signs out unexpectedly.
 
 ### F-009 — Plain HTTP for the Service, the socket and the allowed origins
 - Check: S-11   Severity: Medium
@@ -603,11 +603,11 @@ One entry per defect. IDs run `F-001`, `F-002`, … in the order found.
 ### F-024 — No release, rollback or deploy procedure for incubation; README and BASELINE are stale
 - Check: W-11, M-07   Severity: Medium
 - Where: `README.md` ("Phase 1 … structural placeholders"); `BASELINE.md`; no `.env.example`, `engines` or `.nvmrc`; the root deploy scripts never name the repository root
-- Decision: **fixed in part 2026-12-03**: `README.md` rewritten for the app as it is; `BASELINE.md` marked historical (removed 2026-12-04 in the fresh start; in git history); `.env.example`, `.nvmrc` and `engines` (Node 22) added; `docs/release-procedure.md` written as a draft (build, release, check, going back). Open for the owner: where the incubation build is served from and who releases it
+- Decision: **fixed in part 2026-12-03**: `README.md` rewritten for the app as it is; `BASELINE.md` marked historical (removed 2026-12-04 in the fresh start; in git history); `.env.example`, `.nvmrc` and `engines` (Node 22) added; `docs/release-procedure.md` written as a draft (build, release, check, going back). **Closed 2026-12-04:** Linkx is served at `/linkx/`, releases go through `scripts/release.sh <version>` (check, version, tag, push, build, switch, rollback), and v1.0.0, v1.1.0 and v1.1.1 were released that way
 
 ### F-025 — No automatic gate, no review step, date-only commit messages
 - Check: W-04, W-05, W-06   Severity: Medium   Recorded: **yes** (§12) for W-04 and W-05
-- Decision: **fixed in part 2026-12-03**: `npm run check` runs lint, all tests, the theme check and a build in one command, named in the release procedure as the gate. No automatic gate, no review step and date-only commit messages remain as recorded (§12): the owner's to decide
+- Decision: **fixed in part 2026-12-03**: `npm run check` runs lint, all tests, the theme check and a build in one command, named in the release procedure as the gate. **Mostly closed 2026-12-04:** a GitHub Actions check runs on every push, green since its first run; releases are versioned, tagged and carry a changelog. Still open: no second reviewer (the owner works alone), and some commits are date-only
 
 ### F-026 — Minor security hardening (Low, one entry)
 - A crafted `?sso_code` link signs the user out (`AuthContext.jsx:88-92,206-211,250-251`)
@@ -666,3 +666,11 @@ Recorded so they are neither forgotten nor counted as "discovered":
 - P-02: the sign-in video is ~30 MB, has no WebM and is not faststart.
 - S-15: exports are built in the browser (accepted risk, `post-sale-backlog.md` §1).
 - Uncommitted work at the time of writing: the sign-in theming, the video fixes, the switcher colours. P-1 resolves this.
+
+### F-029 — The CDR copy shares Linkx's origin (found 2026-12-04)
+- Check: S-10   Severity: Low
+- Where: `https://172.27.23.21/linkxCDR2026/` (the earlier app's CDR build) is served from the same origin as `/linkx/`
+- Recorded: no
+- Impact: a script running in a CDR page, through a fault in that older code, is "same origin" for the browser. It could ask the Linkx tabs' sign-in channel for the in-memory token (`src/auth/tokenShare.js`). The refresh cookie is `HttpOnly` and stays out of reach.
+- Decision: open, the owner's. Serving the CDR copy from another port or host name closes it; so does retiring it.
+

@@ -80,6 +80,7 @@ export function WorkflowBody({ mode, modeState, windowId, sessionId, streamLogLi
         onPatchModeState={onPatchModeState}
         onSourceAction={handlers.onSourceAction}
         onSearch={handlers.onStorageSearch}
+        onStorageKindChange={handlers.onStorageKindChange}
         onSwitchDomain={handlers.onSwitchDomain}
       />
     );

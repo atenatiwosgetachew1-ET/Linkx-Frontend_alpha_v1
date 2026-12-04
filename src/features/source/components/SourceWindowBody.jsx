@@ -17,6 +17,7 @@ import {
   buildArrayDataframePayload,
   buildToolConnectPayload,
   isSavedPasswordRefusal,
+  buildClickHouseSourcePayload,
   connectSource,
   connectTool,
   createDataframe,
@@ -72,6 +73,8 @@ import {
   isSourceReady,
   isStreamActive,
   isToolBusy,
+  STORAGE_KINDS,
+  usesClickHouse,
   mergeSourceState,
   modeLabels,
   normalizeWindowSessionId,
@@ -268,7 +271,7 @@ export default function SourceWindowBody({ windowItem }) {
     const current = sourceStateRef.current;
     const previous = current[nextModeKey];
     const typeChanged = previous.selectedConnectionType !== connectionType;
-    const nextKind = connectionKindOf({ selectedConnectionType: connectionType });
+    const nextKind = connectionKindOf({ selectedConnectionType: connectionType, storageKind: previous.storageKind });
     const previousKind = previous.connectedKind || connectionKindOf(previous);
     const hasLiveConnection = previous.sourceStatus === SOURCE_STATUSES.CONNECTED;
     // A live connection (or an upload) only carries over to an input that
@@ -305,12 +308,49 @@ export default function SourceWindowBody({ windowItem }) {
     if (mustRelease && hasLiveConnection) {
       releaseConnection(nextModeKey, previous);
       notify({
-        title: `${previousKind === 'storage' ? 'Storage' : 'Broker'} disconnected`,
+        title: `${previousKind === 'clickhouse' ? 'ClickHouse' : previousKind === 'storage' ? 'Storage' : 'Broker'} disconnected`,
         message: 'The previous connection was closed because a different input type was selected.',
         level: 'info',
         source: windowItem.title,
       });
     }
+  };
+
+  // The Storage page's HDFS / ClickHouse choice (Service 2026-12-04: one
+  // storage per session, the last connected wins). A live connection to the
+  // other storage is closed first, and its search and picks go with it; the
+  // Neo4j connection stays. Never while a job of this window is out.
+  const selectStorageKind = (kind) => {
+    if (!Object.values(STORAGE_KINDS).includes(kind)) return;
+    const current = sourceStateRef.current;
+    const previous = current.batch || {};
+    const previousKind = usesClickHouse(previous) ? STORAGE_KINDS.CLICKHOUSE : STORAGE_KINDS.HDFS;
+    if (kind === previousKind || isSourceBusy(previous) || hasSentJob(previous)) return;
+    setValidationMessage('');
+    const wasConnected = previous.sourceStatus === SOURCE_STATUSES.CONNECTED;
+    updateSourceState({
+      ...current,
+      batch: {
+        ...previous,
+        storageKind: kind,
+        ...STALE_DATAFRAME_PATCH,
+        ...STORAGE_SEARCH_RESET_PATCH,
+        ...(wasConnected ? { sourceStatus: SOURCE_STATUSES.IDLE, sourceMessage: displaySourceMessage(SOURCE_STATUSES.IDLE), connectedKind: '' } : {}),
+        // ClickHouse is connected by the analyst: its form opens to take the address.
+        ...(kind === STORAGE_KINDS.CLICKHOUSE ? { storageToolbarCollapsed: false } : {}),
+      },
+    });
+    if (!wasConnected) return;
+    const tracked = trackRequest(windowItem.id);
+    disconnectSource(apiFetch, buildSourcePayload(previous, sourceDefaults, SOURCE_MODES.BATCH), { signal: tracked.signal })
+      .catch(() => null)
+      .finally(() => tracked.release());
+    notify({
+      title: `${previousKind === STORAGE_KINDS.CLICKHOUSE ? 'ClickHouse' : 'Storage'} disconnected`,
+      message: `The ${previousKind === STORAGE_KINDS.CLICKHOUSE ? 'ClickHouse' : 'HDFS'} connection was closed because ${kind === STORAGE_KINDS.CLICKHOUSE ? 'ClickHouse' : 'HDFS'} was chosen.`,
+      level: 'info',
+      source: windowItem.title,
+    });
   };
 
   const copySessionId = async (sessionId) => {
@@ -399,7 +439,7 @@ export default function SourceWindowBody({ windowItem }) {
   const continueBlockedHint = continueBlockers.length ? 'To continue: ' + continueBlockers.join(' · ') : '';
   const workflowFooterMessage = activeMode === SOURCE_MODES.BATCH && modeState.step === 'upload'
     ? modeState.selectedConnectionType === 'storage'
-      ? 'Selected storage files will be used to create the dataframe.'
+      ? (usesClickHouse(modeState) ? 'Selected ClickHouse tables will be used to create the dataframe.' : 'Selected storage files will be used to create the dataframe.')
       : modeState.selectedConnectionType === 'search'
         ? 'Selected search results will be used to create the dataframe.'
         : modeState.selectedConnectionType === 'broker'
@@ -854,6 +894,14 @@ export default function SourceWindowBody({ windowItem }) {
 
   const validateSourcePayload = (state = modeState, defaults = sourceDefaults) => {
     if (!normalizeWindowSessionId(windowItem)) return 'Source session is not ready yet.';
+    if (state.sourceAddressType === 'storage' && usesClickHouse(state)) {
+      const address = String(state.clickhouseAddress || '').trim();
+      const port = String(state.clickhousePort || '').trim();
+      if (!address) return 'Enter the ClickHouse address.';
+      if (port && !(Number(port) >= 1 && Number(port) <= 65535)) return 'The HTTP port must be a number between 1 and 65535.';
+      if (port && /:\d+$/.test(address)) return 'Enter the port either in the address or in the port field, not both.';
+      return validateConnectionValue(resolveClickHouseAddress(state), 'ClickHouse address');
+    }
     if (state.sourceAddressType === 'storage') {
       if (state.storageUseDefault !== false && !resolveStorageAddress(state, defaults)) {
         return 'No default storage address is configured. Untick "Use Default" and enter one.';
@@ -900,9 +948,21 @@ export default function SourceWindowBody({ windowItem }) {
     return address && port && !/:\d+$/.test(address) ? `${address}:${port}` : address;
   };
 
+  // ClickHouse: "host" or "host:port"; no port means the Service's default
+  // (8123). The Service strips a typed "http://".
+  const resolveClickHouseAddress = (state = modeState) => {
+    const address = sanitizeConnectionValue(state.clickhouseAddress);
+    const port = String(state.clickhousePort || '').trim();
+    return address && port && !/:\d+$/.test(address) ? `${address}:${port}` : address;
+  };
+
   // Same body the production app sends to /connect_to_source and
-  // /disconnect_source (sourceConnectionSchema).
+  // /disconnect_source (sourceConnectionSchema). ClickHouse has its own
+  // (Service 2026-12-04).
   const buildSourcePayload = (state = modeState, defaults = sourceDefaults, mode = activeMode) => {
+    if (state.sourceAddressType === 'storage' && usesClickHouse(state)) {
+      return buildClickHouseSourcePayload({ sourceSessionId: normalizeWindowSessionId(windowItem), address: resolveClickHouseAddress(state) });
+    }
     const isStorage = state.sourceAddressType === 'storage';
     const target = brokerTarget(state, defaults);
     const brokerAddress = sanitizeConnectionValue(target.address);
@@ -1208,11 +1268,15 @@ export default function SourceWindowBody({ windowItem }) {
       } else if (flow === 'hdfs') {
         const items = (read().selectedStorageFiles || []).map(toStorageFileItem);
         if (items.length === 0) {
-          setValidationMessage('Select at least one file from the storage search.');
+          setValidationMessage(usesClickHouse(read()) ? 'Select at least one table from the ClickHouse search.' : 'Select at least one file from the storage search.');
           return;
         }
         if (!(await ensureToolConnected())) return;
-        payload = buildArrayDataframePayload({ sourceSessionId, kind: 'hdfs', items });
+        // ClickHouse tables are read for the days they were searched on
+        // (Service 2026-12-04: send the search's dates again; none = the
+        // whole table). The date is the one the picks were made with.
+        const tableDate = items.some((item) => item.type === 'clickhouse') ? String(read().storageSelectionDate || '') : '';
+        payload = buildArrayDataframePayload({ sourceSessionId, kind: 'hdfs', items, dateFrom: tableDate, dateTo: tableDate });
       } else if (flow === 'hybrid') {
         const items = (read().selectedSearchFiles || []).map((item) => toHybridResultItem(item));
         if (items.length === 0) {
@@ -1327,10 +1391,22 @@ export default function SourceWindowBody({ windowItem }) {
       readInput: (state) => ({
         keyword: sanitizeText(state.storageSearchQuery || '', { maxLength: 500 }).trim(),
         date: String(state.storageSearchDate || '').trim(),
+        storageKind: usesClickHouse(state) ? STORAGE_KINDS.CLICKHOUSE : STORAGE_KINDS.HDFS,
       }),
-      request: () => ({ hybrid: false }),
+      // ClickHouse lists every table it may read for an empty keyword.
+      allowEmptyKeyword: ({ storageKind }) => storageKind === STORAGE_KINDS.CLICKHOUSE,
+      request: ({ storageKind }) => ({ hybrid: false, storageKind }),
       mapItem: (item) => toStorageFileItem(item),
-      emptyMessage: ({ keyword, date }) => t(date ? 'source.search.storage.noMatchOn' : 'source.search.storage.noMatch', { keyword, date }),
+      emptyMessage: ({ keyword, date, storageKind }, response) => (storageKind === STORAGE_KINDS.CLICKHOUSE
+        // The Service says which: nothing matched, or the listing failed.
+        ? sanitizeBackendUserMessage(response?.message, t('source.search.clickhouse.none'))
+        : t(date ? 'source.search.storage.noMatchOn' : 'source.search.storage.noMatch', { keyword, date })),
+      // Picks of ClickHouse tables belong to the date they were searched
+      // with: a search on another date starts a new selection.
+      onSearch: (state, { storageKind, date }) => (storageKind === STORAGE_KINDS.CLICKHOUSE
+        && (state.selectedStorageFiles || []).length && String(state.storageSelectionDate || '') !== date
+        ? { selectedStorageFiles: [], storageSelectionDate: date, ...STALE_DATAFRAME_PATCH }
+        : { storageSelectionDate: (state.selectedStorageFiles || []).length ? state.storageSelectionDate : date }),
       onEmpty: (response) => {
         // Where the backend looked (storage paths, raw errors) is internal:
         // only administrators see it, as a notification.
@@ -1390,7 +1466,7 @@ export default function SourceWindowBody({ windowItem }) {
     const input = more ? last : config.readInput(state);
     const sourceSessionId = normalizeWindowSessionId(windowItem);
 
-    if (!input.keyword) {
+    if (!input.keyword && !config.allowEmptyKeyword?.(input)) {
       setValidationMessage(config.emptyKeyword);
       return;
     }
@@ -1409,6 +1485,7 @@ export default function SourceWindowBody({ windowItem }) {
     patch(more
       ? { [fields.status]: 'loading_more' }
       : {
+        ...(config.onSearch?.(state, input) || {}),
         [fields.status]: 'loading',
         [fields.results]: [],
         [fields.hasMore]: false,
@@ -1434,7 +1511,7 @@ export default function SourceWindowBody({ windowItem }) {
       const results = more ? [...(read()[fields.results] || []), ...items] : items;
       let message = '';
       if (results.length === 0) {
-        message = config.emptyMessage(context);
+        message = config.emptyMessage(context, response);
         config.onEmpty?.(response);
       } else if (response.message === 'Result out of bound!') {
         message = response.message;
@@ -1567,6 +1644,9 @@ export default function SourceWindowBody({ windowItem }) {
     const ready = hasConfiguration && Boolean(normalizeWindowSessionId(windowItem));
     if (!ready || isSourceBusy(state) || state.preparing) return;
     autoConnectRef.current.kind = storageAutoConnectKind;
+    // ClickHouse has no default to connect by itself: the analyst connects
+    // it, so its form stays open until it is connected.
+    if (usesClickHouse(state) && state.sourceStatus !== SOURCE_STATUSES.CONNECTED) return;
     // Every visit starts with the form collapsed (also for windows opened
     // before this default existed).
     if (!state.storageToolbarCollapsed) patchModeState({ storageToolbarCollapsed: true }, 'batch');
@@ -1896,6 +1976,7 @@ export default function SourceWindowBody({ windowItem }) {
             onSourceAction: (modeState.sourceStatus === SOURCE_STATUSES.CONNECTED ? access.canDisconnect : access.canConnect) ? handleSourceAction : null,
             onToolAction: (modeState.toolStatus === TOOL_STATUSES.CONNECTED ? access.canDisconnect : access.canConnect) ? handleToolAction : null,
             onStorageSearch: runStorageSearch,
+            onStorageKindChange: access.canConnect ? selectStorageKind : null,
             onElasticSearch: runElasticSearch,
             onSwitchDomain: access.canSwitchDomain ? switchDomain : null,
           }}

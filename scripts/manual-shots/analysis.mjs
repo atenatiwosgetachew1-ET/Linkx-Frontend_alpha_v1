@@ -1,7 +1,7 @@
 // The manual's Part 2 shots (getting data in and running analyses): the
 // Source window, the quick analysis panel and the Tasks window. Same shape as
 // the core list in ../manual-shots.mjs; demo data only.
-import { frontWindow, launch, settle, sourceTo } from './helpers.mjs';
+import { frontWindow, homeAtTop, launch, settle, sourceTo } from './helpers.mjs';
 
 const away = (page) => page.mouse.move(1300, 880);
 const CSV = Buffer.from('ACCOUNTNO,BENACCOUNTNO,AMOUNT,TRANSACTIONDATE\nDEMO-0100200,DEMO-0100311,4800,2026-11-30\nDEMO-0100311,DEMO-0100422,4750,2026-11-30\n');
@@ -18,6 +18,27 @@ const sourceInput = async (page, input) => {
 };
 
 export default [
+  {
+    // The Storage page on ClickHouse (2026-12-04): connected to the demo's
+    // invented server, every table listed, two ticked.
+    file: 'source-storage-clickhouse',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      const win = await sourceInput(page, 'Storage');
+      await win.getByRole('button', { name: 'ClickHouse', exact: true }).click();
+      await settle(page, 800);
+      await win.getByLabel('ClickHouse address').fill('demo-clickhouse');
+      await win.getByRole('button', { name: 'Connect', exact: true }).click();
+      await settle(page, 1500);
+      await win.getByRole('button', { name: 'Search', exact: true }).click();
+      await settle(page, 1500);
+      const rows = win.locator('table tbody tr');
+      for (let i = 0; i < Math.min(2, await rows.count()); i += 1) await rows.nth(i).locator('input[type="checkbox"]').check().catch(() => rows.nth(i).click());
+      await away(page);
+      await settle(page, 600);
+    },
+  },
   {
     file: 'source-modes',
     url: '?demo=analyst',
@@ -122,6 +143,7 @@ export default [
       await settle(page, 2500);
       await page.locator('#workspace-home-file-input').setInputFiles(demoFile);
       await away(page);
+      await homeAtTop(page);
       await settle(page, 1200);
     },
   },
@@ -140,6 +162,7 @@ export default [
       await panel.getByText(input).click();
       await panel.getByRole('button', { name: card }).click();
       await away(page);
+      await homeAtTop(page);
       await settle(page, 1000);
     },
   })),
@@ -153,6 +176,7 @@ export default [
       await panel.getByRole('button', { name: /Hadoop Cluster/ }).click();
       await panel.getByRole('button', { name: /Session configuration/ }).click();
       await away(page);
+      await homeAtTop(page);
       await settle(page, 1000);
     },
   },

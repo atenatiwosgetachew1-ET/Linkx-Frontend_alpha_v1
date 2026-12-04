@@ -219,6 +219,7 @@ export const SOURCE_THEME_CATEGORIES = [
       { key: '--source-table-row-bg', label: "Table row — Background", type: 'color', default: "transparent" },
       { key: '--source-table-row-selected-text', label: "Table row (selected) — Text", type: 'color', default: "var(--source-table-cell-text)" },
       { key: '--source-table-name-text', label: "File name — Text", type: 'color', default: "var(--source-table-cell-text)" },
+      { key: '--source-table-icon-color', label: "Table icon (ClickHouse) — Colour", type: 'color', default: "var(--source-table-name-text)" },
       { key: '--source-table-date-cell-text', label: "Last modified — Text", type: 'color', default: "var(--source-table-cell-text)" },
       { key: '--source-table-size-text', label: "Size — Text", type: 'color', default: "var(--source-table-cell-text)" },
       { key: '--source-table-check-border', label: "Checkbox — Border", type: 'color', default: "var(--config-table-index-text)" },

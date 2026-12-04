@@ -92,12 +92,16 @@ describe('Quick analysis panel', () => {
     render(<WorkspaceHome signedIn />);
     const panel = screen.getByRole('region', { name: 'Quick analysis' });
     await act(() => startQuickRun({ apiFetch: async (path) => answers[path] || { message: 'success' }, socket: null, mainSessionId: 'main', defaults, input: 'kafka' }));
+    // Queued: the mark holds still (owner, 2026-12-04).
+    expect(within(panel).getByRole('status')).not.toHaveClass('is-running');
     act(() => { applyServerTask({ task_id: 'T9', status: 'running', rows_done: 1200 }); });
     // While it runs, its inputs are locked; Tasks and Reports stay (2026-11-30).
     expect(within(panel).getByRole('radio', { name: 'Real-time Source' })).toBeDisabled();
     expect(within(panel).getByRole('radio', { name: 'Batch Source (1hr)' })).toBeDisabled();
     expect(panel.querySelector('#workspace-home-file-input')).toBeDisabled();
     expect(within(panel).getByRole('radio', { name: /Reports/ })).not.toBeDisabled();
+    // Analyze is hidden while it goes (owner, 2026-12-04); the status line stands for it.
+    expect(within(panel).queryByRole('button', { name: /Analyz/ })).not.toBeInTheDocument();
     // Tasks has something to count: it shows in the second accent; Reports has none.
     expect(within(panel).getByRole('radio', { name: /Tasks/ }).closest('label')).toHaveClass('is-counted');
     expect(within(panel).getByRole('radio', { name: /Reports/ }).closest('label')).not.toHaveClass('is-counted');
@@ -105,13 +109,17 @@ describe('Quick analysis panel', () => {
     expect(status()).toHaveTextContent('1,200 rows');
     act(() => { markTaskRunning(getTasks()[0].id); });
     expect(status()).toHaveTextContent('No flags so far');
+    // Running: the mark beats and the title is red, as a live stream.
+    expect(status()).toHaveClass('is-running');
     act(() => { applyServerTask({ task_id: 'T9', status: 'running', rows_done: 2000, verdict: 'suspicious', flags: { FUND_FLOW: 9 } }); });
     expect(status()).toHaveTextContent('Flags so far: FUND_FLOW (9)');
     expect(status()).toHaveTextContent('2,000 rows');
     act(() => { applyServerTask({ task_id: 'T9', status: 'completed', verdict: 'suspicious', flags: { FUND_FLOW: 11 }, quick: true, ended_reason: 'finished' }); });
     expect(status()).toHaveTextContent('Suspicious: FUND_FLOW (11)');
-    // Ended: unlocked again.
+    expect(status()).not.toHaveClass('is-running');
+    // Ended: unlocked again, and Analyze is back.
     expect(within(panel).getByRole('radio', { name: 'Real-time Source' })).not.toBeDisabled();
+    expect(within(panel).getByRole('button', { name: /Analyze/ })).toBeInTheDocument();
     // Its result can be dropped from the panel; the task stays.
     await userEvent.click(within(panel).getByRole('button', { name: 'Drop analysis' }));
     expect(within(panel).queryByText(/Suspicious/)).not.toBeInTheDocument();

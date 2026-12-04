@@ -389,6 +389,104 @@
 	font-size: 12px;
 }
 
+/* The run is going (owner, 2026-12-04): a live dot at the head of the
+   toolbar sending out ripples, and a streak passing along the toolbar's
+   bottom edge, like data arriving. No words, almost no room. */
+.graph_window_toolbar.is-run-live {
+	position: relative;
+}
+
+.graph_window_toolbar.is-run-live::after {
+	position: absolute;
+	right: 0;
+	bottom: -1px;
+	left: 0;
+	height: 2px;
+	background: linear-gradient(90deg, transparent 0%, var(--graph-run-live) 50%, transparent 100%) no-repeat;
+	background-size: 30% 100%;
+	animation: graph-run-live-streak 2.6s linear infinite;
+	content: "";
+	pointer-events: none;
+}
+
+@keyframes graph-run-live-streak {
+	from { background-position: -40% 0; }
+	to { background-position: 140% 0; }
+}
+
+.graph_window_run_pulse {
+	position: relative;
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 14px;
+	height: 14px;
+	margin-right: -2px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+}
+
+.graph_window_run_pulse:focus-visible {
+	outline: 2px solid var(--graph-field-focus-border);
+	outline-offset: 2px;
+}
+
+.graph_window_run_pulse_dot,
+.graph_window_run_pulse_dot::before,
+.graph_window_run_pulse_dot::after {
+	display: block;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	/* Red, like a recording light (owner, 2026-12-04). */
+	background: var(--graph-run-live-dot);
+}
+
+.graph_window_run_pulse_dot {
+	position: relative;
+}
+
+/* Two ripples, half a beat apart. */
+.graph_window_run_pulse_dot::before,
+.graph_window_run_pulse_dot::after {
+	position: absolute;
+	inset: 0;
+	opacity: 0.55;
+	animation: graph-run-live-ripple 2s ease-out infinite;
+	content: "";
+}
+
+.graph_window_run_pulse_dot::after {
+	animation-delay: 1s;
+}
+
+@keyframes graph-run-live-ripple {
+	from { opacity: 0.55; transform: scale(1); }
+	to { opacity: 0; transform: scale(3.2); }
+}
+
+.graph_window_run_pulse:hover .graph_window_run_pulse_dot {
+	transform: scale(1.2);
+}
+
+/* The run has finished: the dot holds still (owner, 2026-12-04). */
+.graph_window_run_pulse.is-finished .graph_window_run_pulse_dot::before,
+.graph_window_run_pulse.is-finished .graph_window_run_pulse_dot::after {
+	display: none;
+}
+
+/* Without motion: the dot stays, still; no ripples, no streak. */
+@media (prefers-reduced-motion: reduce) {
+	.graph_window_toolbar.is-run-live::after,
+	.graph_window_run_pulse_dot::before,
+	.graph_window_run_pulse_dot::after {
+		display: none;
+	}
+}
+
 .graph_window_button svg {
 	width: 14px;
 	height: 14px;
@@ -2364,6 +2462,56 @@
 	background: color-mix(in srgb, var(--graph-text) 8%, transparent);
 }
 
+/* "Show only these" (owner, 2026-12-04): a quiet funnel beside the fold;
+   filled in the accent while the graph shows only the card's entities. */
+.graph_overlay_only {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: var(--graph-muted-text);
+	cursor: pointer;
+	transition: background 0.15s, color 0.15s;
+}
+
+.graph_overlay_only svg {
+	width: 13px;
+	height: 13px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linejoin: round;
+}
+
+.graph_overlay_only:hover:not(:disabled) {
+	background: color-mix(in srgb, var(--graph-text) 8%, transparent);
+	color: var(--graph-text);
+}
+
+.graph_overlay_only.is-active {
+	background: var(--graph-card-only-active-bg);
+	color: var(--graph-card-only-active-text);
+}
+
+.graph_overlay_only.is-active svg {
+	fill: currentColor;
+}
+
+.graph_overlay_only:disabled {
+	cursor: default;
+	opacity: 0.45;
+}
+
+.graph_overlay_only:focus-visible {
+	outline: 2px solid var(--graph-field-focus-border);
+	outline-offset: 1px;
+}
+
 /* The node, small, beside the title. */
 .graph_card_node.is-small {
 	width: 30px;
@@ -3135,6 +3283,35 @@
 	color: var(--graph-muted-text);
 	font-size: 10px;
 	text-align: center;
+}
+
+/* The Graph Alerts card: what the scan reads (owner, 2026-12-04). */
+.graph_card_scope {
+	display: flex;
+	align-items: flex-start;
+	gap: 5px;
+	/* A hairline parts it from the hint below (owner, 2026-12-04). */
+	margin-bottom: 6px;
+	padding-top: 6px;
+	padding-bottom: 6px;
+	border-bottom: 1px solid color-mix(in srgb, var(--graph-border) 70%, transparent);
+	/* A soft shadow on its top edge only (owner, 2026-12-04). */
+	box-shadow: var(--graph-card-scope-shadow);
+	font-style: italic;
+	color: var(--graph-warning-text);
+	text-align: left;
+}
+
+.graph_card_scope svg {
+	flex: none;
+	width: 12px;
+	height: 12px;
+	margin-top: 1px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 
 @media (prefers-reduced-motion: reduce) {

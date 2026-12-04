@@ -87,6 +87,7 @@ import { evidenceCloseWarning, evidenceOpenMetadata, evidenceWindowState, forget
 import { flushAnalystNote, isAnalystNoteUnsaved, loadAnalystNote, resetAnalystNote, toggleAnalystNote, useAnalystNote } from '../lib/analystNote.js';
 import { subscribeHelpRequests } from '../state/helpRequests.js';
 import { hasSeenWalkthrough, markWalkthroughSeen, startWalkthrough, subscribeWalkthroughRequests } from '../lib/walkthrough.js';
+import { readWindowLayout, saveWindowLayout } from '../lib/windowLayout.js';
 
 // Signed out / workspace gone: the next workspace reuses window ids
 // (source-1, reports-4…), so nothing kept per window may survive into it:
@@ -607,6 +608,18 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
     hadTokenRef.current = Boolean(token);
   }, [token]);
 
+  // Each user's window layout (owner, 2026-12-04): docked unless they chose
+  // floating, in Preferences or with the launcher's Dock / Float button.
+  // Applied once per user; a restored workspace then brings its own.
+  const layoutOwnerRef = useRef('');
+  const { setOrientation } = workspace;
+  useEffect(() => {
+    const owner = workspaceOwnerKey(user);
+    if (!user || layoutOwnerRef.current === owner) return;
+    layoutOwnerRef.current = owner;
+    setOrientation(readWindowLayout(owner));
+  }, [user, setOrientation]);
+
   /* ── The last workspace (lib/workspaceCopy.js) ──────────────────────── */
   const { offer: lastWorkspace, answered: lastWorkspaceAnswered, settled: lastWorkspaceSettled } = useWorkspaceCopy({ user, workspace, configuration, mainSessionId });
 
@@ -986,6 +999,8 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
               aria-label={workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? 'Switch to docked tabs' : 'Switch to floating windows'}
               aria-pressed={workspace.orientation === WORKSPACE_ORIENTATIONS.DOCKED}
               onClick={() => {
+                // Remembered as the user's layout, as in Preferences.
+                saveWindowLayout(workspaceOwnerKey(user), workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? WORKSPACE_ORIENTATIONS.DOCKED : WORKSPACE_ORIENTATIONS.FLOATING);
                 workspace.toggleOrientation();
                 collapseLauncher();
               }}

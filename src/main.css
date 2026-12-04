@@ -2977,6 +2977,37 @@ body{
 	transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease, box-shadow 150ms ease;
 }
 
+/* Hovered while it can be pressed (owner, 2026-12-04): the gradient's
+   left colour slides in from the left until it fills the button, and slides
+   back out after. The icon and the words stay above it. */
+.workspace_home_analyze_btn {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+}
+
+.workspace_home_analyze_btn::before {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: var(--central-analyze-btn-hover-fill, var(--central-analyze-btn-gradient-top, #FCC676));
+	transform: scaleX(0);
+	transform-origin: left center;
+	transition: transform 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+	content: "";
+	pointer-events: none;
+}
+
+.workspace_home_analyze_btn:hover:not(:disabled):not(.is-disabled)::before {
+	transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.workspace_home_analyze_btn::before {
+		transition: none;
+	}
+}
+
 .workspace_home_analyze_btn:hover:not(:disabled) {
 	opacity: var(--central-analyze-btn-hover-opacity, 0.85);
 	transform: translateY(-1px);
@@ -12481,8 +12512,86 @@ html[data-glass="on"] .linkx_tooltip {
 	background: var(--status-tone);
 }
 
-.workspace_home_quick_status.is-busy .workspace_home_quick_status_mark {
+.workspace_home_quick_status.is-running .workspace_home_quick_status_mark {
 	animation: quickStatusPulse 1.4s ease-in-out infinite;
+}
+
+/* Running, and only then (owner, 2026-12-04): the mark beats and the title is
+   red, as a live stream in the Source window. Getting ready and queued keep
+   the Running colour, still. */
+.workspace_home_quick_status.is-running .workspace_home_quick_status_mark,
+.workspace_home_quick_status.is-running .workspace_home_quick_status_head strong {
+	--status-tone: var(--central-quick-status-running, var(--stream-hot-dot-color, #dc2626));
+}
+
+.workspace_home_quick_status.is-running .workspace_home_quick_status_mark {
+	background: var(--status-tone);
+}
+
+.workspace_home_quick_status.is-running .workspace_home_quick_status_head strong {
+	color: var(--status-tone);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.workspace_home_quick_status.is-running .workspace_home_quick_status_mark {
+		animation: none;
+	}
+}
+
+/* While a run is going (owner, 2026-12-04): a sheen drifts across the
+   box's background and a thin line passes along its top edge, both in the
+   theme's Running colour. The content stays above them. */
+.workspace_home_quick_status.is-busy {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+}
+
+.workspace_home_quick_status.is-busy::before {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: linear-gradient(100deg, transparent 0%, var(--central-quick-status-busy-sheen, color-mix(in srgb, var(--status-tone) 12%, transparent)) 50%, transparent 100%) no-repeat;
+	background-size: 45% 100%;
+	animation: quickStatusSheen 3.2s ease-in-out infinite;
+	content: "";
+	pointer-events: none;
+}
+
+.workspace_home_quick_status.is-busy::after {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 0;
+	height: 2px;
+	background: linear-gradient(90deg, transparent 0%, var(--central-quick-status-busy-line, var(--status-tone)) 50%, transparent 100%) no-repeat;
+	background-size: 35% 100%;
+	animation: quickStatusLine 1.8s linear infinite;
+	content: "";
+	pointer-events: none;
+}
+
+@keyframes quickStatusSheen {
+	from { background-position: -60% 0; }
+	to { background-position: 160% 0; }
+}
+
+@keyframes quickStatusLine {
+	from { background-position: -50% 0; }
+	to { background-position: 150% 0; }
+}
+
+/* Without motion: the line rests along the top; no sheen. */
+@media (prefers-reduced-motion: reduce) {
+	.workspace_home_quick_status.is-busy::before {
+		display: none;
+	}
+
+	.workspace_home_quick_status.is-busy::after {
+		background-size: 100% 100%;
+		opacity: 0.6;
+		animation: none;
+	}
 }
 
 @keyframes quickStatusPulse {

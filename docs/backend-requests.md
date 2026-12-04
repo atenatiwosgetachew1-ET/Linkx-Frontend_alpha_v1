@@ -1024,4 +1024,13 @@ Written 2026-12-04 (`backend-prompt-b69-token-out-of-browser-storage-2026-12-04.
 - **Owner's check 2026-12-04 and fix:** reloading one of two tabs signed both out. The cause was in the frontend: a new tab's first requests went out before the open tab's sign-in arrived, and their `token_missing` answers were taken as the sign-in ending. Also, auto-login (GET) carried no `Origin`, so the default account got no cookie. Now auto-login is sent as `POST` (the Service takes both; checked live). Requests wait for the sign-in, and a refusal for an older or missing token is ignored. Checked against the live Service with two tabs: no sign-out; a lone reload signs in from the cookie.
 - **Frontend built 2026-12-04:** `VITE_REFRESH_COOKIE=true` turns it on. Sign-ins then ask for the cookie. A reload with no other tab gets the sign-in back from the cookie, a person's own included. Renewals use the cookie for every kind of sign-in: a refusal ends a person's sign-in, and the auto-login account signs in again. **Owner, in order:** deploy the Service; set `VITE_REFRESH_COOKIE=true` in `.env.production`; release; then set `LINKX_AUTH_TOKEN_SECONDS=900` on the API.
 
-Next free number: **B-70**.
+## B-70. ClickHouse storage beside HDFS (asked by the Service, live 2026-12-04)
+
+**From the Service 2026-12-04** (`service-request-b70-clickhouse-storage-2026-12-04.md`, Service commit `33c6e1d`, live on the API and workers): a second storage, read like HDFS raw files. Connect with `addressType: "clickhouse"`, search with `value.storage_kind`, `create_DF` with the tables as returned and the search's dates. Today the clients' server refuses the Service's nodes, so every connect answers `connection_failed`.
+
+- **Today:** the Storage page connects ClickHouse, searches its tables and makes the dataframe from them; the quick panel greys out **Hadoop Cluster** while the session searches ClickHouse.
+- **Frontend, built 2026-12-04:** `services/sourceApi.js` (`buildClickHouseSourcePayload`, `storage_kind`, items passed unchanged, a failed table's reason), `services/apiErrors.js` (`connection_failed`, `address_required`, `unsafe_host_address`), `features/source/lib/sourceModel.js` and `sourceConfig.js` (`storageKind`, the configuration's keys), `steps/StorageStep.jsx` and `SearchResultTable.jsx` (the choice, the form, the table list), `SourceWindowBody.jsx` (switching, search, `create_DF` dates), `quick/lib/quickRun.js`, `WorkspaceHome.jsx`, the demo Service, manual chapters 06, 07 and 19, tests.
+- **Verify:** Storage ▸ ClickHouse ▸ Connect answers "could not be reached" until the clients open their server; then search with and without a date, tick tables, Continue: the dataframe is made, and a table without a date column names its reason.
+- **Reply:** `frontend-reply-b70-clickhouse-2026-12-04.md` (answers the five questions; asks four). **Not run against the live Service.**
+
+Next free number: **B-71**.

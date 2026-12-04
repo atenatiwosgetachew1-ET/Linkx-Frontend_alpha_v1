@@ -3,6 +3,23 @@
 // exporting a default array of { file, url, setup, floating?, clock?, clip? }.
 // Settle: let the windows open, the fonts load and the animations end.
 export const settle = (page, ms = 1500) => page.waitForTimeout(ms);
+// The central workspace back at its top (owner, 2026-12-04): clicking in the
+// quick analysis panel scrolls it into view, which left the shots scrolled.
+// Every scrolled box around the panel goes back to 0, at once.
+export const homeAtTop = async (page) => {
+  await page.evaluate(() => {
+    const panel = document.querySelector('[aria-label="Quick analysis"]');
+    for (let box = panel?.parentElement; box; box = box.parentElement) {
+      if (box.scrollTop) {
+        box.style.scrollBehavior = 'auto';
+        box.scrollTop = 0;
+        box.style.scrollBehavior = '';
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
+  await settle(page, 600);
+};
 // The window in front: the docked dock, or the top floating window.
 export const frontWindow = (page) => page.locator('.workspace_window_dock, article.workspace_window').last();
 // A launcher button, by its name (Source, Reports, Tasks, Settings, Dock…).

@@ -32,6 +32,10 @@ If a message is not listed, note what you were doing, the window and the exact w
 | *That window number is still in use on the Service. Try again.* | The Service has not yet released the window | Try again in a moment |
 | *The source is not connected (or not at that address). Connect it, then try again.* | The Source window has no live connection | Connect the source in the Source window, then try again |
 | *Connection failed!* | The source refused or did not answer | Check the address and port, and try again |
+| *The storage could not be reached, or it refused the Service's login. Check the address, or try again later.* | ClickHouse did not answer, or did not let the Service in | Check the **ClickHouse address**; if it is right, ask an administrator |
+| *Enter the storage address.* | **Connect** was pressed with no address | Type the address |
+| *This address cannot be used: a local or link-local host is not allowed.* | The address points to the Service's own computer | Use the storage server's real address |
+| *Selected dataframe sources failed. No partial dataframe was saved.* | A ticked table or file could not be read; the message names it and says why | Untick it, or fix what the message says, then press **Continue** again |
 | *An analysis of this Source window is going. Wait for it, or terminate it first.* | You tried to change or close a window with a run going | Wait for the run, or terminate it in Tasks |
 | *A running analysis is stopped with Terminate.* | This action does not stop a running analysis | Use **Terminate** on the task |
 | *Nothing is selected to make a dataframe from.* | No file or record is chosen | Choose at least one file or record |

@@ -38,8 +38,10 @@ const clean = (object) => Object.fromEntries(Object.entries(object).filter(([, v
 // Too long to keep whole: left out too (a cut address is a wrong one).
 const address = (value) => (/@/.test(String(value ?? '')) || String(value ?? '').length > 300 ? '' : text(value, 300));
 
-const SOURCE_TEXT = ['selectedConnectionType', 'sourceAddressType', 'topic', 'storagePort', 'storageDatabase', 'storagePath', 'elasticColumn', 'searchMode', 'dataframeAction', 'sourceColumn', 'targetColumn', 'relationship', 'rule', 'toolUsername', 'toolDatabase'];
-const SOURCE_ADDRESS = ['brokerAddress', 'storageAddress', 'toolUrl'];
+// storageKind, clickhouseAddress, clickhousePort: the Storage page's HDFS /
+// ClickHouse choice and the ClickHouse target (2026-12-04), like the HDFS ones.
+const SOURCE_TEXT = ['selectedConnectionType', 'sourceAddressType', 'topic', 'storagePort', 'storageKind', 'clickhousePort', 'storageDatabase', 'storagePath', 'elasticColumn', 'searchMode', 'dataframeAction', 'sourceColumn', 'targetColumn', 'relationship', 'rule', 'toolUsername', 'toolDatabase'];
+const SOURCE_ADDRESS = ['brokerAddress', 'storageAddress', 'clickhouseAddress', 'toolUrl'];
 const SOURCE_SWITCH = ['brokerUseDefault', 'storageUseDefault'];
 // defaults: the session configuration's (resolveSourceDefaults). A value that
 // is the default is not kept: the window takes the default of the day. Kept,
@@ -207,7 +209,8 @@ export const buildWorkspaceCopy = (workspace, { hasNodes = () => false, sourceDe
   version: 1,
   savedAt: now,
   mainSessionId: text(mainSessionId || workspace?.mainSessionId, 64) || undefined,
-  orientation: Object.values(WORKSPACE_ORIENTATIONS).includes(workspace?.orientation) ? workspace.orientation : WORKSPACE_ORIENTATIONS.FLOATING,
+  // Docked unless the copy says otherwise (the default since 2026-12-04).
+  orientation: Object.values(WORKSPACE_ORIENTATIONS).includes(workspace?.orientation) ? workspace.orientation : WORKSPACE_ORIENTATIONS.DOCKED,
   contextTab: Object.values(WORKSPACE_CONTEXT_TABS).includes(workspace?.contextTab) ? workspace.contextTab : WORKSPACE_CONTEXT_TABS.OVERVIEW,
   activeWindowId: text(workspace?.activeWindowId, 60),
   windows: (Array.isArray(workspace?.windows) ? workspace.windows : []).slice(0, COPY_MAX_WINDOWS).map((item) => windowOf(item, hasNodes, sourceDefaults)).filter(Boolean),

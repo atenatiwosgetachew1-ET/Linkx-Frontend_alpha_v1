@@ -1,4 +1,4 @@
-# Multi-language delivery plan (Linkx incubation frontend)
+# Multi-language delivery plan (Linkx frontend)
 
 Written 2026-11-27 as a handover for the session that will build the feature.
 Read it whole before touching code. It records what is decided, what the
@@ -9,12 +9,15 @@ work with a definition of done for each phase.
 
 ## 0. Ground rules of this repository (must be kept)
 
-- The app is `/var/www/linkx-frontend/incubation` (React 19 + Vite; vitest
-  runs in the **node** environment by default and 81 test files opt into
-  jsdom with `// @vitest-environment jsdom`; there is no shared test setup
-  file; module stores with `useSyncExternalStore`). Production
-  (`/var/www/linkx-frontend/src/App.jsx`) has no translation layer and is
-  **not** in scope.
+- The app is the repository root, `/var/www/linkx-frontend` (React 19 + Vite;
+  it was in `incubation/` until the fresh start of 2026-12-04; vitest runs in
+  the **node** environment by default and 106 test files opt into jsdom with
+  `// @vitest-environment jsdom`; there is no shared test setup file; module
+  stores with `useSyncExternalStore`). The earlier app (`src/App.jsx` at the
+  git tag `legacy-final`) had no translation layer and is **not** in scope.
+- Updated 2026-12-04: the Service side, B-51, is live since 2026-12-02
+  (`preferred_language` and `supported_languages` on `/auth/me`,
+  `PATCH /api/v1/me`, a code on every refusal); see `backend-requests.md`.
 - The person who owns the project commits; never commit or push unless asked.
 - Anything that needs Service work gets a numbered entry in
   `docs/backend-requests.md` (this plan uses **B-51**, already written there).
@@ -24,7 +27,7 @@ work with a definition of done for each phase.
   files make small, atomic edits).
 - Do not invent timers, grace periods or retries without asking.
 - No headless-browser screenshots unless asked; live testing comes at the end.
-- Keep the pre-existing lint at 0 errors (3 known warnings), keep
+- Keep the pre-existing lint at 0 errors (4 known warnings, 2026-12-04), keep
   `npm run theme:check` clean, keep the full test suite green.
 
 ---

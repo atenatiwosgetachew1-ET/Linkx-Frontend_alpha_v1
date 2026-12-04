@@ -388,9 +388,13 @@ describe('GraphWindowBody linked to a session', () => {
     let size = 2;
     openLinked(vi.fn(async () => ({ results: { graph: graphOf(size) } })), { graphFinishedRun: true, taskId });
     await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '2'));
-    expect(screen.getByRole('button', { name: 'Run going: reload' })).toBeInTheDocument();
+    // An icon only while the run is going (owner, 2026-12-04): named, no words shown.
+    expect(screen.getByRole('button', { name: 'Run going: reload' })).toHaveTextContent(/^$/);
     act(() => finishTask(taskId, 'completed'));
     size = 5;
+    // Once finished, the same dot, still (owner, 2026-12-04): no words.
+    expect(screen.getByRole('button', { name: 'Run finished: reload' })).toHaveTextContent(/^$/);
+    expect(document.querySelector('.graph_window_toolbar')).not.toHaveClass('is-run-live');
     await userEvent.click(screen.getByRole('button', { name: 'Run finished: reload' }));
     await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '5'));
     expect(screen.queryByRole('button', { name: /reload/ })).not.toBeInTheDocument();
@@ -799,6 +803,179 @@ describe('GraphWindowBody graph alerts (G2.4)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save rules' }));
     expect(JSON.parse(localStorage.getItem('linkx_alert_rules_v1'))).toMatchObject({ highDegreeMin: 30, heavyEdgePercentile: 95 });
     await waitFor(() => expect(store().hasMarkers('alert')).toBe(false));
+  });
+});
+
+describe('GraphWindowBody cards: Show only these (owner, 2026-12-04)', () => {
+  const open = async () => {
+    // Node 1 is the hub of 2..30 (its alert); 31..40 hang off 31, apart from it.
+    const graph = graphOf(40);
+    graph.edges = graph.edges.map((edge) => (edge.to > 31 ? { from: 31, to: edge.to } : edge.to === 31 ? null : edge)).filter(Boolean);
+    cacheEvidenceGraph('tr-only', { data: {}, ...graph });
+    renderGraph({ metadata: { evidence: { traceId: 'tr-only', reportId: 1 } } });
+    await screen.findByRole('region', { name: 'Graph Alerts' });
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Graph Alerts' })).toHaveTextContent('1 alert'));
+  };
+  const drawn = () => screen.getByTestId('canvas').getAttribute('data-nodes');
+
+  it('the alerts card shows only its entities and their neighbours; pressed again, or Undo, the view comes back; Redo again', async () => {
+    await open();
+    const before = drawn();
+    expect(before).not.toBe('30');
+    await userEvent.click(screen.getByRole('button', { name: 'Expand Graph Alerts' }));
+    // It says what it scans (owner, 2026-12-04).
+    expect(screen.getByRole('region', { name: 'Graph Alerts' })).toHaveTextContent('Scans only what is drawn');
+    await userEvent.click(screen.getByRole('button', { name: 'Show only these (1)' }));
+    // The hub and its 29 neighbours; 31..40 are not connected to it.
+    await waitFor(() => expect(drawn()).toBe('30'));
+    expect(screen.getByRole('button', { name: 'Show the whole view again' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: 'Show the whole view again' }));
+    await waitFor(() => expect(drawn()).toBe(before));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show only these (1)' }));
+    await waitFor(() => expect(drawn()).toBe('30'));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(drawn()).toBe(before));
+    expect(screen.getByRole('button', { name: 'Show only these (1)' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    await waitFor(() => expect(drawn()).toBe('30'));
+    expect(screen.getByRole('button', { name: 'Show the whole view again' })).toBeInTheDocument();
+  });
+});
+
+describe('GraphWindowBody undo brings the camera back (owner, 2026-12-04)', () => {
+  it('one history for the whole graph: edits (add, delete) and view steps (Bring to Front) undo and redo in order, by key too', async () => {
+    cacheEvidenceGraph('tr-mixed', { data: {}, ...graphOf(5) });
+    render(
+      <NotificationProvider>
+        <SessionContext.Provider value={{ apiFetch: vi.fn(), configuration: { active_domain: 'bank' } }}>
+          <WorkspaceProvider>
+            <LiveGraph metadata={{ evidence: { traceId: 'tr-mixed', reportId: 1 } }} />
+          </WorkspaceProvider>
+        </SessionContext.Provider>
+      </NotificationProvider>,
+    );
+    const store = () => getGraphStore(workspaceRef.windows.find((entry) => entry.type === WORKSPACE_WINDOW_TYPES.GRAPH).id);
+    const count = () => screen.getByTestId('canvas').getAttribute('data-nodes');
+    await waitFor(() => expect(count()).toBe('5'));
+    const menu = async (request, group, name) => {
+      act(() => canvasProps.current.onContextMenu({ x: 20, y: 20, ...request }));
+      await userEvent.click(screen.getByRole('menuitem', { name: group }));
+      await userEvent.click(screen.getByRole('menuitem', { name }));
+    };
+    const key = (shift = false) => fireEvent.keyDown(document, { key: shift ? 'Z' : 'z', code: 'KeyZ', ctrlKey: true, shiftKey: shift });
+
+    await menu({ kind: 'canvas', id: null, selection: [] }, 'Add', 'Add Node');
+    await waitFor(() => expect(store().graph().order).toBe(6));
+    await menu({ kind: 'node', id: '3', selection: ['3'] }, 'Edit', 'Delete Node');
+    await waitFor(() => expect(store().graph().order).toBe(5));
+    await menu({ kind: 'node', id: '2', selection: ['2'] }, 'Edit', 'Bring to Front');
+    await waitFor(() => expect(count()).toBe('2'));
+
+    key(); // Bring to Front undone
+    await waitFor(() => expect(count()).toBe('5'));
+    expect(store().graph().order).toBe(5);
+    key(); // the deletion undone
+    await waitFor(() => expect(store().graph().hasNode('3')).toBe(true));
+    key(); // the new node undone
+    await waitFor(() => expect(store().graph().order).toBe(5));
+    expect(store().getSnapshot().history.canUndo).toBe(false);
+
+    key(true); // the new node again
+    await waitFor(() => expect(store().graph().order).toBe(6));
+    key(true); // deleted again
+    await waitFor(() => expect(store().graph().hasNode('3')).toBe(false));
+    key(true); // focused again
+    await waitFor(() => expect(count()).toBe('2'));
+  });
+
+  it('Ctrl+Z undoes and Ctrl+Shift+Z redoes (Cmd too); a typed-in field keeps its own undo', async () => {
+    cacheEvidenceGraph('tr-keys', { data: {}, ...graphOf(5) });
+    // Opened in the workspace: the window in front.
+    render(
+      <NotificationProvider>
+        <SessionContext.Provider value={{ apiFetch: vi.fn(), configuration: { active_domain: 'bank' } }}>
+          <WorkspaceProvider>
+            <LiveGraph metadata={{ evidence: { traceId: 'tr-keys', reportId: 1 } }} />
+          </WorkspaceProvider>
+        </SessionContext.Provider>
+      </NotificationProvider>,
+    );
+    const count = () => screen.getByTestId('canvas').getAttribute('data-nodes');
+    await waitFor(() => expect(count()).toBe('5'));
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveAttribute('data-tooltip', 'Undo (Ctrl+Z)');
+    expect(screen.getByRole('button', { name: 'Redo' })).toHaveAttribute('data-tooltip', 'Redo (Ctrl+Shift+Z)');
+    // Nothing to undo yet: the key is left to the browser.
+    expect(fireEvent.keyDown(document, { key: 'z', code: 'KeyZ', ctrlKey: true })).toBe(true);
+    expect(workspaceRef.activeWindowId).toBe(workspaceRef.windows.find((entry) => entry.type === WORKSPACE_WINDOW_TYPES.GRAPH).id);
+
+    act(() => canvasProps.current.onContextMenu({ x: 20, y: 20, kind: 'node', id: '2', selection: ['2'] }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Bring to Front' }));
+    await waitFor(() => expect(count()).toBe('2'));
+
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    fireEvent.keyDown(field, { key: 'z', code: 'KeyZ', ctrlKey: true });
+    expect(count()).toBe('2');
+    field.remove();
+
+    expect(fireEvent.keyDown(document, { key: 'z', code: 'KeyZ', ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(count()).toBe('5'));
+    fireEvent.keyDown(document, { key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true });
+    await waitFor(() => expect(count()).toBe('2'));
+    fireEvent.keyDown(document, { key: 'z', code: 'KeyZ', metaKey: true });
+    await waitFor(() => expect(count()).toBe('5'));
+  });
+
+  it('one Bring to Front after another; Undo steps back through them to the whole graph', async () => {
+    // 1 linked to 2..5, and 5 to 6 and 7.
+    const graph = graphOf(5);
+    graph.nodes.push({ id: 6, label: 'N6' }, { id: 7, label: 'N7' });
+    graph.edges.push({ from: 5, to: 6 }, { from: 5, to: 7 });
+    cacheEvidenceGraph('tr-fronts', { data: {}, ...graph });
+    renderGraph({ metadata: { evidence: { traceId: 'tr-fronts', reportId: 1 } } });
+    const count = () => screen.getByTestId('canvas').getAttribute('data-nodes');
+    await waitFor(() => expect(count()).toBe('7'));
+    const front = async (id) => {
+      act(() => canvasProps.current.onContextMenu({ x: 20, y: 20, kind: 'node', id, selection: [id] }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Bring to Front' }));
+    };
+    await front('2');
+    await waitFor(() => expect(count()).toBe('2'));
+    await front('5');
+    await waitFor(() => expect(count()).toBe('4'));
+    const store = getGraphStore('graph-1');
+    expect([...store.getMarkers().path.nodes]).toEqual(['5']);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(count()).toBe('2'));
+    expect([...store.getMarkers().path.nodes]).toEqual(['2']);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(count()).toBe('7'));
+    await userEvent.click(screen.getByRole('button', { name: 'Redo' }));
+    await waitFor(() => expect(count()).toBe('2'));
+  });
+
+  afterEach(() => { canvasApi.current = null; });
+
+  it('Bring to Front is undone with the view as it stood, zoom and pan', async () => {
+    canvasApi.current = { fit: vi.fn(), select: vi.fn(), focus: vi.fn(), setViewport: vi.fn() };
+    cacheEvidenceGraph('tr-camera', { data: {}, ...graphOf(5) });
+    renderGraph({ metadata: { evidence: { traceId: 'tr-camera', reportId: 1 } } });
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '5'));
+    const store = getGraphStore('graph-1');
+    const camera = { zoom: 0.8, pan: { x: 12, y: 34 }, width: 600, height: 400 };
+    act(() => store.setViewport(camera));
+    act(() => canvasProps.current.onContextMenu({ x: 20, y: 20, kind: 'node', id: '2', selection: ['2'] }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Bring to Front' }));
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '2'));
+    act(() => store.setViewport({ zoom: 2, pan: { x: 0, y: 0 }, width: 600, height: 400 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '5'));
+    await waitFor(() => expect(canvasApi.current.setViewport).toHaveBeenCalledWith(camera));
+    expect(store.hasMarkers('path')).toBe(false);
   });
 });
 

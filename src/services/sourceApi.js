@@ -151,6 +151,10 @@ export const closeSourceWindow = async (apiFetch, { sessionId, windowId, reason 
 const isSourceConnectedResponse = (data) => {
   const message = String(data?.message || '').trim();
   if (String(data?.status || '').toLowerCase() === 'error') return false;
+  // ClickHouse (Service 2026-12-04): an unreachable server or a refused login
+  // answers 200 with `success: false`, `code: "connection_failed"`.
+  if (data?.success === false || data?.code === 'connection_failed') return false;
+  if (data?.code === 'connected') return true;
   return message === 'Connection established!' ||
     message.toLowerCase() === 'success' ||
     /established|successful/i.test(message) ||
@@ -169,7 +173,8 @@ export const connectSource = async (apiFetch, payload, { signal } = {}) => {
 };
 
 export const disconnectSource = async (apiFetch, payload, { signal } = {}) => {
-  const body = {
+  // ClickHouse goes with its own three keys, as the Service names them.
+  const body = payload?.addressType === 'clickhouse' ? payload : {
     ...payload,
     broker: payload?.broker ?? payload?.address ?? '',
     hdfs: payload?.hdfs ?? payload?.storage ?? '',
@@ -335,8 +340,12 @@ export const formatDataframeFailureMessage = (errorOrData, fallback) => {
     : data?.message || fallback;
   const cleanBase = sanitizeBackendUserMessage(base, fallback);
   if (failedSources.length === 0) return cleanBase;
+  // A ClickHouse table says why it failed (`error`, else `message`); the
+  // Service asks for the reason to be shown (2026-12-04).
+  const sourceName = (item) => item?.name || item?.source || item?.path || JSON.stringify(item);
+  const clickHouseReason = (item) => (item?.type === 'clickhouse' ? sanitizeBackendUserMessage(item?.error || item?.message, '') : '');
   const sourceText = failedSources.slice(0, 5)
-    .map((item) => (typeof item === 'string' ? item : (item?.name || item?.source || item?.path || JSON.stringify(item))))
+    .map((item) => (typeof item === 'string' ? item : (clickHouseReason(item) ? `${sourceName(item)} (${clickHouseReason(item)})` : sourceName(item))))
     .join('; ');
   const suffix = failedSources.length > 5 ? '; and ' + (failedSources.length - 5) + ' more' : '';
   return cleanBase + ' Failed sources: ' + sourceText + suffix;
@@ -416,8 +425,19 @@ export const normalizeSearchResponse = (data) => {
   };
 };
 
+// The /connect_to_source and /disconnect_source body for ClickHouse
+// (Service 2026-12-04): `host` or `host:port`, no login (the Service uses its
+// own read-only account).
+export const buildClickHouseSourcePayload = ({ sourceSessionId, address }) => ({
+  session_id: normalizeSessionId(sourceSessionId),
+  addressType: 'clickhouse',
+  address: String(address || '').trim(),
+});
+
 // Storage file entry as the backend expects it back in create_DF's `value`.
-export const toStorageFileItem = (file) => ({
+// A ClickHouse table goes back exactly as the search returned it (the
+// Service reads `type`, `name` and `path` from it).
+export const toStorageFileItem = (file) => (file?.type === 'clickhouse' ? { ...file } : {
   name: String(file?.name || ''),
   size: file?.size ?? '',
   date: file?.date ?? '',
@@ -448,6 +468,7 @@ export const searchSourceFiles = async (apiFetch, {
   offset = 0,
   limit = SEARCH_PAGE_SIZE,
   hybrid = false,
+  storageKind = '',
   strictMode = false,
   searchColumn = '',
   signal,
@@ -465,6 +486,9 @@ export const searchSourceFiles = async (apiFetch, {
     value.start_date = from || null;
     value.end_date = to || null;
   }
+  // Which storage a raw search browses (Service 2026-12-04: always sent
+  // from the Storage page; left out, the storage last connected).
+  if (!hybrid && storageKind) value.storage_kind = storageKind;
   if (hybrid) {
     value.strict_mood = Boolean(strictMode);
     if (searchColumn) value.search_column = searchColumn;

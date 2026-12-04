@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React, { useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
@@ -203,3 +203,27 @@ describe('GraphOverlayPanel', () => {
   });
 });
 
+describe('GraphOverlayPanel: Show only these (owner, 2026-12-04)', () => {
+  it('a quiet funnel in the open card’s header, worded by its state; it never starts a drag', async () => {
+    const onToggle = vi.fn();
+    const { rerender } = render(<Card showOnly={{ active: false, count: 5, onToggle }} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Expand Card' }));
+    const button = screen.getByRole('button', { name: 'Show only these (5)' });
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(button.getAttribute('data-tooltip')).toMatch(/these 5 entities and their neighbours/);
+    await userEvent.click(button);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('region', { name: 'Card' })).not.toHaveClass('is-moved');
+    rerender(<Card showOnly={{ active: true, count: 5, onToggle }} />);
+    expect(screen.getByRole('button', { name: 'Show the whole view again' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('is not there when the card lists nothing, and is greyed while the graph loads', async () => {
+    const { rerender } = render(<Card showOnly={null} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Expand Card' }));
+    expect(screen.queryByRole('button', { name: /Show only these/ })).not.toBeInTheDocument();
+    rerender(<Card showOnly={{ active: false, count: 1, disabled: true, onToggle: () => {} }} />);
+    expect(screen.getByRole('button', { name: 'Show only these (1)' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Show only these (1)' }).getAttribute('data-tooltip')).toMatch(/this 1 entity and its neighbours/);
+  });
+});

@@ -67,6 +67,11 @@ export const demoConfiguration = () => ({
   active_REST_API: 'https://demo-api.example/live',
   active_storage_address: 'hdfs://demo-storage:9000',
   storage_path: '/demo/landing',
+  // ClickHouse beside HDFS (Service 2026-12-04): invented addresses.
+  active_storage_kind: 'hdfs',
+  active_clickhouse_address: '',
+  clickhouse_addresses: ['demo-clickhouse:8123', 'demo-clickhouse-2:8123'],
+  clickhouse_port: '8123',
   active_tool: 'neo4j',
   tools: ['neo4j'],
   active_tool_url: 'bolt://demo-graph:7687',

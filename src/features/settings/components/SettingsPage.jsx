@@ -117,6 +117,8 @@ export function Block({ title, description, actions, label, children }) {
 
 const OPTION_ICONS = {
   layout: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
+  // A window with its tab strip: the window layout (2026-12-04).
+  dock: 'M3 4h18v16H3zM3 9h18M8 4v5M13 4v5',
   bell: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0',
   motion: 'M22 12h-4l-3 9L9 3l-3 9H2',
   glass: 'M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z',

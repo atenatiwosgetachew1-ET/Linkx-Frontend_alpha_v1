@@ -146,6 +146,74 @@ describe('StorageStep', () => {
   });
 });
 
+describe('StorageStep: ClickHouse (Service 2026-12-04)', () => {
+  const defaults = makeDefaults({
+    domain: 'bank',
+    domains: [{ key: 'bank', storagePath: 'data/bank' }, { key: 'microfinance', storagePath: 'data/mf' }],
+    clickhouse: { activeKind: '', activeAddress: '', addresses: ['ch-1:8123'], port: '8123', version: '' },
+  });
+  const props = (extra = {}) => ({ defaults, onSourceAction: vi.fn(), onSearch: vi.fn(), onSwitchDomain: vi.fn(), onStorageKindChange: vi.fn(), ...extra });
+  const table = (name, extra = {}) => ({ name, path: `clickhouse://ch-1:8123/${name.replace('.', '/')}`, size: 2048, rows: 1200, date: '2026-12-03', type: 'clickhouse', storage: 'clickhouse', ...extra });
+
+  it('offers HDFS and ClickHouse, and hands the choice to the window', async () => {
+    const onStorageKindChange = vi.fn();
+    const { user } = renderStep(StorageStep, { state: { selectedConnectionType: 'storage' }, ...props({ onStorageKindChange }) });
+    expect(screen.getByRole('button', { name: 'HDFS' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'ClickHouse' }));
+    expect(onStorageKindChange).toHaveBeenCalledWith('clickhouse');
+  });
+
+  it('does not offer ClickHouse to an account that may not connect', () => {
+    renderStep(StorageStep, { state: { selectedConnectionType: 'storage' }, ...props({ onStorageKindChange: null }) });
+    expect(screen.queryByRole('button', { name: 'ClickHouse' })).toBeNull();
+  });
+
+  it('takes an address and port, no login, and keeps the domain choosable', async () => {
+    const { user, state } = renderStep(StorageStep, { state: { selectedConnectionType: 'storage', storageKind: 'clickhouse', storageToolbarCollapsed: false }, ...props() });
+    expect(screen.queryByLabelText('Use Default')).toBeNull();
+    expect(screen.queryByLabelText('Storage address')).toBeNull();
+    await user.type(screen.getByLabelText('ClickHouse address'), 'ch-1');
+    await user.type(screen.getByLabelText('HTTP port'), '81a23');
+    expect(state()).toMatchObject({ clickhouseAddress: 'ch-1', clickhousePort: '8123' });
+    expect(screen.getByLabelText('HTTP port')).toHaveAttribute('placeholder', '8123');
+    expect(screen.getByLabelText('Domain')).toBeEnabled();
+    expect(screen.queryByLabelText(/password/i)).toBeNull();
+  });
+
+  it('lists tables with rows, last write and size, "—" where the Service has none', () => {
+    renderStep(StorageStep, {
+      state: {
+        selectedConnectionType: 'storage', storageKind: 'clickhouse', sourceStatus: SOURCE_STATUSES.CONNECTED, storageSearchStatus: 'done',
+        storageSearchResults: [table('demodb.trans'), table('demodb.all', { rows: null, date: null })],
+      },
+      ...props(),
+    });
+    const headers = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+    expect(headers).toEqual(expect.arrayContaining(['Table', 'Rows', 'Last written', 'Size']));
+    const view = within(screen.getByRole('row', { name: /demodb\.all/ }));
+    expect(view.getAllByText('—')).toHaveLength(2);
+    expect(screen.getByRole('row', { name: /demodb\.trans/ })).toHaveTextContent('1,200');
+  });
+
+  it('searches with an empty keyword (every table) once connected', async () => {
+    const onSearch = vi.fn();
+    const { user } = renderStep(StorageStep, { state: { selectedConnectionType: 'storage', storageKind: 'clickhouse', sourceStatus: SOURCE_STATUSES.CONNECTED }, ...props({ onSearch }) });
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    expect(onSearch).toHaveBeenCalled();
+  });
+
+  it('picks tables unchanged and counts them as tables', async () => {
+    const picked = table('demodb.trans');
+    const { user, state } = renderStep(StorageStep, {
+      state: { selectedConnectionType: 'storage', storageKind: 'clickhouse', sourceStatus: SOURCE_STATUSES.CONNECTED, storageSearchStatus: 'done', storageSearchResults: [picked] },
+      ...props(),
+    });
+    await user.click(screen.getByRole('checkbox', { name: 'demodb.trans' }));
+    expect(state().selectedStorageFiles).toEqual([picked]);
+    expect(screen.getByText('1 selected table')).toBeInTheDocument();
+  });
+});
+
 describe('ElasticSearchStep', () => {
   const defaults = makeDefaults({
     domain: 'bank',

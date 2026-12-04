@@ -23,7 +23,7 @@ At the top, four figures sum up your choices:
 
 | Figure | Meaning |
 | --- | --- |
-| **Enabled** | How many of the four options below are on |
+| **Enabled** | How many of the five options below are on |
 | **Theme** | The theme in use, for example **NBE Daylight** |
 | **Scheme** | Whether that theme is **Light** or **Dark** |
 | **Kept in** | **This browser**; your inactivity times are saved with your account |
@@ -34,6 +34,7 @@ Each option is a switch: choose it to turn it **ON** or **OFF**. A change applie
 
 | Option | What it does | When new |
 | --- | --- | --- |
+| **Dock windows as tabs** | Opens windows as tabs side by side in the workspace. Off: floating windows you can move and resize. The launcher's **Dock** / **Float** button changes it too, and your choice is kept for your account in this browser. See [Windows and tabs](#windows) | On |
 | **Remember window layout** | Offers to restore your windows after a reload or sign-in. Kept in this browser for 7 days, without passwords, files or graph contents. See [Windows and tabs](#windows) | On |
 | **Enable notifications** | Shows routine notices, such as done, saved or linked. Off hides them; warnings and errors always show | On |
 | **Enable background animations** | Animates the workspace background and the Source window's data path. On the sign-in and locked screens, a moving background replaces the still picture | Off |

@@ -105,3 +105,33 @@ The run-through did find faults (the reversed-dates message, the lock notice, th
 What would raise it further is unchanged from §5: a valid certificate and headers on the serving host (about 8), then single sign-on and an automatic gate with a second reviewer (8.5 to 9).
 
 **This remains an evaluation against criteria taken from ISO/IEC 25010, ISO/IEC 27002 and OWASP ASVS. It is not a certification.**
+
+## 8. Re-rating after v1.1.1 (2026-12-04)
+
+Scored the same way as §1 and §7: the mean of the six areas, with Security counted twice.
+
+What changed since §7:
+- The repository was cleaned up, and the app moved to its root.
+- The token left browser storage, and the Service's refresh cookie went live (B-69).
+- An automatic check, versions and a one-command release with rollback were added.
+- Three releases went out: v1.0.0, v1.1.0 and v1.1.1.
+
+The owner confirmed v1.1.1 in the parent app: the version shown, sign-in kept across reloads, tabs aligned, and sign-out followed.
+
+| Area | §7 | Now | Why it moved | What still holds it back |
+|---|---|---|---|---|
+| Security | 7 | 7.5 | The token is never in browser storage. The Service's `HttpOnly; Secure; SameSite=None; Partitioned` cookie rotates, detects reuse, and refuses other origins (403, checked live). Sign-out reaches every tab. F-008 is closed on both sides | The open auto-login account, the largest exposure, closes with single sign-on. The host's certificate and headers are the host's to set. The CDR copy shares the origin (F-029, new) |
+| Integrity | 9 | 9 | Nothing lost or misreported | v1.1.0 shipped a fault: reloading one of two tabs signed both out. The owner's check found it and v1.1.1 fixed it, with tests. That is why this does not rise |
+| Performance | 7.5 | 7.5 | Nothing new; first load not timed | Main file is 1.5 MB (410 kB compressed) |
+| Workflow and process | 6.5 | 7.5 | GitHub check on every push. Versions, tags and changelog. `scripts/release.sh <version>`: it checks before it commits, and rollback takes a second. `develop` for work, `main` for live. Three releases and one rollback point, all used. F-024 closed, F-025 mostly | No second reviewer. Releasing v1.1.0 briefly took the CDR site down (a checkout of an old branch), restored within minutes; the procedure now warns against it |
+| Maintainability | 7 | 7.5 | One app at the repository root, the old app only in a tag, about 26,400 stray files gone. 1,712 tests | As in §1 otherwise |
+| Handoff documents | 9.5 | 9.5 | The owner's four images placed and sized. Release, branch and changelog documents written and used | — |
+
+**Overall: 8.0 out of 10 (§7: 7.6; §1: 7.3; first evaluation: 6.2).**
+
+What would raise it further:
+- a valid certificate and headers on the host, and the CDR copy moved off the origin: about 8.3;
+- single sign-on, which closes the open auto-login, and a second reviewer: 8.5 to 9;
+- a timed first load, and the main file split: Performance 8 or more.
+
+**This remains an evaluation against criteria taken from ISO/IEC 25010, ISO/IEC 27002 and OWASP ASVS. It is not a certification.**

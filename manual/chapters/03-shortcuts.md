@@ -3,7 +3,7 @@ id: shortcuts
 title: Keyboard shortcuts
 part: General
 order: 4
-summary: Switching, minimizing and closing windows from the keyboard, and the keys that work in lists, dialogs and the lock screen.
+summary: Switching, minimizing and closing windows from the keyboard, undo and redo on the graph, and the keys that work in lists, dialogs and the lock screen.
 ---
 
 Linkx can be used with the keyboard for the things you do most: moving between windows, clearing the screen, and closing everything at the end of a case. This chapter lists every workspace shortcut and the keys that work in lists and dialogs.
@@ -97,6 +97,10 @@ When the window list is open:
 | System panel tabs | [[←]] [[→]] [[Home]] [[End]] | Move between the sections |
 | Settings ▸ Preferences ▸ **Inactivity** | [[Enter]] | Keeps the time you typed |
 | The lock screen's slider | [[→]] or [[↑]], [[←]] or [[↓]], [[Home]], [[End]] | Moves the handle; reaching the end unlocks |
+| The Graph window in front | [[Ctrl+Z]] | **Undo**: one step back (on a Mac, [[Cmd+Z]]) |
+| The Graph window in front | [[Ctrl+Shift+Z]] | **Redo**: one step forward again (on a Mac, [[Cmd+Shift+Z]]) |
+
+[[Ctrl+Z]] and [[Ctrl+Shift+Z]] work when the Graph window's **Undo** and **Redo** buttons could be pressed: not while the graph is loading, nor while a dialog or the right-click menu is open, nor for a view-only account. In a text field they undo your typing instead.
 
 ## Troubleshooting
 
@@ -105,6 +109,7 @@ When the window list is open:
 | [[`]] types the character instead of switching | The cursor is in a text field, or a dialog is open | Click outside the field first, or close the dialog |
 | [[`]] does nothing | Fewer than two windows are open | Open another window |
 | [[Alt+`]] does nothing | Windows are docked, or fewer than two are open | Use [[`]] with docked tabs |
+| [[Ctrl+Z]] does nothing on the graph | Another window is in front, the cursor is in a field, or there is nothing to undo | Click the Graph window's canvas first; check that **Undo** is not greyed out |
 | [[Ctrl+`]] seems to have closed everything | The windows are minimized, not closed | Press [[Ctrl+`]] again |
 | The browser or the operating system acts on the key instead | Another program uses the same combination | Use the launcher's **Windows** button or the tab bar instead |
 

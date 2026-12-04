@@ -112,6 +112,14 @@
   --graph-edge: var(--app-text);
   --graph-selected: var(--accent-strong);
   --graph-accent: var(--accent-strong);
+  /* The toolbar's "run going" signal: live dot, ripples, edge streak (2026-12-04). */
+  --graph-run-live: var(--graph-accent);
+  /* The Graph Alerts card's "scans only what is drawn" note: a soft shadow on its top edge (2026-12-04). */
+  --graph-card-scope-shadow: 0 -6px 8px -6px rgb(0 0 0 / 0.14);
+  /* The cards' "Show only these" while on (2026-12-04). */
+  --graph-card-only-active-bg: color-mix(in srgb, var(--graph-accent) 18%, transparent);
+  --graph-card-only-active-text: var(--graph-accent);
+  --graph-run-live-dot: var(--graph-alert-high, #e74c3c);
   --graph-warning-text: var(--status-warning-text, #b45309);
   --graph-gpu-text: var(--accent-strong);
   --graph-field-focus-border: var(--accent);
@@ -787,6 +795,8 @@
   --central-analyze-btn-gradient-top: var(--accent);
   --central-analyze-btn-gradient-bottom: #fdb84d;
   --central-analyze-btn-gradient-angle: 135deg;
+  /* The hover fill: the gradient's brighter end (2026-12-04). */
+  --central-analyze-btn-hover-fill: var(--central-analyze-btn-gradient-top);
   /* Analyzing Active Button Identity Variables */
   --central-analyze-btn-hover-opacity: 0.85;
   /* Analyze CTA Button Disabled State Variables */

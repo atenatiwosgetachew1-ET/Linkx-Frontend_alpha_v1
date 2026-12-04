@@ -2,6 +2,7 @@
 // objects keyed by Intl.PluralRules categories (one / other / ...).
 const en = {
   'source.search.selectedFiles': { one: '{count} selected file', other: '{count} selected files' },
+  'source.search.selectedTables': { one: '{count} selected table', other: '{count} selected tables' },
   'source.search.selectedResults': { one: '{count} selected result', other: '{count} selected results' },
   'source.search.run': 'Search',
   'source.search.loadMore': 'Load more',
@@ -29,6 +30,19 @@ const en = {
   'source.search.storage.failure': 'The storage search failed. Please try again.',
   'source.search.storage.noMatch': 'No files matched "{keyword}"',
   'source.search.storage.noMatchOn': 'No files matched "{keyword}" on {date}',
+  // ClickHouse, the Storage page's second storage (2026-12-04).
+  'source.search.clickhouse.label': 'ClickHouse table browser',
+  'source.search.clickhouse.queryLabel': 'Search ClickHouse tables by name',
+  'source.search.clickhouse.placeholder': 'Search tables by name (empty lists all)',
+  'source.search.clickhouse.dateLabel': 'Rows of date',
+  'source.search.clickhouse.dateTitle': 'Only tables holding rows of this date, and only those rows (optional)',
+  'source.search.clickhouse.colName': 'Table',
+  'source.search.clickhouse.colRows': 'Rows',
+  'source.search.clickhouse.colDate': 'Last written',
+  'source.search.clickhouse.colSize': 'Size',
+  'source.search.clickhouse.connectFirst': 'Connect to ClickHouse to search its tables.',
+  'source.search.clickhouse.idle': 'Press Enter to list the tables, or type part of a name (and optionally a date) first.',
+  'source.search.clickhouse.none': 'No tables found.',
   'source.search.elastic.label': 'Elasticsearch result browser',
   'source.search.elastic.queryLabel': 'Elasticsearch keyword',
   'source.search.elastic.placeholderStrict': 'Exact value to match',

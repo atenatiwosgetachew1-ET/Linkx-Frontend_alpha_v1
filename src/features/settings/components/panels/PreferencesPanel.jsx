@@ -2,6 +2,9 @@ import React, { useContext, useEffect, useState } from 'react';
 
 import { useGlassEffects } from '../../../../utils/glassEffects.js';
 import { isRememberingWorkspace, setRememberingWorkspace } from '../../../../workspace/lib/workspaceCopy.js';
+import { saveWindowLayout } from '../../../../workspace/lib/windowLayout.js';
+import { WorkspaceContext } from '../../../../workspace/state/workspaceContext.js';
+import { WORKSPACE_ORIENTATIONS } from '../../../../workspace/state/workspaceTypes.js';
 import { SETTINGS_STORAGE_KEYS } from '../../lib/settingsModel.js';
 import { LiveThemeCustomizerStudio } from '../theme/ThemeStudio.jsx';
 import { Block, Masthead, Option, PageHero, SettingsPage, Stat, Stats } from '../SettingsPage.jsx';
@@ -88,6 +91,15 @@ export function PreferencesPanel({ areBackgroundAnimationsEnabled, setBackground
   const [rememberLayout, setRememberLayout] = useState(isRememberingWorkspace);
   const [enableNotifications, setEnableNotifications] = useState(() => localStorage.getItem(SETTINGS_STORAGE_KEYS.enableNotifications) !== 'false');
   const { areGlassEffectsEnabled, setGlassEffectsEnabled } = useGlassEffects();
+  // The window layout (owner, 2026-12-04): docked tabs or floating windows,
+  // the same choice as the launcher's Dock / Float button, kept per user.
+  const workspace = useContext(WorkspaceContext);
+  const docked = workspace?.orientation === WORKSPACE_ORIENTATIONS.DOCKED;
+  const setDocked = (on) => {
+    const orientation = on ? WORKSPACE_ORIENTATIONS.DOCKED : WORKSPACE_ORIENTATIONS.FLOATING;
+    workspace?.setOrientation(orientation);
+    saveWindowLayout(owner, orientation);
+  };
 
   useEffect(() => {
     setRememberingWorkspace(rememberLayout); // off forgets what was kept
@@ -98,6 +110,7 @@ export function PreferencesPanel({ areBackgroundAnimationsEnabled, setBackground
   }, [enableNotifications]);
 
   const options = [
+    ...(workspace ? [{ icon: 'dock', title: 'Dock windows as tabs', description: 'Windows open as tabs side by side in the workspace. Off: floating windows you can move and resize. The launcher’s Dock / Float button changes it too.', checked: docked, onChange: setDocked }] : []),
     { icon: 'layout', title: 'Remember window layout', description: 'Offer to restore your windows after a reload or sign-in. Kept in this browser for 7 days, without passwords, files or graph contents.', checked: rememberLayout, onChange: setRememberLayout },
     { icon: 'bell', title: 'Enable notifications', description: 'Show routine notices, such as done, saved or linked. Warnings and errors always show.', checked: enableNotifications, onChange: setEnableNotifications },
     { icon: 'motion', title: 'Enable background animations', description: 'Animate the workspace background and the Source window’s data path.', checked: areBackgroundAnimationsEnabled, onChange: setBackgroundAnimationsEnabled },

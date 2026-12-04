@@ -43,7 +43,13 @@ export const sanitizeBackendUserMessage = (message, fallback = 'Operation failed
   return normalized;
 };
 
+// Codes a storage connect answers with (ClickHouse, 2026-12-04): worded
+// here, whatever the message beside them.
+const CONNECT_CODES = new Set(['connection_failed', 'address_required', 'unsafe_host_address']);
+
 export const getConnectSourceErrorMessage = (input, fallback = 'Connection failed!') => {
+  const code = getServiceRefusalCode(input);
+  if (CONNECT_CODES.has(code)) return getServiceRefusalMessage(input);
   const payload = getApiProblemPayload(input);
   const candidates = [
     payload?.message,
@@ -128,6 +134,10 @@ const CODE_MESSAGES = {
   session_not_owned: 'This session belongs to another user.',
   empty_selection: 'Nothing is selected to make a dataframe from.',
   source_not_connected: 'The source is not connected (or not at that address). Connect it, then try again.',
+  // ClickHouse storage (Service 2026-12-04, commit 33c6e1d).
+  connection_failed: 'The storage could not be reached, or it refused the Service’s login. Check the address, or try again later.',
+  address_required: 'Enter the storage address.',
+  unsafe_host_address: 'This address cannot be used: a local or link-local host is not allowed.',
   invalid_date: 'The date range is not accepted. Use YYYY-MM-DD, with the start on or before the end.',
   run_in_progress: 'An analysis of this Source window is going. Wait for it, or terminate it first.',
   session_id_in_use: 'That window number is still in use on the Service. Try again.',

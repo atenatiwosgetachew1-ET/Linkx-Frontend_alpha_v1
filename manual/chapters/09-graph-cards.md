@@ -12,7 +12,7 @@ Three cards sit on the Graph window's canvas and keep track of what matters in t
 
 ## Who can use them
 
-Every account that can open a Graph window sees the cards. A **view-only** account can read them, click their rows and rescan, but cannot pin, unpin, group, merge, ungroup, or change or switch the alert rules.
+Every account that can open a Graph window sees the cards. A **view-only** account can read them, click their rows, use **Show only these** and rescan, but cannot pin, unpin, group, merge, ungroup, or change or switch the alert rules.
 
 ## How the cards behave
 
@@ -29,7 +29,18 @@ Every account that can open a Graph window sees the cards. A **view-only** accou
 - Choose which cards show with the toolbar's **On-graph components** (see [The Graph window](#graph)).
 - Click a row to select and centre what it is about. Its details open in the right panel's **Info** tab.
 
+### To show only a card's entities
+
+1. Open the card.
+2. Click the funnel in its header (**Show only these**).
+   The graph draws only the entities the card lists and the entities directly linked to them, and fits them in view. The funnel stays filled while this view is on. For a heavy-link alert, both ends of the link count; for a pinned link, both its ends.
+3. Click the funnel again to bring back the view you had before, including where you were zoomed. **Undo** does the same.
+
+The funnel shows only when the card lists something. Nothing in the graph changes, only what is drawn. If there are more entities than this computer may draw at once, the listed ones are drawn first.
+
 ## Graph Alerts
+
+The alerts come from what is drawn now. Entities and links that are not drawn, because of the node limit, a search or a filter, are not checked, and a hub's links count only its drawn neighbours. The card's footer says so too. To check more of the graph, draw more of it (see [The Graph window](#graph)), then **Rescan**.
 
 **Graph Alerts** scans what is drawn against the alert rules and lists what it finds, **High** first, then **Medium**. The card follows the graph: change what is drawn and it scans again.
 

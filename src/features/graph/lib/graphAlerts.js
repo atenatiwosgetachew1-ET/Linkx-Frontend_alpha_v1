@@ -188,6 +188,10 @@ export const alertFocusNode = (graph, alert) => {
   return edgeEnds(graph, alert.edgeId)[0] ?? null;
 };
 
+// The entities an alert is about: the node, or a heavy edge's two ends
+// (the cards' "Show only these", owner 2026-12-04).
+export const alertNodeIds = (graph, alert) => (alert?.nodeId != null ? [String(alert.nodeId)] : edgeEnds(graph, alert?.edgeId));
+
 // GA:4653 collectAlertPropertyKeys: every key seen on the alerted nodes.
 export const alertPropertyKeys = (graph, alerts = []) => {
   const ordered = [];

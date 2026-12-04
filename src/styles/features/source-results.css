@@ -300,6 +300,20 @@
 	color: var(--source-table-name-text);
 }
 
+/* A ClickHouse table's icon before its name (2026-12-04). */
+.source_window_flow .source_window_flow_table .source_window_flow_table_icon {
+	display: inline-flex;
+	margin-right: 6px;
+	vertical-align: -3px;
+}
+
+.source_window_flow .source_window_flow_table .source_window_flow_table_icon .source_window_mode_icon {
+	width: 14px;
+	height: 14px;
+	/* The shared icon rule sets its colour as important. */
+	color: var(--source-table-icon-color) !important;
+}
+
 .source_window_flow .source_window_flow_table td.is-date {
 	color: var(--source-table-date-cell-text);
 }

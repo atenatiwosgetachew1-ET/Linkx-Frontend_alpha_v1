@@ -104,6 +104,18 @@ export const resolveSourceDefaults = (configuration) => {
       databases: pickList('storage_databases'),
       tables: pickList('active_storage_tables').length ? pickList('active_storage_tables') : pickList('storage_tables'),
     },
+    // ClickHouse, the second storage beside HDFS (Service 2026-12-04,
+    // commit 33c6e1d). The Service logs in with its own read-only account,
+    // so only the address is ever needed.
+    clickhouse: {
+      // The storage the session searches: 'clickhouse', 'hdfs' or ''.
+      activeKind: String(firstScalar(config.active_storage_kind) || '').trim().toLowerCase(),
+      activeAddress: firstScalar(config.active_clickhouse_address),
+      // Known addresses set by the Service's owner: suggestions only.
+      addresses: uniq(toStringList(config.clickhouse_addresses)),
+      port: firstScalar(config.clickhouse_port) || '8123',
+      version: firstScalar(config.clickhouse_server_version),
+    },
     tool: {
       name: pick(['active_tool']) || 'neo4j',
       options: uniq(toStringList(config.tools).length ? toStringList(config.tools) : ['neo4j']),
@@ -148,6 +160,10 @@ export const buildSourceAutofillPatch = (defaults, currentState = {}) => {
     // Storage address/port are not prefilled: with "Use Default" the window
     // connects to the configured storage without exposing its address.
     ...fill('storagePath', defaults.storage.path),
+    // After a reload the session's own storage choice shows the window as it
+    // was: ClickHouse when the Service says the session searches it.
+    ...(defaults.clickhouse?.activeKind === 'clickhouse' ? fill('storageKind', 'clickhouse') : {}),
+    ...fill('clickhouseAddress', defaults.clickhouse?.activeAddress || defaults.clickhouse?.addresses?.[0]),
     ...fill('storageDatabase', defaults.storage.database),
     ...fill('toolUrl', defaults.tool.url),
     ...fill('toolUsername', defaults.tool.username),

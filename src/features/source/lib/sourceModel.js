@@ -185,6 +185,10 @@ export const defaultSourceState = {
     // storage, and the form opens by itself only when that needs attention.
     storageToolbarCollapsed: true,
     storagePort: '',
+    // ClickHouse on the Storage page (`storageKind` stays unset until chosen,
+    // so the session's own choice can fill it after a reload).
+    clickhouseAddress: '',
+    clickhousePort: '',
     storageDatabase: '',
     storagePath: '',
     storageSearchQuery: '',
@@ -364,9 +368,17 @@ export const isToolBusy = (state) => [TOOL_STATUSES.CONNECTING, TOOL_STATUSES.DI
 
 // Which backend connection an input needs. Storage and Elastic search share
 // the storage connection; realtime always uses the broker.
+// The Storage page reads ClickHouse instead of HDFS (Service 2026-12-04).
+// Only that page: the Elasticsearch page shares the state but always goes
+// through the HDFS storage connection.
+export const STORAGE_KINDS = Object.freeze({ HDFS: 'hdfs', CLICKHOUSE: 'clickhouse' });
+export const usesClickHouse = (state) => state?.selectedConnectionType === 'storage' && state?.storageKind === STORAGE_KINDS.CLICKHOUSE;
+
 export const connectionKindOf = (state) => {
   const type = state.selectedConnectionType;
   if (type === 'upload') return 'upload';
+  // Its own connection: going from it to the Elasticsearch page closes it.
+  if (usesClickHouse(state)) return 'clickhouse';
   if (type === 'storage' || type === 'search') return 'storage';
   return 'broker';
 };
@@ -446,6 +458,8 @@ export const STORAGE_SEARCH_RESET_PATCH = Object.freeze({
   storageSearchMessage: '',
   storageSearchLast: null,
   selectedStorageFiles: [],
+  // The date the ClickHouse picks were searched with (sent again with create_DF).
+  storageSelectionDate: '',
   // Elastic results come from the same storage connection.
   ...ELASTIC_SEARCH_RESET_PATCH,
 });

@@ -24,6 +24,7 @@ import { CHART_ICON, TABLE_ICON, TIMELINE_ICON } from '../../../shared/icons/win
 import {
   GRAPH_FILE_ACCEPT, GRAPH_FILE_MAX_BYTES, buildGraphExport, downloadBlob, downloadDataUrl, exportFileName, parseGraphFile, printImage, readFileText, snapshotFileName,
 } from '../lib/graphFile.js';
+import RunLivePulse from './RunLivePulse.jsx';
 import GraphFileMenu from './GraphFileMenu.jsx';
 import { forgetLayoutOwner, requestMeasure } from '../lib/layoutClient.js';
 import { runGraphFetch } from '../lib/graphFetchRunner.js';
@@ -50,7 +51,7 @@ import {
   readAlertRules, readElementFilters, readPathOptions, writeAlertRules, writeElementFilters, writePathOptions,
 } from '../lib/analysisPrefs.js';
 import {
-  ALERT_AUTO_SCAN_LIMITS, ALERT_RULE_FIELDS, ALERT_SCAN_DELAY_MS, alertFocusNode, alertNameMissing, alertNodeName, alertPropertyKeys, alertSummary,
+  ALERT_AUTO_SCAN_LIMITS, ALERT_RULE_FIELDS, ALERT_SCAN_DELAY_MS, alertFocusNode, alertNameMissing, alertNodeIds, alertNodeName, alertPropertyKeys, alertSummary,
   describeAlertRules, describeGraphAlert, generateGraphAlerts, normalizeAlertRules,
 } from '../lib/graphAlerts.js';
 import { requestContextTab } from '../../../workspace/state/contextTabRequests.js';
@@ -863,12 +864,20 @@ export default function GraphWindowBody({ windowItem }) {
     warnedLargeHistory.current = true;
     notify({ title: 'History', message: 'Undo/Redo is disabled for large graphs (more than 4,500 entities).', level: 'warning', source: windowItem.title });
   }, [historyContext, notify, store, windowItem.title]);
+  // A view step (Bring to Front, a card's "Show only these"; owner
+  // 2026-12-04): what is drawn and the camera only, kept at any graph size,
+  // so one focus after another can be stepped back through.
+  const recordView = useCallback(() => store.recordViewHistory(historyContext()), [historyContext, store]);
   const stepHistory = useCallback((direction) => {
     const restored = direction === 'undo' ? store.undo(historyContext()) : store.redo(historyContext());
     if (!restored) return;
     if (restored.context) updateWindowMetadata(windowId, { metadata: restored.context });
-    // Production re-selected the step's selection once redrawn.
-    requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.select(restored.selection)));
+    // Production re-selected the step's selection once redrawn; the camera
+    // goes back to where it stood too (owner, 2026-12-04).
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      canvasRef.current?.select(restored.selection);
+      if (restored.viewport) canvasRef.current?.setViewport?.(restored.viewport);
+    }));
   }, [historyContext, store, updateWindowMetadata, windowId]);
 
   // Reset graph (production Reset Graph, graphs_adjuster resetGraph): how
@@ -1679,7 +1688,7 @@ export default function GraphWindowBody({ windowItem }) {
       // shown, highlighted as a path, and fitted.
       const focus = String(nodeId ?? selection[0] ?? '');
       if (!graph.hasNode(focus)) return;
-      record();
+      recordView();
       const shown = [focus, ...graph.neighbors(focus).filter((id) => id !== focus)].slice(0, cap);
       const set = new Set(shown);
       const edges = [];
@@ -1691,7 +1700,59 @@ export default function GraphWindowBody({ windowItem }) {
       store.setMarkers('path', { nodes: [focus], edges });
       requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.fit(shown)));
     }
-  }, [cap, effective.layout, effective.showLabels, notifyDrawingLimit, plainNodeIds, record, report, showCombined, store, view.nodeIds, viewKey]);
+  }, [cap, effective.layout, effective.showLabels, notifyDrawingLimit, plainNodeIds, record, recordView, report, showCombined, store, view.nodeIds, viewKey]);
+
+  // "Show only these" on the overlay cards (owner, 2026-12-04): only the
+  // entities a card lists stay drawn (an alerted node, a heavy link's two
+  // ends, a pinned node or link, a group or merged node) with their directly
+  // connected neighbours, fitted (the listed ones first under the cap); pressed
+  // again, the view as it was comes back, camera included. Each is one undo
+  // step. A view only: nothing in the graph changes, so viewers have it too.
+  const cardEntityIds = useCallback((card) => {
+    const graph = store.graph();
+    let ids = [];
+    if (card === 'alerts') ids = alerts.flatMap((alert) => alertNodeIds(graph, alert));
+    else if (card === 'combined') ids = combinedCards.map((entry) => String(entry.id));
+    else if (card === 'pinned') {
+      ids = pinnedHere.flatMap((item) => {
+        if (item.type === 'node') return [String(item.id)];
+        const key = edgeKeyForPinned(graph, item.id);
+        return key ? [graph.source(key), graph.target(key)] : [];
+      });
+    }
+    return [...new Set(ids)].filter((id) => graph.hasNode(id));
+  }, [alerts, combinedCards, pinnedHere, store]);
+  // { card, shown, before, camera } of the last "Show only these".
+  const [cardOnly, setCardOnly] = useState(null);
+  const cardOnlyActive = useCallback((card) => {
+    if (cardOnly?.card !== card || cardOnly.shown.length !== view.nodeIds.length) return false;
+    const drawn = new Set(view.nodeIds);
+    return cardOnly.shown.every((id) => drawn.has(id));
+  }, [cardOnly, view.nodeIds]);
+  const toggleCardOnly = useCallback((card) => {
+    if (cardOnlyActive(card)) {
+      recordView();
+      store.restoreVisibility(viewKey, plainNodeIds(), cardOnly.before);
+      const { camera } = cardOnly;
+      setCardOnly(null);
+      if (camera) requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.setViewport?.(camera)));
+      return;
+    }
+    const listed = cardEntityIds(card);
+    if (!listed.length) return;
+    const graph = store.graph();
+    const ids = [...new Set([...listed, ...listed.flatMap((id) => graph.neighbors(id))])];
+    const shown = ids.slice(0, cap);
+    if (ids.length > cap) notifyDrawingLimit(ids.length - cap);
+    recordView();
+    setCardOnly({ card, shown, before: [...view.nodeIds], camera: store.getViewport() });
+    store.restoreVisibility(viewKey, plainNodeIds(), shown);
+    requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.fit(shown)));
+  }, [cap, cardEntityIds, cardOnly, cardOnlyActive, notifyDrawingLimit, plainNodeIds, recordView, store, view.nodeIds, viewKey]);
+  const showOnlyFor = (card) => {
+    const count = cardEntityIds(card).length;
+    return count ? { active: cardOnlyActive(card), count, disabled: busy, onToggle: () => toggleCardOnly(card) } : null;
+  };
 
   // Annotation box (G3.3; production click GB:2374): which annotation it
   // belongs to and where it opened. Clicking a plain node or a link no longer
@@ -2452,6 +2513,28 @@ export default function GraphWindowBody({ windowItem }) {
   // Escape is theirs first.
   const escapeFolds = workspace.activeWindowId === windowId && !menu && !dialog && !adjust && !customize && !formattingOpen && !profiles.length && !zoomingArea;
 
+  // Ctrl+Z undoes, Ctrl+Shift+Z redoes (owner, 2026-12-04; Cmd on a Mac), in
+  // the Graph window in front, when its Undo / Redo buttons could be pressed.
+  // A typed-in field keeps its own undo; an open dialog or menu takes no step.
+  const historyKeys = workspace.activeWindowId === windowId && !readOnly && snapshot.status.state !== 'loading' && snapshot.status.state !== 'queued' && !dialog && !menu;
+  const stepHistoryRef = useRef(stepHistory);
+  stepHistoryRef.current = stepHistory;
+  useEffect(() => {
+    if (!historyKeys) return undefined;
+    const onKey = (event) => {
+      if (event.defaultPrevented || event.repeat || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+      if (event.code !== 'KeyZ' && String(event.key).toLowerCase() !== 'z') return;
+      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      const direction = event.shiftKey ? 'redo' : 'undo';
+      const { canUndo, canRedo } = store.getSnapshot().history || {};
+      if (!(direction === 'undo' ? canUndo : canRedo)) return;
+      event.preventDefault();
+      stepHistoryRef.current(direction);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [historyKeys, store]);
+
   /* ── Render ─────────────────────────────────────────────────────────── */
   const status = snapshot.status;
   const hasData = snapshot.nodes > 0;
@@ -2529,12 +2612,22 @@ export default function GraphWindowBody({ windowItem }) {
   }
 
 
+  // Loaded while its run is still going (the toolbar's live signal).
+  const runStale = status.state === 'ready' && Boolean(status.midRun) && Boolean(sessionId);
+  const runLive = runStale && Boolean(runTask) && isTaskActive(runTask);
+
   return (
     <div className="workspace_window_body graph_window_body">
       {/* One inner container: the workspace makes every direct child of a
           window body fill its full height (main.css .workspace_window_body > *). */}
       <div className="graph_window">
-        <div className="graph_window_toolbar">
+        <div className={'graph_window_toolbar' + (runLive ? ' is-run-live' : '')}>
+          {/* Loaded mid-run (owner, 2026-12-04): a dot at the head of the
+              toolbar, no words. While the run goes it ripples and a streak
+              runs along the edge; once it has finished the dot holds still.
+              Its note shows by itself now and then; a click loads the latest
+              graph, and then the dot is gone. */}
+          {runStale ? <RunLivePulse finished={!runLive} onReload={() => fetchRelationship(metadata.graphRelationship || '*')} /> : null}
           <p className="graph_window_counts" aria-live="polite">
             {hasData
               ? <>{view.searched ? 'Search: ' : 'Showing '}<strong>{formatCount(shown)}</strong> of {formatCount(snapshot.nodes)} nodes{view.searched && view.matches !== undefined ? ` (${formatCount(view.matches)} ${view.matches === 1 ? 'match' : 'matches'})` : ''} · {formatCount(view.edgeIds.length)} of {formatCount(snapshot.edges)} edges</>
@@ -2547,10 +2640,6 @@ export default function GraphWindowBody({ windowItem }) {
             <span className="graph_window_flag is-warning linkx_tooltip_anchor" role="status" data-tooltip-placement="bottom" data-tooltip={`The Service finished with part of the graph missing: ${describePartial(status)}. Load it again before relying on it.`}>
               Incomplete
             </span>
-          ) : status.state === 'ready' && status.midRun && sessionId ? (
-            <button type="button" className="graph_window_button is-compact linkx_tooltip_anchor" data-tooltip-placement="bottom" data-tooltip={runTask && isTaskActive(runTask) ? 'Loaded while the run is going: load it again for what came since.' : 'Loaded before the run finished: load it again for the whole graph. Edits made here are lost.'} onClick={() => fetchRelationship(metadata.graphRelationship || '*')}>
-              {runTask && isTaskActive(runTask) ? 'Run going: reload' : 'Run finished: reload'}
-            </button>
           ) : null}
           {!busy && snapshot.danglingEdges ? (
             <span className="graph_window_flag is-warning linkx_tooltip_anchor" data-tooltip-placement="bottom" data-tooltip="Links whose entities were not in the data: they are not drawn nor counted.">
@@ -2614,8 +2703,8 @@ export default function GraphWindowBody({ windowItem }) {
             </form>
           ) : null}
           <div className="graph_window_tools" role="group" aria-label="History">
-            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Undo" data-tooltip-placement="bottom" data-tooltip={readOnly ? READ_ONLY_HINT : 'Undo'} disabled={readOnly || busy || !snapshot.history?.canUndo} onClick={() => stepHistory('undo')}><Icon d={ICONS.undo} /></button>
-            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Redo" data-tooltip-placement="bottom" data-tooltip={readOnly ? READ_ONLY_HINT : 'Redo'} disabled={readOnly || busy || !snapshot.history?.canRedo} onClick={() => stepHistory('redo')}><Icon d={ICONS.redo} /></button>
+            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Undo" data-tooltip-placement="bottom" data-tooltip={readOnly ? READ_ONLY_HINT : 'Undo (Ctrl+Z)'} disabled={readOnly || busy || !snapshot.history?.canUndo} onClick={() => stepHistory('undo')}><Icon d={ICONS.undo} /></button>
+            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Redo" data-tooltip-placement="bottom" data-tooltip={readOnly ? READ_ONLY_HINT : 'Redo (Ctrl+Shift+Z)'} disabled={readOnly || busy || !snapshot.history?.canRedo} onClick={() => stepHistory('redo')}><Icon d={ICONS.redo} /></button>
             <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Reset graph" data-tooltip-placement="bottom" data-tooltip={readOnly ? READ_ONLY_HINT : 'Reset graph: its view back to the defaults'} disabled={readOnly || busy || !snapshot.nodes} onClick={resetGraph}><Icon d={ICONS.reset} /></button>
             {/* An STR alert's Graph window: its results saved from here. */}
             <AlertResultsSaveButton windowItem={windowItem} />
@@ -2873,6 +2962,7 @@ export default function GraphWindowBody({ windowItem }) {
                 onToggleCollapsed={() => setCombinedPanel((current) => ({ ...current, collapsed: !current.collapsed }))}
                 onFocus={focusCombined}
                 onUngroup={(id) => runEditAction('ungroup', { id, selection: [id] })}
+                showOnly={showOnlyFor('combined')}
                 onRefresh={recheckCards}
                 front={frontCard === 'combined'}
                 onActivate={() => setFrontCard('combined')}
@@ -2892,6 +2982,7 @@ export default function GraphWindowBody({ windowItem }) {
                 onFocus={focusPinnedCard}
                 onUnpin={(item) => unpinEvidence([item])}
                 onShowAll={showPinnedCards}
+                showOnly={showOnlyFor('pinned')}
                 onRefresh={recheckCards}
                 front={frontCard === 'pinned'}
                 onActivate={() => setFrontCard('pinned')}
@@ -2903,6 +2994,7 @@ export default function GraphWindowBody({ windowItem }) {
               <GraphAlertsPanel
                 alerts={describedAlerts}
                 summary={alertText}
+                showOnly={alertsPanel.scanning ? null : showOnlyFor('alerts')}
                 emptyText={alertsEnabled ? undefined : 'Alert rules are turned off. Turn them on from the right-click menu: Alert Rules ▸ Enable Alert Rules.'}
                 scanning={alertsPanel.scanning}
                 nameKey={activeNameKey}

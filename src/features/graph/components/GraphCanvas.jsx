@@ -118,6 +118,15 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
         selectedEdges: cy.edges(':selected').map((edge) => edge.id()),
       };
     },
+    // Back to a camera the store kept ({ zoom, pan, width, height }): undo /
+    // redo (owner, 2026-12-04). The same point stays in the middle when the
+    // canvas size differs.
+    setViewport: (saved) => {
+      const cy = cyRef.current;
+      if (!cy || !saved || !Number.isFinite(saved.zoom) || !saved.pan) return;
+      const shift = saved.width && cy.width() ? { x: (cy.width() - saved.width) / 2, y: (cy.height() - saved.height) / 2 } : { x: 0, y: 0 };
+      cy.animate({ zoom: saved.zoom, pan: { x: saved.pan.x + shift.x, y: saved.pan.y + shift.y } }, { duration: 250 });
+    },
     // Production network.moveTo({ position, scale }).
     moveTo: ({ position, scale }) => {
       const cy = cyRef.current;
