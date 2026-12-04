@@ -2,7 +2,7 @@
 
 What changed in each release of Linkx, in plain words. Newest first. Each release is tagged `v<version>` in git; how to release: `docs/release-procedure.md`.
 
-## Unreleased
+## v1.1.2 (2026-12-04)
 
 - Source window ▸ Storage reads **ClickHouse** tables beside HDFS files: choose **ClickHouse** in the page's header, connect, search tables (with an optional date), tick them and continue. The Service reads them with its own read-only account (B-70).
 - The quick panel's **Hadoop Cluster** card is greyed out while the session searches ClickHouse (quick runs read HDFS only).
