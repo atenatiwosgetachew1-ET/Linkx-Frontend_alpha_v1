@@ -24,11 +24,11 @@ describe('graph settings', () => {
   it('reads a customised production array and its "default" layout alias', () => {
     const typed = fromProductionSettings(['amount', 'desc', { min: 10, max: 60 }, 'Source Node', 'name', 'default', 'true', true, false, true, 'default', 'LR', 'hubsize', 'by_key', 'branch']);
     expect(typed.limit).toEqual({ key: 'amount', sort: 'desc', min: 10, max: 60 });
-    expect(typed.labels).toEqual({ group: 'Source Node', byKey: 'name' });
+    expect(typed.labels).toEqual({ group: 'Source Node', byKey: 'name', byType: { 'Source Node': 'name' } });
     expect(typed.edgeWeight).toBe('default');
     expect(typed.showTitles).toBe(true);
     expect(typed.physics).toBe(true);
-    expect(typed.layout).toEqual({ type: 'concentric', direction: 'LR', sortMethod: 'hubsize', layerMode: 'by_key', layerKey: 'branch' });
+    expect(typed.layout).toEqual({ type: 'concentric', direction: 'LR', sortMethod: 'hubsize', layerMode: 'by_key', layerKey: 'branch', spacing: 'time', hideIdle: false, rowOrder: [] });
   });
 
   it('normalises limit ranges like production', () => {

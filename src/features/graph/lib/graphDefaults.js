@@ -2,7 +2,8 @@ import { DEFAULT_GRAPH_SETTINGS, GRAPH_LIMITS, normalizeGraphSettings } from './
 
 // How a Graph window starts (Libraries ▸ Graph defaults; analyst request
 // 2026-11-23): how many nodes it shows first, its layout, what it draws
-// (labels, titles, link weights), and which of its helpers are on. Kept in
+// (labels, titles, link weights), which of its helpers are on, and how the
+// geo location halo is shown. Kept in
 // this browser (localStorage). A Graph window reads them until it has
 // settings of its own (its first change); from then on it keeps what it has.
 //
@@ -30,6 +31,7 @@ export const normalizeGraphDefaults = (input) => {
       type: source.layout?.type,
       direction: source.layout?.direction,
       sortMethod: source.layout?.sortMethod,
+      spacing: source.layout?.spacing,
       // Layers by a property need the data: by hop distance, or by node type.
       layerMode: source.layout?.layerMode === 'node_identity' ? 'node_identity' : d.layout.layerMode,
     },
@@ -43,6 +45,8 @@ export const normalizeGraphDefaults = (input) => {
     edgeBundleMin: source.edgeBundleMin,
     actorProfile: source.actorProfile,
     useDomainRules: source.useDomainRules,
+    // Geo location halo: whose is shown, and how much map.
+    geo: source.geo,
   });
   return base;
 };
@@ -73,7 +77,7 @@ export const getGraphDefaults = () => {
   return snapshot;
 };
 
-// patch: top-level keys; `limit` and `layout` are merged into what is there.
+// patch: top-level keys; `limit`, `layout` and `geo` are merged into what is there.
 export const setGraphDefaults = (patch = {}) => {
   const current = getGraphDefaults();
   const next = normalizeGraphDefaults({
@@ -81,6 +85,7 @@ export const setGraphDefaults = (patch = {}) => {
     ...patch,
     limit: { ...current.limit, ...(patch.limit || {}) },
     layout: { ...current.layout, ...(patch.layout || {}) },
+    geo: { ...current.geo, ...(patch.geo || {}) },
   });
   if (signature(next) === signature(current)) return;
   try {

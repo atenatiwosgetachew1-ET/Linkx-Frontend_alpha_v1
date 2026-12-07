@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  brightenColor, buildNodeColor, clampEdgeWidth, darkenColor, edgeBoxValues, edgeColorPatch, edgeStylePatch, edgeWidthPatch,
+  albumIconPath, brightenColor, buildNodeColor, clampEdgeWidth, darkenColor, edgeBoxValues, edgeColorPatch, edgeStylePatch, edgeWidthPatch, entityTypeOfIcon,
   nodeBorderPatch, nodeBoxValues, nodeColorPatches, nodeFillClearPatch, nodeIconClearPatch, nodeIconPatch, nodeShapePatch,
 } from './graphEditing.js';
 import { toCyEdge } from './graphElements.js';
@@ -68,6 +68,12 @@ describe('adjust box node patches', () => {
     expect(nodeShapePatch({}, 'diamond')).toEqual({ shape: 'diamond', size: 15, iconPath: null });
   });
 
+  it('an album icon names an entity type (Add Node)', () => {
+    expect(entityTypeOfIcon(albumIconPath('Person Male 1'))).toBe('Person Male');
+    expect(entityTypeOfIcon(albumIconPath('Bank Account'))).toBe('Bank Account');
+    expect(entityTypeOfIcon('data:image/png;base64,AAAA')).toBe('');
+  });
+
   it('an icon makes a circular image', () => {
     expect(nodeIconPatch('../graph_icons/Bank.svg')).toEqual({ shape: 'circularImage', image: '../graph_icons/Bank.svg', imagePadding: 10, iconPath: '../graph_icons/Bank.svg' });
   });
@@ -76,8 +82,9 @@ describe('adjust box node patches', () => {
 describe('adjust box edge patches', () => {
   it('reads the box values from an edge', () => {
     expect(edgeBoxValues({ label: 'pays', color: { color: '#00ff00' }, edgeStyle: 'dotted', width: 3 }))
-      .toEqual({ label: 'pays', color: '#00ff00', style: 'dotted', width: 3 });
-    expect(edgeBoxValues({})).toEqual({ label: '', color: '#000000', style: 'solid', width: 1 });
+      .toEqual({ label: 'pays', subLabel: '', color: '#00ff00', style: 'dotted', width: 3 });
+    expect(edgeBoxValues({ subLabel: '2026-03-04 14:22' }).subLabel).toBe('2026-03-04 14:22');
+    expect(edgeBoxValues({})).toEqual({ label: '', subLabel: '', color: '#000000', style: 'solid', width: 1 });
   });
 
   it('style, colour and width use production\'s values; width stays 1-6', () => {

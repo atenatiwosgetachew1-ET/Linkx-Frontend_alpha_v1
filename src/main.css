@@ -1299,7 +1299,7 @@ body{
 	height: 22px;
 	background: var(--central-page-dot-active-bg, #FCC676);
 	border-color: var(--central-page-dot-active-border, #FCC676);
-	box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent);
+	box-shadow: var(--central-page-dot-active-glow, 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent));
 }
 
 /* Tooltip direction override for Right Page Dots (pops to the LEFT to avoid right screen edge cropping) */
@@ -1350,6 +1350,13 @@ body{
 	max-height: calc(100dvh - 2 * var(--workspace-frame-padding));
 	overflow: hidden;
 	padding: 56px clamp(18px, 3vw, 42px) 16px;
+}
+
+/* A window or the dock on the central workspace: the Quick analysis panel
+   steps aside (owner, 2026-12-07), as a minimized window does. */
+.workspace_home.is-covered {
+	visibility: hidden;
+	pointer-events: none;
 }
 
 .workspace_home_panels_container {
@@ -3244,7 +3251,7 @@ body{
 	background: var(--central-option-active-bg, rgba(252, 198, 118, 0.18));
 	color: var(--central-option-active-text, #131e2a);
 	font-weight: 700;
-	box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 18%, transparent);
+	box-shadow: var(--central-option-active-shadow, 0 4px 14px color-mix(in srgb, var(--accent) 18%, transparent));
 }
 
 /* Tasks and Reports with something to count (running tasks, unseen ones,
@@ -3323,10 +3330,15 @@ body{
 	border-radius: 50%;
 }
 
+/* The quick panel footer's own ring colour (Help keeps the rule above). */
+.workspace_home_footer_partner.is-linkx {
+	border-color: var(--central-footer-partner-ring, color-mix(in srgb, var(--accent-strong) 70%, transparent));
+}
+
 .workspace_home_footer_partner.is-letters {
 	width: auto;
 	height: auto;
-	color: #131e2a;
+	color: var(--central-footer-partner-letters-text, #131e2a);
 	font-size: 9.5px;
 	font-weight: 800;
 	letter-spacing: 0.1em;
@@ -12042,7 +12054,7 @@ html.is-element-picking *:not(.element_picker_panel *):not(.element_picker_badge
 .workspace_home_realtime_card.is-selected {
 	background: var(--central-realtime-card-active-bg, rgba(252, 198, 118, 0.22));
 	border-color: var(--central-realtime-card-active-border, #fdb84d);
-	box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 22%, transparent);
+	box-shadow: var(--central-realtime-card-active-shadow, 0 4px 14px color-mix(in srgb, var(--accent) 22%, transparent));
 }
 
 .workspace_home_realtime_card.is-selected .workspace_home_realtime_icon {
@@ -12731,7 +12743,7 @@ html[data-glass="on"] .linkx_tooltip {
 }
 
 .workspace_home_quick_status_actions button:focus-visible {
-	outline: 2px solid var(--accent-strong);
+	outline: 2px solid var(--central-quick-status-focus-ring, var(--accent-strong));
 	outline-offset: 2px;
 }
 

@@ -11,12 +11,15 @@
 import { aggregateLinks } from './linkAggregation.js';
 import { formatFor, lockedStyles } from './conditionalFormatting.js';
 import { nodeTypeOf } from './graphAnalysis.js';
-import { EDGE_STYLES } from './graphEditing.js';
+import { EDGE_STYLES, albumIconPath } from './graphEditing.js';
+import { subTextKey, subTextOf } from './edgeSubText.js';
 import { edgeTitle, edgeWidthsFor, nodeTitle, resolveEdgeStyle } from './graphModel.js';
-import { GRAPH_LIMITS } from './graphSettings.js';
+import { GRAPH_LIMITS, identityOf } from './graphSettings.js';
 import { iconForTheme, resolveIconUrl } from './graphIcons.js';
-import { keepsLabel } from './graphAnnotations.js';
+import { eventColourName, eventIconDataUri, eventTypeOf, keepsLabel } from './graphAnnotations.js';
+import { geoOf, townOf } from './graphGeo.js';
 import { glyphImage, glyphLayout, nodeGlyphs } from './graphGlyphs.js';
+import { areaColors, areaLook, areaShape, areaTypeOf } from './graphAreas.js';
 
 // vis-network shapes -> Cytoscape shapes.
 const SHAPES = {
@@ -71,14 +74,18 @@ const nodeColors = (color) => {
   return { fill: clear ? null : color.background || null, border: color.border || (clear ? null : color.background) || null };
 };
 
-// Production labelNodesWith (GA:8311): nodes whose node_identity is the chosen
-// group ("Entity Node" when none) take their label from `byKey` (exact key).
-const LABEL_IDENTITIES = ['Entity Node', 'Source Node', 'Target Node'];
-export const labelFor = (node, { byKey = '', group = '' } = {}) => {
-  if (byKey) {
-    const identity = LABEL_IDENTITIES.includes(group) ? group : 'Entity Node';
-    if (node?.node_identity === identity && node[byKey] != null) return String(node[byKey]);
-  }
+// Label by property (production labelNodesWith, GA:8311: the nodes of one
+// node_identity, "Entity Node" when none, take their label from `byKey`).
+// Here each node identity has its own property (`byType`, owner 2026-12-07);
+// without byType the single pair applies as in production.
+// An entity without an identity counts as "Entity" (identityOf); annotations
+// and text keep their own text.
+export const labelFor = (node, { byKey = '', group = '', byType = null } = {}) => {
+  const identity = identityOf(node);
+  const key = !identity ? '' : byType
+    ? (Object.prototype.hasOwnProperty.call(byType, identity) ? byType[identity] : '')
+    : (byKey && identity === (String(group || '').trim() || 'Entity Node') ? byKey : '');
+  if (key && node[key] != null) return String(node[key]);
   return node?.label == null ? '' : String(node.label);
 };
 
@@ -86,11 +93,61 @@ export const labelFor = (node, { byKey = '', group = '' } = {}) => {
 // `imagePadding` (production 10 px) on each side.
 const DEFAULT_IMAGE_PADDING = 10;
 
+// A plain node (a circle with no icon of its own) is drawn with a dot in
+// its middle (owner, 2026-12-07): the icon set's "Dot", so it follows the
+// theme as the other built-in icons do. Annotations and text stay as they are.
+export const PLAIN_ICON = 'Dot';
+const PLAIN_ICON_SIZE = '40%';
+const PLAIN_SHAPES = new Set(['', 'dot', 'circle', 'ellipse', 'circularimage']);
+const isPlain = (node) => !keepsLabel(node) && PLAIN_SHAPES.has(String(node?.shape || '').toLowerCase());
+
+// A shape or an image (lib/graphAreas.js): its own width and height, its
+// layer, a title along a shape's top, a picture stretched over an image.
+const toCyArea = (id, node, type) => {
+  const look = areaLook(node);
+  const colors = areaColors(node);
+  const font = node?.font && typeof node.font === 'object' ? node.font : {};
+  const picture = type === 'image' ? resolveIconUrl(node?.image) : '';
+  return {
+    group: 'nodes',
+    data: {
+      id,
+      // Cytoscape draws nothing of it: the title and picture are data for
+      // lib/graphAreaDrawing.js.
+      label: '',
+      // To Cytoscape it is its bounding rectangle, whatever its outline:
+      // that is what a click finds in either drawing mode (GPU drawing
+      // cannot find an undrawn outline of another kind).
+      shape: 'rectangle',
+      ...(type === 'shape' ? { areaShape: areaShape(node?.shape).value } : {}),
+      // The shorter side (border widths are kept within it).
+      diameter: Math.min(look.width, look.height),
+      area: type,
+      areaWidth: look.width,
+      areaHeight: look.height,
+      areaOpacity: look.opacity,
+      layer: look.layer,
+      z: look.zOrder,
+      fontSize: Number(font.size) > 0 ? Number(font.size) : 14,
+      ...(type === 'shape' && node?.label != null && String(node.label) ? { areaTitle: String(node.label) } : {}),
+      ...(font.face ? { fontFamily: String(font.face) } : {}),
+      ...(font.color ? { fontColor: String(font.color) } : {}),
+      ...(colors.fill ? { fill: colors.fill } : {}),
+      ...(colors.border ? { border: colors.border } : {}),
+      ...(picture ? { areaSrc: picture } : {}),
+    },
+  };
+};
+
 // `showLabels` follows production's "Show labels" setting (off by default).
 // `iconMode` 'dark' swaps built-in icons for their white version.
-export const toCyNode = (id, node, { showLabels = false, labels = {}, iconMode = 'light' } = {}) => {
+export const toCyNode = (id, node, { showLabels = false, labels = {}, iconMode = 'light', plainDot = true, geo = false } = {}) => {
+  const areaType = areaTypeOf(node);
+  if (areaType) return toCyArea(id, node, areaType);
   const colors = nodeColors(node?.color);
-  const iconUrl = resolveIconUrl(node?.image || node?.iconPath);
+  const ownIconUrl = resolveIconUrl(node?.image || node?.iconPath);
+  const plain = !ownIconUrl && plainDot && isPlain(node);
+  const iconUrl = plain ? resolveIconUrl(albumIconPath(PLAIN_ICON)) : ownIconUrl;
   const image = iconUrl ? iconForTheme(iconUrl, iconMode) : '';
   const size = Number(node?.size);
   const imageOnly = node?.shape === 'image';
@@ -108,9 +165,17 @@ export const toCyNode = (id, node, { showLabels = false, labels = {}, iconMode =
   // node is sized to the text, not a square of one letter.
   const textBox = textOnly ? boxSizeFor(shownLabel || ' ', fontSize, 2) : null;
   const borderPx = Number(node?.borderWidth);
+  // An event frame with a type is drawn as that type's pill: its picture,
+  // then its title, in the colour of the type's group.
+  const eventType = box && node?.annotationType === 'event_frame' ? eventTypeOf(node) : null;
+  // The entities an event frame involves (lib/graphEventTies.js draws its ties to them).
+  const involves = node?.annotationType === 'event_frame' && Array.isArray(node.eventEntities) ? node.eventEntities.map(String) : [];
+  // Where it is, when its properties say (lib/graphGeo.js).
+  const located = geo ? geoOf(node) : null;
   return {
     group: 'nodes',
     data: {
+      ...(located ? { geo: 1, lat: located.lat, lon: located.lon, town: townOf(node) } : {}),
       id,
       label: shownLabel,
       shape: SHAPES[node?.shape] || 'ellipse',
@@ -120,25 +185,37 @@ export const toCyNode = (id, node, { showLabels = false, labels = {}, iconMode =
       ...(font.color ? { fontColor: String(font.color) } : {}),
       ...(textBox ? { textOnly: 1, textWidth: textBox.width, textHeight: textBox.height } : {}),
       ...(box ? { boxed: 1, boxWidth: box.width, boxHeight: box.height } : {}),
+      ...(involves.length ? { involves } : {}),
+      ...(eventType ? { eventType: eventType.value, eventGroup: eventType.group, boxWidth: box.width + EVENT_PILL.ICON + EVENT_PILL.PAD, boxHeight: Math.max(box.height, EVENT_PILL.ICON + 8) } : {}),
       ...(Number.isFinite(borderPx) && borderPx >= 0 && node?.annotationType ? { borderPx } : {}),
       ...(colors.fill ? { fill: colors.fill } : {}),
       ...(colors.border ? { border: colors.border } : {}),
       ...(image ? {
         image,
         // Icon size inside the node: production padding, never below 30 %.
-        imageSize: imageOnly ? '100%' : `${Math.round(Math.max(0.3, (diameter - 2 * padding) / diameter) * 100)}%`,
-        ...(imageOnly ? { imageOnly: 1 } : {}),
+        imageSize: plain ? PLAIN_ICON_SIZE : imageOnly ? '100%' : `${Math.round(Math.max(0.3, (diameter - 2 * padding) / diameter) * 100)}%`,
+        ...(imageOnly && !plain ? { imageOnly: 1 } : {}),
+        ...(plain ? { plain: 1 } : {}),
       } : {}),
     },
   };
 };
+
+// An event frame's pill (graph units): the picture's size, and the room
+// added around it and at the pill's round ends.
+const EVENT_PILL = Object.freeze({ ICON: 16, PAD: 14 });
 
 const DASH_STYLE = (dashes) => {
   if (!dashes) return 'solid';
   return dashes[0] <= 2 ? 'dotted' : 'dashed';
 };
 
-export const toCyEdge = (key, edge, { isCdr = false, width = null, title = '' } = {}) => {
+// vis `arrows`: 'to, from' (or { from }) draws an arrow at each end.
+const arrowsBothWays = (arrows) => (typeof arrows === 'string'
+  ? /\bfrom\b/.test(arrows) && /\bto\b/.test(arrows)
+  : Boolean(arrows && typeof arrows === 'object' && arrows.from && arrows.from.enabled !== false && arrows.to !== false && arrows.to?.enabled !== false));
+
+export const toCyEdge = (key, edge, { isCdr = false, width = null, title = '', sub = '' } = {}) => {
   const style = resolveEdgeStyle(edge, { isCdr });
   if (width != null) style.width = width;
   let color = style.semantic === 'node_flag' ? style.color : (isDefaultEdgeColor(edge?.color) ? null : style.color);
@@ -165,6 +242,8 @@ export const toCyEdge = (key, edge, { isCdr = false, width = null, title = '' } 
       ...(color ? { color } : {}),
       ...(title ? { title } : {}),
       ...(label ? { label } : {}),
+      ...(sub ? { sub } : {}),
+      ...(style.arrow && arrowsBothWays(edge?.arrows) ? { bothWays: 1 } : {}),
       ...(edits?.curve ? { curve: Number(edits.curve) } : {}),
       ...(style.semantic ? { semantic: style.semantic } : {}),
     },
@@ -297,6 +376,10 @@ export const buildElements = (store, view, {
   aggregation = null,
   // Conditional formatting rules (lib/conditionalFormatting.js).
   formatting = null,
+  // Link sub text: 'auto' | 'off' | property key (lib/edgeSubText.js).
+  edgeSubText = 'off',
+  // Geo location (lib/graphGeo.js): entities with coordinates carry them.
+  geo = false,
 } = {}) => {
   const markers = store.getMarkers?.(view.viewKey);
   const rules = formatting?.rules?.filter((rule) => rule.on) || [];
@@ -313,9 +396,11 @@ export const buildElements = (store, view, {
       }
     });
   }
+  // Too small to see on large views, and an image per node costs there.
+  const plainDot = view.nodeIds.length <= GRAPH_LIMITS.CANVAS_FAST_ABOVE;
   const nodes = view.nodeIds.map((id) => {
     const node = store.getNode(id);
-    const element = toCyNode(id, node, { showLabels, labels, iconMode });
+    const element = toCyNode(id, node, { showLabels, labels, iconMode, plainDot, geo });
     if (showTitles) element.data.title = nodeTitle(node);
     const marker = markerFor(markers, 'nodes', id);
     if (marker) element.data.marker = marker;
@@ -335,9 +420,11 @@ export const buildElements = (store, view, {
   const bundles = aggregation?.on
     ? aggregateLinks(edgeEntries, aggregation)
     : edgeBundling ? bundleEdges(edgeEntries, edgeBundleMin) : null;
+  const subKey = subTextKey(store.graph(), view, edgeSubText);
   const edges = edgeEntries.filter(([key]) => !bundles?.hidden.has(key)).map(([key, edge]) => {
     const element = toCyEdge(key, edge, {
       isCdr,
+      sub: subTextOf(edge, subKey),
       width: widths ? widths.get(key) : null,
       title: showTitles
         ? edgeTitle(edge, store.getNode(edge.from), store.getNode(edge.to), { isCdr, semanticTooltip: resolveEdgeStyle(edge, { isCdr }).tooltip })
@@ -349,7 +436,11 @@ export const buildElements = (store, view, {
     // Bundled after the weights and edits, before the markers (production
     // order in renderVisibleGraphBatch).
     const bundle = bundles?.primary.get(key);
-    if (bundle) Object.assign(element.data, bundle, aggregation?.on ? {} : { bundled: 1 });
+    if (bundle) {
+      Object.assign(element.data, bundle, aggregation?.on ? {} : { bundled: 1 });
+      // One line for several links: no single link's sub text.
+      delete element.data.sub;
+    }
     // vis curvedCW: bowed by `roundness` of its length, clockwise.
     if (element.data.curve) {
       const a = store.getPosition(edge.from);
@@ -480,6 +571,39 @@ export const buildStylesheet = (theme, { curve = 'bezier', zoom = 1 } = {}) => {
     selector: 'node[boxed]',
     style: { width: 'data(boxWidth)', height: 'data(boxHeight)', 'text-valign': 'center', 'text-halign': 'center', 'text-margin-y': 0, 'text-wrap': 'wrap' },
   },
+  // An event frame with a type (lib/graphAnnotations.js): a pill in the
+  // colour of the type's group, the type's picture at its left and its
+  // title after it, both in the canvas's colour.
+  {
+    selector: 'node[eventType]',
+    style: {
+      shape: 'round-rectangle',
+      'corner-radius': (ele) => ele.data('boxHeight') / 2,
+      'background-color': (ele) => theme[eventColourName(ele.data('eventGroup'))] || theme.timelineEvent || theme.nodeBorder,
+      'background-opacity': 1,
+      'border-width': 0,
+      color: theme.canvas || theme.label,
+      'font-weight': 600,
+      'background-image': (ele) => eventIconDataUri(ele.data('eventType'), theme.canvas || '#ffffff'),
+      'background-fit': 'none',
+      'background-width': EVENT_PILL.ICON,
+      'background-height': EVENT_PILL.ICON,
+      'background-position-x': EVENT_PILL.PAD / 2 + 2,
+      'background-position-y': '50%',
+      'background-clip': 'none',
+      'text-margin-x': (EVENT_PILL.ICON + 2) / 2,
+    },
+  },
+  // Shapes and images (lib/graphAreas.js): nodes of their own size, behind
+  // the entities and links or over them, in their order among themselves.
+  // Cytoscape only holds them (to select, drag and measure): they are drawn
+  // by lib/graphAreaDrawing.js, sharp at any size in either drawing mode.
+  {
+    selector: 'node[area]',
+    style: { width: 'data(areaWidth)', height: 'data(areaHeight)', 'background-opacity': 0, 'border-width': 0, 'z-index': 'data(z)' },
+  },
+  { selector: 'node[area][layer = "back"]', style: { 'z-compound-depth': 'bottom' } },
+  { selector: 'node[area][layer = "front"]', style: { 'z-compound-depth': 'top' } },
   {
     selector: 'edge',
     style: {
@@ -505,6 +629,19 @@ export const buildStylesheet = (theme, { curve = 'bezier', zoom = 1 } = {}) => {
   {
     selector: 'edge[curveDistance]',
     style: { 'curve-style': 'unbundled-bezier', 'control-point-distances': 'data(curveDistance)', 'control-point-weights': 0.5 },
+  },
+  // The timeline chart (lib/graphTimelineChart.js): a link with a place
+  // along time (`tlx`, from its ends, which sit at the left of their lines)
+  // is drawn straight from its sender's line to its receiver's, there.
+  // An entity with no link on the chart, when those are left out.
+  { selector: 'node[tlIdle]', style: { display: 'none' } },
+  {
+    selector: 'edge[tlx]',
+    style: {
+      'curve-style': 'straight',
+      'source-endpoint': (ele) => `${ele.data('tlx')}px 0px`,
+      'target-endpoint': (ele) => `${ele.data('tlx')}px 0px`,
+    },
   },
   // Edge labels: vis font size 10 along the edge's middle, not drawn below
   // 5 px on screen (vis drawThreshold). Thin and slightly faded, without
@@ -537,6 +674,7 @@ export const buildStylesheet = (theme, { curve = 'bezier', zoom = 1 } = {}) => {
   })),
   { selector: 'node[marker][imageOnly]', style: { 'background-opacity': 0, 'border-width': 0 } },
   { selector: 'node:selected', style: { 'border-width': widths.borderSelected, 'border-color': theme.selected } },
+  { selector: 'node[area]:selected', style: { 'border-width': 0 } },
   // A selected text label shows in the selection colour (it has no border).
   { selector: 'node[textOnly]:selected', style: { 'border-width': 0, color: theme.selected } },
   { selector: 'edge:selected', style: { 'line-color': theme.selected, 'target-arrow-color': theme.selected } },

@@ -146,7 +146,7 @@ export default function GpuBenchmarkPage({ capability, turnOn = false, onClose }
           <>
             {phase === 'intro' ? (
               <BenchmarkCard title="Before you start">
-                <p>Sample graphs are drawn at growing sizes and moved, to find how many nodes this computer can show. It usually takes 15 to 30 seconds and stops at the first size that is too slow.</p>
+                <p>Sample graphs are drawn at growing sizes and moved, with geo location maps around some of their entities, to find how many nodes this computer can show. It usually takes 15 to 30 seconds and stops at the first size that is too slow.</p>
                 <ul>
                   <li>Keep this tab in front.</li>
                   <li>Close other heavy programs, and plug a laptop in.</li>

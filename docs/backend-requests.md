@@ -1033,4 +1033,14 @@ Written 2026-12-04 (`backend-prompt-b69-token-out-of-browser-storage-2026-12-04.
 - **Verify:** Storage ▸ ClickHouse ▸ Connect answers "could not be reached" until the clients open their server; then search with and without a date, tick tables, Continue: the dataframe is made, and a table without a date column names its reason.
 - **Reply:** `frontend-reply-b70-clickhouse-2026-12-04.md` (answers the five questions; asks four). **Not run against the live Service.**
 
-Next free number: **B-71**.
+## B-71. Street-level maps for the geo location halo, from our own network
+
+Written 2026-12-07 (owner's decision the same day). **Not asked of the Service yet; nothing in the frontend waits on it.**
+
+- **Today (frontend only, built 2026-12-07):** the Graph window finds entities whose properties hold coordinates (`features/graph/lib/graphGeo.js`) and draws a ring of map around the selected ones. The map is an outline map served with the app (`public/graph_maps/world-50m.json`: country borders at 1:50 million, from Natural Earth). No route is called and no outside map service is asked anything.
+- **The problem:** an outline map shows the country and its neighbours, not the town, the streets or the buildings. A public map service would give those, but each request says where an investigation's subject is, so none may be used.
+- **The request:** map tiles served from inside the network, behind the Service's sign-in, for example `GET /maps/tiles/{z}/{x}/{y}` (PNG or vector tiles) from map data installed on the clients' side (an OpenStreetMap extract of the countries needed), with the usual permission check and nothing logged beyond what other reads log. Also say which zoom levels and which area are installed, so the frontend offers only those.
+- **Frontend when it is there:** the halo draws those tiles in place of the outline map at the closer settings; the detection, the halo and the settings stay as they are; the demo Service is taught the route.
+- **Verify:** with the tiles installed, a selected entity with coordinates shows streets around its place; with the network's outside access closed, it still does.
+
+Next free number: **B-72**.

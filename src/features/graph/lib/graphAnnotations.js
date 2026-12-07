@@ -15,14 +15,113 @@ export const ANNOTATION_PROMPTS = {
 export const ANNOTATION_ACTIONS = new Set(Object.keys(ANNOTATION_PROMPTS));
 
 export const FONT_FACES = ['Georgia', 'Times New Roman', 'Arial', 'Verdana', 'Courier New', 'Tahoma'];
-export const EVENT_TYPES = [
-  { value: 'meeting', label: 'Meeting' },
-  { value: 'calling', label: 'Calling' },
-  { value: 'email', label: 'Email' },
-  { value: 'payment', label: 'Payment' },
-  { value: 'travel', label: 'Travel' },
-  { value: 'surveillance', label: 'Surveillance' },
-];
+// The kinds of event, in groups (each group has a colour of its own on the
+// graph and the timeline chart). The first six are production's.
+export const EVENT_GROUPS = Object.freeze([
+  { id: 'communication', label: 'Communication' },
+  { id: 'money', label: 'Money' },
+  { id: 'movement', label: 'Movement' },
+  { id: 'enforcement', label: 'Enforcement' },
+  { id: 'records', label: 'Records' },
+]);
+export const EVENT_TYPES = Object.freeze([
+  { value: 'meeting', label: 'Meeting', group: 'communication' },
+  { value: 'calling', label: 'Calling', group: 'communication' },
+  { value: 'email', label: 'Email', group: 'communication' },
+  { value: 'message', label: 'Message', group: 'communication' },
+  { value: 'interview', label: 'Interview', group: 'communication' },
+  { value: 'payment', label: 'Payment', group: 'money' },
+  { value: 'deposit', label: 'Cash deposit', group: 'money' },
+  { value: 'withdrawal', label: 'Cash withdrawal', group: 'money' },
+  { value: 'transfer', label: 'Transfer', group: 'money' },
+  { value: 'loan', label: 'Loan', group: 'money' },
+  { value: 'purchase', label: 'Purchase', group: 'money' },
+  { value: 'sale', label: 'Sale', group: 'money' },
+  { value: 'travel', label: 'Travel', group: 'movement' },
+  { value: 'border', label: 'Border crossing', group: 'movement' },
+  { value: 'shipment', label: 'Shipment', group: 'movement' },
+  { value: 'surveillance', label: 'Surveillance', group: 'enforcement' },
+  { value: 'arrest', label: 'Arrest', group: 'enforcement' },
+  { value: 'seizure', label: 'Seizure or freeze', group: 'enforcement' },
+  { value: 'court', label: 'Court', group: 'enforcement' },
+  { value: 'report', label: 'Report filed', group: 'enforcement' },
+  { value: 'account_opened', label: 'Account opened', group: 'records' },
+  { value: 'account_closed', label: 'Account closed', group: 'records' },
+  { value: 'registration', label: 'Registration', group: 'records' },
+  { value: 'document', label: 'Document', group: 'records' },
+  { value: 'online', label: 'Online activity', group: 'records' },
+]);
+// The first of a frame's types that is known: what it is drawn as.
+export const eventTypeOf = (node) => {
+  const types = Array.isArray(node?.eventTypes) ? node.eventTypes.map(String) : [];
+  return EVENT_TYPES.find((type) => types.includes(type.value)) || null;
+};
+// Each type's small picture, as a path in a box from -6 to 6 around its
+// middle, drawn as lines: the same in the Event Frame's box, on the frame
+// on the graph and on its flag on the timeline chart. '' is an event of no
+// named type (a flag).
+const RING = 'M5.5 0a5.5 5.5 0 1 0 -11 0a5.5 5.5 0 1 0 11 0Z';
+export const EVENT_TYPE_ICONS = Object.freeze({
+  meeting: 'M-1 -2.5a2 2 0 1 0 -4 0a2 2 0 1 0 4 0Z M5 -2.5a2 2 0 1 0 -4 0a2 2 0 1 0 4 0Z M-6.2 5.5a3.2 3.2 0 0 1 6.4 0 M-0.2 5.5a3.2 3.2 0 0 1 6.4 0',
+  calling: 'M-4.5 -5.5h2l1 2.6l-1.4 1.1a7 7 0 0 0 4.2 4.2l1.1 -1.4l2.6 1v2a1 1 0 0 1 -1 1A9.5 9.5 0 0 1 -5.5 -4.5a1 1 0 0 1 1 -1Z',
+  email: 'M-5.5 -4h11v8h-11Z M-5.5 -4l5.5 4.8l5.5 -4.8',
+  message: 'M-5.5 -4.5h11v7h-6l-3 3v-3h-2Z',
+  interview: 'M-1.8 -3.7a1.8 1.8 0 0 1 3.6 0v3.4a1.8 1.8 0 0 1 -3.6 0Z M-4 -0.5a4 4 0 0 0 8 0 M0 3.5v2.5 M-2.5 6h5',
+  payment: 'M5.2 0a5.2 5.2 0 1 0 -10.4 0a5.2 5.2 0 1 0 10.4 0Z M-2.4 -1.3h4.8 M-2.4 1.3h4.8',
+  deposit: 'M0 -6v7 M-3 -2l3 3l3 -3 M-5.5 2v3.5h11v-3.5',
+  withdrawal: 'M0 1v-7 M-3 -3l3 -3l3 3 M-5.5 2v3.5h11v-3.5',
+  transfer: 'M-5.5 -2.5h10 M2 -5l2.5 2.5l-2.5 2.5 M5.5 2.5h-10 M-2 0l-2.5 2.5l2.5 2.5',
+  loan: 'M-4.5 4.5l9 -9 M-2 -3.5a1.5 1.5 0 1 0 -3 0a1.5 1.5 0 1 0 3 0Z M5 3.5a1.5 1.5 0 1 0 -3 0a1.5 1.5 0 1 0 3 0Z',
+  purchase: 'M-4.5 -2.5h9l-0.8 8h-7.4Z M-2.2 -2.5v-1a2.2 2.2 0 0 1 4.4 0v1',
+  sale: 'M-5.5 -5.5h5.5l5.5 5.5l-5.5 5.5l-5.5 -5.5Z M-2 -3.2a0.6 0.6 0 1 0 -1.2 0a0.6 0.6 0 1 0 1.2 0Z',
+  travel: 'M-5.5 -0.8l11 -4.2l-4.3 10.5l-1.8 -4.7Z M-0.6 0.8l6.1 -5.8',
+  border: 'M-5.5 5.5v-9 M-5.5 -2.5h11v3h-11 M-2.5 -2.5l-3 3 M1.5 -2.5l-3 3 M5.5 -2.5l-3 3',
+  shipment: 'M-5 -3l5 -2.5l5 2.5v6l-5 2.5l-5 -2.5Z M-5 -3l5 2.5l5 -2.5 M0 -0.5v6',
+  surveillance: 'M-6 0q6 -6.5 12 0q-6 6.5 -12 0Z M1.8 0a1.8 1.8 0 1 0 -3.6 0a1.8 1.8 0 1 0 3.6 0Z',
+  arrest: 'M0.5 0a3 3 0 1 0 -6 0a3 3 0 1 0 6 0Z M5.5 0a3 3 0 1 0 -6 0a3 3 0 1 0 6 0Z',
+  seizure: 'M-4 -0.5h8v6h-8Z M-2.5 -0.5v-2a2.5 2.5 0 0 1 5 0v2',
+  court: 'M0 -5.5v11 M-3 5.5h6 M-5 -3.5h10 M-5 -3.5l-1.5 4a1.6 1.6 0 0 0 3 0Z M5 -3.5l-1.5 4a1.6 1.6 0 0 0 3 0Z',
+  report: 'M0 -5.5l6 10.5h-12Z M0 -1.5v3 M0 3.2v0.3',
+  account_opened: `${RING} M0 -2.8v5.6 M-2.8 0h5.6`,
+  account_closed: `${RING} M-2 -2l4 4 M2 -2l-4 4`,
+  registration: 'M-5 5.5v-8l5 -3l5 3v8Z M-2 5.5v-3h4v3 M-2.5 -1.5h1 M1.5 -1.5h1',
+  document: 'M-4 -5.5h5.5l2.5 2.5v8.5h-8Z M1.5 -5.5v2.5h2.5 M-2 0h4 M-2 2.5h4',
+  online: `${RING} M-5.5 0h11 M0 -5.5c-3 3 -3 8 0 11 M0 -5.5c3 3 3 8 0 11`,
+  '': 'M-3.5 5.5v-11l8 2.7l-8 2.8',
+});
+// A type's picture as an image in one colour (the frame on the graph).
+const iconUris = new Map();
+export const eventIconDataUri = (type, colour) => {
+  const key = `${type}|${colour}`;
+  if (!iconUris.has(key)) {
+    const path = EVENT_TYPE_ICONS[type] || EVENT_TYPE_ICONS[''];
+    iconUris.set(key, `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-7 -7 14 14" width="56" height="56"><path d="${path}" fill="none" stroke="${colour}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`)}`);
+  }
+  return iconUris.get(key);
+};
+// The theme's colour of a group ('' or unknown: the plain event colour):
+// the name it has in the canvas's theme (lib/graphTheme.js).
+export const eventColourName = (group) => (EVENT_GROUPS.some((entry) => entry.id === group) ? `timelineEvent${group.charAt(0).toUpperCase()}${group.slice(1)}` : 'timelineEvent');
+// How sure the event is ('' on frames made before this was asked: confirmed).
+export const EVENT_STATUSES = Object.freeze([
+  { value: 'confirmed', label: 'Confirmed' },
+  { value: 'probable', label: 'Probable' },
+  { value: 'unconfirmed', label: 'Unconfirmed' },
+]);
+export const eventStatusOf = (node) => (EVENT_STATUSES.some((status) => status.value === node?.eventStatus) ? node.eventStatus : 'confirmed');
+// "2 days 3 hours" between two moments (anything Date reads); '' when
+// either is missing or the end is not after the start.
+export const eventDurationText = (from, to) => {
+  const start = from ? new Date(from).getTime() : NaN;
+  const end = to ? new Date(to).getTime() : NaN;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return '';
+  const minutes = Math.round((end - start) / 60000);
+  const parts = [[Math.floor(minutes / 1440), 'day'], [Math.floor((minutes % 1440) / 60), 'hour'], [minutes % 60, 'minute']]
+    .filter(([count]) => count)
+    .slice(0, 2)
+    .map(([count, name]) => `${count} ${name}${count === 1 ? '' : 's'}`);
+  return parts.join(' ') || 'under a minute';
+};
 
 /* ── OLE object icon (GA:942 getDocumentOneIconDataUri) ─────────────── */
 
@@ -249,7 +348,21 @@ export const annotationBoxValues = (node = {}) => {
     return { label, face: node.font?.face || 'Georgia', size: Number(node.font?.size) || 18, color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#1f2d3d' };
   }
   if (kind === 'note') return { title: annotationTypeOf(node) === 'comment_box' ? 'Comment Box' : 'Analyst Note', label, note: node.note == null ? '' : String(node.note) };
-  if (kind === 'event') return { label, datetime: toDateTimeLocalValue(node.eventDateTime), types: Array.isArray(node.eventTypes) ? node.eventTypes.map(String) : [] };
+  if (kind === 'event') {
+    const text = (value) => (value == null ? '' : String(value));
+    return {
+      label,
+      datetime: toDateTimeLocalValue(node.eventDateTime),
+      endDatetime: toDateTimeLocalValue(node.eventEndDateTime),
+      types: Array.isArray(node.eventTypes) ? node.eventTypes.map(String) : [],
+      // The entities it involves (none: all of them).
+      entities: Array.isArray(node.eventEntities) ? node.eventEntities.map(String) : [],
+      place: text(node.eventPlace),
+      status: eventStatusOf(node),
+      source: text(node.eventSource),
+      description: text(node.eventDescription),
+    };
+  }
   if (kind === 'object') {
     return { label, link: String(node.attachmentLink || ''), name: String(node.attachmentName || ''), preview: attachmentPreview(node) };
   }

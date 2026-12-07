@@ -1,81 +1,102 @@
-/* 8. Replica: NBE Darknight (#0f172a) */
+/* NBE Darknight: NBE Daylight at night (owner, 2026-12-04).
+ *
+ * The same identity as NBE Daylight (themes/nbe-daylight.css): navy chrome,
+ * gold as the one accent, the official bronze-to-gold buttons. White surfaces
+ * become navy surfaces, ice borders become slate borders.
+ *
+ * Night palette (contrast measured for WCAG AA, 4.5:1 for words):
+ *   Page        #161616  the workspace page: a neutral dark grey (owner,
+ *                        2026-12-04), gradient #1C1C1C to #161616
+ *   Deepest     #0B121A  left launcher rail, collapsed right rail
+ *   Navy        #131E2A  window headers, inputs (the NBE navy)
+ *   Panel       #1A2735  window bodies, cards, tables
+ *   Raised      #202F3F  inactive headers, raised parts
+ *   Hover       #2B3D52  hover, navy buttons lifted off navy panels
+ *   Borders     #2D3A49, strong #3A4D64
+ *   Text        #E6ECF2 (12.7:1 on panel), secondary #A9B4C0 (7.2:1),
+ *               muted #8A96A3 (5.0:1)
+ *   Gold        #AE874F  borders, fills, large marks (4.6:1 on panel)
+ *   Light gold  #D5A35C  small gold words and icons (6.7:1 on panel)
+ *   Bronze      #7F5523  start of the CTA gradient (white words 6.5:1)
+ *   Teal        #3A9DB8  charts (the official #1C6F8A is 3:1 on navy)
+ * Selected items (a navy surface in Daylight) are gold-tinted navy with a
+ * gold border and white words. The sign-in page is Daylight's, unchanged.
+ */
 [data-theme="nbe-darknight"] {
   color-scheme: dark;
-  --app-bg: #0f172a;
-  --app-text: #f8fafc;
-  --panel-bg: rgba(15, 23, 42, 0.94);
-  --panel-border: #334155;
-  --panel-shadow: rgba(0, 0, 0, 0.65);
-  --muted-text: #94a3b8;
-  --input-bg: #1e293b;
-  --input-border: #475569;
-  --accent: #38bdf8;
-  --accent-strong: #0284c7;
-  --disabled-bg: #1e293b;
-  --disabled-border: #334155;
-  --workspace-bg: #0f172a;
-  --workspace-scene-bg: #0f172a;
-  --workspace-scene-overlay: linear-gradient(180deg, #0f172a 0%, rgba(15, 23, 42, 0.88) 50%, #090d16 100%);
-  --window-bg: rgba(15, 23, 42, 0.88);
-  --window-page-bg: rgba(15, 23, 42, 0.78);
-  --window-chrome-bg: rgba(30, 41, 59, 0.94);
-  --window-glass-border: rgba(56, 189, 248, 0.45);
-  --primary-action-bg: rgba(30, 41, 59, 0.85);
-  --primary-action-bg-hover: rgba(51, 65, 85, 0.92);
-  --primary-action-bg-active: rgba(56, 189, 248, 0.75);
-  --primary-action-text: #f8fafc;
-  --primary-action-border: rgba(71, 85, 105, 0.6);
-  --on-scene-text: #ffffff;
-  --on-scene-text-muted: #f8fafc;
-  --on-scene-text-subtle: #94a3b8;
-  --scene-divider: rgba(71, 85, 105, 0.55);
-  --scene-control-hover-bg: rgba(56, 189, 248, 0.25);
-  --scene-drag-bg: radial-gradient(rgba(56, 189, 248, 0.25), rgba(15, 23, 42, 0.15));
-  --scene-drag-border: rgba(56, 189, 248, 0.5);
+  --accent: #AE874F;
+  --accent-strong: #D5A35C;
+  --app-bg: #161616;
+  --app-text: #E6ECF2;
+  --disabled-bg: #1A2735;
+  --disabled-border: #2D3A49;
+  --input-bg: #131E2A;
+  --input-border: rgba(174, 135, 79, 0.6);
+  --muted-text: #A9B4C0;
+  --on-scene-text: #E6ECF2;
+  --on-scene-text-muted: #A9B4C0;
+  --on-scene-text-subtle: #8A96A3;
+  --panel-bg: rgba(26, 39, 53, 0.97);
+  --panel-border: #2D3A49;
+  --panel-shadow: rgba(0, 0, 0, 0.5);
+  --primary-action-bg: #202F3F;
+  --primary-action-bg-active: #AE874F;
+  --primary-action-bg-hover: #2B3D52;
+  --primary-action-border: #AE874F;
+  --primary-action-text: #FFFFFF;
+  --scene-control-hover-bg: rgba(174, 135, 79, 0.16);
+  --scene-divider: rgba(174, 135, 79, 0.45);
+  --scene-drag-bg: radial-gradient(rgba(174, 135, 79, 0.22), rgba(22, 22, 22, 0.6));
+  --scene-drag-border: #AE874F;
+  --window-bg: rgba(26, 39, 53, 0.97);
+  --window-chrome-bg: #131E2A;
+  --window-glass-border: rgba(174, 135, 79, 0.55);
+  --window-page-bg: rgba(19, 30, 42, 0.9);
+  --workspace-bg: #161616;
+  --workspace-scene-bg: #161616;
+  --workspace-scene-overlay: linear-gradient(180deg, #1C1C1C 0%, #181818 55%, #161616 100%);
+  --linkx-accent: #AE874F;
+  --linkx-accent-strong: #D5A35C;
+  --linkx-bg-root: #161616;
+  --linkx-button-bg: #202F3F;
+  --linkx-button-border: #AE874F;
+  --linkx-button-hover-bg: #2B3D52;
+  --linkx-button-text: #D5A35C;
+  --linkx-card-bg: #1A2735;
+  --linkx-card-border: #2D3A49;
+  --linkx-card-hover-border: #AE874F;
+  --linkx-card-surface-bg: rgba(26, 39, 53, 0.97);
+  --linkx-input-bg: #131E2A;
+  --linkx-input-border: #3A4D64;
+  --linkx-input-placeholder: #8A96A3;
+  --linkx-input-text: #E6ECF2;
+  --linkx-launcher-bg: rgba(19, 30, 42, 0.97);
+  --linkx-launcher-border: #2D3A49;
+  --linkx-launcher-item-active: #2B3D52;
+  --linkx-launcher-item-bg: rgba(32, 47, 63, 0.6);
+  --linkx-launcher-item-hover: rgba(174, 135, 79, 0.16);
+  --linkx-shell-bg: #161616;
+  --linkx-tab-active-bg: #2B3D52;
+  --linkx-tab-active-border: #AE874F;
+  --linkx-tab-active-text: #D5A35C;
+  --linkx-tab-bg: rgba(19, 30, 42, 0.95);
+  --linkx-tab-border: #2D3A49;
+  --linkx-text-muted: #8A96A3;
+  --linkx-text-primary: #E6ECF2;
+  --linkx-text-secondary: #A9B4C0;
+  --linkx-text-subtle: rgba(169, 180, 192, 0.8);
+  --linkx-window-bg: rgba(26, 39, 53, 0.97);
+  --linkx-window-body-bg: rgba(26, 39, 53, 0.97);
+  --linkx-window-border: rgba(58, 77, 100, 0.54);
+  --linkx-window-border-active: rgba(174, 135, 79, 0.55);
+  --linkx-window-header-active-bg: #131E2A;
+  --linkx-window-header-bg: #202F3F;
+  --linkx-window-header-drag-bg: #2B3D52;
+  --linkx-window-shadow: #000000;
+  --linkx-workspace-bg: #161616;
+  --linkx-workspace-overlay: linear-gradient(180deg, #1C1C1C 0%, #181818 55%, #161616 100%);
 
-  --linkx-bg-root: #0f172a;
-  --linkx-text-primary: #ffffff;
-  --linkx-text-secondary: #f8fafc;
-  --linkx-text-muted: #94a3b8;
-  --linkx-text-subtle: rgba(148, 163, 184, 0.75);
-  --linkx-accent: #38bdf8;
-  --linkx-accent-strong: #0284c7;
-  --linkx-shell-bg: #0f172a;
-  --linkx-workspace-bg: #0f172a;
-  --linkx-workspace-overlay: linear-gradient(180deg, #0f172a 0%, rgba(15, 23, 42, 0.88) 50%, #090d16 100%);
-  --linkx-launcher-bg: rgba(15, 23, 42, 0.88);
-  --linkx-launcher-border: rgba(71, 85, 105, 0.6);
-  --linkx-launcher-item-bg: rgba(30, 41, 59, 0.75);
-  --linkx-launcher-item-hover: rgba(51, 65, 85, 0.9);
-  --linkx-launcher-item-active: rgba(56, 189, 248, 0.75);
-  --linkx-window-bg: rgba(15, 23, 42, 0.88);
-  --linkx-window-border: rgba(71, 85, 105, 0.6);
-  --linkx-window-border-active: rgba(56, 189, 248, 0.65);
-  --linkx-window-shadow: 0 10px 32px rgba(0, 0, 0, 0.5);
-  --linkx-window-header-bg: rgba(30, 41, 59, 0.94);
-  --linkx-window-header-active-bg: rgba(40, 53, 75, 0.96);
-  --linkx-window-header-drag-bg: rgba(51, 65, 85, 0.88);
-  --linkx-window-body-bg: rgba(15, 23, 42, 0.78);
-  --linkx-card-bg: rgba(24, 34, 54, 0.78);
-  --linkx-card-border: rgba(71, 85, 105, 0.6);
-  --linkx-card-hover-border: rgba(56, 189, 248, 0.6);
-  --linkx-card-surface-bg: rgba(15, 23, 42, 0.8);
-  --linkx-input-bg: rgba(30, 41, 59, 0.8);
-  --linkx-input-border: rgba(71, 85, 105, 0.65);
-  --linkx-input-text: #f8fafc;
-  --linkx-input-placeholder: rgba(148, 163, 184, 0.75);
-  --linkx-button-bg: rgba(30, 41, 59, 0.85);
-  --linkx-button-border: rgba(71, 85, 105, 0.6);
-  --linkx-button-hover-bg: rgba(51, 65, 85, 0.92);
-  --linkx-button-text: #f8fafc;
-  --linkx-tab-bg: rgba(15, 23, 42, 0.78);
-  --linkx-tab-border: rgba(71, 85, 105, 0.55);
-  --linkx-tab-active-bg: rgba(56, 189, 248, 0.75);
-  --linkx-tab-active-border: rgba(56, 189, 248, 0.75);
-  --linkx-tab-active-text: #ffffff;
-
-  /* Status colours for dark backgrounds (were missing: fell back to the
-     light-theme reds/greens, about 2.5:1 on dark cards). */
+  /* Status colours for dark backgrounds. */
   --linkx-danger-bg: rgba(127, 29, 29, 0.32);
   --linkx-danger-text: #fecaca;
   --linkx-danger-border: rgba(248, 113, 113, 0.5);
@@ -88,6 +109,821 @@
   /* Table: a lighter navy stripe and header tint, to show on a dark window. */
   --table-row-stripe: color-mix(in srgb, #8fb3e0 6%, transparent);
   --table-head-tint: #8fb3e0;
+}
+
+/* Each NBE Daylight value, in its night form, by Theme Studio category. */
+[data-theme="nbe-darknight"] {
+
+  /* background_central */
+  --central-analyze-btn-border: #AE874F;
+  --central-analyze-btn-disabled-text: rgba(138, 150, 163, 0.9);
+  --central-analyze-btn-gradient-angle: 250deg;
+  --central-analyze-btn-gradient-bottom: #AE874F;
+  --central-analyze-btn-gradient-top: #7F5523;
+  --central-analyze-btn-hover-fill: #AE874F;
+  --central-analyze-btn-hover-opacity: 1;
+  --central-analyze-btn-text: #FFFFFF;
+  --central-analyzing-active-border-color: #D5A35C;
+  --central-analyzing-active-gradient-angle: 250deg;
+  --central-analyzing-active-gradient-bottom: #7F5523;
+  --central-analyzing-active-gradient-top: #AE874F;
+  --central-analyzing-active-text-color: #FFFFFF;
+  --central-cancel-btn-text: #F28B8B;
+  --central-config-badge-text: #8A96A3;
+  --central-configs-toggle-icon: #E6ECF2;
+  --central-dash-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.15), 0 4px 12px rgba(0, 0, 0, 0.18);
+  --central-dash-chart-1: #AE874F;
+  --central-dash-chart-2: #C9D3DD;
+  --central-dash-chart-3: #6B7785;
+  --central-dash-chart-4: #DC2626;
+  --central-dash-chart-5: #3A9DB8;
+  --central-dash-danger: color-mix(in srgb, #DC2626 55%, transparent);
+  --central-dash-danger-text: #F28B8B;
+  --central-dash-online: #16A34A;
+  --central-dash-warning: color-mix(in srgb, #D97706 55%, transparent);
+  --central-dash-warning-text: #D5A35C;
+  --central-drop-modal-body-color: #A9B4C0;
+  --central-drop-modal-cancel-text: #A9B4C0;
+  --central-drop-modal-confirm-bg: #DC2626;
+  --central-drop-modal-confirm-border: #B91C1C;
+  --central-drop-modal-confirm-text: #FFFFFF;
+  /* Quick analysis panel: a neutral grey fading into the grey page, as
+     Daylight fades white into its page (owner, 2026-12-04). The bottom
+     colour is the page colour (tokens.css). */
+  --central-panel-gradient-top: rgba(34, 34, 34, 0.97);
+  --central-expanded-panel-gradient-top: #222222;
+  --central-file-remove-hover-text: #F28B8B;
+  --central-findings-drop-btn-hover-bg: #8D2525;
+  --central-findings-drop-btn-text: #F28B8B;
+  --central-findings-status-text: #F28B8B;
+  --central-footer-round-btn-hover-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  --central-footer-round-btn-icon-color: #D5A35C;
+  --central-footer-round-btn-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  --central-home-subtitle-color: #8A96A3;
+  --central-option-active-bg: rgba(174, 135, 79, 0.18);
+  --central-option-active-border: #AE874F;
+  --central-option-active-radio-color: #D5A35C;
+  --central-option-active-text: #FFFFFF;
+  --central-overlay-bottom: #161616;
+  --central-overlay-close-btn-bg: #7E2020;
+  --central-overlay-close-btn-border: #691B1B;
+  --central-overlay-close-btn-hover-bg: #8D2525;
+  --central-overlay-close-btn-text: #FFFFFF;
+  --central-overlay-mid: rgba(24, 24, 24, 0.88);
+  --central-overlay-min-btn-bg: transparent;
+  --central-overlay-min-btn-border: transparent;
+  --central-overlay-top: #1C1C1C;
+  --central-page-dots-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  --central-panel-shadow: rgba(0, 0, 0, 0.38);
+  --central-quick-status-button-border: transparent;
+  --central-quick-status-button-hover-border: transparent;
+  --central-quick-status-cancel-border: transparent;
+  --central-quick-status-drop-bg: #7E2020;
+  --central-quick-status-drop-border: #7E2020;
+  --central-quick-status-drop-hover-bg: #8D2525;
+  --central-quick-status-drop-text: #FFFFFF;
+  --central-quick-status-stop-bg: rgba(185, 28, 28, 0.2);
+  --central-quick-status-stop-border: rgba(185, 28, 28, 0.4);
+  --central-quick-status-stop-hover-bg: rgba(185, 28, 28, 0.2);
+  --central-quick-status-stop-text: #F28B8B;
+  --central-quick-status-view: #AE874F;
+  --central-quick-status-view-bg: rgba(174, 135, 79, 0.16);
+  --central-quick-status-view-border: transparent;
+  --central-quick-status-view-hover-bg: rgba(174, 135, 79, 0.16);
+  --central-quick-status-view-text: #D5A35C;
+  --central-realtime-card-active-bg: rgba(174, 135, 79, 0.18);
+  --central-realtime-card-active-body-color: rgba(255, 255, 255, 0.8);
+  --central-realtime-card-active-border: #AE874F;
+  --central-realtime-card-active-title-color: #FFFFFF;
+  --central-realtime-card-body-color: #A9B4C0;
+  --central-realtime-card-disabled-icon-color: #8A96A3;
+  --central-realtime-card-disabled-text: #8A96A3;
+  --central-realtime-card-icon-active-bg: rgba(174, 135, 79, 0.22);
+  --central-realtime-card-icon-active-color: #D5A35C;
+  --central-secondary-box-text: #A9B4C0;
+  --central-upload-subtitle-color: #8A96A3;
+  --linkx-shell-bg-solid: #161616;
+
+  /* quick_analysis */
+  --central-realtime-card-hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+
+  /* right_workspace */
+  --right-assistant-action-btn-color: #D5A35C;
+  --right-assistant-action-btn-hover-bg: rgba(174, 135, 79, 0.12);
+  --right-assistant-action-btn-hover-color: #FCC676;
+  --right-card-bg: #1A2735;
+  --right-card-bg-opacity: 0.67;
+  --right-card-border: #2D3A49;
+  --right-card-title-color: #E6ECF2;
+  --right-card-toggle-btn-color: #D5A35C;
+  --right-card-toggle-btn-hover-bg: rgba(174, 135, 79, 0.12);
+  --right-card-toggle-btn-hover-color: #FCC676;
+  --right-chat-assistant-msg-bg: #1A2735;
+  --right-chat-assistant-msg-border: #2D3A49;
+  --right-chat-assistant-msg-text: #E6ECF2;
+  --right-chat-assistant-msg-time: #A9B4C0;
+  --right-chat-avatar-bg: #131E2A;
+  --right-chat-avatar-text: #D5A35C;
+  --right-chat-bg: rgba(26, 39, 53, 0.54);
+  --right-chat-border: #2D3A49;
+  --right-chat-bubble-action-color: #D5A35C;
+  --right-chat-bubble-action-hover-bg: rgba(174, 135, 79, 0.14);
+  --right-chat-bubble-action-hover-color: #FCC676;
+  --right-chat-help-divider-color: #DCE4EE;
+  --right-chat-help-link-color: #8A96A3;
+  --right-chat-input-bg: #1A2735;
+  --right-chat-input-border: #2D3A49;
+  --right-chat-input-focus-bg: #1A2735;
+  --right-chat-input-focus-border: #AE874F;
+  --right-chat-input-focus-ring: rgba(174, 135, 79, 0.2);
+  --right-chat-input-placeholder: #8A96A3;
+  --right-chat-input-text: #E6ECF2;
+  --right-chat-prompt-bg: #1A2735;
+  --right-chat-prompt-border: #2D3A49;
+  --right-chat-prompt-hover-bg: rgba(174, 135, 79, 0.1);
+  --right-chat-prompt-hover-border: #AE874F;
+  --right-chat-prompt-hover-text: #E6ECF2;
+  --right-chat-prompt-text: #A9B4C0;
+  --right-chat-scroll-btn-bg: #1A2735;
+  --right-chat-scroll-btn-border: #2D3A49;
+  --right-chat-scroll-btn-color: #E6ECF2;
+  --right-chat-scroll-btn-hover-bg: #3A4D64;
+  --right-chat-scroll-btn-hover-border: #131E2A;
+  --right-chat-scroll-btn-hover-color: #FFFFFF;
+  --right-chat-scroll-btn-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --right-chat-send-btn-bg: #2B3D52;
+  --right-chat-send-btn-border: #131E2A;
+  --right-chat-send-btn-disabled-bg: #1A2735;
+  --right-chat-send-btn-disabled-border: #2D3A49;
+  --right-chat-send-btn-disabled-icon: #8A96A3;
+  --right-chat-send-btn-hover-bg: #3A4D64;
+  --right-chat-send-btn-hover-border: #AE874F;
+  --right-chat-send-btn-hover-icon: #FFFFFF;
+  --right-chat-send-btn-icon: #D5A35C;
+  --right-chat-stop-btn-color: #EF4444;
+  --right-chat-stop-btn-hover-color: #F28B8B;
+  --right-chat-thinking-bg: #1A2735;
+  --right-chat-thinking-border: #2D3A49;
+  --right-chat-thinking-dot-color: #D5A35C;
+  --right-chat-user-msg-bg: rgba(174, 135, 79, 0.18);
+  --right-chat-user-msg-border: rgba(174, 135, 79, 0.35);
+  --right-chat-user-msg-text: #FFFFFF;
+  --right-chat-user-msg-time: rgba(255, 255, 255, 0.62);
+  --right-chat-word-counter-color: #A9B4C0;
+  --right-chat-word-counter-warn: #D97706;
+  --right-collapse-btn-bg: #30435A;
+  --right-collapse-btn-border: rgba(255, 255, 255, 0);
+  --right-collapse-btn-hover-bg: #3E516A;
+  --right-collapse-btn-hover-border: rgba(255, 255, 255, 0.05);
+  --right-collapse-btn-hover-icon: #FFFFFF;
+  --right-collapse-btn-icon: rgba(255, 255, 255, 0.72);
+  --right-collapsed-bg: #0B121A;
+  --right-collapsed-border: #1A2735;
+  --right-collapsed-btn-active-bg: rgba(174, 135, 79, 0.22);
+  --right-collapsed-btn-active-border: #AE874F;
+  --right-collapsed-btn-active-icon: #FFFFFF;
+  --right-collapsed-btn-hover-bg: rgba(32, 47, 63, 0.1);
+  --right-collapsed-btn-hover-border: rgba(255, 255, 255, 0.14);
+  --right-collapsed-btn-hover-icon: #FFFFFF;
+  --right-collapsed-btn-icon: rgba(255, 255, 255, 0.82);
+  --right-disabled-bg: #1A2735;
+  --right-disabled-border: #2D3A49;
+  --right-disabled-icon-bg: #1A2735;
+  --right-disabled-icon-color: #8A96A3;
+  --right-empty-text-color: #A9B4C0;
+  --right-filter-btn-bg: #2B3D52;
+  --right-filter-btn-text: #FFFFFF;
+  --right-filter-input-bg: #1A2735;
+  --right-filter-input-border: #2D3A49;
+  --right-form-label-color: #A9B4C0;
+  --right-label-color: #A9B4C0;
+  --right-page-range-thumb: #E6ECF2;
+  --right-page-range-thumb-shadow: rgba(0, 0, 0, 0.45);
+  --right-page-scrollbar-thumb: rgba(122, 122, 122, 0.6);
+  --right-page-scrollbar-thumb-active: rgba(131, 107, 73, 0.65);
+  --right-page-scrollbar-thumb-hover: rgba(174, 135, 79, 0.75);
+  --right-page-scrollbar-track: #1A2735;
+  --right-page-switch-knob: #E6ECF2;
+  --right-page-switch-knob-shadow: rgba(0, 0, 0, 0.7);
+  --right-status-badge-text: #6FCF97;
+  --right-tab-active-bg: rgba(174, 135, 79, 0.18);
+  --right-tab-active-border: #AE874F;
+  --right-tab-active-text: #FFFFFF;
+  --right-tab-hover-bg: rgba(32, 47, 63, 0.1);
+  --right-tab-hover-text: #FFFFFF;
+  --right-tab-text: rgba(255, 255, 255, 0.72);
+  --right-tabs-bg: rgba(255, 255, 255, 0.06);
+  --right-tabs-border: rgba(255, 255, 255, 0.04);
+  --right-tabs-wrapper-bg: #1F2E3E;
+  --right-theme-card-badge-text: #6FCF97;
+  --right-theme-card-desc-color: #A9B4C0;
+  --right-theme-option-active-bg: rgba(174, 135, 79, 0.12);
+  --right-theme-option-active-border: #AE874F;
+  --right-theme-option-border: #2D3A49;
+  --right-value-color: #E6ECF2;
+  --right-workspace-bg-solid: #1A2735;
+  --right-workspace-border: #2D3A49;
+  --right-workspace-gradient-bottom: rgba(19, 30, 42, 0.06);
+  --right-workspace-gradient-top: rgba(19, 30, 42, 0.06);
+
+  /* sign_in_page */
+  --login-brand-logo-border: #d5a35c;
+  --login-brand-logo-radius: 50%;
+  --login-brand-title: #ffffff;
+  --login-button-bg: #e6e6e6;
+  --login-button-hover-bg: #ffffff;
+  --login-button-text: #202f40;
+  --login-note-text: #ce9d58;
+  --login-panel-bg: rgba(31, 45, 61, 0.6);
+  --login-secondary-bg: transparent;
+  --login-secondary-hover-bg: #1a2837;
+  --login-secondary-hover-text: #bababa;
+  --login-shell-bg: #000000;
+
+  /* left_launcher */
+  --launcher-active-bg: #060B10;
+  --launcher-active-border: #060B10;
+  --launcher-border: #1F2D3D;
+  --launcher-expanded-shadow: rgba(0, 0, 0, 0.63);
+  --launcher-text-secondary: #2B3D52;
+
+  /* floating_windows */
+  --config-preview-btn-hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+  --connection-grid-btn-active-badge-color: #D5A35C;
+  --connection-grid-btn-active-bg: #202F3F;
+  --connection-grid-btn-active-border: rgba(174, 135, 79, 0.35);
+  --connection-grid-btn-active-icon: #FFFFFF;
+  --connection-grid-btn-active-icon-bg: #AE874F;
+  --connection-grid-btn-active-title-color: #E6ECF2;
+  --connection-grid-btn-hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+  --linkx-window-bg-active: #1A2735;
+  --linkx-window-shadow-idle: 0 4px 16px rgba(0, 0, 0, 0.2);
+  --mode-grid-btn-active-bg: rgba(174, 135, 79, 0.18);
+  --mode-grid-btn-active-icon: #FFFFFF;
+  --mode-grid-btn-active-icon-bg: #AE874F;
+  --mode-grid-btn-active-title-color: #FFFFFF;
+  --mode-grid-btn-hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+  --mode-grid-btn-icon: #D5A35C;
+  --session-chip-bg: #131E2A;
+  --session-chip-btn-hover-icon: #F9FAFA;
+  --session-chip-btn-icon: #A9B4C0;
+  --session-chip-label-color: #FFFFFF;
+  --session-chip-value-color: #A9B4C0;
+  --source-choose-step-gradient-bottom: #1A2735;
+  --source-choose-step-gradient-top: #1A2735;
+  --source-choose-step-label-border: #2D3A49;
+  --step-label-desc-color: #A9B4C0;
+  --step-label-number-bg: linear-gradient(250deg, #7F5523 0%, #AE874F 100%);
+  --step-label-number-border: #AE874F;
+  --step-label-number-text: #FFFFFF;
+  --window-action-btn-border: rgba(255, 255, 255, 0.07);
+  --window-action-btn-icon: #A9B4C0;
+  --window-active-close-bg: #7E2020;
+  --window-active-close-border: #7E2020;
+  --window-active-close-hover-bg: #8D2525;
+  --window-active-close-hover-border: #8D2525;
+  --window-active-close-hover-icon: #FFFFFF;
+  --window-active-close-icon: #EDEDED;
+  --window-active-maximize-bg: #1D2A3A;
+  --window-active-maximize-border: #21303F;
+  --window-active-maximize-hover-bg: #30435A;
+  --window-active-maximize-hover-border: #30435A;
+  --window-active-maximize-hover-icon: #FFFFFF;
+  --window-active-maximize-icon: #E5E5E5;
+  --window-body-border: rgba(58, 77, 100, 0.32);
+  --window-body-border-active: rgba(174, 135, 79, 0.45);
+  --window-card-active-subtext-color: #C8BCA7;
+  --window-close-bg: #30435A;
+  --window-close-border: #203040;
+  --window-close-hover-bg: #7E2020;
+  --window-close-hover-border: #7E2020;
+  --window-close-hover-icon: #FFFFFF;
+  --window-close-icon: #8A96A3;
+  --window-footer-btn-disabled-bg: rgba(26, 39, 53, 0.6);
+  --window-footer-btn-disabled-text: #8A96A3;
+  --window-footer-btn-pressed-border: #AE874F;
+  --window-footer-info-icon-color: #D5A35C;
+  --window-header-text: #FFFFFF;
+  --window-maximize-border: transparent;
+  --window-maximize-hover-bg: #30435A;
+  --window-maximize-hover-border: #30435A;
+  --window-maximize-hover-icon: #FFFFFF;
+  --window-scrollbar-thumb-active-bg: rgba(131, 107, 73, 0.65);
+  --window-scrollbar-thumb-bg: rgba(122, 122, 122, 0.6);
+  --window-scrollbar-thumb-hover-bg: rgba(174, 135, 79, 0.75);
+  --window-scrollbar-track-bg: #1A2735;
+  --window-scrollbar-width: 5px;
+  --window-subtitle-text: #A9B4C0;
+  --window-switcher-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+
+  /* right_context */
+  --context-text-secondary: #54595F;
+
+  /* bottom_dock */
+  --dock-menu-bg: #1A2735;
+  --dock-menu-border: #2D3A49;
+  --dock-menu-item-active-bg: #202F3F;
+  --dock-menu-item-active-border: #2D3A49;
+  --dock-menu-item-hover-border: #AE874F;
+  --dock-overview-btn-bg: #1D2A3A;
+  --dock-overview-btn-hover-bg: #2E4056;
+  --dock-overview-btn-hover-icon: #FFFFFF;
+  --dock-overview-btn-icon: #E3E3E3;
+  --dock-overview-btn-open-bg: #0F161F;
+  --dock-overview-btn-open-icon: #A9B4C0;
+  --dock-overview-slot-border: rgba(41, 53, 56, 0.43);
+  --dock-tab-active-bg: #30435A;
+  --dock-tab-active-close-bg: #7E2020;
+  --dock-tab-active-close-hover-bg: #8D2525;
+  --dock-tab-active-close-hover-icon: #FFFFFF;
+  --dock-tab-active-close-icon: #CCCCCC;
+  --dock-tab-active-icon: #FFFFFF;
+  --dock-tab-active-subtitle: #CFCFCF;
+  --dock-tab-active-text: #FFFFFF;
+  --dock-tab-bg: #1F2C3D;
+  --dock-tab-close-bg: #1A2837;
+  --dock-tab-close-hover-bg: rgba(130, 28, 28, 0.5);
+  --dock-tab-close-hover-icon: #FFFFFF;
+  --dock-tab-close-icon: #E8E8E8;
+  --dock-tab-hover-bg: #223349;
+  --dock-tab-icon: #C4C4C4;
+  --dock-tab-subtitle: #8A96A3;
+  --dock-tab-subtitle-focus: #E0E0E0;
+  --dock-tab-text: #C4C4C4;
+  --dock-tabs-border: #2D3A49;
+  --linkx-dock-header-bg: #121C28;
+
+  /* source_window */
+  --dataframe-action-btn-border: #2D3A49;
+  --dataframe-action-btn-icon-color: #D5A35C;
+  --dataframe-action-btn-selected-bg: rgba(174, 135, 79, 0.18);
+  --dataframe-action-btn-selected-border: #AE874F;
+  --dataframe-actions-card-bg: #1A2735;
+  --dataframe-desc-banner-bg: #1A2735;
+  --dataframe-desc-banner-border: rgba(174, 135, 79, 0.35);
+  --dataframe-desc-banner-subtext: #D5A35C;
+  --dataframe-desc-banner-text: #E6ECF2;
+  --dataframe-manage-rules-btn-bg: #2B3D52;
+  --dataframe-manage-rules-btn-border: #2D3A49;
+  --dataframe-manage-rules-btn-text: #FFFFFF;
+  --dataframe-metric-card-bg: #1A2735;
+  --dataframe-metric-card-border: rgba(174, 135, 79, 0.35);
+  --dataframe-pill-bg: #A48E70;
+  --dataframe-pill-border: #AE9065;
+  --dataframe-pill-icon-color: #FFFFFF;
+  --dataframe-pill-text: #FFFFFF;
+  --required-tone: #D5A35C;
+  --required-tone-text: #F28B8B;
+  --source-status-pill-active-status-text: #16A34A;
+  --source-status-pill-active-text: #6FCF97;
+  --source-status-pill-error-status-text: #F28B8B;
+  --source-status-pill-error-text: #F28B8B;
+  --source-text: #E6ECF2;
+  --source-text-secondary: #54595F;
+  --storage-browser-border: #2D3A49;
+  --storage-connect-btn-text: #FFFFFF;
+  --storage-discard-btn-hover-text: #F28B8B;
+  --storage-parent-row-bg: #202F3F;
+  --storage-parent-row-border: rgba(174, 135, 79, 0.35);
+  --storage-parent-search-placeholder: #8A96A3;
+  --storage-search-btn-icon-color: #D5A35C;
+  --storage-search-input-bg: #1A2735;
+  --storage-selected-count-text: #E6ECF2;
+  --storage-selection-tools-bg: rgba(174, 135, 79, 0.16);
+  --storage-selection-tools-border: #AE874F;
+  --storage-table-header-bg: #1A2735;
+  --storage-table-header-border: #AE874F;
+  --storage-table-header-text: #E6ECF2;
+  --storage-type-btn-border: #2D3A49;
+  --storage-type-btn-icon-color: #D5A35C;
+  --storage-type-btn-selected-bg: rgba(174, 135, 79, 0.18);
+  --storage-type-btn-selected-border: #AE874F;
+  --storage-type-btn-selected-icon-color: #FFFFFF;
+  --stream-log-bg: #1A2735;
+  --stream-log-border: rgba(174, 135, 79, 0.35);
+  --stream-log-text: #A9B4C0;
+  --stream-log-warn-color: #D5A35C;
+  --stream-terminate-btn-bg: rgba(185, 28, 28, 0.05);
+  --timeline-step-active-bar: transparent;
+  --timeline-step-active-bg: transparent;
+  --timeline-step-active-border: transparent;
+  --timeline-step-circle-fulfilled-bg-angle: 250deg;
+  --timeline-step-circle-fulfilled-bg-bottom: #AE874F;
+  --timeline-step-circle-fulfilled-bg-top: #7F5523;
+  --timeline-step-circle-fulfilled-border: #AE874F;
+  --timeline-step-circle-fulfilled-text: #FFFFFF;
+  --upload-dropzone-title-color: #E6ECF2;
+  --upload-error-text-color: #F28B8B;
+  --upload-icon-color: #FFFFFF;
+  --upload-summary-clear-btn-hover-text: #F28B8B;
+
+  /* settings_window */
+  --settings-border: #2D3A49;
+  --settings-card-bg: #1A2735;
+  --settings-text-muted: #A9B4C0;
+
+  /* settings_frame */
+  --settings-frame-session-chip-label-color: #8A96A3;
+  --settings-frame-session-chip-value-color: #FFFFFF;
+  --settings-frame-timeline-step-active-bg: #1A2735;
+  --settings-frame-timeline-step-circle-active-bg: #AE874F;
+  --settings-frame-timeline-step-circle-active-text: #FFFFFF;
+  --settings-frame-timeline-step-circle-inactive-bg: #1A2735;
+  --settings-frame-timeline-step-circle-inactive-text: #E6ECF2;
+  --settings-frame-window-footer-info-icon-color: #E6ECF2;
+
+  /* settings_pages */
+  --settings-page-state-tone: #D5A35C;
+  --settings-switch-input-after-shadow: rgba(0, 0, 0, 0.7);
+  --settings-switch-input-border: #2D3A49;
+
+  /* settings_vigilance */
+  --settings-vigilance-action-bg: #1A2735;
+  --settings-vigilance-action-hover-bg: rgba(174, 135, 79, 0.16);
+  --settings-vigilance-action-primary-text: #FFFFFF;
+
+  /* settings_popups */
+  --settings-users-level-count-current-bg: rgb(255 255 255 / 0.2);
+  --settings-users-level-count-current-text: var(--central-analyze-btn-text, #fff);
+  --settings-users-level-current-border: transparent;
+  --settings-users-level-current-fill: linear-gradient(var(--central-analyze-btn-gradient-angle, 250deg), var(--central-analyze-btn-gradient-top, #7F5523), var(--central-analyze-btn-gradient-bottom, #AE874F)) border-box;
+  --settings-users-level-current-note-text: var(--central-analyze-btn-text, #fff);
+  --settings-users-level-current-title-text: var(--central-analyze-btn-text, #fff);
+  --settings-users-level-icon-current-bg: rgb(255 255 255 / 0.2);
+  --settings-users-level-icon-current-text: var(--central-analyze-btn-text, #fff);
+  --settings-users-level-mark-current-bg: var(--central-analyze-btn-text, #fff);
+  --settings-users-level-mark-current-border: var(--central-analyze-btn-text, #fff);
+  --settings-users-level-mark-current-text: var(--central-analyze-btn-gradient-top, #7F5523);
+  --settings-users-pill-on-bg: linear-gradient(var(--central-analyze-btn-gradient-angle, 250deg), var(--central-analyze-btn-gradient-top, #7F5523), var(--central-analyze-btn-gradient-bottom, #AE874F)) border-box;
+  --settings-users-pill-on-border: transparent;
+  --settings-users-pill-on-text: var(--central-analyze-btn-text, #fff);
+
+  /* settings_forms */
+  --settings-users-wizard-head-i-current-text: #FFFFFF;
+  --settings-users-wizard-head-i-done-text: #FFFFFF;
+
+  /* settings_storage */
+  --settings-service-target-template-tag-text: #FFFFFF;
+
+  /* settings_studio */
+  --settings-studio-menu-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  --settings-theme-badge-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+  --settings-theme-option-hover-shadow: 0 4px 12px rgba(0, 0, 0, 0.63);
+  --settings-theme-option-selected-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
+  --settings-theme-option-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
+  --settings-theme-studio-base-bg: #1A2735;
+  --settings-theme-studio-cat-badge-bg: #AE874F;
+  --settings-theme-studio-cat-badge-text: #FFFFFF;
+  --settings-theme-studio-cat-btn-active-text: #FFFFFF;
+  --settings-theme-studio-cat-btn-hover-bg: rgba(174, 135, 79, 0.16);
+  --settings-theme-studio-cat-btn-hover-text: #E6ECF2;
+  --settings-theme-studio-category-tabs-border: #2D3A49;
+  --settings-theme-studio-empty-search-text: #A9B4C0;
+  --settings-theme-studio-header-h4-text: #E6ECF2;
+  --settings-theme-studio-header-icon-text: #FFFFFF;
+  --settings-theme-studio-nav-bg: #1A2735;
+  --settings-theme-studio-pill-active-text: #FFFFFF;
+  --settings-theme-studio-search-clear-hover-bg: rgba(255, 255, 255, 0.08);
+  --settings-theme-studio-search-clear-hover-text: #E6ECF2;
+  --settings-theme-studio-search-clear-text: #8A96A3;
+  --settings-theme-studio-search-hint-text: #D5A35C;
+  --settings-theme-studio-search-input-border: #2D3A49;
+  --settings-theme-studio-token-card-border: #2D3A49;
+  --settings-theme-studio-token-row-bg: #1A2735;
+  --settings-theme-studio-token-row-overridden-border: #2D3A49;
+  --settings-theme-studio-token-row-overridden-shadow: transparent;
+
+  /* settings_status */
+  --status-error-text: #F28B8B;
+  --status-success-text: #6FCF97;
+
+  /* configuration_system */
+  --config-system-domain-pill-bg: #1A2735;
+  --config-system-domain-pill-hover-bg: #202F3F;
+  --config-system-domain-pill-hover-border: #A4ADB6;
+  --config-system-domain-pill-hover-text: #E6ECF2;
+  --config-system-domain-pill-on-text: #EDEDED;
+  --config-system-domain-pill-ready-text: #6FCF97;
+  --config-system-domain-pill-text: #8A96A3;
+  --config-system-domain-pill-unready-text: #D9AB4A;
+
+  /* configuration_forms */
+  --config-form-card-border: #2D3A49;
+  --config-form-group-label-text: #E6ECF2;
+  --config-form-group-line: #2D3A49;
+  --config-form-info-icon: #D5A35C;
+  --config-form-info-icon-hover: #7F7566;
+  --config-form-label-icon: #D5A35C;
+  --config-form-slider-high: #D64545;
+  --config-form-slider-low: #2E9E5B;
+  --config-form-slider-thumb-bg: #E6ECF2;
+  --config-form-slider-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+
+  /* configuration_tables */
+  --config-active-rule-border: color-mix(in srgb, #AE874F 32%, #2D3A49);
+  --config-active-rule-icon-text: #FFFFFF;
+  --config-active-rule-tag-border: #8FBD96;
+  --config-active-rule-tag-text: #7BB284;
+  --config-preset-tone-0: #16A34A;
+  --config-preset-tone-2: #D97706;
+  --config-preset-tone-3: #DC2626;
+
+  /* libraries_pages */
+  --libraries-page-option-focus-border: #AE874F;
+  --libraries-page-option-hover-border: color-mix(in srgb, #AE874F 45%, #2D3A49);
+  --libraries-page-option-on-border: color-mix(in srgb, #AE874F 32%, #2D3A49);
+
+  /* libraries_parts */
+  --libraries-icon-plate-bg: #1A2735;
+  --libraries-set-open-border: color-mix(in srgb, #AE874F 32%, #2D3A49);
+  --libraries-template-thumbnail-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+
+  /* source_flow */
+  --source-flow-bg: #1A2735;
+  --source-flow-border: #2D3A49;
+  --source-flow-hairline: #2D3A49;
+  --source-flow-needs-bg: #1A2735;
+  --source-flow-thumb-note: #8A96A3;
+  --source-flow-thumb-shadow: rgba(0, 0, 0, 0.7);
+  --source-flow-wash: #1A2735;
+
+  /* source_storage */
+  --source-storage-select-bg: #1A2735;
+
+  /* source_table */
+  --source-table-bg: #1A2735;
+  --source-table-check-on-bg: #AE874F;
+  --source-table-check-on-tick: #FFFFFF;
+  --source-table-head-bg: #1A2735;
+  --source-table-head-line: #2D3A49;
+  --source-table-head-text: #E6ECF2;
+  --source-table-picked-on-bg: #1A2735;
+  --source-table-row-line: #2D3A49;
+  --source-table-row-selected-bg: #1A2735;
+  --source-table-row-selected-text: #D5A35C;
+
+  /* source_elastic */
+  --source-elastic-select-bg: #1A2735;
+
+  /* source_start */
+  --source-start-lift-shadow: rgba(0, 0, 0, 0.4);
+  --source-start-panel-bg: #1A2735;
+  --source-start-timeline-bg: #1A2735;
+
+  /* window_load_screen */
+  --loader-footer-bg: #1A2735;
+
+  /* tasks_window */
+  --tasks-button-text: #E6ECF2;
+  --tasks-evidence-bg: linear-gradient(250deg, #7F5523, #AE874F);
+  --tasks-evidence-border: #AE874F;
+  --tasks-evidence-text: #FFFFFF;
+  --tasks-float-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --tasks-log-warn: #D97706;
+  --tasks-primary-text: #D5A35C;
+
+  /* reports_window */
+  --reports-band-critical: #DC2626;
+  --reports-band-fatal: #7F1D1D;
+  --reports-band-high: #C2410C;
+  --reports-band-low: #15803D;
+  --reports-band-medium: #D97706;
+  --reports-card-source: #7E22CE;
+  --reports-card-type: #2563EB;
+  --reports-json-literal: #C084FC;
+  --reports-json-number: #60A5FA;
+  --reports-json-string: #4ADE80;
+  --reports-menu-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --reports-row-highlight: #3498DB;
+  --reports-status-pending: #D97706;
+
+  /* graph-window */
+  --chart-close-hover-text: #F28B8B;
+  --chart-menu-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  --chart-pin-border: #2D3A49;
+  --chart-pin-callout-text: #FFFFFF;
+  --chart-pin-shadow: rgba(0, 0, 0, 0.7);
+  --graph-accent: #AE874F;
+  --graph-accent-button-shade: #000000;
+  --graph-accent-button-text: #FFFFFF;
+  --graph-alert-card: #DC2626;
+  --graph-alert-high: #E74C3C;
+  --graph-alert-medium: #F39C12;
+  --graph-badge-text: #FFFFFF;
+  --graph-canvas-inset-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.15);
+  --graph-card-scope-shadow: 0 -6px 8px -6px rgba(0, 0, 0, 0.35);
+  --graph-control-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --graph-customize-dot-amber: #F59E0B;
+  --graph-customize-dot-blue: #3B82F6;
+  --graph-customize-dot-red: #EF4444;
+  --graph-dot-shade: #000000;
+  --graph-group: #6366F1;
+  --graph-merged: #0D9488;
+  --graph-node-flag: #F39C12;
+  --graph-ok: #16A34A;
+  --graph-panel-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.2);
+  --graph-pinned: #F59E0B;
+  --graph-popup-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  --graph-profile-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+  --graph-range-thumb-shadow: 0 1px 4px rgba(0, 0, 0, 0.63);
+  --graph-swatch-hover-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+  --graph-swatch-ring: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  --graph-swatch-shadow: 0 1px 3px rgba(0, 0, 0, 0.38);
+  --graph-thumbnail-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --graph-tip-shadow: 0 8px 22px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.2);
+  --table-menu-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+
+  /* lock_overlay */
+  --lock-logo-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
+
+  /* analyst_note */
+  --analyst-note-fold: #2B3A4A;
+  --analyst-note-limit: #B45309;
+  --analyst-note-muted: #D5A35C;
+  --analyst-note-paper: #1F2A36;
+  --analyst-note-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+  --analyst-note-shadow-moving: 0 12px 24px rgba(0, 0, 0, 0.7);
+  --analyst-note-text: #E6ECF2;
+
+  /* message_dialogs */
+  --linkx-popup-backdrop: rgba(0, 0, 0, 0.5);
+
+  /* global_tooltips */
+  --tooltip-bg: rgba(32, 47, 63, 0.97);
+  --tooltip-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --tooltip-text: #E6ECF2;
+
+  /* Not listed in Theme Studio */
+  --central-analyze-btn-hover-bg: #AE874F;
+  --central-analyze-btn-hover-text: #FFFFFF;
+  --central-findings-drop-btn-hover-icon-color: #FFFFFF;
+  --central-findings-drop-btn-hover-text: #FFFFFF;
+  --central-findings-drop-btn-icon-color: #F28B8B;
+  --central-text-muted: #A9B4C0;
+  --graph-customize-button-bg: conic-gradient(from 210deg, #ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444);
+  --graph-customize-button-dot: transparent;
+  --graph-customize-button-hover-filter: brightness(1.08) saturate(1.1);
+  --graph-customize-button-icon: #fff;
+  --graph-customize-button-icon-fill: #fff;
+  --graph-customize-button-icon-shadow: drop-shadow(0 0 1px rgb(0 0 0 / 0.55)) drop-shadow(0 1px 1px rgb(0 0 0 / 0.25));
+  --launcher-cta-bg: #202F40;
+  --launcher-cta-bg-hover: rgba(31, 45, 61, 0.5);
+  --launcher-cta-border: #192634;
+  --linkx-cta-text: #FFFFFF;
+  --reports-alert-result-bg: #2B3D52;
+  --reports-alert-result-hover-bg: #3A4D64;
+  --reports-alert-result-text: #FFFFFF;
+  --reports-detail-tab-on-bg: rgba(174, 135, 79, 0.18);
+  --reports-detail-tab-on-text: #FFFFFF;
+  --right-section-title-color: #E6ECF2;
+}
+
+/* Quick analysis panel in neutral grey, like the grey page (owner,
+   2026-12-04): Daylight's white parts on a white panel become grey parts on a
+   grey panel. Gold accents and the selected gold tint stay. */
+[data-theme="nbe-darknight"] {
+  --central-panel-border: #333333;
+  --central-card-border: #333333;
+  --central-hover-border: #333333;
+  --central-secondary-box-border: #333333;
+  --central-config-badge-border: #333333;
+  --central-page-dot-border: #333333;
+  --central-option-card-bg: #1A1A1A;
+  --central-option-card-border: #333333;
+  --central-realtime-card-bg: #1A1A1A;
+  --central-upload-bg: #1A1A1A;
+  --central-file-item-bg: #1A1A1A;
+  --central-file-item-border: #333333;
+  --central-gds-card-bg: #1A1A1A;
+  --central-gds-card-border: #333333;
+  --central-influencer-btn-bg: #1A1A1A;
+  --central-findings-net-btn-bg: #1A1A1A;
+  --central-findings-net-btn-border: #333333;
+  --central-findings-chart-btn-bg: #1A1A1A;
+  --central-findings-chart-btn-border: #333333;
+  --central-footer-round-btn-bg: #1A1A1A;
+  --central-footer-round-btn-border: #333333;
+  --central-bg-btn-border: #333333;
+  --central-quick-status-bg: #1A1A1A;
+  --central-config-card-bg: #2A2A2A;
+  --central-config-review-bg: #2A2A2A;
+  --central-config-review-border: #333333;
+  --central-configs-toggle-bg: #2A2A2A;
+  --central-configs-toggle-border: #333333;
+  --central-configs-toggle-hover-bg: #333333;
+  --central-configs-toggle-hover-border: #333333;
+  --central-analyze-btn-disabled-bg: #333333;
+  --central-page-dots-container-bg: color-mix(in srgb, #1A1A1A 60%, transparent);
+  --central-analysis-overlay-bg: color-mix(in srgb, #222222 94%, transparent);
+  /* Recessed trays: a dark wash, as Daylight's (black at 3%), never a light one. */
+  --central-file-list-bg: rgba(0, 0, 0, 0.15);
+  --central-findings-bg: rgba(0, 0, 0, 0.15);
+  --central-realtime-container-bg: rgba(0, 0, 0, 0.15);
+  --central-realtime-card-disabled-bg: rgba(0, 0, 0, 0.12);
+  --central-realtime-card-disabled-icon-bg: rgba(0, 0, 0, 0.15);
+  --central-realtime-card-disabled-border: #333333;
+  --central-analyze-btn-disabled-border: #333333;
+  --central-drop-modal-cancel-bg: rgba(0, 0, 0, 0.2);
+  --central-drop-modal-cancel-border: #333333;
+  /* Shadows black, words light, warnings in a dark-ready amber. */
+  --central-analyze-btn-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --central-analyze-btn-hover-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  --central-option-active-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --central-realtime-card-active-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --central-footer-partner-letters-text: #E6ECF2;
+  --central-panel-reset-btn-text: #D5A35C;
+  --central-panel-reset-btn-hover-text: #E6ECF2;
+  --central-panel-reset-btn-hover-border: #AE874F;
+  --central-config-missing: #F59E0B;
+  --central-quick-status-flagged: #F59E0B;
+  /* Buttons with a counter (Tasks, Reports): Daylight's navy, and its navy
+     number on the gold counter (owner, 2026-12-04). */
+  --central-counted-card-bg: #131E2A;
+  --central-counted-card-hover-bg: #202F3F;
+  --central-tasks-badge-text: #131E2A;
+  --central-reports-badge-text: #131E2A;
+  --central-badge-text-color: #131E2A;
+  --central-dash-tab-count-text: #131E2A;
+}
+
+/* Shadows are black, at any strength, and nothing else (owner, 2026-12-04):
+   the shadows that took the light text colour, gold or navy. Focus rings,
+   'current' outlines and glows are not shadows and keep their colours. */
+[data-theme="nbe-darknight"] {
+  --config-active-rule-shadow: rgba(0, 0, 0, 0.6);
+  --timeline-step-circle-fulfilled-shadow: rgba(0, 0, 0, 0.45);
+  --right-page-head-shadow: rgba(0, 0, 0, 0.45);
+  --settings-masthead-shadow: rgba(0, 0, 0, 0.35);
+  --settings-masthead-shadow-2: rgba(0, 0, 0, 0.5);
+  --settings-masthead-shadow-3: rgba(0, 0, 0, 0.6);
+  --settings-masthead-shadow-4: rgba(0, 0, 0, 0.6);
+  --settings-option-hover-shadow: rgba(0, 0, 0, 0.5);
+  --settings-launch-card-hover-shadow: rgba(0, 0, 0, 0.55);
+  --settings-users-level-hover-shadow: rgba(0, 0, 0, 0.55);
+  --settings-users-level-current-shadow: rgba(0, 0, 0, 0.55);
+  --mode-grid-btn-active-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --connection-grid-btn-active-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --config-preview-btn-active-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --right-chat-send-btn-hover-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+/* Left launcher rail: Daylight's navy rail, one step darker. var(--studio-…)
+   lets a Theme Studio change of the same token reach the rail too. */
+[data-theme="nbe-darknight"] .workspace_zone_left {
+  --linkx-launcher-bg: var(--studio-linkx-launcher-bg, #0B121A);
+  --linkx-launcher-border: var(--studio-linkx-launcher-border, #1A2735);
+  --launcher-expanded-shadow: var(--studio-launcher-expanded-shadow, rgba(0, 0, 0, 0.5));
+  --launcher-text: var(--studio-launcher-text, #FFFFFF);
+  --launcher-text-secondary: var(--studio-launcher-text-secondary, #FFFFFF);
+  --launcher-hover-bg: var(--studio-launcher-hover-bg, rgba(255, 255, 255, 0.08));
+  --launcher-hover-border: var(--studio-launcher-hover-border, rgba(255, 255, 255, 0.2));
+  --launcher-hover-text: var(--studio-launcher-hover-text, #FFFFFF);
+  --launcher-active-text: var(--studio-launcher-active-text, #FFFFFF);
+  --launcher-focus-ring: var(--studio-launcher-focus-ring, rgba(174, 135, 79, 0.65));
+  --launcher-badge-dot: var(--studio-launcher-badge-dot, #D5A35C);
+  --launcher-badge-dot-glow: var(--studio-launcher-badge-dot-glow, rgba(174, 135, 79, 0.7));
+  --launcher-shell-bg: var(--studio-launcher-shell-bg, #0B121A);
+  --launcher-brand-logo-bg: var(--studio-launcher-brand-logo-bg, #F4F7FA);
+  --launcher-brand-logo-ring: var(--studio-launcher-brand-logo-ring, 0 0 0 1px #AE874F);
+}
+
+/* Right workspace: the words its notices and context buttons read. */
+[data-theme="nbe-darknight"] .workspace_zone_right {
+  --text-primary: var(--studio-text-primary, #E6ECF2);
+  --text-heading: var(--studio-text-heading, #E6ECF2);
+  --text-body: var(--studio-text-body, #A9B4C0);
+  --text-muted: var(--studio-text-muted, #8A96A3);
+}
+
+/* Collapsed right rail: as deep as the left one. */
+[data-theme="nbe-darknight"] .workspace_zone_right.is-collapsed {
+  --right-workspace-bg: var(--studio-right-workspace-bg, #0B121A);
+  --right-workspace-bg-solid: var(--studio-right-workspace-bg-solid, #0B121A);
+  --right-disabled-bg: var(--studio-right-disabled-bg, #0B121A);
+  --right-disabled-border: var(--studio-right-disabled-border, #1A2735);
+  --right-disabled-icon-color: var(--studio-right-disabled-icon-color, rgba(255, 255, 255, 0.4));
+}
+
+[data-theme="nbe-darknight"] .workspace_right_tabs_wrapper {
+  --right-disabled-icon-color: var(--studio-right-disabled-icon-color, rgba(255, 255, 255, 0.32));
+  border-radius: 6px;
+}
+
+[data-theme="nbe-darknight"] .workspace_context_tabs button.is-active {
+  box-shadow: inset 0 -2px 0 #AE874F !important;
+}
+
+[data-theme="nbe-darknight"] .workspace_context_tabs button.is-active .workspace_tab_icon {
+  color: #D5A35C;
+}
+
+[data-theme="nbe-darknight"] .workspace_context_form_stack button {
+  border-color: #3A4D64;
+}
+
+[data-theme="nbe-darknight"] .workspace_context_form_stack button:hover:not(:disabled) {
+  border-color: #AE874F;
+  background: #2B3D52;
 }
 
 /* A node added from the canvas: production's dark default node colour. */

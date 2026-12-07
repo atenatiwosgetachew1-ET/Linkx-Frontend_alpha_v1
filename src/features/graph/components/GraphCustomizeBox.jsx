@@ -34,7 +34,7 @@ import { IconAlbum, LiveColor, Swatches } from './GraphAdjustBox.jsx';
 const KINDS = { node: { one: 'node', many: 'nodes', title: 'Node' }, edge: { one: 'link', many: 'links', title: 'Link' } };
 // Applied in this order: the colour effect before the fill, the border last.
 const NODE_FIELDS = ['label', 'note', 'colorBehavior', 'icon', 'shape', 'size', 'fill', 'border'];
-const EDGE_FIELDS = ['label', 'color', 'style', 'width'];
+const EDGE_FIELDS = ['label', 'subLabel', 'color', 'style', 'width'];
 const THEME = { fill: 'var(--graph-node-fill)', border: 'var(--graph-node-border)', edge: 'var(--graph-edge)' };
 
 const changesOf = (draft, initial, fields) => Object.fromEntries(fields
@@ -66,14 +66,14 @@ const ShapeSign = ({ shape }) => (
 );
 
 // A titled group of options.
-const Section = ({ title, children }) => (
+export const Section = ({ title, children }) => (
   <section className="graph_customize_section" aria-label={title}>
     <h4 className="graph_customize_section_head">{title}</h4>
     {children}
   </section>
 );
 
-const Field = ({ label, children }) => (
+export const Field = ({ label, children }) => (
   <div className="graph_customize_field">
     <span className="graph_customize_field_label">{label}</span>
     {children}
@@ -120,7 +120,7 @@ function NodeShape({ shape, cx, cy, d, fill, stroke, strokeWidth = 2.5, clip }) 
   return <circle cx={cx} cy={cy} r={d / 2} style={style} clipPath={clip} />;
 }
 
-function NodePreview({ draft, initial, look, mode }) {
+export function NodePreview({ draft, initial, look, mode }) {
   const clipId = useId().replace(/:/g, '');
   const paint = nodePaint(draft, initial, look);
   const fill = paint.fill || THEME.fill;
@@ -322,6 +322,8 @@ function EdgeOptions({ draft, set }) {
     <>
       <Section title="Text">
         <input type="text" className="graph_customize_input" aria-label="Link label" placeholder="Label" value={draft.label} onChange={(event) => set('label', event.target.value)} />
+        {/* The smaller line under the label (lib/edgeSubText.js); empty: the graph's sub text property. */}
+        <input type="text" className="graph_customize_input" aria-label="Link sub text" placeholder="Sub text, e.g. date and time" maxLength={40} value={draft.subLabel} onChange={(event) => set('subLabel', event.target.value)} />
       </Section>
       <Section title="Paint">
         <div className="graph_customize_colour">

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 
+import { GRID_UNITS } from '../lib/graphGrid.js';
 import { OVERLAY_COMPONENTS } from '../lib/overlayPrefs.js';
 
 // Toolbar button listing the on-graph components with a check each
@@ -11,7 +12,9 @@ const LayersIcon = () => (
   </svg>
 );
 
-export default function GraphOverlayMenu({ prefs, onToggle }) {
+// grid: { unit, snap } and onGrid(key, value): the grid lines' own choices,
+// listed while the grid shows.
+export default function GraphOverlayMenu({ prefs, onToggle, grid, onGrid }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
 
@@ -33,10 +36,12 @@ export default function GraphOverlayMenu({ prefs, onToggle }) {
 
   // "All": checked when every component shows, mixed when some do; a click
   // shows them all, or hides them all when all already show.
-  const shownCount = OVERLAY_COMPONENTS.filter((item) => prefs[item.key]).length;
-  const allShown = shownCount === OVERLAY_COMPONENTS.length;
+  // The grid lines stand apart: "All" neither counts nor changes them.
+  const together = OVERLAY_COMPONENTS.filter((item) => !item.apart);
+  const shownCount = together.filter((item) => prefs[item.key]).length;
+  const allShown = shownCount === together.length;
   const toggleAll = () => {
-    OVERLAY_COMPONENTS.forEach((item) => {
+    together.forEach((item) => {
       if (Boolean(prefs[item.key]) === !allShown) return;
       onToggle(item.key, !allShown);
     });
@@ -44,7 +49,7 @@ export default function GraphOverlayMenu({ prefs, onToggle }) {
 
   // Lit while any component is on the graph (as it is by default), not only
   // while the menu is open.
-  const anyShown = shownCount > 0;
+  const anyShown = OVERLAY_COMPONENTS.some((item) => prefs[item.key]);
   return (
     <div ref={rootRef} className="graph_overlay_menu">
       <button
@@ -87,6 +92,36 @@ export default function GraphOverlayMenu({ prefs, onToggle }) {
               {item.label}
             </button>
           ))}
+          {prefs.grid && grid && onGrid ? (
+            <>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={grid.snap}
+                className="graph_overlay_menu_item is-separated"
+                title="Entities you drag settle on the nearest crossing of the grid's fine lines"
+                onClick={() => onGrid('snap', !grid.snap)}
+              >
+                <span className="graph_overlay_menu_check" aria-hidden="true">{grid.snap ? '✓' : ''}</span>
+                Snap to grid
+              </button>
+              <strong>Ruler unit</strong>
+              {GRID_UNITS.map((unit) => (
+                <button
+                  key={unit.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={grid.unit === unit.id}
+                  className="graph_overlay_menu_item"
+                  title={unit.id === 'units' ? 'One graph unit is one screen pixel at 100% zoom' : `${unit.label}, as a print at 100% would measure`}
+                  onClick={() => onGrid('unit', unit.id)}
+                >
+                  <span className="graph_overlay_menu_check" aria-hidden="true">{grid.unit === unit.id ? '●' : ''}</span>
+                  {unit.label}
+                </button>
+              ))}
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>

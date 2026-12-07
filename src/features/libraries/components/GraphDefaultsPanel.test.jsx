@@ -54,6 +54,28 @@ describe('Libraries · Graph defaults', () => {
     expect(screen.getByLabelText('Nodes shown first')).toHaveValue(25);
   });
 
+  it('sets how the geo location is shown, explains it and credits the map', async () => {
+    const user = userEvent.setup();
+    render(<GraphDefaultsPanel />);
+    const shows = screen.getByRole('radiogroup', { name: 'Show the location' });
+    expect(within(shows).getByRole('radio', { name: 'Follow pointer' })).toBeChecked();
+    expect(screen.getByLabelText('Map shown, kilometres across')).toHaveValue(1500);
+    expect(screen.getByText(/nothing is asked of an outside map service/)).toBeInTheDocument();
+    expect(screen.getByText('Map data © OpenStreetMap contributors.')).toBeInTheDocument();
+
+    await user.click(within(shows).getByRole('radio', { name: 'Selected entities' }));
+    const span = screen.getByLabelText('Map shown, kilometres across');
+    await user.clear(span);
+    await user.type(span, '5{Enter}');
+    expect(getGraphDefaults().geo).toEqual({ show: 'selected', span: 5 });
+    expect(isBuiltinGraphDefaults(getGraphDefaults())).toBe(false);
+
+    await user.click(within(shows).getByRole('radio', { name: 'Off' }));
+    expect(screen.getByLabelText('Map shown, kilometres across')).toBeDisabled();
+    // The width is kept for when it is turned on again.
+    expect(getGraphDefaults().geo).toEqual({ show: 'off', span: 5 });
+  });
+
   it('turns the on-graph components on and off for every Graph window', async () => {
     render(<GraphDefaultsPanel />);
     const components = screen.getByRole('group', { name: 'On-graph components' });
@@ -61,6 +83,6 @@ describe('Libraries · Graph defaults', () => {
     expect(minimap).toBeChecked();
     await userEvent.click(minimap);
     expect(getOverlayPrefs().minimap).toBe(false);
-    expect(screen.getByLabelText('Graph default figures')).toHaveTextContent('of 6 shown');
+    expect(screen.getByLabelText('Graph default figures')).toHaveTextContent('of 7 shown');
   });
 });

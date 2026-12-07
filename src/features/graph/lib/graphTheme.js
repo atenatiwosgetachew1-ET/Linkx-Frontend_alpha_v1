@@ -9,6 +9,36 @@ export const THEME_TOKENS = {
   label: '--graph-label',
   edge: '--graph-edge',
   selected: '--graph-selected',
+  // Link sub text (lib/edgeSubText.js).
+  subText: '--graph-link-subtext',
+  // Shapes without colours of their own (lib/graphAreas.js).
+  areaFill: '--graph-area-fill',
+  areaBorder: '--graph-area-border',
+  areaTitle: '--graph-area-title',
+  // Geo location halo (lib/graphGeo.js).
+  geoLand: '--graph-geo-land',
+  geoWater: '--graph-geo-water',
+  geoBorder: '--graph-geo-border',
+  geoText: '--graph-geo-text',
+  geoRoad: '--graph-geo-road',
+  geoRoadMajor: '--graph-geo-road-major',
+  geoRiver: '--graph-geo-river',
+  // The timeline chart (lib/graphTimelineChart.js).
+  timelineLine: '--graph-timeline-line',
+  timelineTick: '--graph-timeline-tick',
+  timelineText: '--graph-timeline-text',
+  timelineBand: '--graph-timeline-band',
+  timelineGuide: '--graph-timeline-guide',
+  timelineGuideText: '--graph-timeline-guide-text',
+  // The event frames, by the group of their type (lib/graphAnnotations.js EVENT_GROUPS).
+  timelineEvent: '--graph-timeline-event',
+  timelineEventCommunication: '--graph-timeline-event-communication',
+  timelineEventMoney: '--graph-timeline-event-money',
+  timelineEventMovement: '--graph-timeline-event-movement',
+  timelineEventEnforcement: '--graph-timeline-event-enforcement',
+  timelineEventRecords: '--graph-timeline-event-records',
+  // The canvas's own colour (what is drawn on it is ringed with it).
+  canvas: '--graph-canvas-bg',
   // Node badge colours (G3.6).
   glyphAlert: '--graph-alert-high',
   glyphPinned: '--graph-pinned',
@@ -18,6 +48,25 @@ export const THEME_TOKENS = {
   glyphMerged: '--graph-merged',
 };
 
+// A colour as rgb() / rgba(): the browser gives a color-mix() back as
+// "color(srgb …)", which Cytoscape does not read. Painted on one pixel and
+// read back; left as it is where there is no canvas to paint on.
+let pixel = null;
+const plainColour = (colour) => {
+  if (!colour || /^(rgb|#)/i.test(colour)) return colour;
+  try {
+    if (pixel === null) pixel = document.createElement('canvas').getContext('2d', { willReadFrequently: true }) || false;
+    if (!pixel) return colour;
+    pixel.clearRect(0, 0, 1, 1);
+    pixel.fillStyle = colour;
+    pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = pixel.getImageData(0, 0, 1, 1).data;
+    return a === 255 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${Math.round(a / 2.55) / 100})`;
+  } catch {
+    return colour;
+  }
+};
+
 export const readGraphTheme = (container) => {
   const probe = document.createElement('span');
   probe.style.display = 'none';
@@ -25,13 +74,21 @@ export const readGraphTheme = (container) => {
   const theme = {};
   Object.entries(THEME_TOKENS).forEach(([name, cssVar]) => {
     probe.style.color = `var(${cssVar})`;
-    theme[name] = getComputedStyle(probe).color || '#555555';
+    theme[name] = plainColour(getComputedStyle(probe).color) || '#555555';
   });
   // Light or dark from the canvas background itself, so custom themes work:
   // dark canvases get production's white icons.
   probe.style.color = 'var(--graph-canvas-bg)';
   const rgb = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(getComputedStyle(probe).color);
   theme.mode = rgb && (Number(rgb[1]) * 299 + Number(rgb[2]) * 587 + Number(rgb[3]) * 114) / 1000 < 128 ? 'dark' : 'light';
+  theme.subTextSize = parseFloat(getComputedStyle(container).getPropertyValue('--graph-link-subtext-size')) || 8;
+  theme.geoRadius = parseFloat(getComputedStyle(container).getPropertyValue('--graph-geo-halo-radius')) || 170;
+  const geoOpacity = parseFloat(getComputedStyle(container).getPropertyValue('--graph-geo-halo-opacity'));
+  theme.geoOpacity = Number.isFinite(geoOpacity) ? Math.max(0, Math.min(1, geoOpacity)) : 0.45;
+  const geoFade = parseFloat(getComputedStyle(container).getPropertyValue('--graph-geo-halo-fade'));
+  theme.geoFade = Number.isFinite(geoFade) ? Math.max(0, geoFade) : 260;
+  const timelineSelected = parseFloat(getComputedStyle(container).getPropertyValue('--graph-timeline-selected-opacity'));
+  theme.timelineSelectedOpacity = Number.isFinite(timelineSelected) ? Math.max(0, Math.min(1, timelineSelected)) : 1;
   probe.remove();
   // A transparent fill keeps production's hollow nodes.
   const alpha = /rgba?\([^)]*,\s*([\d.]+)\)/.exec(theme.nodeFill)?.[1];

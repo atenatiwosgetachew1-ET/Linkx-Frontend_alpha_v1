@@ -16,7 +16,9 @@ import { formatPropertyKeyLabel, formatPropertyValue } from '../../lib/graphForm
 import { nodeInfoProperties } from '../../lib/graphModel.js';
 import { getGpuLimits, subscribeGpuBenchmark } from '../../lib/gpuBenchmark.js';
 import { getGraphDefaults } from '../../lib/graphDefaults.js';
-import { GRAPH_LIMITS, LABEL_GROUPS, LAYOUT_LABELS, LAYOUT_TYPES, normalizeLimitRange, viewKeyOf, visibleCapFor, warnAtFor } from '../../lib/graphSettings.js';
+import { GEO_SHOWS, GEO_SPAN, normalizeSpan, slideToSpan, spanToSlide } from '../../lib/graphGeo.js';
+import { TIMELINE_SPACINGS, TIMELINE_SPACING_LABELS } from '../../lib/graphTimelineChart.js';
+import { GRAPH_LIMITS, labelTypesOf, LAYOUT_LABELS, LAYOUT_TYPES, normalizeLimitRange, viewKeyOf, visibleCapFor, warnAtFor, withLabelKey } from '../../lib/graphSettings.js';
 import { parseSearchExpression } from '../../lib/graphSearch.js';
 import { propertyValues, rangeOfExpression, searchRangeOf } from '../../lib/searchRange.js';
 import SearchRange from './SearchRange.jsx';
@@ -41,6 +43,8 @@ const PANEL_ICONS = {
 };
 
 const CARD_ICONS = {
+  // A map pin.
+  geo: ['M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11Z', 'M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'],
   source: ['M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71', 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'],
   session: 'M22 12h-4l-3 9L9 3l-3 9H2',
   search: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z', 'm20 20-3.5-3.5'],
@@ -446,6 +450,55 @@ function RangeInputs({ limit, total, onCommit, disabled }) {
   );
 }
 
+// How much of the map a halo shows, across: a slider for the feel of it and a
+// field for an exact figure (lib/graphGeo.js GEO_SPAN). The slider applies as
+// it moves; the field on Enter or on leaving it.
+function GeoSpanField({ span, disabled, onCommit }) {
+  const [draft, setDraft] = useState(String(span));
+  useEffect(() => setDraft(String(span)), [span]);
+  const commit = () => {
+    const next = draft.trim() === '' ? span : normalizeSpan(draft);
+    setDraft(String(next));
+    if (next !== span) onCommit(next);
+  };
+  const slide = spanToSlide(span);
+  return (
+    <PanelField label={`Map shown · ${span.toLocaleString()} km across`}>
+      <div className="graph_customize_range graph_geo_span">
+        <input
+          type="range"
+          aria-label="Map shown"
+          min={0}
+          max={GEO_SPAN.SLIDE}
+          step={1}
+          value={slide}
+          disabled={disabled}
+          style={{ '--fill': `${(slide / GEO_SPAN.SLIDE) * 100}%` }}
+          onChange={(event) => onCommit(slideToSpan(event.target.value))}
+        />
+        <input
+          className="settings_input"
+          type="number"
+          aria-label="Map shown, kilometres across"
+          min={GEO_SPAN.MIN}
+          max={GEO_SPAN.MAX}
+          step="any"
+          value={draft}
+          disabled={disabled}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              commit();
+            }
+          }}
+        />
+      </div>
+    </PanelField>
+  );
+}
+
 export function GraphSettingsPanel({ graph }) {
   const { configuration } = useSession();
   const { windowItem, store, snapshot, settings, updateSettings } = graph;
@@ -463,6 +516,30 @@ export function GraphSettingsPanel({ graph }) {
         if (name.startsWith('__') || ['from', 'to', 'id', 'width', 'color', 'dashes', 'smooth', 'arrows'].includes(name)) return;
         if (parseAmount(value) !== null) found.add(name);
       });
+    });
+    return [...found].sort();
+  }, [store, snapshot.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The node identities to label (Labels and cards ▸ Node identity): those
+  // this graph holds, and any that has a property but is not in the graph now.
+  const labelTypes = useMemo(() => {
+    const held = labelTypesOf(store.graph());
+    return [...held, ...Object.keys(settings.labels.byType).filter((type) => !held.includes(type))];
+  }, [store, snapshot.version, settings.labels.byType]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The identity whose property is shown: the one picked, else the first
+  // that has a property, else the graph's first.
+  const [labelTypePick, setLabelTypePick] = useState('');
+  const labelType = labelTypes.includes(labelTypePick) ? labelTypePick : (labelTypes.find((type) => settings.labels.byType[type]) || labelTypes[0]);
+  // Link properties a sub text can show (Edges ▸ Link sub text): plain values.
+  const subTextKeys = useMemo(() => {
+    const found = new Set();
+    let seen = 0;
+    store.graph().someEdge((key, attributes) => {
+      Object.entries(attributes).forEach(([name, value]) => {
+        if (name.startsWith('__') || ['from', 'to', 'id', 'width', 'color', 'dashes', 'smooth', 'arrows', 'label', 'subLabel', 'title'].includes(name)) return;
+        if (value != null && value !== '' && typeof value !== 'object') found.add(name);
+      });
+      seen += 1;
+      return seen >= 3000;
     });
     return [...found].sort();
   }, [store, snapshot.version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -541,24 +618,26 @@ export function GraphSettingsPanel({ graph }) {
       <PanelBlock title="Labels and cards" icon={CARD_ICONS.labels} collapsible>
         <fieldset className="right_card_body right_fieldset" disabled={viewOnly}>
           <PanelSwitch label="Show labels" checked={settings.showLabels && !settings.performance} disabled={settings.performance} onChange={(checked) => patch({ showLabels: checked })} />
-          <PanelField label="Label by property">
+          {/* First the node identity, then what its nodes are labelled by
+              (owner, 2026-12-07): each identity keeps its own property. */}
+          <PanelField label="Entity identity">
+            <select className="settings_input" aria-label="Entity identity" value={labelType} disabled={!hasData || settings.performance} onChange={(event) => setLabelTypePick(event.target.value)}>
+              {labelTypes.map((type) => <option key={type} value={type}>{settings.labels.byType[type] ? `${type} · ${settings.labels.byType[type]}` : type}</option>)}
+            </select>
+          </PanelField>
+          <PanelField label="Label by">
             <select className="settings_input"
-              value={settings.labels.byKey}
+              aria-label="Label by"
+              value={settings.labels.byType[labelType] || ''}
               disabled={!hasData || settings.performance}
               // Production turns labels on when a label key is chosen.
-              onChange={(event) => patch({ labels: { ...settings.labels, byKey: event.target.value }, showLabels: event.target.value ? true : settings.showLabels })}
+              onChange={(event) => patch({ labels: withLabelKey(settings.labels, labelType, event.target.value), showLabels: event.target.value ? true : settings.showLabels })}
             >
               <option value="">Node label</option>
+              {settings.labels.byType[labelType] && !keys.includes(settings.labels.byType[labelType]) ? <option value={settings.labels.byType[labelType]}>{settings.labels.byType[labelType]}</option> : null}
               {keys.map((key) => <option key={key} value={key}>{key}</option>)}
             </select>
           </PanelField>
-          {settings.labels.byKey ? (
-            <PanelField label="For nodes of type">
-              <select className="settings_input" value={settings.labels.group || LABEL_GROUPS[0]} onChange={(event) => patch({ labels: { ...settings.labels, group: event.target.value } })}>
-                {LABEL_GROUPS.map((group) => <option key={group} value={group}>{group}</option>)}
-              </select>
-            </PanelField>
-          ) : null}
 
           <PanelSwitch label="Show titles on hover" checked={settings.showTitles && !settings.performance} disabled={settings.performance} onChange={(checked) => patch({ showTitles: checked })} />
           {/* What the card shows is set per domain (Configuration ▸ Rules ▸
@@ -568,6 +647,19 @@ export function GraphSettingsPanel({ graph }) {
         </fieldset>
       </PanelBlock>
 
+      {/* Geo location (lib/graphGeo.js): a ring of map around the selected
+          entities whose properties hold coordinates. View only. */}
+      <PanelBlock title="Geo location" icon={CARD_ICONS.geo} collapsible>
+        <div className="right_card_body">
+          <PanelField label="Show the location">
+            <select className="settings_input" aria-label="Show the location" value={settings.geo.show} disabled={!hasData} onChange={(event) => patch({ geo: { ...settings.geo, show: event.target.value } })}>
+              {GEO_SHOWS.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
+            </select>
+          </PanelField>
+          <GeoSpanField span={settings.geo.span} disabled={!hasData || settings.geo.show === 'off'} onCommit={(span) => patch({ geo: { ...settings.geo, span } })} />
+        </div>
+      </PanelBlock>
+
       <PanelBlock title="Edges" icon={CARD_ICONS.edges} collapsible>
         <fieldset className="right_card_body right_fieldset" disabled={viewOnly}>
           <PanelField label="Edge weight">
@@ -575,6 +667,17 @@ export function GraphSettingsPanel({ graph }) {
               <option value="">Off</option>
               <option value="default">Default (edge weight)</option>
               {keys.map((key) => <option key={key} value={key}>By {key}</option>)}
+            </select>
+          </PanelField>
+
+          {/* Link sub text (lib/edgeSubText.js): the smaller line under a link's label. */}
+          <PanelField label="Link sub text">
+            <select className="settings_input" aria-label="Link sub text" value={settings.edgeSubText} disabled={!hasData} onChange={(event) => patch({ edgeSubText: event.target.value })}>
+              <option value="auto">Automatic (date and time)</option>
+              <option value="off">Off</option>
+              {settings.edgeSubText !== 'auto' && settings.edgeSubText !== 'off' && !subTextKeys.includes(settings.edgeSubText)
+                ? <option value={settings.edgeSubText}>{settings.edgeSubText}</option> : null}
+              {subTextKeys.map((key) => <option key={key} value={key}>{key}</option>)}
             </select>
           </PanelField>
 
@@ -639,6 +742,19 @@ export function GraphSettingsPanel({ graph }) {
                 <option value="hubsize">Hub size</option>
               </select>
             </PanelField>
+          ) : null}
+          {settings.layout.type === 'timeline' ? (
+            <>
+              <PanelField label="Links along the chart">
+                <select className="settings_input" value={settings.layout.spacing} onChange={(event) => patch({ layout: { ...settings.layout, spacing: event.target.value } })}>
+                  {TIMELINE_SPACINGS.map((spacing) => <option key={spacing} value={spacing}>{TIMELINE_SPACING_LABELS[spacing]}</option>)}
+                </select>
+              </PanelField>
+              <PanelSwitch label="Hide entities with no link on the chart" checked={settings.layout.hideIdle} onChange={(checked) => patch({ layout: { ...settings.layout, hideIdle: checked } })} />
+              {settings.layout.rowOrder.length ? (
+                <button type="button" className="settings_button is-compact" title="The lines were ordered by dragging entities; this puts them back in the order of their first dates" onClick={() => patch({ layout: { ...settings.layout, rowOrder: [] } })}>Order lines by date again</button>
+              ) : null}
+            </>
           ) : null}
           {settings.layout.type === 'grouped' ? (
             <>

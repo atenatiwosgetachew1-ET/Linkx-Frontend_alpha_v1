@@ -3,6 +3,8 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { Block, Masthead, Option, PageHero, Pill, SettingsPage, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
 import { Field, InfoTip } from '../../../shared/components/form/FormFields.jsx';
 import { GRAPH_LIMITS, LAYOUT_TYPES } from '../../graph/lib/graphSettings.js';
+import { TIMELINE_SPACINGS, TIMELINE_SPACING_LABELS } from '../../graph/lib/graphTimelineChart.js';
+import { GEO_SHOWS, GEO_SPAN } from '../../graph/lib/graphGeo.js';
 import {
   GRAPH_DEFAULT_LIMIT_MAX,
   getGraphDefaults,
@@ -28,15 +30,24 @@ const LAYOUTS = {
   spiral: ['Spiral', 'One line winding out from the centre.'],
   peacock: ['Peacock', 'Hubs with their leaves fanned around them.'],
   grouped: ['Grouped', 'Clusters by node type.'],
+  timeline: ['Timeline', 'Each entity on a line of its own, links placed by their date.'],
 };
+const SPACINGS = TIMELINE_SPACINGS.map((id) => ({ id, label: TIMELINE_SPACING_LABELS[id] }));
 const LAYOUT_OPTIONS = LAYOUT_TYPES.map((id) => ({ id, label: LAYOUTS[id]?.[0] || id, hint: LAYOUTS[id]?.[1] || '' }));
 const DIRECTIONS = [{ id: 'UD', label: 'Top to bottom' }, { id: 'LR', label: 'Left to right' }];
 const LEVEL_ORDERS = [{ id: 'directed', label: 'Edge direction' }, { id: 'hubsize', label: 'Hub size' }];
+const GEO_HINTS = {
+  pointer: 'The map appears around the entity the pointer is on, and moves on with the pointer.',
+  selected: 'The map appears around each selected entity, faint until the pointer is over it.',
+  off: 'No map is shown.',
+};
+const GEO_OPTIONS = GEO_SHOWS.map((entry) => ({ id: entry.value, label: entry.label, hint: GEO_HINTS[entry.value] || '' }));
 const SORTS = [{ id: 'asc', label: 'First to last' }, { id: 'desc', label: 'Last to first' }];
 const ICONS = {
   count: 'M4 9h16M4 15h16M10 3L8 21M16 3l-2 18',
   sort: 'M3 6h18M6 12h12M10 18h4',
   bundle: 'M3 6c6 0 6 6 9 6s3-6 9-6M3 18c6 0 6-6 9-6s3 6 9 6',
+  span: 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4',
 };
 
 // A choice among a few: pills, one filled.
@@ -103,7 +114,7 @@ export default function GraphDefaultsPanel() {
           eyebrow="Graph defaults"
           title="Graph window defaults"
           pill={<Pill tone={untouched ? 'neutral' : 'active'}>{untouched ? 'Built-in defaults' : 'Customised'}</Pill>}
-          meta="How a new Graph window starts: how much it shows first, how it is laid out, what it draws, and which helpers are on."
+          meta="How a new Graph window starts: how much it shows first, how it is laid out, what it draws, which helpers are on, and how the geo location is shown."
           media={(
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
               <path d="M6 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 9v6M8.6 7.5l6.8 9" />
@@ -137,6 +148,12 @@ export default function GraphDefaultsPanel() {
           <p className="config_card_label">Layout</p>
           <Choice label="Layout" options={LAYOUT_OPTIONS} value={defaults.layout.type} onChange={(type) => setGraphDefaults({ layout: { type, ...(type === 'hierarchical' ? { direction: 'UD', sortMethod: 'directed' } : {}) } })} />
           <small className="config_window_field_hint">{layout?.hint}</small>
+          {defaults.layout.type === 'timeline' ? (
+            <div className="config_window_field">
+              <span className="config_window_field_label">Links along the chart</span>
+              <Choice label="Links along the chart" options={SPACINGS} value={defaults.layout.spacing} onChange={(spacing) => setGraphDefaults({ layout: { spacing } })} />
+            </div>
+          ) : null}
           {defaults.layout.type === 'hierarchical' || defaults.layout.type === 'layered' ? (
             <div className="config_card_grid">
               <div className="config_window_field">
@@ -180,6 +197,23 @@ export default function GraphDefaultsPanel() {
             </div>
           </div>
         ) : null}
+      </Block>
+
+      <Block title="Geo location" description="The ring of map around an entity whose properties hold where it is.">
+        <div className="config_card">
+          <div className="config_card_grid">
+            <div className="config_window_field">
+              <span className="config_window_field_label">Show the location</span>
+              <Choice label="Show the location" options={GEO_OPTIONS} value={defaults.geo.show} onChange={(show) => setGraphDefaults({ geo: { show } })} />
+              <small className="config_window_field_hint">{GEO_HINTS[defaults.geo.show]}</small>
+            </div>
+            <Field icon={ICONS.span} label={<>Map shown (km across)<InfoTip text={`How much of the map the ring shows, from side to side. Range ${GEO_SPAN.MIN} to ${GEO_SPAN.MAX.toLocaleString()} km · Default 1,500 · A few kilometres shows streets; thousands show countries.`} /></>}>
+              <NumberInput aria-label="Map shown, kilometres across" value={defaults.geo.span} min={GEO_SPAN.MIN} max={GEO_SPAN.MAX} disabled={defaults.geo.show === 'off'} onCommit={(span) => setGraphDefaults({ geo: { span } })} />
+            </Field>
+          </div>
+          <p className="settings_hint">Entities with coordinates in their properties (latitude and longitude, lat and lon, location, a plus code…) get the ring of map. The map is kept with Linkx: nothing is asked of an outside map service. Roads, rivers and place names are shown where the detailed map is installed (Ethiopia); elsewhere only coasts and country borders.</p>
+          <p className="settings_hint">Map data © OpenStreetMap contributors.</p>
+        </div>
       </Block>
 
       <Block title="On-graph components" description="The cards and marks drawn over a graph. These apply at once to every Graph window on this device, open ones too.">

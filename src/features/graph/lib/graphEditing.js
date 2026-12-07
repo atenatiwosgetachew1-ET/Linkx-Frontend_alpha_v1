@@ -49,9 +49,12 @@ export const EDGE_STYLES = [
 export const EDGE_WIDTH_RANGE = { min: 1, max: 6 };
 
 // Production's icon album (GB:2830 svgFiles); "Upload" opens a file picker.
-export const ICON_ALBUM = ['Agent', 'Airplane', 'Alarm', 'Bank Account', 'Bank', 'Bell', 'Bicycle', 'Bluetooth', 'Boat', 'Boat 1', 'Bulb', 'Calendar', 'Camera', 'Car', 'Car 1', 'Cart', 'Clock', 'Cloud lightning', 'Cloud lightning 1', 'Comment', 'Compass', 'Computer', 'Cross', 'Database', 'David star', 'Document', 'Document 1', 'Documents', 'Documents 1', 'Drone', 'Equalizer', 'Flag', 'Flag 1', 'Flag 2', 'Flag 3', 'Flag 4', 'Flag 5', 'Flight', 'Flight 1', 'Follower', 'Forward', 'Gas', 'Gear', 'Globe', 'Heart', 'Heart 1', 'Help', 'Help 1', 'Home', 'Hospital', 'Lamp', 'Lamp 1', 'Lightning', 'Lightning 1', 'Location', 'Lock', 'Mail', 'Map', 'Map 1', 'Mask', 'Message', 'Mic', 'Mobile', 'Money', 'Moon and Star', 'Motel', 'Motorcycle', 'Music', 'Office', 'Park', 'Person', 'Person Male', 'Person Male 1', 'Person Female', 'Person Female 1', 'Phone', 'Position Pin', 'Post', 'Power', 'Printer', 'Restaurant', 'Satellite', 'Server', 'Share', 'Shopping', 'Signal', 'Signal 1', 'Star', 'Star 1', 'Star 2', 'Sun', 'Sun 1', 'Support agent', 'Tag', 'Target', 'Target 1', 'Target 2', 'Thumbs up', 'Thumbs down', 'Traffic', 'Volume', 'Warning', 'Warning 1'];
+export const ICON_ALBUM = ['Agent', 'Airplane', 'Alarm', 'Bank Account', 'Bank', 'Bell', 'Bicycle', 'Bluetooth', 'Boat', 'Boat 1', 'Bulb', 'Calendar', 'Camera', 'Car', 'Car 1', 'Cart', 'Clock', 'Cloud lightning', 'Cloud lightning 1', 'Comment', 'Compass', 'Computer', 'Cross', 'Database', 'David star', 'Document', 'Document 1', 'Documents', 'Documents 1', 'Dot', 'Drone', 'Equalizer', 'Flag', 'Flag 1', 'Flag 2', 'Flag 3', 'Flag 4', 'Flag 5', 'Flight', 'Flight 1', 'Follower', 'Forward', 'Gas', 'Gear', 'Globe', 'Heart', 'Heart 1', 'Help', 'Help 1', 'Home', 'Hospital', 'Lamp', 'Lamp 1', 'Lightning', 'Lightning 1', 'Location', 'Lock', 'Mail', 'Map', 'Map 1', 'Mask', 'Message', 'Mic', 'Mobile', 'Money', 'Moon and Star', 'Motel', 'Motorcycle', 'Music', 'Office', 'Park', 'Person', 'Person Male', 'Person Male 1', 'Person Female', 'Person Female 1', 'Phone', 'Position Pin', 'Post', 'Power', 'Printer', 'Restaurant', 'Satellite', 'Server', 'Share', 'Shopping', 'Signal', 'Signal 1', 'Star', 'Star 1', 'Star 2', 'Sun', 'Sun 1', 'Support agent', 'Tag', 'Target', 'Target 1', 'Target 2', 'Thumbs up', 'Thumbs down', 'Traffic', 'Volume', 'Warning', 'Warning 1'];
 // Production's stored path for an album icon.
 export const albumIconPath = (name) => `../graph_icons/${name}.svg`;
+// The entity type an album icon stands for: its name without a variant
+// number ("Person Male 1" -> "Person Male"); '' for an uploaded image.
+export const entityTypeOfIcon = (src) => (/(?:^|\/)graph_icons\/([^/?#]+?)\.svg$/i.exec(String(src || ''))?.[1] || '').replace(/\s+\d+$/, '');
 
 /* ── Node patches ───────────────────────────────────────────────────── */
 
@@ -148,6 +151,7 @@ export const edgeBoxValues = (edge = {}) => {
   const color = edge.color?.color || (typeof edge.color === 'string' ? edge.color : '');
   return {
     label: edge.label == null ? '' : String(edge.label),
+    subLabel: edge.subLabel == null ? '' : String(edge.subLabel),
     color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#000000',
     style: edge.edgeStyle || 'solid',
     width: Number(edge.width) || 1,

@@ -138,7 +138,7 @@ function useQuickLog(task) {
   return task?.frozenLog || lines;
 }
 
-function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenTasks = 0, unseenReports = 0, nextSourceWindowNumber = 1, apiFetch, signedIn = false, sessionsFull = '', sessionUsage = null }) {
+function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, onOpenTask, unseenTasks = 0, unseenReports = 0, nextSourceWindowNumber = 1, apiFetch, signedIn = false, sessionsFull = '', sessionUsage = null }) {
   const [isDragOver, setIsDragOver] = useState(false);
   // The footer link's document open in a popup ('' when none).
   const [footerDocument, setFooterDocument] = useState('');
@@ -426,7 +426,17 @@ function WorkspaceHome({ openWindowsCount = 0, onOpenWindow, onOpenTask, unseenT
   }[quickInput] || '';
 
   return (
-    <div className="workspace_home" ref={workspaceHomeRef} aria-label="Workspace start">
+    // Hidden while a window or the dock is on the central workspace (owner,
+    // 2026-12-07); kept mounted, so what was typed or chosen and a run
+    // going stay as they were, and shown again once every window is closed
+    // or minimized.
+    <div
+      className={`workspace_home${covered ? ' is-covered' : ''}`}
+      ref={workspaceHomeRef}
+      aria-label="Workspace start"
+      aria-hidden={covered ? true : undefined}
+      inert={covered ? true : undefined}
+    >
       {/* Vertical Page Dots Indicator (Left-Middle, High Z-Index Level) */}
       <nav className="workspace_home_page_dots" aria-label="Central panel page navigation">
         <button

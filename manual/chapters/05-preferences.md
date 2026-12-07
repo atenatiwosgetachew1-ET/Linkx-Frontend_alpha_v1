@@ -87,7 +87,7 @@ Under **Start from a theme**, choose one of the themes:
 | **Solarized Dark** | Dark |
 | **Daylight Clean** | Light |
 | **Solarized Light** | Light |
-| **NBE Darknight** | Dark |
+| **NBE Darknight** (NBE Daylight at night: the same navy and gold on a dark page) | Dark |
 
 The theme applies to the whole workspace at once. Your colour changes are kept per theme, so you can tune each theme on its own and switch between them freely.
 

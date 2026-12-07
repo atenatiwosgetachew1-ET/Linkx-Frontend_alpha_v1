@@ -4466,7 +4466,8 @@ div.service_target_advanced_toggle {
 /* NBE Daylight's own look for these parts (the golden selected cards and
    pills, the navy step marks) is set as token values in
    themes/nbe-daylight.css, so it can be restyled like any other theme. */
-[data-theme="nbe-daylight"] .users_level.is-current .users_level_text small {
+[data-theme="nbe-daylight"] .users_level.is-current .users_level_text small,
+[data-theme="nbe-darknight"] .users_level.is-current .users_level_text small {
 	opacity: 0.85;
 }
 

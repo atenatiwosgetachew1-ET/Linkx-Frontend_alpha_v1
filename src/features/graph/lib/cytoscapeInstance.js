@@ -13,6 +13,14 @@ import { drawDashes, patchShaders } from './gpuEdgeDashes.js';
 //   oldest contexts past a limit, which would take a GPU graph down. A
 //   standard graph gets a plain 2d layer there instead.
 
+// - Its GPU mode finds what is under the pointer by drawing into a hidden
+//   buffer. The texture behind that buffer is left bound for sampling (when
+//   the buffer is made, and each time the canvas is resized), so a draw into
+//   the buffer can read and write the same texture: the browser refuses it
+//   ("Feedback loop formed between Framebuffer and active Texture") and that
+//   hit test reads a stale picture. The texture is unbound again here
+//   (still so in Cytoscape 3.35.0).
+
 // GPU graphs also get their dashed links (gpuEdgeDashes.js).
 
 export const GPU_CONTEXT_OPTIONS = Object.freeze({ powerPreference: 'high-performance' });
@@ -50,6 +58,39 @@ export const withGpuContexts = (gpu, create) => {
   }
 };
 
+// Unbinds `texture` from every texture unit it is bound to.
+const unbindTexture = (gl, texture) => {
+  const active = gl.getParameter(gl.ACTIVE_TEXTURE);
+  const units = gl.getParameter(gl.MAX_COMBINED_TEXTURE_IMAGE_UNITS) || 0;
+  for (let unit = 0; unit < units; unit += 1) {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    if (gl.getParameter(gl.TEXTURE_BINDING_2D) === texture) gl.bindTexture(gl.TEXTURE_2D, null);
+  }
+  gl.activeTexture(active);
+};
+
+// The third workaround above. Does nothing when Cytoscape's GPU renderer is
+// not shaped as expected (a later version): the graph then draws as it would
+// without this.
+export const keepPickingTextureUnbound = (renderer) => {
+  try {
+    const buffer = renderer?.pickingFrameBuffer;
+    const gl = renderer?.data?.contexts?.[renderer.WEBGL];
+    if (!buffer || !gl || typeof buffer.setFramebufferAttachmentSizes !== 'function') return;
+    const bound = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    const texture = gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bound);
+    if (!texture) return;
+    unbindTexture(gl, texture);
+    const resize = buffer.setFramebufferAttachmentSizes;
+    buffer.setFramebufferAttachmentSizes = (width, height) => {
+      resize(width, height);
+      unbindTexture(gl, texture);
+    };
+  } catch { /* the graph draws as it did */ }
+};
+
 // `gpu`: draw with WebGL. Throws when the GPU context cannot be created,
 // leaving nothing behind in the container.
 export const createGraph = (options, { gpu = false } = {}) => withGpuContexts(gpu, (contexts) => {
@@ -57,7 +98,10 @@ export const createGraph = (options, { gpu = false } = {}) => withGpuContexts(gp
   const before = new Set(container ? container.children : []);
   try {
     const cy = cytoscape({ ...options, ...(gpu ? { renderer: { name: 'canvas', webgl: true } } : {}) });
-    if (gpu) drawDashes(cy.renderer().drawing);
+    if (gpu) {
+      drawDashes(cy.renderer().drawing);
+      keepPickingTextureUnbound(cy.renderer());
+    }
     return cy;
   } catch (error) {
     try {

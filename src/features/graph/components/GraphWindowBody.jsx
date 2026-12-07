@@ -1,7 +1,5 @@
-import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { recordExport } from '../../../services/exportAudit.js';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
-
 import { useSession } from '../../../shared/session/useSession.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
@@ -9,60 +7,37 @@ import AlertResultsSaveButton from '../../alerts/components/AlertResultsSaveButt
 import EvidenceSaveButton from '../../reports/components/EvidenceSaveButton.jsx';
 import MyGraphSaveButton from '../../reports/components/MyGraphSaveButton.jsx';
 import MyGraphOpenButton from '../../reports/components/MyGraphOpenButton.jsx';
-import { evidenceWindowState, rebaseEvidenceWindow, revertEvidenceToOriginal } from '../../reports/lib/evidenceVersions.js';
+import { evidenceWindowState, revertEvidenceToOriginal } from '../../reports/lib/evidenceVersions.js';
 import { isPresentationLoaded } from '../lib/domainPresentation.js';
 import { formatDomainPillarLabel, getActiveDomainKey } from '../../configuration/lib/configModel.js';
-import { buildEvidencePayload, buildRelationshipPayload, buildTaskGraphPayload } from '../../../services/graphApi.js';
-import { getCachedEvidenceGraph, cacheEvidenceGraph } from '../../reports/lib/evidenceGraphs.js';
-import { getGraphForRestore } from '../lib/graphRestore.js';
 import { markGpuFailed } from '../../../shared/device/gpuCapability.js';
-import { getLatestTaskForWindow, getTasksSnapshot, isTaskActive, subscribeTasks } from '../../tasks/lib/taskRegistry.js';
-import { disposeGraphStore, getGraphStore } from '../lib/graphStore.js';
-import { getGraphState, handleGraphActions, publishGraphState } from '../lib/graphLinkBus.js';
-import { graphReportExtras } from '../report/reportExtras.js';
+import { getTasksSnapshot, isTaskActive, subscribeTasks } from '../../tasks/lib/taskRegistry.js';
+import { getGraphStore } from '../lib/graphStore.js';
+import { handleGraphActions, publishGraphState } from '../lib/graphLinkBus.js';
 import { CHART_ICON, TABLE_ICON, TIMELINE_ICON } from '../../../shared/icons/windowIcons.js';
-import {
-  GRAPH_FILE_ACCEPT, GRAPH_FILE_MAX_BYTES, buildGraphExport, downloadBlob, downloadDataUrl, exportFileName, parseGraphFile, printImage, readFileText, snapshotFileName,
-} from '../lib/graphFile.js';
+import { GRAPH_FILE_ACCEPT } from '../lib/graphFile.js';
 import RunLivePulse from './RunLivePulse.jsx';
 import GraphFileMenu from './GraphFileMenu.jsx';
-import { forgetLayoutOwner, requestMeasure } from '../lib/layoutClient.js';
-import { runGraphFetch } from '../lib/graphFetchRunner.js';
 import RunRemarkFlag from '../../../shared/components/RunRemarkFlag.jsx';
-import { UNKNOWN_RUN, runRemark } from '../../../shared/runSettings.js';
 import { getGraphSession, subscribeGraphSession } from '../lib/graphStatus.js';
-import { isSessionStreaming, linkGraphToSession, linkableSources, resolveSourceWindow, unlinkGraph } from '../lib/graphLinkFlow.js';
-import {
-  DEFAULT_GRAPH_SETTINGS, GRAPH_LIMITS, LAYOUT_LABELS, applyPerformancePolicy, nextLayoutType, layoutSignatureOf, normalizeGraphSettings, viewKeyOf, visibleCapFor,
-  warnAtFor,
-} from '../lib/graphSettings.js';
+import { GRAPH_LIMITS, LAYOUT_LABELS, applyPerformancePolicy, identityOf, nextLayoutType, layoutSignatureOf, normalizeGraphSettings, viewKeyOf, visibleCapFor, warnAtFor } from '../lib/graphSettings.js';
 import { getGraphDefaults, subscribeGraphDefaults } from '../lib/graphDefaults.js';
 import { getGpuLimits, shouldPromptBenchmark, subscribeGpuBenchmark } from '../lib/gpuBenchmark.js';
 import { RENDERERS, markGpuSuggested, resolveRenderer, shouldSuggestGpu, subscribeRenderer } from '../lib/rendererPreference.js';
-import { WORKSPACE_WINDOW_TYPES, findWindowLimitGroup, getWindowLimitBlock } from '../../../workspace/state/workspaceTypes.js';
-
-import { READ_ONLY_BLOCKED, READ_ONLY_HINT, allPairsLinked, contextMenuItems } from '../lib/graphContextMenu.js';
+import { WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../../../workspace/state/workspaceTypes.js';
+import { LINK_DIRECTIONS, READ_ONLY_BLOCKED, READ_ONLY_HINT, allPairsLinked, contextMenuItems } from '../lib/graphContextMenu.js';
 import {
-  ALL_PATHS_LIMITS, ELEMENT_TYPES, PATH_MODES, applyElementFilters, applyRelationshipFilter, isThemeLineEdge, linkRelationship, relationshipNodes, relationshipsOf, degreeEncoding, detectCommunities, scoreEncoding,
-  findAllSimplePaths, findCutPoints, findShortestPath, inferNodeKeys, nodeColor, paletteColor, pathModeOf,
-  propertyEncoding, separateCommunities,
+  ELEMENT_TYPES, applyElementFilters, applyRelationshipFilter, isThemeLineEdge, linkRelationship, relationshipNodes, relationshipsOf, degreeEncoding,
+  inferNodeKeys, propertyEncoding,
 } from '../lib/graphAnalysis.js';
-import {
-  readAlertRules, readElementFilters, readPathOptions, writeAlertRules, writeElementFilters, writePathOptions,
-} from '../lib/analysisPrefs.js';
-import {
-  ALERT_AUTO_SCAN_LIMITS, ALERT_RULE_FIELDS, ALERT_SCAN_DELAY_MS, alertFocusNode, alertNameMissing, alertNodeIds, alertNodeName, alertPropertyKeys, alertSummary,
-  describeAlertRules, describeGraphAlert, generateGraphAlerts, normalizeAlertRules,
-} from '../lib/graphAlerts.js';
+import { readElementFilters, writeElementFilters } from '../lib/analysisPrefs.js';
+import { alertNodeIds, alertNodeName, alertSummary } from '../lib/graphAlerts.js';
 import { requestContextTab } from '../../../workspace/state/contextTabRequests.js';
 import {
   clearPinnedEvidence, edgeKeyForPinned, evidenceItems, getPinnedEvidence, pinEvidence, pinnedEdgeId, pinnedFitNodes, pinnedInGraph,
   subscribePinnedEvidence, unpinEvidence,
 } from '../lib/pinnedEvidence.js';
-import {
-  MAX_SAVED_VIEWS, defaultViewName, fromSavedView, graphScope, removeSavedViews, savedElementFilters, savedViewsFor,
-  storeSavedView, toSavedSettings,
-} from '../lib/savedViews.js';
+import { graphScope, savedViewsFor } from '../lib/savedViews.js';
 import GraphAlertsPanel from './GraphAlertsPanel.jsx';
 import { GraphOverlayDock } from './GraphOverlayPanel.jsx';
 import GraphPinnedPanel from './GraphPinnedPanel.jsx';
@@ -75,39 +50,48 @@ import GraphCustomizeBox from './GraphCustomizeBox.jsx';
 import GraphProfileCards from './GraphProfileCards.jsx';
 import GraphFormattingBox from './GraphFormattingBox.jsx';
 import { formattingContext } from '../lib/graphElements.js';
-import { describeRule, getDomainFormatting, resolveDomainFormatting, subscribeDomainFormatting } from '../lib/conditionalFormatting.js';
+import { getDomainFormatting, resolveDomainFormatting, subscribeDomainFormatting } from '../lib/conditionalFormatting.js';
 import { aggregateLinks, linkTotalText } from '../lib/linkAggregation.js';
-import { MEASURES, topScores } from '../lib/networkMeasures.js';
-import { getProfileSettings, profileOf, resolveProfileSettings, subscribeProfileSettings } from '../lib/nodeProfile.js';
-import { AuthContext } from '../../../auth/authContext.js';
+import { getProfileSettings, resolveProfileSettings, subscribeProfileSettings } from '../lib/nodeProfile.js';
 import { VIEW_ONLY_HINT, useViewOnly } from '../../../auth/useViewOnly.js';
-import { describeReportDomain, draftFindings, entityName, reportDateTime, reportFacts, reportRangeCounts, reportTimeline, DEFAULT_MARKING } from '../report/graphReportModel.js';
-import { downloadGraphReport, systemRuleText } from '../report/graphReportExport.js';
 import GraphSnapDialog from './GraphSnapDialog.jsx';
-import { MAX_CARDS, readProfileCards, withCapturedCards, withProfileCards } from '../lib/graphSnap.js';
-import { framePicture, pagesToPdf, snapFileName } from '../../chart/lib/chartSnaps.js';
-import nbeLogoSvg from '../report/nbe_logo.svg?raw';
+import { MAX_CARDS } from '../lib/graphSnap.js';
 import GraphReportDialog from './GraphReportDialog.jsx';
 import GraphTimeline from './GraphTimeline.jsx';
 import GraphRelationshipTabs from './GraphRelationshipTabs.jsx';
 import { applyTimeFilter } from '../lib/graphTimeline.js';
+import { timelineChartPlan, timelineKeyOf } from '../lib/graphTimelineChart.js';
 import {
-  edgeBoxValues, edgeColorPatch, edgeStylePatch, edgeWidthPatch, nodeBoxValues, nodeColorPatches, nodeBorderPatch, nodeFillClearPatch, nodeIconClearPatch, nodeIconPatch, nodeShapePatch,
+  edgeBoxValues, edgeColorPatch, edgeStylePatch, edgeWidthPatch, nodeBoxValues, nodeColorPatches, nodeBorderPatch, nodeFillClearPatch,
+  nodeIconClearPatch, nodeIconPatch, nodeShapePatch,
 } from '../lib/graphEditing.js';
 import {
-  ANNOTATION_ACTIONS, ANNOTATION_PROMPTS, annotationBoxKind, annotationBoxValues, annotationNode, fromDateTimeLocalValue, hasAttachment,
-  oleIconRepair, openAttachment, themeLineEdge, themeLineOrder,
+  ANNOTATION_ACTIONS, ANNOTATION_PROMPTS, annotationBoxKind, annotationBoxValues, annotationNode, hasAttachment, oleIconRepair,
+  openAttachment, themeLineEdge, themeLineOrder,
 } from '../lib/graphAnnotations.js';
 import { getOverlayPrefs, setOverlayPref, subscribeOverlayPrefs } from '../lib/overlayPrefs.js';
+import { getGridPrefs, setGridPref, subscribeGridPrefs } from '../lib/gridPrefs.js';
+import { arrangeNodes, isArrangeAction } from '../lib/graphArrange.js';
 import { getClipboard, setClipboard, subscribeClipboard } from '../lib/graphClipboard.js';
-import { nodeTypeOf, normalizeElementFilters } from '../lib/graphAnalysis.js';
-import { applyAnalystWork, collectAnalystWork } from '../lib/analystWork.js';
+import { nodeTypeOf } from '../lib/graphAnalysis.js';
 import { getNodeValue } from '../lib/graphModel.js';
+import { AREA_ACTIONS, AREA_MENU_ACTIONS, areaColors, areaEditPatch, areaLook, areaTypeOf, imageNode, isArea, layerPatch, readImageFile, resizePatch, shapeNode } from '../lib/graphAreas.js';
+import GraphAddEntityBox from './GraphAddEntityBox.jsx';
+import GraphEventPopup from './GraphEventPopup.jsx';
+import GraphAreaBox from './GraphAreaBox.jsx';
 import GraphDialog from './GraphDialog.jsx';
+import GraphInlineEdit from './GraphInlineEdit.jsx';
 import GraphCanvas from './GraphCanvas.jsx';
 import GraphContextMenu from './GraphContextMenu.jsx';
 import { readAddedNodeColor } from '../lib/graphTheme.js';
 import { THEMES } from '../../../shared/theme/themeRegistry.js';
+import { ALERTS_AUTO_OPENED, COMBINED_AUTO_OPENED, PINNED_AUTO_OPENED, describePartial, formatCount, useWindowUiState } from './graphWindowShared.js';
+import { useGraphAlerts } from './useGraphAlerts.js';
+import { useGraphFiles } from './useGraphFiles.js';
+import { useGraphLoading } from './useGraphLoading.js';
+import { useGraphReport } from './useGraphReport.js';
+import { useGraphSavedViews } from './useGraphSavedViews.js';
+import { useGraphAnalysis } from './useGraphAnalysis.js';
 
 // The window limit as a menu item's reason, or '' while more may open.
 const windowLimitText = (windows) => {
@@ -144,18 +128,13 @@ const ICONS = {
   customize: ['M12 3a9 9 0 1 0 0 18c1 0 1.7-.8 1.7-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2Z', 'M7.5 11h.01', 'M10.5 7h.01', 'M15.5 7.5h.01'],
 };
 
-const formatCount = (value) => Number(value || 0).toLocaleString();
-// "LinkxGraph_<window title>_<yyyymmdd-hhmm>.pdf" (Print graph ▸ Download PDF).
-const graphPdfFileName = (windowTitle, now = new Date()) => snapFileName(windowTitle, '', now).replace(/^ChartSnap_/, 'LinkxGraph_').replace(/\.png$/, '.pdf');
-// The NBE logo for the snap's frame header (the report's, as a data URL).
-const NBE_LOGO_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nbeLogoSvg)}`;
 
 // Production getDefaultGraphNodeColor (GA:3068): an added node's colour,
 // from the theme's --graph-added-node-border tokens.
 const defaultNodeColor = () => readAddedNodeColor();
 
 // Graph editing actions (G3.1), run by runEditAction.
-const EDIT_ACTIONS = new Set(['group', 'ungroup', 'merge_nodes', 'add_node', 'delete', 'link', 'unlink', 'unlinks', 'copy', 'paste', 'bring_to_front', 'add_theme_line', ...ANNOTATION_ACTIONS]);
+const EDIT_ACTIONS = new Set(['group', 'ungroup', 'merge_nodes', 'add_node', 'delete', 'link', 'link_back', 'link_both', 'unlink', 'unlinks', 'copy', 'paste', 'bring_to_front', 'add_theme_line', ...ANNOTATION_ACTIONS, ...AREA_ACTIONS, ...AREA_MENU_ACTIONS]);
 // Selection tools (G3.6, after i2 Analyst's Notebook), run by runSelectAction.
 const SELECT_ACTIONS = new Set(['select_all', 'invert_selection', 'select_by_type', 'select_by_property', 'select_link_ends', 'show_hidden', 'select_linked', 'select_same_type', 'hide_selected']);
 // Every dark theme, not only "dark" (themeRegistry's colorScheme).
@@ -164,21 +143,6 @@ const isDarkTheme = () => {
   return THEMES.find((theme) => theme.id === id)?.colorScheme === 'dark';
 };
 
-// State kept in the window's graph store, so it survives the body remounting
-// (docked <-> floating, docked tab switches). `restore` adjusts a kept value.
-const useWindowUiState = (store, key, initial, restore) => {
-  const [value, setValue] = useState(() => {
-    const kept = store.getUi(key, initial);
-    return restore ? restore(kept) : kept;
-  });
-  useEffect(() => store.setUi(key, value), [store, key, value]);
-  return [value, setValue];
-};
-// Loads whose alert auto-open has run (production __alertAutoScanDone): one
-// per finished load, kept across remounts (a load is its status object).
-const ALERTS_AUTO_OPENED = new WeakSet();
-const PINNED_AUTO_OPENED = new WeakSet(); // the same for the Pinned Evidence card
-const COMBINED_AUTO_OPENED = new WeakSet(); // and for the Merged & Grouped card
 
 const formatPinnedAt = (value) => {
   const date = new Date(value);
@@ -196,9 +160,6 @@ const sourceOf = (metadata = {}) => {
   return { kind: 'none' };
 };
 
-const describePartial = ({ received, expected, truncatedBy }) => (truncatedBy ? `the Service cut it (${truncatedBy.replace(/_/g, ' ')})${received && expected ? `: ${received.nodes.toLocaleString('en-GB')} of ${expected.nodes.toLocaleString('en-GB')} entities and ${received.edges.toLocaleString('en-GB')} of ${expected.edges.toLocaleString('en-GB')} links` : ''}` : received && expected
-  ? `${received.nodes.toLocaleString('en-GB')} of ${expected.nodes.toLocaleString('en-GB')} entities and ${received.edges.toLocaleString('en-GB')} of ${expected.edges.toLocaleString('en-GB')} links came`
-  : 'the last parts did not come');
 
 export default function GraphWindowBody({ windowItem }) {
   const windowId = windowItem.id;
@@ -208,6 +169,9 @@ export default function GraphWindowBody({ windowItem }) {
   // and layout tools).
   const readOnly = useViewOnly();
   const metadata = useMemo(() => windowItem.metadata || {}, [windowItem.metadata]);
+  // The latest metadata, for handlers that must not be remade by it.
+  const metadataRef = useRef(metadata);
+  metadataRef.current = metadata;
   const store = useMemo(() => getGraphStore(windowId), [windowId]);
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const workspace = useWorkspace();
@@ -398,262 +362,25 @@ export default function GraphWindowBody({ windowItem }) {
     });
   }, [gpuLimits, notify, openWindow, renderer, windowItem.title]);
 
-  // Production: the first draw of each fetched graph shows nodes 0–25 (or
-  // the count chosen in Libraries ▸ Graph defaults) and drops any search.
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
-  const resetRange = useCallback(() => {
-    const current = settingsRef.current;
-    updateWindowMetadata(windowId, {
-      metadata: { graphSettings: { ...current, limit: { ...current.limit, min: 0, max: getGraphDefaults().limit.max } }, graphSearch: null },
-    });
-  }, [updateWindowMetadata, windowId]);
-
-  // Production (src/App.jsx ~13876): an evidence request with no nodes and no
-  // edges closes the window with "Graph Empty". Service requests often skip
-  // the graph, so this is a normal outcome.
-  const closeAsEmpty = useCallback(() => {
-    notify({ title: 'Graph Empty', message: 'No graph data found for this evidence.', level: 'info', source: windowItem.title });
-    disposeGraphStore(windowId);
-    forgetLayoutOwner(windowId);
-    closeWindow(windowId);
-  }, [closeWindow, notify, windowId, windowItem.title]);
-
-  /* ── A graph kept to be drawn again (graphRestore) ─────────────────── */
-  // An STR alert's graph as the analyst saved it to the alert's results:
-  // drawn instead of loading the Service's original (before the loaders
-  // below, which then find the window filled).
-  useEffect(() => {
-    if (!metadata.graphRestore || store.getStatus().state !== 'idle' || store.getSnapshot().nodes > 0) return;
-    const saved = getGraphForRestore(metadata.graphRestore);
-    if (!saved?.nodes?.length) return;
-    store.replace({ nodes: saved.nodes, edges: saved.edges });
-    store.setRunSettings(saved.runSettings || UNKNOWN_RUN);
-    if (saved.positions) {
-      store.setPositions(saved.positions);
-      store.setLayoutSignature(layoutSignatureOf(settingsRef.current.layout));
-    }
-    store.setStatus({ state: 'ready', source: 'restored' });
-  }, [metadata.graphRestore, store]);
-
-  /* ── What the analyst made, saved with an evidence version (B-66) ──── */
-  // Opening a version puts its pins and saved views in the window's
-  // metadata (evidenceOpenMetadata); once the graph is drawn they are added
-  // to this device's, and what the window shows then counts as saved.
-  useEffect(() => {
-    if (!metadata.graphAnalystWork || snapshot.nodes === 0 || snapshot.status?.state !== 'ready') return;
-    const made = runRemark(snapshot.runSettings);
-    applyAnalystWork(store.graph(), metadata.graphAnalystWork, made?.marked ? made.text : '');
-    updateWindowMetadata(windowId, { metadata: { graphAnalystWork: null } });
-    rebaseEvidenceWindow({ ...windowItem, metadata: { ...metadata, graphAnalystWork: null } });
-    // Once per opening (the metadata key is cleared).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [metadata.graphAnalystWork, snapshot.nodes, snapshot.status?.state]);
-
-  /* ── A graph from My graphs: its Table and Chart windows ──────────── */
-  // Opened as they were set up when it was saved (owner, 2026-12-03), once
-  // the graph is drawn, within the window limit; the graph stays in front.
-  useEffect(() => {
-    const companions = metadata.myGraphCompanions;
-    if (!Array.isArray(companions) || !companions.length || snapshot.nodes === 0 || snapshot.status?.state !== 'ready') return;
-    updateWindowMetadata(windowId, { metadata: { myGraphCompanions: null } });
-    const group = findWindowLimitGroup(WORKSPACE_WINDOW_TYPES.GRAPH);
-    const room = group ? Math.max(0, group.limit - workspace.windows.filter((item) => group.types.includes(item.type)).length) : companions.length;
-    const opened = companions.slice(0, room);
-    opened.forEach(({ type, state }) => openWindow(type, type === WORKSPACE_WINDOW_TYPES.TABLE
-      ? { title: 'Table', metadata: { tableGraph: windowId, tableState: state } }
-      : { title: 'Chart', metadata: { chartGraph: windowId, chartState: state } }));
-    if (opened.length) workspace.focusWindow(windowId);
-    if (opened.length < companions.length) {
-      const left = companions.length - opened.length;
-      notify({
-        title: 'Not every window opened',
-        message: `${left} of the Table and Chart windows saved with this graph did not open: ${group?.label || 'Graph, Chart and Table'} windows together are limited to ${group?.limit ?? 5} at a time. Close one and use Open as table or Open as chart.`,
-        level: 'warning',
-        source: windowItem.title,
-      });
-    }
-    // Once per opening (the metadata key is cleared).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [metadata.myGraphCompanions, snapshot.nodes, snapshot.status?.state]);
-
-  /* ── Evidence (Reports) ─────────────────────────────────────────────── */
-  const loadEvidence = useCallback(() => {
-    if (source.kind !== 'evidence') return;
-    const cached = getCachedEvidenceGraph(source.traceId);
-    if (cached) {
-      if (!cached.nodes.length && !cached.edges.length) {
-        closeAsEmpty();
-        return;
-      }
-      store.replace({ nodes: cached.nodes, edges: cached.edges });
-      store.setRunSettings(cached.runSettings || UNKNOWN_RUN);
-      store.setStatus({ state: 'ready', source: 'evidence' });
-      return;
-    }
-    runGraphFetch({
-      store,
-      apiFetch,
-      source: 'evidence',
-      label: 'the evidence graph',
-      payload: buildEvidencePayload(source.traceId, { id: source.evidence.reportId, externalReferenceId: source.evidence.externalReferenceId }),
-      onEmpty: () => {
-        cacheEvidenceGraph(source.traceId, { data: null, nodes: [], edges: [] });
-        closeAsEmpty();
-      },
-      // What the Service sent, whole: never this window's edits, nor a part.
-      onLoaded: (result) => { if (!result.partial) cacheEvidenceGraph(source.traceId, { data: null, ...result.raw(), runSettings: result.runSettings }); },
-    });
-  }, [apiFetch, closeAsEmpty, source, store]);
-
-  useEffect(() => {
-    if (source.kind === 'evidence' && store.getStatus().state === 'idle' && store.getSnapshot().nodes === 0) loadEvidence();
-  }, [loadEvidence, source.kind, store]);
-
-  /* ── A finished run's kept graph (B-37) ─────────────────────────────── */
-  const [emptyRun, setEmptyRun] = useState(false);
-  const loadRun = useCallback(() => {
-    if (source.kind !== 'run') return;
-    setEmptyRun(false);
-    runGraphFetch({
-      store,
-      apiFetch,
-      source: 'run',
-      label: 'the run\u2019s graph',
-      payload: buildTaskGraphPayload(source.serverId),
-      onFirstChunk: resetRange,
-      onEmpty: () => setEmptyRun(true),
-    });
-  }, [apiFetch, resetRange, source, store]);
-  useEffect(() => {
-    if (source.kind === 'run' && store.getStatus().state === 'idle' && store.getSnapshot().nodes === 0 && !emptyRun) loadRun();
-  }, [emptyRun, loadRun, source.kind, store]);
-
-  // What the runs behind the graph were made with (B-42).
-  const remark = useMemo(() => runRemark(snapshot.runSettings), [snapshot.runSettings]);
-
-  /* ── Linked session: relationships load the graph ───────────────────── */
-  // The run this window shows (opened from Tasks, else the session's latest).
-  const runTask = useMemo(() => {
-    const byId = metadata.taskId ? tasks.find((task) => task.id === metadata.taskId) : null;
-    return byId || tasks.find((task) => sessionId && String(task.sourceSessionId || '') === sessionId) || null;
-  }, [metadata.taskId, sessionId, tasks]);
-  const replacedRun = Boolean(metadata.taskId && runTask?.id === metadata.taskId && runTask.windowId && !runTask.remote
-    && (getLatestTaskForWindow(runTask.windowId)?.id ?? runTask.id) !== runTask.id);
-  // A session whose fetch came back with nothing (no nodes, no relationships).
-  const [emptySession, setEmptySession] = useState('');
-  const fetchRelationship = useCallback((relationship) => {
-    if (!sessionId) return;
-    // Opened for a run whose Source window has run again: the session's graph
-    // is the newer run's.
-    if (replacedRun) {
-      notify({ title: 'Graph not loaded', message: 'This window shows an earlier run. Its Source window has run again since, so the session now holds the newer run\u2019s graph. Open that run\u2019s graph from Tasks.', level: 'warning', source: windowItem.title });
-      return;
-    }
-    setEmptySession('');
-    const previous = metadataRef.current.graphRelationship ?? null;
-    updateWindowMetadata(windowId, { metadata: { graphRelationship: relationship } });
-    runGraphFetch({
-      store,
-      apiFetch,
-      source: 'relationship',
-      label: relationship === '*' ? 'all relationships' : `“${relationship}”`,
-      payload: buildRelationshipPayload(sessionId, relationship),
-      onFirstChunk: resetRange,
-      extra: isSessionStreaming(sessionId) ? { midRun: true } : {},
-      // Nothing came: the graph that was there stays, under its own tab.
-      onFailed: (error) => {
-        if (!previous) return false;
-        updateWindowMetadata(windowId, { metadata: { graphRelationship: previous } });
-        notify({ title: 'Graph not loaded', message: `${error?.message || 'The graph could not be loaded.'} The graph shown before is kept.`, level: 'error', source: windowItem.title });
-        return true;
-      },
-      // Production closes the window here too, with the evidence message; a
-      // linked window is kept (closing it would drop the link).
-      onEmpty: () => {
-        setEmptySession(sessionId);
-        notify({
-          title: 'Graph Empty',
-          message: `No graph data found for ${relationship === '*' ? 'this session' : `relationship ${relationship}`}.`,
-          level: 'info',
-          source: windowItem.title,
-        });
-      },
-    });
-  }, [apiFetch, notify, replacedRun, resetRange, sessionId, store, updateWindowMetadata, windowId, windowItem.title]);
-
-  // A linked session starts on All once its relationships arrive (analyst
-  // decision 2026-11-16; production waited for a pick). Only when nothing
-  // was picked or drawn yet, once per session.
-  const autoAllRef = useRef(null);
-  const hasRelationships = Boolean(session.relationships?.length);
-  // A finished run (opened from Tasks or an STR alert: graphFinishedRun)
-  // loads All at once: its relationship tabs may never come (a run that made
-  // nodes but no relationships), and its graph is already complete.
-  const finishedRun = Boolean(sessionId) && metadata.graphFinishedRun === true;
-  useEffect(() => {
-    if (!sessionId || (!hasRelationships && !finishedRun) || session.terminated || metadata.graphRelationship) return;
-    const linkKey = `${sessionId}:${metadata.graphLinkedAt || ''}`;
-    if (autoAllRef.current === linkKey) return;
-    if (store.getStatus().state !== 'idle' || store.getSnapshot().nodes > 0) return;
-    autoAllRef.current = linkKey;
-    fetchRelationship('*');
-  }, [fetchRelationship, finishedRun, hasRelationships, metadata.graphLinkedAt, metadata.graphRelationship, session.terminated, sessionId, store]);
-
-  // Source terminated: production unlinks the windows and clears the
-  // relationships, keeping what is drawn. Source closed: the window resets.
-  useEffect(() => {
-    if (!sessionId || !session.terminated) return;
-    if (session.closed) {
-      store.abortFetch();
-      store.clear();
-      store.setStatus({ state: 'idle' });
-    }
-    updateWindowMetadata(windowId, { metadata: { graphLinkSource: null, graphLinkAction: null, graphRelationship: null } });
-    notify({
-      title: 'Graph unlinked',
-      message: session.closed ? `Source session ${sessionId} was closed.` : `Source session ${sessionId} was terminated; the graph is kept.`,
-      level: 'info',
-      source: windowItem.title,
-    });
-  }, [notify, session.closed, session.terminated, sessionId, store, updateWindowMetadata, windowId, windowItem.title]);
-
-  /* ── Link / unlink ──────────────────────────────────────────────────── */
-  const candidates = useMemo(() => linkableSources(workspace.windows, tasks), [workspace.windows, tasks]);
-  const linking = Boolean(metadata.graphLinking);
-  const handleLink = async (event) => {
-    event.preventDefault();
-    if (!linkTarget.trim()) return;
-    const target = resolveSourceWindow(linkTarget, workspace.windows);
-    if (!target) {
-      notify({ title: 'Graph link blocked', message: 'The selected source window could not be found.', level: 'warning', source: windowItem.title });
-      return;
-    }
-    // Blocked (production message) unless that source is streaming.
-    const linked = await linkGraphToSession({ apiFetch, updateWindowMetadata, notify, graphWindowId: windowId, sourceSessionId: target.sourceSessionId });
-    if (linked) setLinkTarget('');
-  };
-  const handleUnlink = () => unlinkGraph({ apiFetch, updateWindowMetadata, graphWindowId: windowId, sourceSessionId: sessionId });
-
-  const retry = () => {
-    if (snapshot.status.source === 'relationship' && metadata.graphRelationship) fetchRelationship(metadata.graphRelationship);
-    else if (source.kind === 'run') loadRun();
-    else loadEvidence();
-  };
-
-  // An unlinked empty window is a new graph as soon as something is added to
-  // it (right-click ▸ Add, or Paste; analyst decision 2026-11-17, replacing
-  // the "Create new graph" button): it is then kept as a blank graph.
-  const startedHere = source.kind === 'none' && snapshot.nodes > 0 && !metadata.graphBlank;
-  useEffect(() => {
-    if (startedHere) updateWindowMetadata(windowId, { metadata: { graphBlank: true } });
-  }, [startedHere, updateWindowMetadata, windowId]);
+  // How the window gets its graph, and the link / unlink form (useGraphLoading.js).
+  const {
+    remark, runTask, handleUnlink, retry, linking, emptySession, fetchRelationship,
+    handleLink, candidates,
+  } = useGraphLoading({
+    settingsRef, updateWindowMetadata, windowId, notify, windowItem, closeWindow, metadata, store,
+    snapshot, workspace, openWindow, source, apiFetch, tasks, sessionId, metadataRef,
+    session, linkTarget, setLinkTarget,
+  });
 
   /* ── Pinned evidence (G2.4b; production GA:5017-5195) ────────────────── */
   // One device-wide list; this window outlines the pinned items it holds.
   const pinned = useSyncExternalStore(subscribePinnedEvidence, getPinnedEvidence);
   // On-graph components shown (device-wide; toolbar ▸ On-graph components).
   const overlays = useSyncExternalStore(subscribeOverlayPrefs, getOverlayPrefs);
+  // The grid lines' own choices (the ruler's unit, snapping).
+  const gridPrefs = useSyncExternalStore(subscribeGridPrefs, getGridPrefs);
   // The device-wide graph clipboard (Copy / Paste across Graph windows).
   const clipboard = useSyncExternalStore(subscribeClipboard, getClipboard);
   const pinnedMarkerKey = useRef('');
@@ -782,7 +509,6 @@ export default function GraphWindowBody({ windowItem }) {
       return next ? [...current, aggregate.group] : current.filter((group) => group !== aggregate.group);
     });
   }, [aggregateOf, setExpandedLinks]);
-  const handleEdgeDoubleClick = useCallback((key) => toggleLinks(key), [toggleLinks]);
 
   const handleContextMenu = useCallback((request) => {
     if (!request) {
@@ -807,6 +533,7 @@ export default function GraphWindowBody({ windowItem }) {
     const content = contextMenuItems({
       kind: request.kind,
       nodeId: request.id,
+      area: request.kind === 'node' ? areaTypeOf(store.getNode(request.id)) : null,
       selection: request.selection,
       edge: request.kind === 'edge' ? store.getEdge(request.id) : null,
       isCdr,
@@ -844,14 +571,28 @@ export default function GraphWindowBody({ windowItem }) {
   /* ── Analysis tools (G2.3; production graphs_adjuster.js) ────────────── */
   const [dialog, setDialog] = useState(null); // { ...GraphDialog props, onSubmit }
   const closeDialog = useCallback(() => setDialog(null), []);
+  // Add Node's popup: where the node goes, in graph coordinates.
+  const [addEntity, setAddEntity] = useState(null); // { position }
+  const closeAddEntity = useCallback(() => setAddEntity(null), []);
+  // Add Shape / Customize a shape or image (GraphAreaBox):
+  // { mode: 'add', position } | { mode: 'edit', ids, type, … }
+  const [areaBox, setAreaBox] = useState(null);
+  const closeAreaBox = useCallback(() => setAreaBox(null), []);
+  // Customize for shapes or images: those of `ids` of the first one's kind,
+  // the popup showing the first.
+  const openAreaEdit = useCallback((ids) => {
+    const first = store.getNode(ids[0]);
+    const type = areaTypeOf(first);
+    if (!type) return;
+    const same = ids.filter((id) => areaTypeOf(store.getNode(id)) === type);
+    setAreaBox({ mode: 'edit', ids: same, count: same.length, type, look: areaLook(first), shape: first.shape, label: first.label, image: first.image, name: first.imageName, ...areaColors(first) });
+  }, [store]);
   const report = useCallback((message, level = 'info') => notify({ title: 'Graph analysis', message, level, source: windowItem.title }), [notify, windowItem.title]);
 
   /* ── Undo / redo (G2.4d; production GA:1336-1556) ──────────────────── */
   // The window's own state goes into each step too (production's snapshot
   // held currentSettings), so undo also brings back the limit / search the
   // step was made on.
-  const metadataRef = useRef(metadata);
-  metadataRef.current = metadata;
   const historyContext = useCallback(() => ({
     graphSettings: settingsRef.current,
     graphSearch: metadataRef.current.graphSearch ?? null,
@@ -927,130 +668,11 @@ export default function GraphWindowBody({ windowItem }) {
     });
   }
 
-  // Shows found paths: their nodes become visible, then they are highlighted
-  // (production highlightPath / PATH_HIGHLIGHT_STATE). Stays until cleared.
-  const showPaths = useCallback((found) => {
-    const nodeIds = new Set();
-    const edgeIds = new Set();
-    found.forEach((item) => {
-      item.path.forEach((id) => nodeIds.add(id));
-      item.edgeIds.forEach((id) => edgeIds.add(id));
-    });
-    const { skipped } = store.revealNodes([...nodeIds], { viewKey, visibleIds: view.nodeIds, cap });
-    if (skipped) notifyDrawingLimit(skipped);
-    store.setMarkers('path', { nodes: nodeIds, edges: edgeIds });
-  }, [cap, notifyDrawingLimit, store, view.nodeIds, viewKey]);
-
-  const runShortestPath = useCallback((ids) => {
-    const current = readPathOptions();
-    setDialog({
-      title: 'Find Shortest Path',
-      okText: 'Find path',
-      fields: [
-        { name: 'mode', label: 'Path mode', type: 'select', value: pathModeOf(current), options: PATH_MODES.map((mode) => ({ value: mode.id, label: mode.label })) },
-        { name: 'includeThemeLines', label: 'Include theme lines', type: 'checkbox', value: current.includeThemeLines },
-      ],
-      onSubmit: ({ mode, includeThemeLines }) => {
-        const chosen = PATH_MODES.find((item) => item.id === mode) || PATH_MODES[0];
-        const options = { directed: chosen.directed, weighted: chosen.weighted, includeThemeLines: Boolean(includeThemeLines) };
-        writePathOptions(options);
-        const result = findShortestPath(store.graph(), ids[0], ids[1], options);
-        if (!result.path.length) {
-          report('No path found between the selected nodes.', 'warning');
-          return;
-        }
-        record();
-        showPaths([result]);
-        const distance = result.weighted ? `Total cost: ${Number(result.totalCost).toFixed(3)}` : `Hops: ${Math.max(0, result.path.length - 1)}`;
-        report(`Path found. Nodes: ${result.path.length}. ${distance}.`);
-      },
-    });
-  }, [record, report, showPaths, store]);
-
-  const runAllPaths = useCallback((ids) => {
-    setDialog({
-      title: 'Find All Paths',
-      description: 'Uses the edge direction and theme-line choices of Find Shortest Path.',
-      okText: 'Find paths',
-      fields: [{ name: 'maxDepth', label: `Max depth (1–${ALL_PATHS_LIMITS.maxDepth}, recommended 4–8)`, type: 'number', min: 1, max: ALL_PATHS_LIMITS.maxDepth, value: ALL_PATHS_LIMITS.defaultDepth }],
-      onSubmit: ({ maxDepth }) => {
-        const current = readPathOptions();
-        const depth = Math.max(1, Math.min(ALL_PATHS_LIMITS.maxDepth, Number(maxDepth) || ALL_PATHS_LIMITS.defaultDepth));
-        const { paths, truncated } = findAllSimplePaths(store.graph(), ids[0], ids[1], {
-          directed: current.directed, includeThemeLines: current.includeThemeLines, maxDepth: depth, maxPaths: ALL_PATHS_LIMITS.defaultPaths,
-        });
-        if (!paths.length) {
-          report(truncated ? 'No paths found before the search limit was reached. Try a smaller depth.' : 'No paths found between the selected nodes.', 'warning');
-          return;
-        }
-        record();
-        showPaths(paths);
-        report(`Found ${paths.length} path(s) within depth ${depth}.${truncated ? ' The search stopped at its limit, so there may be more.' : ''}`);
-      },
-    });
-  }, [record, report, showPaths, store]);
-
-  const runCutPoints = useCallback(() => {
-    const points = findCutPoints(store.graph(), view.nodeIds);
-    record();
-    store.setMarkers('path', { nodes: points, edges: [] });
-    if (!points.length) {
-      report('No cut points found in the current visible graph.');
-      return;
-    }
-    canvasRef.current?.select(points);
-    report(`Found ${points.length} cut point(s).`);
-  }, [record, report, store, view.nodeIds]);
-
-  const runCommunities = useCallback(() => {
-    const graph = store.graph();
-    const communities = detectCommunities(graph, view.nodeIds, view.edgeIds);
-    if (!communities.length) {
-      report('No communities detected in the current visible graph.');
-      return;
-    }
-    record();
-    // Production separateCommunityLayout: each community moved onto a ring.
-    const moved = separateCommunities(communities, (id) => store.getPosition(id));
-    store.setPositions(Object.entries(moved));
-    store.patchNodes(communities.flatMap((members, index) => {
-      const color = nodeColor(paletteColor(index, communities.length));
-      return members.map((id) => [id, { community_id: index + 1, color }]);
-    }));
-    requestAnimationFrame(() => canvasRef.current?.fit(communities.flat()));
-    report(`${communities.length} communit${communities.length === 1 ? 'y' : 'ies'} detected; the largest has ${communities[0].length} node(s).`);
-  }, [record, report, store, view.edgeIds, view.nodeIds]);
-
-  // Network measures (G3.5 i2 #3; not in production): computed in the
-  // layout worker over the drawn nodes and links, then shown like Visualize
-  // by Degree (one undo step; Reset Node Styles restores), the top nodes
-  // reported.
-  const measuring = useRef(false);
-  const runMeasure = useCallback(async (measure) => {
-    if (measuring.current) return;
-    const graph = store.graph();
-    const nodeIds = view.nodeIds.filter((id) => graph.hasNode(id));
-    const edgePairs = view.edgeIds
-      .filter((key) => graph.hasEdge(key) && String(store.getEdge(key)?.edge_kind || '').toLowerCase() !== 'theme_line')
-      .map((key) => [graph.source(key), graph.target(key)]);
-    const { label } = MEASURES[measure];
-    measuring.current = true;
-    try {
-      const scores = await requestMeasure(measure, nodeIds, edgePairs);
-      if (!nodeIds.every((id) => store.getNode(id))) return; // the graph changed meanwhile
-      record();
-      store.patchNodes(scoreEncoding(scores));
-      const top = topScores(scores, 3).filter(([, value]) => value > 0);
-      const nameOf = (id) => String(store.getNode(id)?.label ?? id);
-      report(top.length
-        ? `${label}: highest ${top.map(([id, value]) => `${nameOf(id)} (${value.toFixed(3)})`).join(', ')}.`
-        : `${label}: every drawn node scores 0.`);
-    } catch (error) {
-      report(`${label} could not be computed: ${error.message}`, 'warning');
-    } finally {
-      measuring.current = false;
-    }
-  }, [record, report, store, view.edgeIds, view.nodeIds]);
+  // Analysis tools: paths, cut points, communities, measures (useGraphAnalysis.js).
+  const { runShortestPath, runAllPaths, runCutPoints, runCommunities, runMeasure } = useGraphAnalysis({
+    store, viewKey, view, cap, notifyDrawingLimit, setDialog, report, record,
+    canvasRef,
+  });
 
   // Conditional formatting: this graph's rules, then the domain's
   // (Configuration ▸ Rules ▸ Formatting rules, else the device copy kept by
@@ -1065,6 +687,28 @@ export default function GraphWindowBody({ windowItem }) {
     [domainRules, settings.formatting.rules, settings.useDomainRules],
   );
   const canvasSettings = useMemo(() => ({ ...effective, formatting: { rules: activeRules } }), [activeRules, effective]);
+  // The timeline chart (lib/graphTimelineChart.js) while that layout is on:
+  // drawn by the timeline bar's date property and stretched over the period
+  // chosen on it. While the bar plays, the scale stays that of every period,
+  // so the chart holds still and the periods pass over it.
+  const timelineOn = effective.layout.type === 'timeline';
+  const { spacing, rowOrder: order, hideIdle } = effective.layout;
+  const timelineChart = useMemo(() => {
+    if (!timelineOn) return null;
+    const graph = store.graph();
+    const key = timelineKeyOf(graph, baseView, timeline.key);
+    const isEntity = (id) => identityOf(store.getNode(id)) !== null;
+    if (timeline.playing) {
+      const whole = timelineChartPlan(graph, baseView, { key, isEntity });
+      return timelineChartPlan(graph, view, { key, from: whole.axis.min, to: whole.axis.max, orderView: baseView, isEntity, spacing, order, hideIdle });
+    }
+    return timelineChartPlan(graph, view, { key, from: timeline.from, to: timeline.to, orderView: baseView, isEntity, spacing, order, hideIdle });
+  }, [timelineOn, store, baseView, view, timeline.key, timeline.from, timeline.to, timeline.playing, spacing, order, hideIdle]);
+  // Dragging an entity between the chart's lines orders them (kept with the
+  // window's settings).
+  const handleTimelineReorder = useCallback((ids) => {
+    updateWindowMetadata(windowId, { metadata: { graphSettings: { ...settingsRef.current, layout: { ...settingsRef.current.layout, rowOrder: ids.map(String) } } } });
+  }, [updateWindowMetadata, windowId, settingsRef]);
   const rulesOn = activeRules.filter((rule) => rule.on).length;
 
   // Conditional formatting (G3.5 i2 #4): the editor works on the drawn
@@ -1143,151 +787,15 @@ export default function GraphWindowBody({ windowItem }) {
     });
   }, [elementFilters, updateWindowMetadata, windowId]);
 
-  /* ── Graph alerts (G2.4; production GA:4776-5015) ───────────────────── */
-  // Rules are kept on the device (production linkx_alert_rules_v1); on / off
-  // is a window setting (production currentSettings.alertRules).
-  const [alertRules, setAlertRules] = useState(readAlertRules);
-  const [alerts, setAlerts] = useWindowUiState(store, 'alerts', []);
-  // A rescan cut short by a remount is not resumed: it shows the last results.
-  const [alertsPanel, setAlertsPanel] = useWindowUiState(store, 'alertsPanel', { open: false, scanning: false }, (kept) => ({ ...kept, scanning: false }));
-  const [alertNameKey, setAlertNameKey] = useWindowUiState(store, 'alertNameKey', '');
-  const [alertsScanned, setAlertsScanned] = useState(true);
-  const alertMarkerKey = useRef('');
-  // Both overlay cards start folded to their header (analyst decision 2026-11-15).
-  const [alertsCollapsed, setAlertsCollapsed] = useWindowUiState(store, 'alertsCollapsed', true);
-  const alertsEnabled = settings.alertRules;
-
-  // Production applyAlertHighlight. Markers are only rewritten when the
-  // flagged set changes: writing them bumps the store version, which
-  // rebuilds the view and would otherwise scan again forever.
-  const applyAlerts = useCallback((found) => {
-    const nodes = found.filter((item) => item.nodeId != null).map((item) => String(item.nodeId));
-    const edges = found.filter((item) => item.edgeId != null).map((item) => String(item.edgeId));
-    const key = JSON.stringify([nodes, edges]);
-    setAlerts(found);
-    if (key === alertMarkerKey.current) return;
-    alertMarkerKey.current = key;
-    if (nodes.length || edges.length) store.setMarkers('alert', { nodes, edges });
-    else store.clearMarkers('alert');
-  }, [setAlerts, store]);
-
-  const scanAlerts = useCallback(
-    () => (alertsEnabled ? generateGraphAlerts(store.graph(), view, alertRules) : []),
-    [alertRules, alertsEnabled, store, view],
-  );
-
-  // Production scheduleAlertScan: 180 ms after the view changes, skipped for
-  // very large views. The first scan after a graph has finished loading opens
-  // the panel, flagged or not, so a clean graph is reported too (production
-  // opened it only when something was flagged; analyst decision 2026-11-15).
-  // It waits for the whole graph, since chunks stream in.
-  const loadStatus = snapshot.status;
-  useEffect(() => {
-    if (!alertsEnabled) {
-      applyAlerts([]);
-      return undefined;
-    }
-    if (view.nodeIds.length > ALERT_AUTO_SCAN_LIMITS.nodes || view.edgeIds.length > ALERT_AUTO_SCAN_LIMITS.edges) {
-      // Too large to scan by itself: an earlier view's alerts are not this one's.
-      applyAlerts([]);
-      setAlertsScanned(false);
-      return undefined;
-    }
-    const timer = setTimeout(() => {
-      const found = scanAlerts();
-      applyAlerts(found);
-      setAlertsScanned(true);
-      if (loadStatus.state === 'ready' && view.nodeIds.length > 0 && !ALERTS_AUTO_OPENED.has(loadStatus)) {
-        ALERTS_AUTO_OPENED.add(loadStatus);
-        setAlertsPanel({ open: true, scanning: false });
-      }
-    }, ALERT_SCAN_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [alertsEnabled, applyAlerts, loadStatus, scanAlerts, setAlertsPanel, view]);
-
-  // Production triggerAlertRescan / runAlertScan(true): a short "Scanning…"
-  // state, then the results in the panel.
-  const rescanTimer = useRef(null);
-  useEffect(() => () => clearTimeout(rescanTimer.current), []);
-  const runAlertScan = useCallback(() => {
-    setAlertsPanel({ open: true, scanning: true });
-    setOverlayPref('alerts', true); // asked for: shown even if hidden
-    setFrontCard('alerts');
-    clearTimeout(rescanTimer.current);
-    rescanTimer.current = setTimeout(() => {
-      applyAlerts(scanAlerts());
-      setAlertsScanned(true);
-      setAlertsPanel({ open: true, scanning: false });
-    }, ALERT_SCAN_DELAY_MS);
-  }, [applyAlerts, scanAlerts, setAlertsPanel, setFrontCard]);
-
-  const toggleAlertRules = useCallback(() => {
-    updateWindowMetadata(windowId, { metadata: { graphSettings: { ...settingsRef.current, alertRules: !alertsEnabled } } });
-  }, [alertsEnabled, updateWindowMetadata, windowId]);
-
-  // Production toggleEdgeBundlingLite / configureEdgeBundlingLite: a window
-  // setting (saved with views as production's edgeBundling) applied when
-  // drawing; the minimum group is asked for (at least 2).
-  const toggleEdgeBundling = useCallback(() => {
-    updateWindowMetadata(windowId, { metadata: { graphSettings: { ...settingsRef.current, edgeBundling: !settingsRef.current.edgeBundling } } });
-  }, [updateWindowMetadata, windowId]);
-  const configureEdgeBundling = useCallback(() => {
-    const current = Math.max(2, parseInt(settingsRef.current.edgeBundleMin, 10) || 2);
-    setDialog({
-      title: 'Configure Edge Bundling',
-      description: 'Links between the same two nodes are drawn as one, labelled with how many, once there are at least this many.',
-      okText: 'Apply',
-      fields: [{ name: 'min', label: 'Minimum parallel edges to bundle (>=2)', type: 'number', min: 2, step: 1, value: current }],
-      onSubmit: ({ min }) => {
-        const next = Math.max(2, parseInt(min, 10) || current);
-        updateWindowMetadata(windowId, { metadata: { graphSettings: { ...settingsRef.current, edgeBundleMin: next } } });
-      },
-    });
-  }, [updateWindowMetadata, windowId]);
-
-  // Production asked for JSON; this is the same configuration as a form.
-  const configureAlertRules = useCallback(() => {
-    setDialog({
-      title: 'Configure Alert Rules',
-      description: 'Values outside a range are set to its nearest limit.',
-      okText: 'Save rules',
-      fields: ALERT_RULE_FIELDS.map((field) => ({
-        ...field,
-        label: field.type === 'number' ? `${field.label} (${field.min}–${field.max === Number.MAX_SAFE_INTEGER ? 'any' : field.max})` : field.label,
-        step: field.step ?? (field.type === 'number' && !field.integer ? 'any' : 1),
-        value: alertRules[field.name],
-      })),
-      onSubmit: (values) => {
-        const next = normalizeAlertRules(values);
-        writeAlertRules(next);
-        setAlertRules(next);
-        report('Alert rules updated.');
-      },
-    });
-  }, [alertRules, report]);
-
-  // Production focusAlertNode / focusAlertEdge: centre the node, select it
-  // (a heavy edge and its source node) and show its details in Info.
-  const focusAlert = useCallback((alert) => {
-    const nodeId = alertFocusNode(store.graph(), alert);
-    if (nodeId == null) return;
-    canvasRef.current?.select(alert.edgeId != null ? [String(alert.edgeId), nodeId] : [nodeId]);
-    canvasRef.current?.focus(nodeId);
-    requestContextTab('info');
-  }, [store]);
-
-  const alertNameKeys = useMemo(() => alertPropertyKeys(store.graph(), alerts), [alerts, store]);
-  // Production falls back to Auto when the chosen key is gone.
-  const activeNameKey = alertNameKeys.includes(alertNameKey) ? alertNameKey : '';
-  const describedAlerts = useMemo(() => {
-    const graph = store.graph();
-    return alerts.map((alert) => ({
-      key: `${alert.type}:${alert.nodeId ?? alert.edgeId}`,
-      alert,
-      ...describeGraphAlert(graph, alert, activeNameKey),
-      nameMissing: alertNameMissing(graph, alert, activeNameKey) ? activeNameKey : '',
-    }));
-  }, [alerts, activeNameKey, store]);
+  // Graph alerts: rules, scan, results; edge bundling (useGraphAlerts.js).
+  const {
+    setAlertsPanel, alerts, describedAlerts, activeNameKey, alertRules, alertsEnabled, toggleAlertRules, configureAlertRules,
+    toggleEdgeBundling, configureEdgeBundling, runAlertScan, alertsScanned, alertsPanel, alertNameKeys, setAlertNameKey, alertsCollapsed,
+    setAlertsCollapsed, focusAlert,
+  } = useGraphAlerts({
+    store, settings, view, snapshot, setFrontCard, updateWindowMetadata, windowId, settingsRef,
+    setDialog, report, canvasRef,
+  });
 
   // Shows nodes the limit hides (past it, up to the drawing cap), then runs
   // `then` once they are drawn.
@@ -1419,143 +927,11 @@ export default function GraphWindowBody({ windowItem }) {
     });
   }, [pinned.length, report]);
 
-  /* ── Saved views (G2.4c; production GA:3812-3935) ───────────────────── */
-  const viewStamp = (item) => {
-    const date = new Date(item?.createdAt);
-    return Number.isNaN(date.getTime()) ? '' : `saved ${date.toLocaleString()}`;
-  };
-
-  // Production saveCurrentView: camera, visible nodes / edges, selection and
-  // settings; here also the visible nodes' positions.
-  const saveView = useCallback(() => {
-    setDialog({
-      title: 'Save View',
-      description: `Saved on this device for this graph (up to ${MAX_SAVED_VIEWS}). A view with the same name is replaced.`,
-      okText: 'Save view',
-      fields: [{ name: 'name', label: 'View name', type: 'text', value: defaultViewName() }],
-      onSubmit: ({ name }) => {
-        const trimmed = String(name || '').trim();
-        if (!trimmed) return;
-        const graph = store.graph();
-        const camera = canvasRef.current?.getCamera() || { position: { x: 0, y: 0 }, scale: 1, selectedNodes: [], selectedEdges: [] };
-        const positions = {};
-        view.nodeIds.forEach((id) => {
-          const position = store.getPosition(id);
-          if (position) positions[id] = [Math.round(position.x * 10) / 10, Math.round(position.y * 10) / 10];
-        });
-        const scopeId = graphScope(graph);
-        const stored = storeSavedView(scopeId, {
-          id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-          name: trimmed,
-          createdAt: new Date().toISOString(),
-          position: camera.position,
-          scale: camera.scale,
-          visibleNodes: view.nodeIds,
-          visibleEdges: view.edgeIds.map(pinnedEdgeId),
-          selectedNodes: camera.selectedNodes,
-          selectedEdges: camera.selectedEdges.map(pinnedEdgeId),
-          settings: toSavedSettings(settings, elementFilters),
-          graphSettings: settings,
-          positions,
-        });
-        if (stored) report(`View “${trimmed}” saved.`);
-        else report('The view could not be saved: this browser’s storage is full or unavailable. Remove some saved views and try again.', 'warning');
-      },
-    });
-  }, [elementFilters, report, settings, store, view.edgeIds, view.nodeIds]);
-
-  // Production loadSavedView: its settings, exactly its visible nodes, its
-  // camera and its selection. A view saved by production has no positions:
-  // the layout runs and the view is fitted instead of moving the camera.
-  const applySavedView = useCallback((saved) => {
-    const graph = store.graph();
-    const next = fromSavedView(saved, settings);
-    const savedNodes = (saved.visibleNodes || []).map(String).filter((id) => graph.hasNode(id));
-    const nodes = savedNodes.slice(0, cap);
-    const positions = Object.entries(saved.positions || {}).filter(([id, at]) => graph.hasNode(id) && Array.isArray(at));
-    const placed = nodes.length > 0 && nodes.every((id) => saved.positions?.[id]);
-    if (positions.length) {
-      store.setPositions(positions.map(([id, [x, y]]) => [id, { x, y }]));
-      if (placed) store.setLayoutSignature(layoutSignatureOf(next.layout));
-    }
-    if (nodes.length) {
-      const targetKey = viewKeyOf(next.limit, null);
-      const base = store.searchView({ ...next.limit, max: next.limit.min + Math.min(next.limit.max - next.limit.min, cap) });
-      store.restoreVisibility(targetKey, base.nodeIds, nodes, { cap });
-    }
-    const filters = savedElementFilters(saved);
-    updateWindowMetadata(windowId, {
-      // A saved view is of the whole graph: back to All.
-      metadata: { graphSettings: next, graphSearch: null, graphLocalRelationship: null, ...(filters ? { graphElementFilters: filters } : {}) },
-    });
-    // Once the view is drawn: camera and selection.
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      if (placed) canvas.moveTo({ position: saved.position, scale: Number.isFinite(saved.scale) ? saved.scale : 1 });
-      else canvas.fit();
-      const selected = [
-        ...(saved.selectedNodes || []).map(String).filter((id) => nodes.includes(id)),
-        ...(saved.selectedEdges || []).map((id) => (graph.hasEdge(`id:${id}`) ? `id:${id}` : String(id))).filter((key) => graph.hasEdge(key)),
-      ];
-      canvas.select(selected);
-    }));
-    if (savedNodes.length > nodes.length) {
-      report(`View “${saved.name}” loaded with ${formatCount(nodes.length)} of its ${formatCount(savedNodes.length)} nodes: at most ${formatCount(cap)} can be drawn at once here. The saved view itself is unchanged.`, 'warning');
-    } else {
-      report(`View “${saved.name}” loaded.`);
-    }
-  }, [cap, report, settings, store, updateWindowMetadata, windowId]);
-
-  const loadView = useCallback(() => {
-    const views = savedViewsFor(graphScope(store.graph()));
-    if (!views.length) {
-      report('No saved views available for this graph.');
-      return;
-    }
-    setDialog({
-      title: 'Load Saved View',
-      okText: 'Load view',
-      fields: [{
-        name: 'name',
-        label: 'Saved view',
-        type: 'select',
-        value: String(views[0].name || ''),
-        options: views.map((item, index) => {
-          const name = String(item.name || `View ${index + 1}`);
-          const stamp = viewStamp(item);
-          return { value: String(item.name || ''), label: stamp ? `${name} (${stamp})` : name };
-        }),
-      }],
-      onSubmit: ({ name }) => applySavedView(views.find((item) => String(item.name || '') === name) || views[0]),
-    });
-  }, [applySavedView, report, store]);
-
-  const removeViews = useCallback(() => {
-    const scopeId = graphScope(store.graph());
-    const views = savedViewsFor(scopeId);
-    setDialog({
-      title: 'Remove Saved Views',
-      description: 'Removes them for this graph only.',
-      okText: 'Remove',
-      fields: [{
-        name: 'names',
-        label: 'Saved views',
-        type: 'checkboxes',
-        value: [],
-        options: views.map((item, index) => ({
-          value: String(item.name || ''),
-          label: String(item.name || `View ${index + 1}`),
-          description: viewStamp(item),
-        })),
-      }],
-      onSubmit: ({ names }) => {
-        if (!names?.length) return;
-        const removed = removeSavedViews(scopeId, names);
-        report(`Removed ${removed} saved view(s).`);
-      },
-    });
-  }, [report, store]);
+  // Saved views: save, load, remove (useGraphSavedViews.js).
+  const { saveView, loadView, removeViews } = useGraphSavedViews({
+    setDialog, store, canvasRef, view, settings, elementFilters, report, cap,
+    updateWindowMetadata, windowId,
+  });
 
   // The view without this window's visibility edits (what restoreVisibility
   // records edits against).
@@ -1581,7 +957,45 @@ export default function GraphWindowBody({ windowItem }) {
     const keepLayout = () => {
       if (!store.getLayoutSignature()) store.setLayoutSignature(layoutSignatureOf(effective.layout));
     };
-    if (ANNOTATION_ACTIONS.has(action)) {
+    if (action === 'add_shape') {
+      // A shape to mark out an area, where the menu was opened, behind the
+      // entities (lib/graphAreas.js).
+      setAreaBox({ mode: 'add', position: at() });
+    } else if (action === 'add_image') {
+      // An image from a file, where the menu was opened, behind the entities.
+      const position = at();
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml';
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        readImageFile(file).then((picture) => {
+          record();
+          keepLayout();
+          const id = store.addNode(imageNode(picture), { position, viewKey, visibleIds: view.nodeIds, prefix: 'anno' });
+          if (id) requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.select([id])));
+        }).catch((error) => report(error?.message || 'The image could not be read.', 'error'));
+      };
+      input.click();
+    } else if (AREA_MENU_ACTIONS.includes(action)) {
+      const id = String(nodeId ?? selection[0] ?? '');
+      const target = store.getNode(id);
+      const type = areaTypeOf(target);
+      if (!type) return;
+      if (action === 'area_resize') {
+        openAreaEdit([id]);
+      } else {
+        // Over or behind the entities and links, and past the other shapes
+        // and images of that layer.
+        const others = [];
+        graph.forEachNode((other, attributes) => {
+          if (other !== id && isArea(attributes)) others.push(attributes);
+        });
+        record();
+        store.updateNodes([[id, layerPatch(action === 'area_front' ? 'front' : 'back', others)]]);
+      }
+    } else if (ANNOTATION_ACTIONS.has(action)) {
       // Production handleAddLabelNode … handleAddOleObject: a prompt, then
       // the annotation where the menu was opened.
       const prompt = ANNOTATION_PROMPTS[action];
@@ -1657,21 +1071,19 @@ export default function GraphWindowBody({ windowItem }) {
         },
       });
     } else if (action === 'add_node') {
-      record();
-      keepLayout();
-      store.addNode(
-        (id) => ({ label: effective.showLabels ? `Node ${id}` : '', color: defaultNodeColor() }),
-        { position: at(), viewKey, visibleIds: view.nodeIds },
-      );
+      // The entity is chosen first (GraphAddEntityBox), then placed where
+      // the menu was opened.
+      setAddEntity({ position: at() });
     } else if (action === 'delete') {
       record();
       store.removeNodes([nodeId ?? selection[0]].filter((id) => id != null));
     } else if (action === 'unlink') {
       record();
       store.unlinkNode(nodeId ?? selection[0]);
-    } else if (action === 'link') {
+    } else if (LINK_DIRECTIONS[action]) {
+      // In the order the entities were selected: from the first selected.
       record();
-      store.linkNodes(selection);
+      store.linkNodes(selection, { direction: LINK_DIRECTIONS[action] });
     } else if (action === 'unlinks') {
       record();
       store.unlinkNodes(selection);
@@ -1700,7 +1112,78 @@ export default function GraphWindowBody({ windowItem }) {
       store.setMarkers('path', { nodes: [focus], edges });
       requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.fit(shown)));
     }
-  }, [cap, effective.layout, effective.showLabels, notifyDrawingLimit, plainNodeIds, record, recordView, report, showCombined, store, view.nodeIds, viewKey]);
+  }, [cap, effective.layout, notifyDrawingLimit, openAreaEdit, plainNodeIds, record, recordView, report, showCombined, store, view.nodeIds, viewKey]);
+
+  // Add Node's popup answered: the entity where the menu was opened, with
+  // the chosen icon and type (none: a plain entity, drawn with a dot). One
+  // undo step.
+  const addEntityNode = useCallback(({ label, type, icon }) => {
+    const position = addEntity?.position;
+    setAddEntity(null);
+    if (!position || readOnly) return;
+    record();
+    // A node placed on a graph never laid out must not lay the view out.
+    if (!store.getLayoutSignature()) store.setLayoutSignature(layoutSignatureOf(effective.layout));
+    const id = store.addNode(
+      (newId) => ({
+        label: label || (effective.showLabels ? `Node ${newId}` : ''),
+        color: defaultNodeColor(),
+        ...(icon ? { ...nodeIconPatch(icon), __customized: { icon: true } } : {}),
+        ...(type ? { node_identity: type } : {}),
+      }),
+      { position, viewKey, visibleIds: view.nodeIds },
+    );
+    if (id) requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.select([id])));
+    // On a timeline chart that leaves out entities with no link, the new one
+    // is not drawn yet: said, so it is not looked for.
+    if (id && timelineOn && hideIdle) {
+      notify({
+        title: 'Entity added, not shown yet',
+        message: 'The timeline is set to hide entities with no link on the chart, and the new entity has none yet. It appears once it is linked, or when "Hide entities with no link on the chart" is turned off in Settings ▸ Layout.',
+        level: 'info',
+        source: windowItem.title,
+      });
+    }
+  }, [addEntity, effective.layout, effective.showLabels, hideIdle, notify, readOnly, record, store, timelineOn, view.nodeIds, viewKey, windowItem.title]);
+
+  // GraphAreaBox answered: a new shape where the menu was opened, or the
+  // size and opacity of a shape or image. One undo step.
+  const submitAreaBox = useCallback((values) => {
+    const box = areaBox;
+    setAreaBox(null);
+    if (!box || readOnly) return;
+    if (box.mode === 'add') {
+      record();
+      if (!store.getLayoutSignature()) store.setLayoutSignature(layoutSignatureOf(effective.layout));
+      const id = store.addNode(shapeNode(values), { position: box.position, viewKey, visibleIds: view.nodeIds, prefix: 'anno' });
+      if (id) requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.select([id])));
+      return;
+    }
+    // Customize: what was changed, to every one it was opened for.
+    const patches = box.ids.map((id) => [id, store.getNode(id)]).filter(([, node]) => areaTypeOf(node) === box.type)
+      .map(([id, node]) => [id, areaEditPatch(node, values)]).filter(([, patch]) => Object.keys(patch).length);
+    if (!patches.length) return;
+    record();
+    store.updateNodes(patches);
+  }, [areaBox, effective.layout, readOnly, record, store, view.nodeIds, viewKey]);
+
+  // A corner handle was dragged and let go (GraphAreaHandles): the new size,
+  // and the place that keeps the opposite corner where it was. One undo step.
+  const handleAreaResize = useCallback((id, { width, height, position }) => {
+    const node = store.getNode(String(id));
+    if (!isArea(node) || readOnly) return;
+    record();
+    store.setPositions([[String(id), { ...position }]]);
+    store.updateNodes([[String(id), resizePatch(node, { width, height })]]);
+  }, [readOnly, record, store]);
+
+  // A link drawn by dragging from an entity that is not selected onto
+  // another (GraphCanvas): from the first to the second. One undo step.
+  const handleLinkDrag = useCallback((from, to) => {
+    if (readOnly || ['loading', 'queued'].includes(store.getStatus().state)) return;
+    record();
+    store.addEdge(from, to, { label: '', width: 1, arrows: 'to', dashes: false });
+  }, [readOnly, record, store]);
 
   // "Show only these" on the overlay cards (owner, 2026-12-04): only the
   // entities a card lists stay drawn (an alerted node, a heavy link's two
@@ -1798,13 +1281,77 @@ export default function GraphWindowBody({ windowItem }) {
     });
   }, []);
   useEffect(() => () => cancelAnimationFrame(followFrame.current), []);
+  // The Event Frame's popup (GraphEventPopup.jsx): whom the event involves
+  // and its details. Opened from the frame's click box ("More") or by a
+  // double-click on the frame; it chooses among the entities shown.
+  const [eventBox, setEventBox] = useState(null);
+  const closeEventBox = useCallback(() => setEventBox(null), []);
+  const eventTarget = eventBox && store.getNode(eventBox.id);
+  const submitEventBox = useCallback((changes) => {
+    const id = eventBox?.id;
+    setEventBox(null);
+    if (!id || readOnly || !Object.keys(changes).length || !store.getNode(id)) return;
+    record();
+    store.updateNodes([[id, changes]]);
+  }, [eventBox, readOnly, record, store]);
+  const choosingEntities = Boolean(eventBox);
+  // "Pick on the graph": the popup steps aside with its fields as they are
+  // (`draft`), each click on an entity adds it to those involved or takes
+  // it away, and Done brings the popup back with them. The entities picked
+  // are shown selected meanwhile.
+  const pickingEntities = Boolean(eventBox?.picking);
+  const startEventPick = useCallback((draft) => setEventBox((current) => (current ? { ...current, draft, picking: true } : current)), []);
+  const endEventPick = useCallback(() => setEventBox((current) => (current ? { ...current, picking: false, round: (current.round || 0) + 1 } : current)), []);
+  const pickEventEntity = useCallback((id) => {
+    setEventBox((current) => {
+      if (!current?.picking) return current;
+      const node = id == null ? null : store.getNode(id);
+      // A click on anything else changes nothing (the picked stay selected).
+      if (!node || identityOf(node) === null) return { ...current, tick: (current.tick || 0) + 1 };
+      const key = String(id);
+      const entities = current.draft.entities.includes(key) ? current.draft.entities.filter((entry) => entry !== key) : [...current.draft.entities, key];
+      return { ...current, draft: { ...current.draft, entities } };
+    });
+  }, [store]);
+  const pickedEntities = pickingEntities ? eventBox.draft.entities : null;
+  const pickTick = eventBox?.tick;
+  useEffect(() => {
+    if (!pickedEntities) return undefined;
+    const frame = requestAnimationFrame(() => canvasRef.current?.select(pickedEntities.filter((id) => store.getNode(id))));
+    return () => cancelAnimationFrame(frame);
+  }, [pickedEntities, pickTick, store]);
+  useEffect(() => {
+    if (!pickingEntities) return undefined;
+    const onKey = (event) => {
+      if (event.key === 'Escape' || event.key === 'Enter') endEventPick();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [pickingEntities, endEventPick]);
+  const eventEntities = useMemo(
+    () => (choosingEntities
+      ? baseView.nodeIds.filter((id) => identityOf(store.getNode(id)) !== null).map((id) => ({ id, label: String(store.getNode(id)?.label || id) }))
+      : []),
+    [choosingEntities, baseView, store],
+  );
   const handleElementTap = useCallback((target) => {
+    // Picking whom an event involves: a click only picks.
+    if (pickingEntities) {
+      pickEventEntity(target?.kind === 'node' ? target.id : null);
+      return;
+    }
     if (target?.kind !== 'node') {
       setAdjust(null);
       closeProfiles();
       return;
     }
     const node = store.getNode(target.id);
+    // A shape or an image is not an entity: no box, no profile card.
+    if (isArea(node)) {
+      setAdjust(null);
+      closeProfiles();
+      return;
+    }
     const boxKind = annotationBoxKind(node);
     if (!boxKind) {
       setAdjust(null);
@@ -1836,7 +1383,7 @@ export default function GraphWindowBody({ windowItem }) {
       store.updateNodes([[target.id, repair]]);
     }
     setAdjust({ ...target, kind: boxKind });
-  }, [closeProfiles, profileSettings.enabled, readOnly, record, settings.actorProfile, store]);
+  }, [closeProfiles, pickEventEntity, pickingEntities, profileSettings.enabled, readOnly, record, settings.actorProfile, store]);
   const adjustTarget = adjust && store.getNode(adjust.id);
   const lastEdit = useRef({ field: '', at: 0 });
   // One undo step per field while it is being changed (the colour picker
@@ -1857,6 +1404,11 @@ export default function GraphWindowBody({ windowItem }) {
         openAttachment(node, { link: false });
         return;
       }
+      if (field === 'openEvent') {
+        setAdjust(null);
+        setEventBox({ id: adjust.id });
+        return;
+      }
       if (field === 'openLink') {
         openAttachment(node, { file: false });
         return;
@@ -1864,7 +1416,6 @@ export default function GraphWindowBody({ windowItem }) {
       let patch = null;
       if (field === 'label' || field === 'note' || field === 'eventTypes') patch = { [field]: value };
       else if (field === 'font') patch = { font: { ...(node.font || {}), ...value } };
-      else if (field === 'eventDateTime') patch = { eventDateTime: fromDateTimeLocalValue(value) };
       else if (field === 'attachmentLink') {
         const link = String(value || '').trim();
         const linkedName = link ? link.split('/').pop() : '';
@@ -1925,6 +1476,7 @@ export default function GraphWindowBody({ windowItem }) {
       const patchFor = (key) => {
         const edge = store.getEdge(key);
         if (field === 'label') return { label: value };
+        if (field === 'subLabel') return { subLabel: value };
         if (field === 'color') return edgeColorPatch(edge, value);
         if (field === 'style') return edgeStylePatch(edge, value);
         if (field === 'width') return edgeWidthPatch(edge, value);
@@ -1938,7 +1490,9 @@ export default function GraphWindowBody({ windowItem }) {
   const closeCustomize = useCallback(() => setCustomize(null), []);
   // The selected plain nodes (annotations have their own boxes) and links.
   const customizable = useMemo(() => ({
-    nodes: snapshot.selection.filter((id) => { const node = store.getNode(id); return node && !annotationBoxKind(node); }),
+    nodes: snapshot.selection.filter((id) => { const node = store.getNode(id); return node && !annotationBoxKind(node) && !isArea(node); }),
+    // Shapes and images are not entities: they have a Customize of their own.
+    areas: snapshot.selection.filter((id) => isArea(store.getNode(id))),
     // A link drawn for an aggregated pair stands for all of its links.
     edges: [...new Set(edgeSelection.filter((key) => store.getEdge(key)).flatMap((key) => {
       const aggregate = aggregateOf(key);
@@ -1946,300 +1500,19 @@ export default function GraphWindowBody({ windowItem }) {
     }))],
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [aggregateOf, snapshot.selection, snapshot.version, edgeSelection, store]);
-  /* ── Files (G4.1; production sidebar Upload Graph, Take a snap, Print
-     Graph, Export JSON; toolbar placement, analyst decision 2026-11-15) ── */
-  const fileInputRef = useRef(null);
-  // Take a snap… / Print graph… (analyst decision 2026-11-18): a popup, the
-  // view on an A4 page in the image template (the NBE frame), with a node's
-  // actor profile card drawn in if wanted. The view is captured once, when
-  // the popup opens (it covers the canvas, so the view stays as it was).
-  const SNAP_SCALE = 3;
-  const [snapPopup, setSnapPopup] = useState(null); // { purpose, candidates, initialCard, at: { id: { x, y } } }
-  const snapBaseRef = useRef(null);
-  const openSnap = (purpose) => {
-    const what = purpose === 'print' ? 'Print graph' : 'Take a snap';
-    const url = canvasRef.current?.snapshot?.({ scale: SNAP_SCALE });
-    if (!url) {
-      notify({ title: what, message: view.nodeIds.length ? 'The graph is not ready to capture yet.' : 'Graph is empty. Nothing to capture.', level: 'warning', source: windowItem.title });
-      return;
-    }
-    snapBaseRef.current = url;
-    // The card that was open (a click on Export may just have closed it),
-    // then the selected nodes, each where it is drawn now.
-    const last = lastProfileRef.current;
-    const open = profiles.length ? profiles : (Date.now() - last.closedAt < 4000 ? last.profiles : []);
-    const openIds = new Set(open.map((card) => card.id));
-    // Cards for the selected nodes only; those whose card was open ticked.
-    const ids = [...new Set(snapshot.selection)].filter((id) => store.getNode(id) && !annotationBoxKind(store.getNode(id))).slice(0, 50);
-    const at = {};
-    ids.forEach((id) => {
-      const card = open.find((entry) => entry.id === id);
-      const place = canvasRef.current?.renderedPositionOf?.(id) || (card ? { x: card.x, y: card.y } : null);
-      if (place) at[id] = place;
-    });
-    const candidates = ids.filter((id) => at[id]).map((id) => ({ id, name: entityName(store.graph(), id), open: openIds.has(id) }));
-    snapPrevProfilesRef.current = profiles;
-    setSnapPopup({ purpose, candidates, initialCards: open.map((card) => card.id).filter((id) => at[id]).slice(0, MAX_CARDS), at });
-  };
-  // The cards on the canvas while the popup is open are the ticked ones (laid
-  // out as the canvas lays them out, behind the popup); the analyst's own
-  // come back when it closes.
-  const snapPrevProfilesRef = useRef([]);
-  const closeSnap = () => {
-    setProfiles(snapPrevProfilesRef.current || []);
-    setSnapPopup(null);
-  };
-  // The cards as laid out on the canvas, once they all are (a few frames).
-  const readLiveCards = async (ids) => {
-    const nextFrame = () => new Promise((resolve) => { requestAnimationFrame(() => resolve()); });
-    let captured = null;
-    for (let frame = 0; frame < 30; frame += 1) {
-      await nextFrame();
-      const container = canvasRef.current?.container?.();
-      if (!container) return null;
-      let root = container.parentElement;
-      while (root && !root.querySelector('.graph_profile_cards')) root = root.parentElement;
-      if (!root) continue;
-      captured = readProfileCards(root, container.getBoundingClientRect());
-      if (ids.every((id) => captured.cards.some((card) => card.id === String(id)))) return captured;
-    }
-    return captured?.cards.length ? captured : null;
-  };
-  const cardsEnabled = Boolean(profileSettings.enabled && settings.actorProfile);
-  const composeSnap = async ({ orientation, cardIds = [] }) => {
-    let picture = snapBaseRef.current;
-    if (!picture) return null;
-    const ids = (cardsEnabled ? cardIds : []).filter((id) => store.getNode(id) && snapPopup?.at?.[id]).slice(0, MAX_CARDS);
-    // The ticked cards opened on the canvas, then drawn as it shows them.
-    setProfiles(ids.map((id) => ({ id, ...snapPopup.at[id] })));
-    if (ids.length) {
-      const captured = await readLiveCards(ids);
-      picture = captured
-        ? await withCapturedCards(picture, { scale: SNAP_SCALE, captured })
-        // Not laid out (no layout to read): drawn in the card's proportions.
-        : await withProfileCards(picture, { scale: SNAP_SCALE, cards: ids.map((id) => ({ at: snapPopup.at[id], profile: profileOf(store.getNode(id), profileSettings, { isCdr }) })) });
-    }
-    return framePicture(picture, {
-      title: 'LINK ANALYSIS \u00b7 GRAPH SNAP',
-      logoUrl: NBE_LOGO_URL,
-      source: `Source: ${windowItem.title} \u00b7 ${formatCount(view.nodeIds.length)} nodes \u00b7 ${formatCount(view.edgeIds.length)} links drawn`,
-      details: new Date().toLocaleString('en-GB'),
-      remark: remark?.marked ? remark.short : '',
-      orientation,
-    });
-  };
-  const submitSnap = async (choice) => {
-    const page = await composeSnap(choice);
-    if (!page) {
-      notify({ title: snapPopup?.purpose === 'print' ? 'Print graph' : 'Take a snap', message: 'The picture could not be drawn on a page.', level: 'warning', source: windowItem.title });
-      return;
-    }
-    recordExport({ kind: 'snap', rows: 1 }); // B-64: a snap, a print or its PDF
-    if (snapPopup?.purpose === 'print' && choice.action === 'download') {
-      // Print ▸ Download PDF: the page as a PDF.
-      const doc = await pagesToPdf([page], { orientation: choice.orientation, title: `${windowItem.title} \u00b7 graph` });
-      downloadBlob(graphPdfFileName(windowItem.title), doc.output('blob'));
-    } else if (snapPopup?.purpose === 'print') printImage([page], { pages: true, orientation: choice.orientation });
-    else downloadDataUrl(snapshotFileName(), page);
-    closeSnap();
-  };
-  // What is wrong with the data itself, said before it leaves the window.
-  const dataCaveat = () => {
-    const status = store.getStatus();
-    if (status.partial) return `The graph is incomplete: ${describePartial(status)}.`;
-    if (status.midRun) return 'The graph was loaded while its run was still going, so it may lack what came after.';
-    return '';
-  };
-  const runFileAction = async (id) => {
-    const { state } = store.getStatus();
-    if (state === 'loading' || state === 'queued' || state === 'error') {
-      notify({ title: 'Graph not ready', message: state === 'error' ? 'The graph could not be loaded completely. Load it again first.' : 'Wait until the graph has loaded.', level: 'warning', source: windowItem.title });
-      return;
-    }
-    const caveat = dataCaveat();
-    if (caveat && !(await requestConfirmation({ title: 'Incomplete graph', icon: 'warning', message: `${caveat} Continue?`, confirmText: 'Continue', cancelText: 'Cancel' }))) return;
-    if (id === 'snapshot' || id === 'print') {
-      openSnap(id === 'print' ? 'print' : 'snap');
-    } else if (id === 'report') {
-      openReport();
-    } else if (id === 'json') {
-      if (!view.nodeIds.length) {
-        notify({ title: 'Export JSON', message: 'Graph is empty. Nothing to export.', level: 'warning', source: windowItem.title });
-        return;
-      }
-      try {
-        // With what the analyst made beside the nodes and links: the pins on
-        // what is drawn, this graph's saved views and the element filter
-        // (owner decision 2026-12-03).
-        const work = collectAnalystWork(store.graph(), { nodeIds: new Set(view.nodeIds), edgeKeys: new Set(view.edgeIds) });
-        const data = buildGraphExport(store, view, settingsRef.current, { ...work, elementFilters });
-        recordExport({ kind: 'graph_file', rows: view.nodeIds.length }); // B-64
-        downloadBlob(exportFileName('json'), new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-      } catch (error) {
-        notify({ title: 'Export JSON', message: `Could not export the graph: ${error?.message || error}`, level: 'error', source: windowItem.title });
-      }
-    }
-  };
-  /* ── Graph report (G4.2; analyst decisions 2026-11-17) ──────────────── */
-  const auth = useContext(AuthContext);
-  const [reportForm, setReportForm] = useState(null);
-  // How many subjects, profiles and pairs the report has in all (the
-  // popup's Range shows "of m"), counted once when it opens.
-  const [reportCounts, setReportCounts] = useState(null);
-  // The report's inputs from this window, as plain data.
-  const reportInput = (nameKey = '') => {
-    const graph = store.graph();
-    const named = (id) => entityName(graph, id, nameKey);
-    const markers = store.getMarkers(viewKey);
-    const weightKey = settings.linkAggregation?.totalKey || '';
-    return {
-      // A Graph Report: the analyst may have changed this window's graph.
-      kind: 'graph',
-      graph,
-      view,
-      totals: { nodes: snapshot.nodes, edges: snapshot.edges },
-      markers,
-      weightKey,
-      nameKey,
-      // Named by the chosen column, as everything else in the report.
-      alerts: describedAlerts.map(({ alert, name, category, severity, short }) => {
-        const focus = alertFocusNode(graph, alert);
-        return { name: focus != null && graph.hasNode(String(focus)) ? named(String(focus)) : name, category, severity, short };
-      }),
-      pinned: pinnedCards.map(({ item, name, kind, detail }) => ({ name: kind === 'node' ? named(item.id) : name, kind, detail })),
-      rules: activeRules.filter((rule) => rule.on).map((rule) => ({ name: rule.name, target: rule.target, description: describeRule(rule) })),
-      groups: combinedCards.map(({ id, kind, count, detail }) => ({ name: named(id), kind, count, detail })),
-      // The actor profile, as its card shows it: every shown field ("—"
-      // when unknown) and the portrait; none for a node with neither.
-      profileOf: (id) => {
-        if (!profileSettings.enabled) return null;
-        const node = store.getNode(id);
-        if (!node) return null;
-        const profile = profileOf(node, profileSettings, { isCdr });
-        if (!profile.portrait && !profile.fields.some((entry) => entry.value)) return null;
-        return { fields: profile.fields.map((entry) => [entry.label, entry.value]), portrait: profile.portrait };
-      },
-      source: { kind: source.kind, evidence: source.evidence, run: source.kind === 'run' || source.kind === 'session' ? runTask : null, sessionId, relationship: metadata.graphRelationship, fileName: metadata.graphImported },
-      runSettings: store.getRunSettings(),
-      score: source.evidence?.score || null,
-      scope: {
-        searched: view.searched,
-        period: timelinePeriod,
-        filtersOff: ELEMENT_TYPES.filter((type) => !elementFilters[type.id]).map((type) => type.label),
-      },
-    };
-  };
-  // The findings draft, naming entities by a column.
-  const reportDraft = (nameKey) => {
-    const input = reportInput(nameKey);
-    const facts = reportFacts(input.graph, view, { weightKey: input.weightKey, markers: input.markers });
-    return draftFindings({ graph: input.graph, facts, alerts: input.alerts, timeline: reportTimeline(input.graph, view), nameKey }).join('\n');
-  };
-  const openReport = () => {
-    // The alert card's "Name by" column, if one is chosen, to start with.
-    const nameKey = activeNameKey || '';
-    const user = auth?.user;
-    // Two layers of flags (analyst decision 2026-11-17): the System rule is
-    // the backend link analysis rule that flagged the evidence at ingestion;
-    // the Graph alert is this window's alert configuration.
-    // The rules come from the evidence report and from the graph itself
-    // (the relationships the analysis drew are labelled with their rule).
-    setReportCounts(reportRangeCounts(reportInput(nameKey)));
-    setReportForm({
-      title: `Graph Report · ${windowItem.title}`,
-      caseId: '',
-      nameKey,
-      reference: String(source.evidence?.externalReferenceId || source.evidence?.reportId || ''),
-      dateTime: reportDateTime(),
-      analyst: String(user?.display_name || user?.username || ''),
-      systemRule: systemRuleText(source.evidence?.systemRules, store.graph()),
-      graphAlert: describeAlertRules(alertRules, alertsEnabled, alerts.length),
-      purpose: `Link analysis of ${view.nodeIds.length.toLocaleString('en-GB')} entities and ${view.edgeIds.length.toLocaleString('en-GB')} relationships.${dataCaveat() ? ` ${dataCaveat()}` : ''}`,
-      findings: reportDraft(nameKey),
-      assessment: '',
-      actions: '',
-      marking: DEFAULT_MARKING,
-    });
-  };
-  // The cover's domain: an evidence graph's own domain (its report payload),
-  // else the domain its run was made under (not today's); unknown for an
-  // imported file or a run that names none, so it is left out.
-  // An evidence spanning several domains (e.g. "all") adds its
-  // domain_distribution: "All (Banking 12 · Microfinance 3)".
-  const evidenceDomain = source.kind === 'evidence'
-    ? describeReportDomain(source.evidence?.domain, source.evidence?.domainDistribution, formatDomainPillarLabel)
-    : '';
-  const reportDomain = evidenceDomain || (metadata.graphImported || !runTask?.domain ? '' : formatDomainPillarLabel(runTask.domain));
-  // This graph's linked Chart and Table windows: the report takes all of
-  // their charts and tables (analyst decision 2026-11-19).
-  const reportCompanions = () => ({
-    chartWindows: workspace.windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.CHART && item.metadata?.chartGraph === windowId),
-    tableWindows: workspace.windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.TABLE && item.metadata?.tableGraph === windowId),
+  // Graph report: form, counts, download (useGraphReport.js).
+  const { reportForm, reportDraft, reportCompanions, reportCounts, generateReport, setReportForm, dataCaveat, openReport } = useGraphReport({
+    store, viewKey, settings, view, snapshot, describedAlerts, pinnedCards, activeRules,
+    combinedCards, profileSettings, isCdr, source, runTask, sessionId, metadata, timelinePeriod,
+    elementFilters, activeNameKey, windowItem, alertRules, alertsEnabled, alerts, workspace, windowId,
+    canvasRef, notify,
   });
-  const generateReport = async (values) => {
-    try {
-      // The picture names entities as the report does (Identify entities
-      // by); nodes drawn without a label keep none.
-      const graph = store.graph();
-      const nameOf = values.nameKey ? (id) => (graph.hasNode(id) ? entityName(graph, id, values.nameKey) : '') : null;
-      const snapshotUrl = canvasRef.current?.snapshot?.({ full: true, maxSide: 2400, format: 'jpg', nameOf }) || null; // print resolution (~350 dpi at full width)
-      const { measures, tables } = await graphReportExtras({ store, link: getGraphState(windowId), ...reportCompanions(), nameKey: values.nameKey });
-      await downloadGraphReport({ input: reportInput(values.nameKey), values, domain: reportDomain, snapshot: snapshotUrl, measures, tables });
-      setReportForm(null);
-    } catch (error) {
-      notify({ title: 'Graph report', message: `Could not generate the graph report: ${error?.message || error}`, level: 'error', source: windowItem.title });
-    }
-  };
-
-  // Production Upload Graph: replaces what the window shows (after
-  // "Any unsaved progress will be lost"); the window is no longer linked.
-  const importGraphFile = async (event) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
-    const fail = (message) => notify({ title: 'Could not open the graph file', message, level: 'error', source: windowItem.title });
-    if (file.size > GRAPH_FILE_MAX_BYTES) {
-      fail(`${file.name} is larger than ${Math.round(GRAPH_FILE_MAX_BYTES / (1024 * 1024))} MB.`);
-      return;
-    }
-    if (store.getSnapshot().nodes > 0) {
-      const confirmed = await requestConfirmation({ title: 'Confirm Replace', icon: 'warning', message: 'Any unsaved progress will be lost. Continue?', confirmText: 'Continue', cancelText: 'Cancel' });
-      if (!confirmed) return;
-    }
-    let parsed;
-    try {
-      parsed = parseGraphFile(file.name, await readFileText(file));
-    } catch (error) {
-      fail(error?.message || 'It may be corrupted or invalid.');
-      return;
-    }
-    if (source.kind === 'session') await handleUnlink();
-    store.abortFetch();
-    updateWindowMetadata(windowId, {
-      metadata: {
-        evidence: null, graphLinkSource: null, graphTaskId: null, graphLinkAction: null, graphRelationship: null, graphSearch: null, graphBlank: true, graphImported: file.name.slice(0, 200),
-        // Our own file brings the settings it was drawn with (formatting
-        // rules, labels, layout…) and its element filter (owner decision
-        // 2026-12-03). Another file says nothing: the window's stay.
-        ...(parsed.settings ? { graphSettings: normalizeGraphSettings(parsed.settings) } : {}),
-        ...(parsed.elementFilters ? { graphElementFilters: normalizeElementFilters(parsed.elementFilters) } : {}),
-      },
-    });
-    store.replace({ nodes: parsed.nodes, edges: parsed.edges });
-    store.setRunSettings(parsed.runSettings);
-    // A file with every position (ours) is drawn as it was.
-    if (parsed.positions) {
-      store.setPositions(parsed.positions);
-      store.setLayoutSignature(layoutSignatureOf(settingsRef.current.layout));
-    }
-    // The file's pins and saved views, for the graph as it is now: added to
-    // this device's (lib/analystWork.js).
-    const fileRemark = runRemark(parsed.runSettings);
-    const brought = applyAnalystWork(store.graph(), parsed.analyst, fileRemark?.marked ? fileRemark.text : '');
-    store.setStatus({ state: 'ready', source: 'import' });
-    notify({ title: 'Graph imported', message: `${file.name}: ${store.getSnapshot().nodes} nodes, ${store.getSnapshot().edges} links${brought.pins ? `, ${brought.pins} pinned` : ''}${brought.views ? `, ${brought.views} saved ${brought.views === 1 ? 'view' : 'views'}` : ''}.`, level: 'success', source: windowItem.title });
-  };
-
+  // Files: import, export, snap, print (useGraphFiles.js).
+  const { fileInputRef, importGraphFile, runFileAction, snapPopup, cardsEnabled, composeSnap, submitSnap, closeSnap } = useGraphFiles({
+    canvasRef, notify, view, windowItem, lastProfileRef, profiles, snapshot, store,
+    setProfiles, profileSettings, settings, isCdr, remark, dataCaveat, requestConfirmation, openReport,
+    settingsRef, elementFilters, source, handleUnlink, updateWindowMetadata, windowId,
+  });
   /* ── Table / Chart window link (G3.5 i2 #5, G5; analyst decisions
      2026-11-17, 2026-11-18) ── */
   // What this window draws and what is selected, for its Table and Chart
@@ -2297,10 +1570,17 @@ export default function GraphWindowBody({ windowItem }) {
   }, [openWindow, windowId, workspace]);
 
   const openCustomize = useCallback(() => {
-    if (!customizable.nodes.length && !customizable.edges.length) return;
+    if (!customizable.nodes.length && !customizable.edges.length) {
+      // Only shapes or images selected: their own popup.
+      if (customizable.areas.length) {
+        setAdjust(null);
+        openAreaEdit(customizable.areas);
+      }
+      return;
+    }
     setAdjust(null);
-    setCustomize({ ...customizable });
-  }, [customizable]);
+    setCustomize({ nodes: customizable.nodes, edges: customizable.edges });
+  }, [customizable, openAreaEdit]);
   // Applied as one undo step: the colour effect first (production stored it
   // before colouring), then the rest, the colour last.
   const applyCustomize = useCallback((changes) => {
@@ -2403,6 +1683,14 @@ export default function GraphWindowBody({ windowItem }) {
       runEditAction(action, menu);
       return;
     }
+    // Alignment / Spacing of the selected entities: one undo step.
+    if (isArrangeAction(action)) {
+      const moved = arrangeNodes(action, canvasRef.current?.positionsOf(selection) || [], { unit: gridPrefs.unit });
+      if (!moved.length) return;
+      record();
+      canvasRef.current?.placeNodes(moved);
+      return;
+    }
     if (SELECT_ACTIONS.has(action)) {
       runSelectAction(action, menu);
       return;
@@ -2486,17 +1774,86 @@ export default function GraphWindowBody({ windowItem }) {
       confirmClearPinned();
     }
   }, [
-    cap, readOnly, remark, configureAlertRules, configureEdgeBundling, confirmClearPinned, toggleEdgeBundling, runSelectAction, loadView, menu, removeViews, runEditAction, saveView, notifyDrawingLimit, record, report, runAlertScan, runAllPaths, runCommunities,
+    gridPrefs.unit, cap, readOnly, remark, configureAlertRules, configureEdgeBundling, confirmClearPinned, toggleEdgeBundling, runSelectAction, loadView, menu, removeViews, runEditAction, saveView, notifyDrawingLimit, record, report, runAlertScan, runAllPaths, runCommunities,
     runCutPoints, runElementFilter, runShortestPath, runVisualProperty, setFrontCard, setPinnedPanel, showPinnedEvidence, store, toggleAlertRules, toggleLinks, runMeasure, setFormattingOpen, openTable, openChart, openNewCompanion,
     view.nodeIds, viewKey,
   ]);
 
+  // Double-clicks that edit (owner, 2026-12-07). Not for an account that
+  // may only view, nor while the graph is still loading.
+  const canEditNow = useCallback(() => !readOnly && !['loading', 'queued'].includes(store.getStatus().state), [readOnly, store]);
+  // Text edited where it is drawn (GraphInlineEdit): { x, y, title, fields, kind, id }.
+  const [inlineEdit, setInlineEdit] = useState(null);
+  const closeInlineEdit = useCallback(() => setInlineEdit(null), []);
+  const saveInlineEdit = useCallback((values) => {
+    if (!inlineEdit) return;
+    const { kind, id } = inlineEdit;
+    if (kind === 'edge' ? !store.getEdge(id) : !store.getNode(id)) return;
+    record();
+    if (kind === 'edge') store.updateEdges([[id, { label: values.label, subLabel: values.subLabel }]]);
+    else store.updateNodes([[id, { label: values.label }]]);
+  }, [inlineEdit, record, store]);
+
+  // A link double-clicked: an aggregated pair expands or collapses; any
+  // other link has its label and sub text edited on it.
+  const handleEdgeDoubleClick = useCallback((key, at) => {
+    if (aggregateOf(key)) {
+      toggleLinks(key);
+      return;
+    }
+    const edge = store.getEdge(key);
+    if (!edge || !at || !canEditNow()) return;
+    const values = edgeBoxValues(edge);
+    setMenu(null);
+    setInlineEdit({
+      kind: 'edge', id: key, x: at.x, y: at.y, title: 'Link text',
+      fields: [
+        { name: 'label', label: 'Label', value: values.label },
+        { name: 'subLabel', label: 'Sub text', value: values.subLabel, maxLength: 40 },
+      ],
+    });
+  }, [aggregateOf, canEditNow, store, toggleLinks]);
+
+  // The empty canvas double-clicked: Add Node's popup, for that point.
+  const handleCanvasDoubleClick = useCallback(({ position }) => {
+    if (!position || !canEditNow()) return;
+    setMenu(null);
+    setAddEntity({ position: { x: position.x, y: position.y } });
+  }, [canEditNow]);
+
   // Production expandNode: one hidden neighbour, past the limit if need be.
-  const handleNodeDoubleClick = useCallback((nodeId) => {
+  const handleNodeDoubleClick = useCallback((nodeId, at) => {
     // Production doubleClick: an OLE object with an attachment opens it.
     const clicked = store.getNode(String(nodeId));
+    // A shape or an image stands for the canvas under it: a node is added there.
+    if (isArea(clicked)) {
+      if (at?.position) handleCanvasDoubleClick(at);
+      return;
+    }
     if (annotationBoxKind(clicked) === 'object' && hasAttachment(clicked)) {
       openAttachment(clicked);
+      return;
+    }
+    // Picking whom an event involves: the clicks have done it.
+    if (pickingEntities) return;
+    // An event frame: its popup (whom it involves, its details).
+    if (annotationBoxKind(clicked) === 'event') {
+      if (!canEditNow()) return;
+      setAdjust(null);
+      setEventBox({ id: String(nodeId) });
+      return;
+    }
+    // A label, comment box or text block: its text is edited on it (its
+    // adjust box, which the first click opened, makes way).
+    const textKind = annotationBoxKind(clicked);
+    if (textKind === 'label' || textKind === 'note') {
+      const at = canvasRef.current?.renderedPositionOf?.(String(nodeId));
+      if (!at || !canEditNow()) return;
+      setAdjust(null);
+      setInlineEdit({
+        kind: 'node', id: String(nodeId), x: at.x, y: at.y, title: textKind === 'label' ? 'Label text' : 'Text',
+        fields: [{ name: 'label', label: 'Text', value: clicked.label == null ? '' : String(clicked.label), multiline: textKind === 'note', maxLength: textKind === 'note' ? 2000 : 120 }],
+      });
       return;
     }
     if (view.nodeIds.length >= cap) {
@@ -2506,12 +1863,12 @@ export default function GraphWindowBody({ windowItem }) {
     // Recorded here too (production's expandNode was not).
     record();
     store.expandNode(nodeId, { viewKey, visibleIds: view.nodeIds });
-  }, [cap, notifyDrawingLimit, record, store, view.nodeIds, viewKey]);
+  }, [canEditNow, cap, handleCanvasDoubleClick, notifyDrawingLimit, pickingEntities, record, store, view.nodeIds, viewKey]);
 
   // Escape folds every open node card of the active window (analyst decision
   // 2026-11-16), unless a menu, dialog, adjust box or the zoom tool is open:
   // Escape is theirs first.
-  const escapeFolds = workspace.activeWindowId === windowId && !menu && !dialog && !adjust && !customize && !formattingOpen && !profiles.length && !zoomingArea;
+  const escapeFolds = workspace.activeWindowId === windowId && !menu && !dialog && !addEntity && !inlineEdit && !adjust && !customize && !formattingOpen && !profiles.length && !zoomingArea;
 
   // Ctrl+Z undoes, Ctrl+Shift+Z redoes (owner, 2026-12-04; Cmd on a Mac), in
   // the Graph window in front, when its Undo / Redo buttons could be pressed.
@@ -2739,8 +2096,8 @@ export default function GraphWindowBody({ windowItem }) {
               data-tooltip-placement="bottom"
               data-tooltip={readOnly ? READ_ONLY_HINT : customizable.nodes.length || customizable.edges.length
                 ? `Customize the selected ${[customizable.nodes.length && `${customizable.nodes.length} ${customizable.nodes.length === 1 ? 'node' : 'nodes'}`, customizable.edges.length && `${customizable.edges.length} ${customizable.edges.length === 1 ? 'link' : 'links'}`].filter(Boolean).join(' and ')}`
-                : 'Customize: select a node or a link first'}
-              disabled={readOnly || !hasData || (!customizable.nodes.length && !customizable.edges.length)}
+                : customizable.areas.length ? 'Customize the selected shape or image' : 'Customize: select a node, a link, a shape or an image first'}
+              disabled={readOnly || !hasData || (!customizable.nodes.length && !customizable.edges.length && !customizable.areas.length)}
               onClick={openCustomize}
             >
               {/* In colour, so it reads as the place to restyle (analyst decision 2026-11-17). */}
@@ -2863,7 +2220,7 @@ export default function GraphWindowBody({ windowItem }) {
             >
               <Icon d={ICONS.chart} />
             </button>
-            <GraphOverlayMenu prefs={overlays} onToggle={toggleOverlay} />
+            <GraphOverlayMenu prefs={overlays} onToggle={toggleOverlay} grid={gridPrefs} onGrid={setGridPref} />
           </div>
         </div>
         {source.kind === 'session' ? (
@@ -2895,12 +2252,21 @@ export default function GraphWindowBody({ windowItem }) {
             onLayoutState={setIsLayingOut}
             onContextMenu={handleContextMenu}
             onNodeDoubleClick={handleNodeDoubleClick}
+            linkByDrag={!readOnly}
+            onAreaResize={readOnly ? undefined : handleAreaResize}
+            timelineChart={timelineChart}
+            onTimelineReorder={readOnly ? undefined : handleTimelineReorder}
+            onLinkDrag={handleLinkDrag}
             showMinimap={overlays.minimap}
+            showGrid={overlays.grid}
+            gridUnit={gridPrefs.unit}
+            snapToGrid={overlays.grid && gridPrefs.snap}
             showGlyphs={overlays.glyphs}
             onElementTap={handleElementTap}
             tapZoomsTo={tapZoomsTo}
             onViewportChange={followProfiles}
             onEdgeDoubleClick={handleEdgeDoubleClick}
+            onCanvasDoubleClick={handleCanvasDoubleClick}
             expandedLinks={expandedLinks}
             onEdgeSelection={setEdgeSelection}
           />
@@ -3015,6 +2381,16 @@ export default function GraphWindowBody({ windowItem }) {
             ) : null}
           </GraphOverlayDock>
           {menu ? <GraphContextMenu menu={menu} onAction={runMenuAction} onClose={closeMenu} /> : null}
+          {addEntity ? <GraphAddEntityBox onAdd={addEntityNode} onCancel={closeAddEntity} /> : null}
+          {eventBox && eventTarget && !pickingEntities ? <GraphEventPopup key={`${eventBox.id}:${eventBox.round || 0}`} values={annotationBoxValues(eventTarget)} entities={eventEntities} startDraft={eventBox.draft || null} onPick={startEventPick} onSubmit={submitEventBox} onCancel={closeEventBox} /> : null}
+          {pickingEntities ? (
+            <div className="graph_event_pick" role="status">
+              <span>Click the entities this event involves: <strong>{pickedEntities.length} chosen</strong></span>
+              <button type="button" className="graph_window_button is-compact" onClick={endEventPick}>Done</button>
+            </div>
+          ) : null}
+          {areaBox ? <GraphAreaBox key={`${areaBox.mode}:${areaBox.ids?.[0] || ''}`} box={areaBox} onSubmit={submitAreaBox} onCancel={closeAreaBox} /> : null}
+          {inlineEdit ? <GraphInlineEdit key={`${inlineEdit.kind}:${inlineEdit.id}`} edit={inlineEdit} onSave={saveInlineEdit} onClose={closeInlineEdit} /> : null}
           {snapPopup ? (
             <GraphSnapDialog
               purpose={snapPopup.purpose}

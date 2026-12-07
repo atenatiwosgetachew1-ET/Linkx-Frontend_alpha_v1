@@ -15,5 +15,9 @@ manual/.pdf-images/
 /linkx
 /linkx-releases/
 /.linkx.next
+# The detailed map of the geo location halo: 56 MB in thousands of small
+# files, built on this host by scripts/build-geo-detail.mjs and served with
+# the app (public/graph_maps/README.txt).
+/public/graph_maps/detail/
 # The CDR copy, served at /linkxCDR2026/ and left as it is (owner, 2026-12-03).
 /linkxCDR2026/

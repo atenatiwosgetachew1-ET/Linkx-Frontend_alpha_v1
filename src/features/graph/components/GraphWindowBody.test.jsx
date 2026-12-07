@@ -545,6 +545,8 @@ describe('GraphWindowBody empty window', () => {
     act(() => canvasProps.current.onContextMenu({ x: 20, y: 20, kind: 'canvas', id: null, selection: [] }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Add' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Add Node' }));
+    // The entity is chosen in a popup first (plain by default).
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add Node' })).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '1'));
     expect(screen.queryByText('No graph to render')).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Graph Alerts' })).toBeInTheDocument();
@@ -866,6 +868,8 @@ describe('GraphWindowBody undo brings the camera back (owner, 2026-12-04)', () =
     const key = (shift = false) => fireEvent.keyDown(document, { key: shift ? 'Z' : 'z', code: 'KeyZ', ctrlKey: true, shiftKey: shift });
 
     await menu({ kind: 'canvas', id: null, selection: [] }, 'Add', 'Add Node');
+    // The entity is chosen in a popup first (plain by default).
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add Node' })).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(store().graph().order).toBe(6));
     await menu({ kind: 'node', id: '3', selection: ['3'] }, 'Edit', 'Delete Node');
     await waitFor(() => expect(store().graph().order).toBe(5));
@@ -1439,7 +1443,13 @@ describe('GraphWindowBody on-graph components menu', () => {
     await userEvent.click(item('All'));
     expect(item('All')).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('note', { name: 'Relationship Types' })).toBeInTheDocument();
-    expect(Object.values(JSON.parse(localStorage.getItem(OVERLAY_PREFS_KEY))).every((on) => on === true)).toBe(true);
+    // Every card and mark; the grid lines stand apart and stay as they were.
+    const { grid, ...together } = JSON.parse(localStorage.getItem(OVERLAY_PREFS_KEY));
+    expect(Object.values(together).every((on) => on === true)).toBe(true);
+    expect(grid).toBe(false);
+    await userEvent.click(item('Grid lines'));
+    expect(canvasProps.current.showGrid).toBe(true);
+    expect(item('All')).toHaveAttribute('aria-checked', 'true');
   });
 
   it('closes on Escape', async () => {
@@ -1491,6 +1501,8 @@ describe('GraphWindowBody graph editing (G3.1)', () => {
     expect(screen.getByRole('region', { name: 'Graph Alerts' })).toHaveClass('is-dead');
     rightClick({ kind: 'canvas', id: null, selection: [] });
     await choose('Add', 'Add Node');
+    // The entity is chosen in a popup first (plain by default).
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add Node' })).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(canvas()).toHaveAttribute('data-nodes', '1'));
     await new Promise((resolve) => { setTimeout(resolve, 250); });
     ['Merged & Grouped', 'Pinned Evidence', 'Graph Alerts'].forEach((name) => {
@@ -1502,11 +1514,47 @@ describe('GraphWindowBody graph editing (G3.1)', () => {
     renderGraph({ metadata: { graphBlank: true, graphSettings: { showLabels: true, performance: false } } });
     rightClick({ kind: 'canvas', id: null, selection: [] });
     await choose('Add', 'Add Node');
+    // The entity is chosen in a popup first (plain by default).
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add Node' })).getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(canvas()).toHaveAttribute('data-nodes', '1'));
     const [id] = getGraphStore('graph-1').graph().nodes();
     expect(getGraphStore('graph-1').getNode(id).label).toBe(`Node ${id}`);
     // Laid out by hand: no layout of the whole view is due.
     expect(getGraphStore('graph-1').getLayoutSignature()).not.toBe('');
+  });
+
+  it('double-clicks (owner, 2026-12-07): the empty canvas adds a node there, a link edits its text on it, a label edits its text', async () => {
+    await open();
+    const store = getGraphStore('graph-1');
+    // The empty canvas: Add Node's popup, placed at that point.
+    act(() => canvasProps.current.onCanvasDoubleClick({ position: { x: 40, y: 60 }, x: 10, y: 10 }));
+    await userEvent.type(within(screen.getByRole('dialog', { name: 'Add Node' })).getByRole('textbox', { name: 'Node label' }), 'Shell Co');
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Add Node' })).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-nodes', '6'));
+    const added = store.graph().nodes().find((id) => store.getNode(id).label === 'Shell Co');
+    expect(store.getPosition(added)).toEqual({ x: 40, y: 60 });
+    // A double-click on an icon of the popup adds the node with it at once.
+    act(() => canvasProps.current.onCanvasDoubleClick({ position: { x: 90, y: 10 }, x: 10, y: 10 }));
+    await userEvent.dblClick(within(screen.getByRole('dialog', { name: 'Add Node' })).getByRole('option', { name: 'Bank Account' }));
+    await waitFor(() => expect(canvas()).toHaveAttribute('data-nodes', '7'));
+    expect(screen.queryByRole('dialog', { name: 'Add Node' })).not.toBeInTheDocument();
+    const bank = store.graph().nodes().find((id) => store.getNode(id).node_identity === 'Bank Account');
+    expect(store.getNode(bank).iconPath).toContain('Bank Account.svg');
+    // A link: its label and sub text in a box on it; Enter saves, one undo step.
+    const [edgeKey] = store.graph().edges();
+    act(() => canvasProps.current.onEdgeDoubleClick(edgeKey, { x: 50, y: 50 }));
+    const box = screen.getByRole('dialog', { name: 'Link text' });
+    await userEvent.type(within(box).getByRole('textbox', { name: 'Label' }), 'pays');
+    await userEvent.type(within(box).getByRole('textbox', { name: 'Sub text' }), '2026-03-04 14:22{Enter}');
+    expect(screen.queryByRole('dialog', { name: 'Link text' })).not.toBeInTheDocument();
+    expect(store.getEdge(edgeKey)).toMatchObject({ label: 'pays', subLabel: '2026-03-04 14:22' });
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(store.getEdge(edgeKey).subLabel).toBeUndefined();
+    // Escape leaves it as it was.
+    act(() => canvasProps.current.onEdgeDoubleClick(edgeKey, { x: 50, y: 50 }));
+    await userEvent.type(within(screen.getByRole('dialog', { name: 'Link text' })).getByRole('textbox', { name: 'Label' }), 'x{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Link text' })).not.toBeInTheDocument();
+    expect(store.getEdge(edgeKey).label || '').toBe('');
   });
 
   it('Delete Node removes the node and its links; Undo brings them back', async () => {
@@ -1530,7 +1578,9 @@ describe('GraphWindowBody graph editing (G3.1)', () => {
   it('Link Nodes links each unlinked pair; then the menu offers Unlink Nodes', async () => {
     await open();
     rightClick({ kind: 'node', id: '2', selection: ['2', '3', '4'] });
-    await choose('Edit', 'Link Nodes');
+    await choose('Link Nodes', '→ From the First Selected');
+    // In the order selected: 2 → 3, 2 → 4, 3 → 4.
+    expect(getGraphStore('graph-1').graph().mapEdges((key, attributes) => `${attributes.from}>${attributes.to}`).filter((pair) => !pair.startsWith('1>') && !pair.endsWith('>1')).sort()).toEqual(['2>3', '2>4', '3>4']);
     await waitFor(() => expect(canvas()).toHaveAttribute('data-edges', '7'));
     rightClick({ kind: 'node', id: '2', selection: ['2', '3', '4'] });
     await choose('Edit', 'Unlink Nodes');
@@ -2107,20 +2157,46 @@ describe('GraphWindowBody annotations (G3.3)', () => {
     expect(store.getNode(id)).toMatchObject({ label: 'Bye', font: { face: 'Arial', size: 18 } });
   });
 
-  it('the event frame box sets date and types; the note box sets the text', async () => {
+  it('the event frame box sets its type and its popup the rest; the note box sets the text', async () => {
     const store = blank();
     await add('Event Frame');
     const frame = store.graph().nodes()[0];
     tap({ kind: 'node', id: frame, x: 30, y: 30 });
     await userEvent.click(screen.getByRole('checkbox', { name: 'Payment' }));
     await userEvent.click(screen.getByRole('checkbox', { name: 'Meeting' }));
-    expect(store.getNode(frame).eventTypes).toEqual(['meeting', 'payment']);
-    const when = screen.getByLabelText('Date and time');
-    act(() => {
+    // One type to an event: the second takes the first's place, and
+    // choosing it again lets go of it.
+    expect(store.getNode(frame).eventTypes).toEqual(['meeting']);
+    expect(screen.getByRole('checkbox', { name: 'Payment' })).not.toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Meeting' }));
+    expect(store.getNode(frame).eventTypes).toEqual([]);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Meeting' }));
+    // The rest is in its popup: when, where, how sure, from where. Nothing
+    // changes until Apply.
+    expect(screen.queryByLabelText('Start date')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Place' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Full Informations/ }));
+    const popup = screen.getByRole('dialog', { name: 'Event Frame' });
+    // A day, then a time of day (none until there is a day).
+    const type = (field, value) => act(() => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(when, '2026-11-15T09:30');
-      when.dispatchEvent(new Event('input', { bubbles: true }));
+      setter.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    expect(within(popup).getByLabelText('Start time')).toBeDisabled();
+    type(within(popup).getByLabelText('Start date'), '2026-11-15');
+    type(within(popup).getByLabelText('Start time'), '09:30');
+    // Whom it involves may be written as the analyst knows them.
+    await userEvent.type(within(popup).getByRole('textbox', { name: 'Find or write an entity' }), 'An informant{Enter}');
+    expect(within(popup).getByRole('list', { name: 'Entities involved' })).toHaveTextContent('An informant');
+    await userEvent.type(within(popup).getByRole('textbox', { name: 'Place' }), 'Bole Road');
+    await userEvent.click(within(popup).getByRole('radio', { name: 'Unconfirmed' }));
+    await userEvent.type(within(popup).getByRole('textbox', { name: 'Source or reference' }), 'Case 12');
+    expect(store.getNode(frame).eventPlace).toBeUndefined();
+    expect(store.getNode(frame).eventDateTime).toBe('');
+    await userEvent.click(within(popup).getByRole('button', { name: 'Apply' }));
+    expect(screen.queryByRole('dialog', { name: 'Event Frame' })).not.toBeInTheDocument();
+    expect(store.getNode(frame)).toMatchObject({ eventPlace: 'Bole Road', eventStatus: 'unconfirmed', eventSource: 'Case 12', eventEntities: ['An informant'] });
     expect(store.getNode(frame).eventDateTime).toBe(new Date('2026-11-15T09:30').toISOString());
     await userEvent.keyboard('{Escape}');
     await add('Comment Box');
@@ -2385,6 +2461,34 @@ describe('GraphWindowBody timeline filter (i2 benchmark #1)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
     await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '4'));
     expect(screen.queryByRole('status', { name: 'Timeline period' })).not.toBeInTheDocument();
+  });
+
+  it('the Timeline layout gives the canvas a chart by the bar’s date and leaves the bar as it was; other layouts give none', async () => {
+    const graph = {
+      data: {},
+      nodes: [1, 2, 3].map((id) => ({ id, label: `N${id}` })),
+      edges: [{ from: 1, to: 2, TRANSACTIONDATE: '2026-03-02' }, { from: 2, to: 3, TRANSACTIONDATE: '2026-03-05' }, { from: 1, to: 3 }],
+    };
+    cacheEvidenceGraph('tr-chart', graph);
+    const { unmount } = renderGraph({ metadata: { evidence: { traceId: 'tr-chart', reportId: 1 }, graphSettings: { layout: { type: 'timeline' } } } });
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '3'));
+    await waitFor(() => expect(canvasProps.current.timelineChart?.rows).toHaveLength(3));
+    const chart = canvasProps.current.timelineChart;
+    expect(chart.key).toBe('TRANSACTIONDATE');
+    // Two dated links along time, the third past the end.
+    expect(chart.events.size).toBe(3);
+    expect(chart.axis.ticks.length).toBeGreaterThan(0);
+    expect(chart.axis.undated).not.toBeNull();
+    // The bar is not opened for it.
+    expect(screen.queryByRole('img', { name: /Histogram/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch layout (now Timeline)' })).toBeInTheDocument();
+    unmount();
+
+    cacheEvidenceGraph('tr-chart-2', graph);
+    renderGraph({ id: 'graph-2', metadata: { evidence: { traceId: 'tr-chart-2', reportId: 1 }, graphSettings: { layout: { type: 'grouped' } } } });
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '3'));
+    expect(canvasProps.current.timelineChart).toBeNull();
+    expect(screen.queryByRole('img', { name: /Histogram/ })).not.toBeInTheDocument();
   });
 
   it('the fold button expands and collapses it to its header', async () => {

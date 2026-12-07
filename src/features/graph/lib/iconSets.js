@@ -37,7 +37,7 @@ export const BUILTIN_CATEGORIES = Object.freeze([
   { id: 'places', label: 'Places', icons: ['Home', 'Office', 'Hospital', 'Motel', 'Restaurant', 'Park', 'Location', 'Position Pin', 'Map', 'Map 1', 'Globe', 'Compass'] },
   { id: 'technology', label: 'Technology', icons: ['Computer', 'Server', 'Database', 'Satellite', 'Camera', 'Printer', 'Gear', 'Equalizer', 'Power', 'Lock', 'Bulb', 'Lamp', 'Lamp 1'] },
   { id: 'records', label: 'Documents & time', icons: ['Document', 'Document 1', 'Documents', 'Documents 1', 'Calendar', 'Clock', 'Alarm'] },
-  { id: 'marks', label: 'Marks & symbols', icons: ['Flag', 'Flag 1', 'Flag 2', 'Flag 3', 'Flag 4', 'Flag 5', 'Star', 'Star 1', 'Star 2', 'Target', 'Target 1', 'Target 2', 'Warning', 'Warning 1', 'Help', 'Help 1', 'Cross', 'David star', 'Moon and Star', 'Heart', 'Heart 1', 'Thumbs up', 'Thumbs down'] },
+  { id: 'marks', label: 'Marks & symbols', icons: ['Dot', 'Flag', 'Flag 1', 'Flag 2', 'Flag 3', 'Flag 4', 'Flag 5', 'Star', 'Star 1', 'Star 2', 'Target', 'Target 1', 'Target 2', 'Warning', 'Warning 1', 'Help', 'Help 1', 'Cross', 'David star', 'Moon and Star', 'Heart', 'Heart 1', 'Thumbs up', 'Thumbs down'] },
   { id: 'weather', label: 'Weather', icons: ['Sun', 'Sun 1', 'Lightning', 'Lightning 1', 'Cloud lightning', 'Cloud lightning 1'] },
 ]);
 

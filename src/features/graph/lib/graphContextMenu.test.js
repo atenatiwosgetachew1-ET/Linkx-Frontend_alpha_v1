@@ -41,7 +41,7 @@ describe('context menu items (production GB:2096)', () => {
   });
 
   it('several nodes: link or unlink, shortest path only for two', () => {
-    expect(labels(contextMenuItems({ kind: 'node', selection: ['a', 'b'] }))).toEqual(expect.arrayContaining(['Link Nodes', 'Find Shortest Path', 'Find All Paths']));
+    expect(labels(contextMenuItems({ kind: 'node', selection: ['a', 'b'] }))).toEqual(expect.arrayContaining(['→ From the First Selected', '← To the First Selected', '↔ Both Ways', 'Find Shortest Path', 'Find All Paths']));
     const three = contextMenuItems({ kind: 'node', selection: ['a', 'b', 'c'], selectionFullyLinked: true, pathHighlighted: true });
     expect(labels(three)).toContain('Unlink Nodes');
     expect(labels(three)).not.toContain('Find Shortest Path');
@@ -61,13 +61,25 @@ describe('context menu items (production GB:2096)', () => {
     ]);
     expect(contextMenuItems({ kind: 'canvas', drawnCount: 3 }).items.find((entry) => entry.label === 'Open as').items.every((entry) => entry.enabled)).toBe(true);
     expect(canvas.items.find((entry) => entry.label === 'Analyze').items.map((entry) => entry.label)).not.toContain('Show in Table');
-    expect(canvas.items[1].items.map((entry) => entry.label)).toEqual(['Add Node', 'Label', 'Comment Box', 'Text Block', 'Event Frame', 'Theme Line', 'OLE Object']);
+    expect(canvas.items[1].items.map((entry) => entry.label)).toEqual(['Add Node', 'Label', 'Comment Box', 'Text Block', 'Event Frame', 'Theme Line', 'OLE Object', 'Shape…', 'Image…']);
     // G3.1 / G3.3: everything under Add works; Theme Line needs two selected nodes.
     expect(canvas.items[1]).toMatchObject({ group: 'add', enabled: true });
-    expect(canvas.items[1].items.filter((entry) => entry.enabled).map((entry) => entry.label)).toEqual(['Add Node', 'Label', 'Comment Box', 'Text Block', 'Event Frame', 'OLE Object']);
+    expect(canvas.items[1].items.filter((entry) => entry.enabled).map((entry) => entry.label)).toEqual(['Add Node', 'Label', 'Comment Box', 'Text Block', 'Event Frame', 'OLE Object', 'Shape…', 'Image…']);
     const node = contextMenuItems({ kind: 'node', selection: ['a'], pathHighlighted: true });
     expect(topLevel(node)).toEqual(['Expand Neighborhood', 'Collapse Neighborhood', 'Select', 'Edit', 'Evidence', 'Analyze', 'Clear Path Highlight']);
-    expect(topLevel(contextMenuItems({ kind: 'node', selection: ['a', 'b'] }))).toEqual(['Select', 'Edit', 'Paths', 'Evidence', 'Analyze']);
+    expect(topLevel(contextMenuItems({ kind: 'node', selection: ['a', 'b'] }))).toEqual(['Select', 'Edit', 'Link Nodes', 'Alignment', 'Spacing', 'Paths', 'Evidence', 'Analyze']);
+    // Link Nodes: its own submenu with the direction; gone once every pair is linked.
+    expect(topLevel(contextMenuItems({ kind: 'node', selection: ['a', 'b'], selectionFullyLinked: true }))).not.toContain('Link Nodes');
+    // Alignment needs two entities, Spacing three; a viewer gets neither.
+    const groupOf = (content, label) => content.items.find((entry) => entry.label === label);
+    const two = contextMenuItems({ kind: 'node', selection: ['a', 'b'] });
+    expect(groupOf(two, 'Alignment').items.map((entry) => entry.label)).toEqual(['Align Horizontally', 'Align Vertically', 'Align to Grid', 'Align Left', 'Align Right', 'Align Top', 'Align Bottom']);
+    expect(groupOf(two, 'Alignment').items.every((entry) => entry.enabled)).toBe(true);
+    expect(groupOf(two, 'Spacing').items.map((entry) => [entry.label, entry.enabled])).toEqual([['Space Evenly Horizontally', false], ['Space Evenly Vertically', false]]);
+    const three = contextMenuItems({ kind: 'node', selection: ['a', 'b', 'c'] });
+    expect(groupOf(three, 'Spacing').items.every((entry) => entry.enabled)).toBe(true);
+    const viewer = contextMenuItems({ kind: 'node', selection: ['a', 'b', 'c'], readOnly: true });
+    expect(groupOf(viewer, 'Alignment').items.some((entry) => entry.enabled)).toBe(false);
   });
 
   it('edge: the information block only', () => {

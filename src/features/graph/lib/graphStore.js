@@ -606,12 +606,19 @@ export const createGraphStore = () => {
 
   // Production handleLinkNodes: an edge for each pair of the nodes not yet
   // linked either way. -> edges made
-  const linkNodes = (ids) => {
+  // `ids` in the order they were selected: with direction 'to' each link
+  // runs from the earlier selected to the later one (so from the first
+  // selected to every other), 'from' the other way, 'both' with an arrow
+  // at each end (owner, 2026-12-07).
+  const linkNodes = (ids, { direction = 'to' } = {}) => {
     const nodes = [...new Set(ids.map(String))].filter((id) => graph.hasNode(id));
+    const patch = { label: '', width: 1, arrows: direction === 'both' ? 'to, from' : 'to', dashes: false };
     let made = 0;
     for (let i = 0; i < nodes.length; i += 1) {
       for (let j = i + 1; j < nodes.length; j += 1) {
-        if (!graph.areNeighbors(nodes[i], nodes[j]) && addEdgeInternal(nodes[i], nodes[j], { label: '', width: 1, arrows: 'to', dashes: false })) made += 1;
+        if (graph.areNeighbors(nodes[i], nodes[j])) continue;
+        const [from, to] = direction === 'from' ? [nodes[j], nodes[i]] : [nodes[i], nodes[j]];
+        if (addEdgeInternal(from, to, { ...patch })) made += 1;
       }
     }
     if (made) emit();

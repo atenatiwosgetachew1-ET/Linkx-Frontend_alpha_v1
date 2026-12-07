@@ -14,7 +14,10 @@ afterEach(() => {
 describe('on-graph component preferences', () => {
   it('shows everything by default and keeps only known keys', () => {
     expect(getOverlayPrefs()).toEqual(DEFAULT_OVERLAY_PREFS);
-    expect(normalizeOverlayPrefs({ legend: false, other: false })).toEqual({ minimap: true, legend: false, glyphs: true, alerts: true, pinned: true, combined: true });
+    expect(normalizeOverlayPrefs({ legend: false, other: false })).toEqual({ minimap: true, legend: false, glyphs: true, alerts: true, pinned: true, combined: true, grid: false });
+    // The grid lines are off until chosen.
+    expect(normalizeOverlayPrefs({ grid: true }).grid).toBe(true);
+    expect(normalizeOverlayPrefs({ grid: 'yes' }).grid).toBe(false);
     expect(normalizeOverlayPrefs('junk')).toEqual(DEFAULT_OVERLAY_PREFS);
   });
 

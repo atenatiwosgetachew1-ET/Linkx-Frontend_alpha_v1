@@ -37,7 +37,7 @@ describe('graph window defaults', () => {
     });
     expect(cleaned.limit).toEqual({ key: '', sort: 'desc', min: 0, max: GRAPH_DEFAULT_LIMIT_MAX });
     expect(cleaned.layout).toMatchObject({ type: 'grid', layerMode: 'hop_distance', layerKey: '' });
-    expect(cleaned.labels).toEqual({ group: '', byKey: '' });
+    expect(cleaned.labels).toEqual({ group: '', byKey: '', byType: {} });
     expect(cleaned.edgeWeight).toBe('');
     expect(cleaned).toMatchObject({ showLabels: true, performance: false, edgeBundleMin: 2 });
   });

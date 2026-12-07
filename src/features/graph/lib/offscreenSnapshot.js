@@ -4,7 +4,8 @@ import { graphPicture, pictureScale } from './graphPicture.js';
 import { buildElements, buildStylesheet, edgeCurveFor } from './graphElements.js';
 import { compareNodeValues, getNodeValue } from './graphModel.js';
 import { nodeTypeOf } from './graphAnalysis.js';
-import { GRAPH_LIMITS } from './graphSettings.js';
+import { GRAPH_LIMITS, identityOf } from './graphSettings.js';
+import { timelineChartPlan, timelineKeyOf } from './graphTimelineChart.js';
 import { ORDER_BY_DEGREE, SNAPSHOT_DEFAULTS, SNAPSHOT_LAYOUTS, SNAPSHOT_MAX_NODES } from './snapshotOptions.js';
 import { requestLayout } from './layoutClient.js';
 import { readCanvasBackground, readGraphTheme } from './graphTheme.js';
@@ -152,16 +153,27 @@ export const renderOffscreenSnapshot = async (store, { isCdr = false, host = doc
   let cy = null;
   try {
     const theme = readGraphTheme(container);
+    // The timeline chart: its own places, by the graph's first date
+    // property, over all of its time.
+    const chart = !asDrawn && normalized.layout === 'timeline'
+      ? timelineChartPlan(graph, view, { key: timelineKeyOf(graph, view), isEntity: (id) => identityOf(store.getNode(id)) !== null })
+      : null;
     const positions = asDrawn
       ? Object.fromEntries(view.nodeIds.map((id) => [id, store.getPosition(id)]))
-      : (await layoutPositions(store, view, normalized)) || {};
-    const { nodes, edges } = buildElements(store, view, { showLabels: true, isCdr, iconMode: theme.mode });
+      : chart ? chart.positions : (await layoutPositions(store, view, normalized)) || {};
+    const { nodes, edges } = buildElements(store, view, { showLabels: true, isCdr, iconMode: theme.mode, edgeSubText: options?.edgeSubText ?? 'auto' });
     nodes.forEach((node) => {
       // Named as the report names entities (Identify entities by).
       if (nameOf) node.data.label = nameOf(node.data.id);
       const position = positions[node.data.id];
       if (position) node.position = { x: position.x, y: position.y };
     });
+    if (chart) {
+      edges.forEach((edge) => {
+        const x = chart.events.get(edge.data.id);
+        if (x !== undefined) edge.data.tlx = Math.round(x * 10) / 10;
+      });
+    }
     await preloadImages([...new Set(nodes.map((node) => node.data.image).filter((url) => typeof url === 'string' && url))]);
     cy = createGraph({
       container,
@@ -176,7 +188,7 @@ export const renderOffscreenSnapshot = async (store, { isCdr = false, host = doc
     cy.style(buildStylesheet(theme, { curve: edgeCurveFor(view.nodeIds.length), zoom: scale }));
     cy.style().selector('edge').style('width', (edge) => Math.max(edge.data('width') || 1, EDGE_PRINT_PX / scale)).update();
     await nextFrames();
-    return graphPicture(cy, { full: true, scale: 2, maxSide, format: 'jpg', bg: readCanvasBackground(container) });
+    return graphPicture(cy, { full: true, scale: 2, maxSide, format: 'jpg', bg: readCanvasBackground(container), subText: { color: theme.subText, size: theme.subTextSize }, areas: theme, timeline: chart ? { theme, plan: chart } : null });
   } catch {
     return null;
   } finally {

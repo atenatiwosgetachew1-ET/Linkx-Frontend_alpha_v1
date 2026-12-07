@@ -13,7 +13,7 @@ export const THEMES = [
   { id: 'solarized-dark', name: 'Solarized Dark', colorScheme: 'dark', description: 'Deep solarized teal with amber accents (#002b36)', previewColor: '#b58900' },
   { id: 'light-clean', name: 'Daylight Clean', colorScheme: 'light', description: 'Bright slate layout with crisp teal accents (#f4f7fa)', previewColor: '#0d9488' },
   { id: 'solarized-light', name: 'Solarized Light', colorScheme: 'light', description: 'Warm solarized cream with blue & amber accents (#fdf6e3)', previewColor: '#268bd2' },
-  { id: 'nbe-darknight', name: 'NBE Darknight', colorScheme: 'dark', description: 'Midnight enterprise dark layout with sky blue & gold accents (#0f172a)', previewColor: '#38bdf8' },
+  { id: 'nbe-darknight', name: 'NBE Darknight', colorScheme: 'dark', description: 'NBE Daylight at night: navy and gold on a deep navy page (#0b121a)', previewColor: '#AE874F' },
 ];
 
 export const isKnownTheme = (id) => THEMES.some((t) => t.id === id);

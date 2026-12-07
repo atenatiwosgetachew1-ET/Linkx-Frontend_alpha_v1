@@ -54,6 +54,7 @@ describe('every way out carries the remark', () => {
     // What each of them does about it.
     const KNOWN = new Set([
       'features/graph/components/GraphWindowBody.jsx', // snap, print, PDF, JSON
+      'features/graph/components/useGraphFiles.js', // the same, split out of the window body (2026-12-07)
       'features/graph/lib/graphFile.js', // the helpers
       'features/graph/report/graphReportExport.js', // reports
       'features/table/components/TableWindowBody.jsx', // CSV, copy, PDF

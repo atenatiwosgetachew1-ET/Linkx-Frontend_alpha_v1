@@ -100,6 +100,8 @@ export const toSavedSettings = (settings, elementFilters) => {
     limitMax: s.limit.max,
     lableGroup: s.labels.group, // production's spelling
     labelKey: s.labels.byKey,
+    // Each node identity's own property (not in production).
+    labelByType: s.labels.byType,
     weightEdges: s.edgeWeight,
     showTitles: s.showTitles,
     showLabels: s.showLabels,
@@ -129,7 +131,12 @@ export const fromSavedView = (view, current = DEFAULT_GRAPH_SETTINGS) => {
       min: saved.limitMin ?? saved.limitRangeMin ?? 0,
       max: saved.limitMax ?? saved.limitRangeMax ?? saved.limit ?? 25,
     },
-    labels: { group: saved.lableGroup ?? base.labels.group, byKey: saved.labelKey ?? base.labels.byKey },
+    // A view saved before labels were per identity brings its pair alone.
+    labels: {
+      group: saved.lableGroup ?? base.labels.group,
+      byKey: saved.labelKey ?? base.labels.byKey,
+      byType: saved.labelByType ?? (saved.labelKey === undefined ? base.labels.byType : {}),
+    },
     edgeWeight: saved.weightEdges ?? '',
     showTitles: saved.showTitles,
     showLabels: saved.showLabels,

@@ -190,6 +190,20 @@ describe('Quick analysis panel', () => {
     expect(screen.queryByRole('dialog', { name: 'Privacy Policy' })).not.toBeInTheDocument();
   });
 
+  it('steps aside while a window or the dock covers the workspace, kept as it was (owner, 2026-12-07)', () => {
+    const { container, rerender } = render(<WorkspaceHome />);
+    const home = container.querySelector('.workspace_home');
+    expect(home).not.toHaveClass('is-covered');
+    rerender(<WorkspaceHome covered />);
+    expect(container.querySelector('.workspace_home')).toBe(home); // still mounted
+    expect(home).toHaveClass('is-covered');
+    expect(home).toHaveAttribute('aria-hidden', 'true');
+    expect(home).toHaveAttribute('inert');
+    rerender(<WorkspaceHome />);
+    expect(home).not.toHaveClass('is-covered');
+    expect(home).not.toHaveAttribute('inert');
+  });
+
   it('the footer’s Terms of Service opens the same way', async () => {
     render(<WorkspaceHome />);
     await userEvent.click(screen.getByRole('button', { name: 'Terms of Service' }));

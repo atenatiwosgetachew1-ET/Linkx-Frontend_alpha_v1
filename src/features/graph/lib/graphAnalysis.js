@@ -537,6 +537,8 @@ export const ELEMENT_TYPES = [
   { id: 'event_frames', label: 'Event frames', description: 'Event frame annotations' },
   { id: 'theme_lines', label: 'Theme lines', description: 'Theme line edges' },
   { id: 'ole_objects', label: 'OLE Objects', description: 'Embedded object nodes' },
+  { id: 'shapes', label: 'Shapes', description: 'Area shapes' },
+  { id: 'images', label: 'Images', description: 'Imported images' },
 ];
 export const DEFAULT_ELEMENT_FILTERS = Object.freeze(Object.fromEntries(ELEMENT_TYPES.map((type) => [type.id, true])));
 
@@ -552,6 +554,8 @@ const ANNOTATION_FILTER_KEY = {
   text_block: 'text_blocks',
   event_frame: 'event_frames',
   ole_object: 'ole_objects',
+  shape: 'shapes',
+  image: 'images',
 };
 export const nodeFilterKey = (node) => ANNOTATION_FILTER_KEY[String(node?.annotationType || '').toLowerCase()] || 'nodes';
 

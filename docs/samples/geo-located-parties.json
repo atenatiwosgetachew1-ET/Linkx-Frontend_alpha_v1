@@ -1,0 +1,213 @@
+{
+  "graphData": {
+    "type": "Graph",
+    "nodes": [
+      {
+        "id": "GEO-001",
+        "label": "Head office (given point)",
+        "node_identity": "Company",
+        "city": "Addis Ababa",
+        "latitude": 9.016501301876438,
+        "longitude": 38.75460401186207
+      },
+      {
+        "id": "GEO-002",
+        "label": "Branch (Bole Road)",
+        "node_identity": "Company",
+        "city": "Addis Ababa",
+        "road": "Africa Avenue",
+        "lat": 8.995483,
+        "lon": 38.789517,
+        "opened_date": "2026-11-08"
+      },
+      {
+        "id": "GEO-003",
+        "label": "Branch (Piazza)",
+        "node_identity": "Company",
+        "city": "Addis Ababa",
+        "road": "Churchill Avenue",
+        "LATITUDE": "9.036984",
+        "LONGITUDE": "38.752013",
+        "opened_date": "2019-04-02"
+      },
+      {
+        "id": "GEO-004",
+        "label": "Trader (Merkato)",
+        "node_identity": "Company",
+        "city": "Addis Ababa",
+        "road": "Dejazmach Wolde Mikael Street",
+        "lat": 9.033021,
+        "lng": 38.739046
+      },
+      {
+        "id": "GEO-005",
+        "label": "Supplier (Mexico Square)",
+        "node_identity": "Company",
+        "city": "Addis Ababa",
+        "road": "Sierra Leone Street",
+        "location": "9.010703, 38.744018"
+      },
+      {
+        "id": "GEO-006",
+        "label": "Buyer (Megenagna)",
+        "node_identity": "Company",
+        "city": "Addis Ababa",
+        "road": "Haile Gebrselassie Road",
+        "coordinates": {
+          "type": "Point",
+          "coordinates": [
+            38.801027,
+            9.020514
+          ]
+        }
+      },
+      {
+        "id": "GEO-007",
+        "label": "Agent (Kazanchis)",
+        "node_identity": "Person",
+        "city": "Addis Ababa",
+        "road": "Menelik II Avenue",
+        "plus_code": "6GXW2Q84+M5J"
+      },
+      {
+        "id": "GEO-008",
+        "label": "Shipper (Kality)",
+        "node_identity": "Company",
+        "city": "Addis Ababa",
+        "road": "Debre Zeit Road",
+        "Latitude": 8.890018,
+        "Longitude": 38.760022
+      },
+      {
+        "id": "GEO-009",
+        "label": "Broker (Arat Kilo)",
+        "node_identity": "Person",
+        "city": "Addis Ababa",
+        "road": "King George VI Street",
+        "geo": {
+          "lat": 9.034017,
+          "lon": 38.763041
+        }
+      },
+      {
+        "id": "GEO-010",
+        "label": "Importer (CMC)",
+        "node_identity": "Company",
+        "city": "Addis Ababa",
+        "road": "CMC Road",
+        "latlng": [
+          9.020033,
+          38.850016
+        ]
+      },
+      {
+        "id": "GEO-011",
+        "label": "Account holder (no place)",
+        "node_identity": "Person"
+      },
+      {
+        "id": "GEO-012",
+        "label": "Shell company (no place)",
+        "node_identity": "Company"
+      }
+    ],
+    "edges": [
+      {
+        "from": "GEO-001",
+        "to": "GEO-002",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 184000,
+        "transactiondate": "2026-11-03"
+      },
+      {
+        "from": "GEO-001",
+        "to": "GEO-003",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 920000,
+        "transactiondate": "2026-11-05"
+      },
+      {
+        "from": "GEO-003",
+        "to": "GEO-004",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 450000,
+        "transactiondate": "2026-11-06"
+      },
+      {
+        "from": "GEO-003",
+        "to": "GEO-005",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 610000,
+        "transactiondate": "2026-11-09"
+      },
+      {
+        "from": "GEO-004",
+        "to": "GEO-006",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 275000,
+        "transactiondate": "2026-11-11"
+      },
+      {
+        "from": "GEO-007",
+        "to": "GEO-001",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 64000,
+        "transactiondate": "2026-11-12"
+      },
+      {
+        "from": "GEO-005",
+        "to": "GEO-008",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 330000,
+        "transactiondate": "2026-11-14"
+      },
+      {
+        "from": "GEO-008",
+        "to": "GEO-003",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 298000,
+        "transactiondate": "2026-11-17"
+      },
+      {
+        "from": "GEO-009",
+        "to": "GEO-010",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 142000,
+        "transactiondate": "2026-11-19"
+      },
+      {
+        "from": "GEO-010",
+        "to": "GEO-006",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 505000,
+        "transactiondate": "2026-11-21"
+      },
+      {
+        "from": "GEO-011",
+        "to": "GEO-001",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 23000,
+        "transactiondate": "2026-11-22"
+      },
+      {
+        "from": "GEO-012",
+        "to": "GEO-003",
+        "rel_type": "TRANSFER",
+        "label": "TRANSFER",
+        "amount": 780000,
+        "transactiondate": "2026-11-24"
+      }
+    ]
+  }
+}

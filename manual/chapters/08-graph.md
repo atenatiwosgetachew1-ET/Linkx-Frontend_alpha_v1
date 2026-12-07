@@ -163,8 +163,11 @@ Hover any button to see its tooltip. The buttons, left to right:
 | **Graph Alerts** | Bottom right | The alert card. |
 | **Pinned Evidence** | Top right | Pinned items card. |
 | **Merged & Grouped** | Top left | Merged and grouped nodes card. |
+| **Grid lines** | Behind the graph | A reference grid: fine lines, with a stronger line every fifth. |
 
 Your choice is kept on this computer and applies to every Graph window.
+
+**Grid lines** are off until you tick them. **All** leaves them as they are. The grid moves and scales with the graph as you pan and zoom; zoomed far out, lines that would crowd are left out. It is a guide on screen only: snaps, prints and the graph report do not show it. Its colours and thickness can be changed in Settings ▸ Theme Studio (Graph Window ▸ Grid Lines).
 
 ## Selecting
 

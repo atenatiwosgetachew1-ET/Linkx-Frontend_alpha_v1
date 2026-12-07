@@ -284,9 +284,177 @@
 	background: var(--graph-canvas-bg);
 }
 
+/* Grid lines (On-graph components): fine lines, a stronger one every fifth,
+   fainter sub lines inside each fine cell.
+   GraphGrid sets the cell sizes and the offset as the view moves. */
+.graph_canvas_grid {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background-image:
+		linear-gradient(to right, var(--graph-grid-line-major) var(--graph-grid-line-width), transparent var(--graph-grid-line-width)),
+		linear-gradient(to bottom, var(--graph-grid-line-major) var(--graph-grid-line-width), transparent var(--graph-grid-line-width)),
+		linear-gradient(to right, var(--graph-grid-line) var(--graph-grid-line-width), transparent var(--graph-grid-line-width)),
+		linear-gradient(to bottom, var(--graph-grid-line) var(--graph-grid-line-width), transparent var(--graph-grid-line-width)),
+		/* The sub lines inside each fine cell: fainter, and clear while
+		   GraphGrid finds no room for them (--graph-grid-sub-shown unset). */
+		linear-gradient(to right, var(--graph-grid-sub-shown, transparent) var(--graph-grid-line-width), transparent var(--graph-grid-line-width)),
+		linear-gradient(to bottom, var(--graph-grid-sub-shown, transparent) var(--graph-grid-line-width), transparent var(--graph-grid-line-width));
+	background-size:
+		var(--graph-grid-major, 250px) var(--graph-grid-major, 250px),
+		var(--graph-grid-major, 250px) var(--graph-grid-major, 250px),
+		var(--graph-grid-cell, 50px) var(--graph-grid-cell, 50px),
+		var(--graph-grid-cell, 50px) var(--graph-grid-cell, 50px),
+		var(--graph-grid-sub, 10px) var(--graph-grid-sub, 10px),
+		var(--graph-grid-sub, 10px) var(--graph-grid-sub, 10px);
+	background-position: var(--graph-grid-x, 0) var(--graph-grid-y, 0);
+}
+
+/* The grid's ruler: a thin strip along the top of the canvas, under the
+   cards. GraphGrid draws it with this element's colour and font. */
+.graph_canvas_ruler {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: var(--graph-grid-ruler-height);
+	pointer-events: none;
+	background: var(--graph-grid-ruler-bg);
+	border-bottom: 1px solid var(--graph-grid-line-major);
+	color: var(--graph-grid-ruler-text);
+	font-size: var(--graph-grid-ruler-font-size);
+	font-family: inherit;
+	box-sizing: border-box;
+}
+
 .graph_canvas {
 	position: absolute;
 	inset: 0;
+}
+
+/* Drawn over the graph (GraphCanvasOverlay): the link sub texts and the
+   link being drawn by dragging. Never in the pointer's way. */
+.graph_canvas_overlay {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+/* The corner handles of a selected shape or image (GraphAreaHandles):
+   each is placed by its centre. */
+.graph_area_handles {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.graph_area_handle {
+	position: absolute;
+	top: calc(var(--graph-area-handle-size) / -2);
+	left: calc(var(--graph-area-handle-size) / -2);
+	width: var(--graph-area-handle-size);
+	height: var(--graph-area-handle-size);
+	box-sizing: border-box;
+	border: 1px solid var(--graph-selected);
+	border-radius: 2px;
+	background: var(--graph-canvas-bg);
+	pointer-events: auto;
+	touch-action: none;
+}
+
+.graph_area_handle.is-nwse {
+	cursor: nwse-resize;
+}
+
+.graph_area_handle.is-nesw {
+	cursor: nesw-resize;
+}
+
+/* Add Shape / Resize (GraphAreaBox), in the Customize popup's shell. */
+.graph_area_shapes {
+	max-height: none;
+}
+
+/* The shape tiles: a finer outline than the icon set's line icons. */
+.graph_area_shapes .graph_adjust_album_icon svg {
+	stroke-width: 1;
+}
+
+.graph_area_shapes .graph_adjust_album_icon.is-current {
+	border-color: var(--customize-accent);
+	background: color-mix(in srgb, var(--customize-accent) 10%, transparent);
+}
+
+/* Customize for a shape: a little wider, its size and opacity under the
+   preview so the left side does not scroll. */
+.graph_customize.is-area.is-wide {
+	width: min(var(--graph-area-popup-width), 100%);
+}
+
+.graph_customize.is-area.is-wide .graph_customize_body {
+	grid-template-columns: minmax(0, 1fr) var(--graph-area-popup-side);
+}
+
+.graph_area_size {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--graph-muted-text);
+}
+
+/* Geo location, how much map a halo shows: the slider and its exact figure
+   side by side (GraphPanels.jsx GeoSpanField). */
+.graph_geo_span {
+	--customize-accent: var(--graph-accent);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.graph_geo_span input[type='range'] {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.graph_geo_span input[type='number'] {
+	flex: 0 0 var(--graph-geo-span-field-width);
+	width: var(--graph-geo-span-field-width);
+}
+
+.graph_geo_span input:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+.graph_area_keep {
+	color: var(--graph-text);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.graph_area_keep input {
+	margin: 0;
+	accent-color: var(--customize-accent);
+}
+
+.graph_area_preview_fill {
+	fill: var(--graph-area-fill);
+	stroke: none;
+}
+
+.graph_area_preview_line {
+	fill: none;
+	stroke: var(--graph-area-border);
+	stroke-width: 1.5;
+}
+
+.graph_area_preview_title {
+	fill: var(--graph-area-title);
+	font-size: 11px;
+	text-anchor: middle;
 }
 
 .graph_window_state {
@@ -935,6 +1103,34 @@
 	outline: none;
 }
 
+/* Text edited where it is drawn (GraphInlineEdit): the dialog's box,
+   placed over the item instead of in the middle of a backdrop. */
+.graph_inline_edit {
+	position: absolute;
+	z-index: 5;
+	width: min(var(--graph-inline-edit-width), calc(100% - 20px));
+}
+
+.graph_inline_edit textarea {
+	padding: 4px 6px;
+	border: 1px solid var(--graph-border);
+	border-radius: 6px;
+	background: var(--graph-toolbar-bg);
+	color: var(--graph-text);
+	font: inherit;
+	resize: vertical;
+}
+
+.graph_inline_edit textarea:focus {
+	border-color: var(--graph-field-focus-border);
+	outline: none;
+}
+
+.graph_inline_edit_hint {
+	color: var(--graph-muted-text);
+	font-size: 10px;
+}
+
 .graph_dialog_group {
 	display: flex;
 	flex-direction: column;
@@ -1127,6 +1323,82 @@
 	border-color: var(--graph-accent);
 }
 
+/* With each icon's name under it (Add Node's palette): wider cells, the
+   icon over its name, long names cut with an ellipsis (the full name is
+   the button's tooltip). */
+.graph_adjust_album.has-names {
+	grid-template-columns: repeat(auto-fill, minmax(var(--graph-icon-name-cell), 1fr));
+	align-content: start;
+}
+
+/* Add Node (GraphAddEntityBox), in the Customize popup's shell: the text
+   fields and the preview side by side, the preview as tall as the fields;
+   the icon palette under both, across the popup. The palette keeps one
+   height whatever a search leaves in it (the popup does not change size),
+   and gives way only when the window itself is too small. */
+.graph_customize.is-add-entity .graph_customize_body {
+	grid-template-rows: auto minmax(0, 1fr);
+	row-gap: 0;
+}
+
+.graph_customize.is-add-entity .graph_customize_options {
+	overflow: visible;
+}
+
+.graph_customize.is-add-entity .graph_customize_preview {
+	min-height: 0;
+	padding: 9px 0;
+}
+
+.graph_customize.is-add-entity .graph_customize_stage {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+.graph_customize.is-add-entity .graph_customize_canvas {
+	position: absolute;
+	inset: 0;
+	height: 100%;
+	aspect-ratio: auto;
+}
+
+.graph_add_entity_icons {
+	display: flex;
+	flex-direction: column;
+	grid-column: 1 / -1;
+	min-height: 0;
+	border-top: 1px solid color-mix(in srgb, var(--customize-accent) 14%, var(--graph-border));
+}
+
+.graph_add_entity_icons .graph_customize_section {
+	flex: 1;
+	min-height: 0;
+	padding-bottom: 0;
+}
+
+.graph_add_entity_icons .graph_adjust_album {
+	flex: 0 1 var(--graph-icon-palette-height);
+	max-height: none;
+	min-height: 0;
+}
+
+.graph_adjust_album.has-names .graph_adjust_album_icon {
+	grid-template-rows: 24px auto;
+	height: auto;
+	min-width: 0;
+}
+
+.graph_adjust_album_name {
+	max-width: 100%;
+	overflow: hidden;
+	color: var(--graph-muted-text);
+	font-size: var(--graph-icon-name-size);
+	line-height: 1.2;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .graph_adjust_album_icon img,
 .graph_adjust_album_icon svg {
 	width: 100%;
@@ -1273,6 +1545,508 @@
 
 .graph_adjust_inline input[type='number'] {
 	flex: 0 0 56px;
+}
+
+/* The Event Frame's box (GraphEventBox.jsx): wider, in titled parts. */
+/* Never taller than the canvas: what does not fit scrolls under its title. */
+.graph_adjust_box.is-annotation {
+	max-height: calc(100% - 20px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.graph_adjust_box.is-annotation > .graph_adjust_header {
+	position: sticky;
+	top: -8px;
+	z-index: 1;
+	margin: -8px -8px 0;
+	padding: 8px 8px 6px;
+	background: var(--graph-toolbar-bg);
+}
+
+.graph_adjust_box.is-annotation > * {
+	flex: 0 0 auto;
+}
+
+.graph_adjust_box.is-event {
+	width: var(--graph-event-box-width);
+	gap: 8px;
+}
+
+.graph_event_section {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.graph_event_section + .graph_event_section {
+	padding-top: 8px;
+	border-top: 1px solid var(--graph-border);
+}
+
+.graph_event_section_title {
+	color: var(--graph-accent);
+	font-size: 9.5px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+/* The event types, group by group; the box scrolls them when they are many. */
+.graph_event_groups {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	max-height: var(--graph-event-types-height);
+	padding-right: 2px;
+	overflow-y: auto;
+}
+
+.graph_event_group {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.graph_event_group_name {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--graph-muted-text);
+	font-size: 10px;
+}
+
+.graph_event_group_name::before {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--graph-event-group-colour, var(--graph-timeline-event));
+	content: '';
+}
+
+.graph_event_group.is-communication { --graph-event-group-colour: var(--graph-timeline-event-communication); }
+.graph_event_group.is-money { --graph-event-group-colour: var(--graph-timeline-event-money); }
+.graph_event_group.is-movement { --graph-event-group-colour: var(--graph-timeline-event-movement); }
+.graph_event_group.is-enforcement { --graph-event-group-colour: var(--graph-timeline-event-enforcement); }
+.graph_event_group.is-records { --graph-event-group-colour: var(--graph-timeline-event-records); }
+
+/* "More" in the click box: opens the frame's popup; says what that holds. */
+.graph_event_more {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	height: auto;
+	padding-block: var(--graph-event-more-padding);
+}
+
+/* Three filled dots (the buttons' own pictures are drawn as lines). */
+.graph_event_more .graph_event_more_icon {
+	flex: 0 0 auto;
+	width: 4px;
+	height: 12px;
+	fill: currentColor;
+	stroke: none;
+}
+
+.graph_event_more_summary {
+	margin-left: auto;
+	color: var(--graph-muted-text);
+	font-weight: 400;
+}
+
+/* The Event Frame's popup (GraphEventPopup.jsx): a strip along the top
+   with the frame as it is drawn and what is known of it, two columns of
+   parts under it, the description across both. It scrolls as one. */
+.graph_customize.is-event {
+	width: min(var(--graph-event-popup-width), 100%);
+}
+
+.graph_customize.is-event .graph_customize_body {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	overflow-y: auto;
+	scrollbar-width: thin;
+}
+
+.graph_customize.is-event .graph_customize_body > * {
+	flex: 0 0 auto;
+}
+
+.graph_event_hero {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding-bottom: 12px;
+	border-bottom: 1px solid color-mix(in srgb, var(--customize-accent) 14%, var(--graph-border));
+}
+
+.graph_event_stage {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: var(--graph-event-preview-width);
+}
+
+.graph_event_pill {
+	display: inline-flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	padding: 6px 14px 6px 10px;
+	border-radius: 999px;
+	background: var(--graph-event-group-colour, var(--graph-timeline-event));
+	color: var(--graph-canvas-bg);
+	font-weight: 600;
+}
+
+.graph_event_pill > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.graph_event_pill .graph_event_icon {
+	flex: 0 0 auto;
+	width: 16px;
+	height: 16px;
+}
+
+/* A frame with no type: the dashed box it is on the graph. */
+.graph_event_pill.is-plain {
+	padding: 6px 12px;
+	border: 2px dashed var(--graph-node-border);
+	border-radius: 4px;
+	background: none;
+	color: var(--graph-text);
+	font-weight: 400;
+}
+
+.graph_event_pill.is-unsure {
+	opacity: 0.75;
+}
+
+/* What is known of it, in a line or two: each a quiet name and its value. */
+.graph_event_facts {
+	display: flex;
+	flex: 1 1 0;
+	flex-wrap: wrap;
+	gap: 2px 14px;
+	min-width: 0;
+	margin: 0;
+	font-size: 11px;
+	line-height: 1.5;
+}
+
+.graph_event_fact {
+	display: flex;
+	align-items: baseline;
+	gap: 4px;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.graph_event_fact dt {
+	flex: 0 0 auto;
+	color: var(--graph-muted-text);
+}
+
+.graph_event_fact dd {
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* When: a day and a time for the start, then for the end, then how long. */
+.graph_event_span {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 8px 12px;
+}
+
+.graph_event_moment {
+	display: flex;
+	flex: 1 1 var(--graph-event-moment-width);
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.graph_event_moment_fields {
+	display: grid;
+	grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+	gap: 6px;
+}
+
+.graph_event_moment_fields .graph_customize_input {
+	height: 28px;
+	padding: 0 7px;
+}
+
+.graph_event_moment_fields .graph_customize_input:disabled {
+	opacity: 0.5;
+}
+
+.graph_event_span_to {
+	flex: 0 0 auto;
+	height: 28px;
+	color: var(--graph-muted-text);
+	line-height: 28px;
+}
+
+.graph_event_lasts {
+	flex: 0 0 auto;
+	height: 28px;
+	padding: 0 10px;
+	border: 1px dashed var(--graph-border);
+	border-radius: 999px;
+	color: var(--graph-muted-text);
+	font-size: 11px;
+	line-height: 26px;
+	box-sizing: border-box;
+}
+
+.graph_event_lasts:empty {
+	display: none;
+}
+
+.graph_event_lasts.is-set {
+	border: 1px solid color-mix(in srgb, var(--customize-accent) 45%, transparent);
+	background: color-mix(in srgb, var(--customize-accent) 12%, transparent);
+	color: var(--graph-text);
+	font-weight: 600;
+}
+
+.graph_event_grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 0 24px;
+}
+
+/* The two parts side by side are each other's neighbours, not one above
+   the other: no hairline over the second. */
+.graph_event_grid > .graph_customize_section + .graph_customize_section {
+	border-top: 0;
+}
+
+/* Involves: the name field, Add and Pick on the graph on one line. */
+.graph_event_involve {
+	display: flex;
+	gap: 6px;
+}
+
+.graph_event_involve .graph_customize_input {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.graph_event_involve .graph_customize_button {
+	flex: 0 0 auto;
+}
+
+/* A name written by hand: not an entity of the graph. */
+.graph_event_person.is-written {
+	border-style: dashed;
+	background: none;
+}
+
+/* Picking on the graph: a bar over the canvas while the popup is aside. */
+.graph_event_pick {
+	position: absolute;
+	top: 8px;
+	left: 50%;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	max-width: calc(100% - 16px);
+	padding: 5px 6px 5px 12px;
+	border: 1px solid var(--graph-accent);
+	border-radius: 999px;
+	background: var(--graph-toolbar-bg);
+	color: var(--graph-text);
+	font-size: 11.5px;
+	transform: translateX(-50%);
+}
+
+.graph_event_pick strong {
+	color: var(--graph-accent);
+}
+
+.graph_customize.is-event .graph_event_involved {
+	margin-bottom: 2px;
+}
+
+.graph_customize.is-event .graph_event_matches {
+	max-height: var(--graph-event-matches-height);
+	overflow-y: auto;
+}
+
+/* Narrow windows: one column, the facts under the frame. */
+@container (max-width: 560px) {
+	.graph_event_grid {
+		grid-template-columns: 1fr;
+	}
+
+	.graph_event_span_to {
+		display: none;
+	}
+
+	.graph_event_hero {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+}
+
+/* The entities an event involves, and those offered for what is typed. */
+.graph_event_involved {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.graph_event_person {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	max-width: 100%;
+	padding: 1px 2px 1px 8px;
+	border: 1px solid var(--graph-accent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--graph-accent) 14%, transparent);
+}
+
+.graph_event_person span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.graph_event_person button {
+	width: 16px;
+	height: 16px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: inherit;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.graph_event_person button:hover,
+.graph_event_person button:focus-visible {
+	background: color-mix(in srgb, var(--graph-accent) 30%, transparent);
+	outline: none;
+}
+
+.graph_event_matches {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--graph-border);
+	border-radius: 4px;
+	overflow: hidden;
+}
+
+.graph_event_matches button {
+	padding: 3px 6px;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.graph_event_matches button:hover,
+.graph_event_matches button:focus-visible {
+	background: color-mix(in srgb, var(--graph-accent) 14%, transparent);
+	outline: none;
+}
+
+.graph_event_matches .graph_customize_hint {
+	margin: 0;
+	padding: 3px 6px;
+}
+
+.graph_event_when {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 6px;
+}
+
+.graph_event_section select {
+	height: 24px;
+}
+
+.graph_event_note {
+	margin: 0;
+	color: var(--graph-muted-text);
+	font-size: 10.5px;
+}
+
+.graph_event_note.is-warning {
+	color: var(--graph-alert-high);
+}
+
+/* The event types: one chip each, with its picture; the checkbox itself
+   is kept for the keyboard and screen readers, out of sight. */
+.graph_event_types {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.graph_event_type {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px 2px 6px;
+	border: 1px solid var(--graph-border);
+	border-radius: 999px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.graph_event_type input {
+	position: absolute;
+	inset: 0;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.graph_event_type:hover {
+	border-color: var(--graph-event-group-colour, var(--graph-accent));
+}
+
+.graph_event_type:has(input:checked) {
+	border-color: var(--graph-event-group-colour, var(--graph-accent));
+	background: var(--graph-event-group-colour, var(--graph-accent));
+	color: var(--graph-canvas-bg);
+}
+
+.graph_event_type:has(input:focus-visible) {
+	outline: 2px solid var(--graph-accent);
+	outline-offset: 1px;
+}
+
+.graph_event_icon {
+	width: 13px;
+	height: 13px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.3;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 
 .graph_adjust_checks {

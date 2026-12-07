@@ -255,13 +255,39 @@ describe('right panel bound to the active Graph window', () => {
     expect(panel.getByRole('slider', { name: 'From' })).toHaveValue('0');
   });
 
+  it('Settings: each entity identity keeps its own label property', async () => {
+    const panel = setup('settings');
+    await userEvent.click(panel.getByRole('checkbox', { name: 'Performance mode' }));
+    const saved = () => workspaceRef.windows.find((item) => item.id === 'graph-1').metadata.graphSettings.labels;
+    const identity = () => panel.getByRole('combobox', { name: 'Entity identity' });
+    const property = () => panel.getByRole('combobox', { name: 'Label by' });
+    expect(within(identity()).getAllByRole('option').map((option) => option.value)).toEqual(['Entity Node', 'Source Node']);
+    await userEvent.selectOptions(identity(), 'Source Node');
+    expect(identity()).toHaveValue('Source Node');
+    await userEvent.selectOptions(property(), 'name');
+    expect(identity()).toHaveValue('Source Node');
+    expect(saved().byType).toEqual({ 'Source Node': 'name' });
+    await userEvent.selectOptions(identity(), 'Entity Node');
+    expect(property()).toHaveValue('');
+    await userEvent.selectOptions(property(), 'amount');
+    expect(saved().byType).toEqual({ 'Source Node': 'name', 'Entity Node': 'amount' });
+    expect(identity()).toHaveValue('Entity Node');
+    expect(within(identity()).getAllByRole('option').map((option) => option.textContent)).toEqual(['Entity Node · amount', 'Source Node · name']);
+    // Back on the first: its own property is shown, and can be cleared alone.
+    await userEvent.selectOptions(identity(), 'Source Node');
+    expect(property()).toHaveValue('name');
+    await userEvent.selectOptions(property(), '');
+    expect(saved().byType).toEqual({ 'Entity Node': 'amount' });
+    expect(identity()).toHaveValue('Source Node');
+  });
+
   it('Settings: choosing a label property turns labels on (production)', async () => {
     const panel = setup('settings');
     // New windows start in performance mode (production), which keeps labels off.
     expect(panel.getByRole('checkbox', { name: 'Performance mode' })).toBeChecked();
-    expect(panel.getByRole('combobox', { name: 'Label by property' })).toBeDisabled();
+    expect(panel.getByRole('combobox', { name: 'Label by' })).toBeDisabled();
     await userEvent.click(panel.getByRole('checkbox', { name: 'Performance mode' }));
-    await userEvent.selectOptions(panel.getByRole('combobox', { name: 'Label by property' }), 'name');
+    await userEvent.selectOptions(panel.getByRole('combobox', { name: 'Label by' }), 'name');
     const saved = workspaceRef.windows.find((item) => item.id === 'graph-1').metadata.graphSettings;
     expect(saved.labels.byKey).toBe('name');
     expect(saved.showLabels).toBe(true);

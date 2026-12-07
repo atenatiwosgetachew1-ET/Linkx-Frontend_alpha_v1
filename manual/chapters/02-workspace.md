@@ -70,6 +70,8 @@ To move between the pages, do either of the following:
 - Choose one of the two dots at the right edge of the central panel (**Quick Analysis Panel** or **System Panel**).
 - Choose the round arrow button in the middle of the footer (**Scroll to system panel**, or **Scroll to quick panel** on the way back).
 
+While a window, or the dock, is open over the workspace, the central panel is hidden. It comes back as it was, with anything you had typed or chosen and any quick analysis still going, once every window is closed or minimized.
+
 ## The system panel
 
 ![The system panel](images/workspace-system-panel.png "The system panel as an administrator sees it: four sections, Online, Administrator view")

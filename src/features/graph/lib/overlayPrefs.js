@@ -1,6 +1,7 @@
 // Which on-graph components the Graph windows show (not in production;
 // analyst decision 2026-11-15): the minimap, the relationship legend and the
-// Graph Alerts / Pinned Evidence cards. Kept on the device and shared by
+// Graph Alerts / Pinned Evidence cards, and the grid lines (off until
+// chosen; owner, 2026-12-07). Kept on the device and shared by
 // every Graph window, which follow changes at once.
 
 export const OVERLAY_PREFS_KEY = 'linkx_graph_overlays_v1';
@@ -12,13 +13,17 @@ export const OVERLAY_COMPONENTS = Object.freeze([
   { key: 'alerts', label: 'Graph Alerts', hint: 'Alert card, bottom-right' },
   { key: 'pinned', label: 'Pinned Evidence', hint: 'Pinned items card, top-right' },
   { key: 'combined', label: 'Merged & Grouped', hint: 'Merged and grouped nodes card, top-left' },
+  // `apart`: a working aid, not one of the cards and marks: the menu's "All"
+  // leaves it as it is.
+  { key: 'grid', label: 'Grid lines', hint: 'A reference grid behind the graph; on screen only', apart: true },
 ]);
 
-export const DEFAULT_OVERLAY_PREFS = Object.freeze({ minimap: true, legend: true, glyphs: true, alerts: true, pinned: true, combined: true });
+export const DEFAULT_OVERLAY_PREFS = Object.freeze({ minimap: true, legend: true, glyphs: true, alerts: true, pinned: true, combined: true, grid: false });
 
 export const normalizeOverlayPrefs = (value) => {
   const source = value && typeof value === 'object' ? value : {};
-  return Object.fromEntries(Object.keys(DEFAULT_OVERLAY_PREFS).map((key) => [key, source[key] !== false]));
+  // Not said: the component's default (shown, except the grid lines).
+  return Object.fromEntries(Object.entries(DEFAULT_OVERLAY_PREFS).map(([key, shown]) => [key, typeof source[key] === 'boolean' ? source[key] : shown]));
 };
 
 let cache = null;

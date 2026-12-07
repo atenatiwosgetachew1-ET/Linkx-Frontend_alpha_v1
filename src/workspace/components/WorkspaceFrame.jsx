@@ -336,7 +336,8 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
       reason,
       keepalive,
     }).catch((error) => {
-      log.error('Source window cleanup failed', { status: error?.status, message: error?.message });
+      // The Service's own reason (its `code`) and why the window was let go.
+      log.error('Source window cleanup failed', { status: error?.status, code: error?.data?.code, message: error?.message, reason });
     });
   }, [latestApiFetch]);
 
@@ -1033,6 +1034,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
               <span>{displayName}</span>
             </div>
             <WorkspaceHome
+              covered={workspace.windows.some((windowItem) => !windowItem.minimized)}
               openWindowsCount={workspace.windows.length}
               onOpenWindow={handleOpenWindow}
               onOpenTask={openTask}

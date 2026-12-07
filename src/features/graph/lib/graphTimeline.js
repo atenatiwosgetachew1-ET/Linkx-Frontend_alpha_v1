@@ -7,7 +7,7 @@
 // Production's canonical transaction date (src/App.jsx LINKX_CANONICAL_COLUMNS:
 // TRANSACTIONDATE, CDR "START_TIME (Call Start Time)") is preferred.
 const PREFERRED_KEYS = ['TRANSACTIONDATE', 'TX_DATE', 'CALL_DATE', 'START_TIME', 'TIMESTAMP'];
-const DATE_NAME = /(date|time|timestamp|datetime|_at$|^at_|created|updated|day)/i;
+export const DATE_NAME = /(date|time|timestamp|datetime|_at$|^at_|created|updated|day)/i;
 // Keys that are never dates (layout and drawing).
 const SKIP_KEYS = new Set(['id', 'from', 'to', 'x', 'y', 'size', 'width', 'label', 'title', 'color', 'shape', 'image', 'iconPath', 'eventTypes', 'members', 'edges', 'externalEdges', '__edits']);
 const ISO_LIKE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;

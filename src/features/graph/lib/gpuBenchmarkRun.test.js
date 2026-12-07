@@ -8,7 +8,10 @@ vi.mock('./cytoscapeInstance.js', () => ({
   createGraph: ({ elements }) => {
     card.nodes = elements.filter((element) => element.group === 'nodes').length;
     if (card.nodes === card.fail) throw new Error('no context');
-    return { fit() {}, zoom: () => 1, pan: () => ({ x: 0, y: 0 }), viewport() {} };
+    // The located nodes (the sample's first ones), as the run asks for them.
+    const located = elements.filter((element) => element.data.geo).map((element) => ({ data: (key) => element.data[key], id: () => element.data.id, position: () => element.position }));
+    card.located = located.length;
+    return { fit() {}, zoom: () => 1, pan: () => ({ x: 0, y: 0 }), viewport() {}, nodes: () => ({ toArray: () => located }) };
   },
   releaseGraph: (cy) => { if (cy) card.released += 1; card.nodes = 0; },
 }));
@@ -20,6 +23,8 @@ beforeEach(() => {
   hidden = false;
   localStorage.clear();
   vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+  // No drawing surface here: the halos' maps are not drawn (their place in the run is).
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   vi.spyOn(performance, 'now').mockImplementation(() => card.now);
   vi.stubGlobal('requestAnimationFrame', (callback) => setImmediate(() => {
     card.now += card.frameMs[card.nodes] || 1000 / 60;
@@ -43,6 +48,9 @@ describe('runGpuBenchmark', () => {
     expect(Math.round(result.steps[0].fps)).toBe(60);
     expect(Math.round(result.steps[1].fps)).toBe(25);
     expect(result).toMatchObject({ outcome: 'ok', limit: 2000, warnAt: 1000, renderer: 'Card' });
+    // Each size is drawn with the geo location halos a window shows at once.
+    expect(card.located).toBe(8);
+    expect(result.steps.every((step) => step.halos === 8)).toBe(true);
     expect(seen).not.toContain('10000 building');
     expect(card.released).toBe(3);
     expect(localStorage.getItem('linkx.device.gpuBenchmark.running')).toBeNull();

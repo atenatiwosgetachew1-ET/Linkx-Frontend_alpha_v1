@@ -3,12 +3,13 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { COLOR_SWATCHES } from '../lib/graphEditing.js';
 import { albumSets, getIconSets, subscribeIconSets } from '../lib/iconSets.js';
 import { iconForTheme, resolveIconUrl, subscribeIconThemes } from '../lib/graphIcons.js';
-import { EVENT_TYPES, FONT_FACES } from '../lib/graphAnnotations.js';
+import { FONT_FACES } from '../lib/graphAnnotations.js';
+import GraphEventFields from './GraphEventBox.jsx';
 
 // Annotation boxes (production graphs_basic.html GB:1113-1200), opened by
 // clicking an annotation, beside it, kept inside the canvas: kind 'label'
 // (text, font, size, colour), 'note' (comment box / text block: label and
-// text), 'event' (label, date and time, event types) and 'object' (label,
+// text), 'event' (GraphEventBox.jsx) and 'object' (label,
 // link, file, preview, open, clear). Text fields apply when committed (Enter
 // or leaving the field, production's "change"); the colour picker applies as
 // it moves.
@@ -75,9 +76,15 @@ export function Swatches({ onPick, value = '' }) {
   );
 }
 
-export function IconAlbum({ mode, onPick, value = '' }) {
+// names: each icon's name under it; query: only the icons whose name has
+// this text (Add Node's palette and its search).
+// onChoose(src): an icon double-clicked (Add Node adds with it at once).
+export function IconAlbum({ mode, onPick, onChoose, value = '', names = false, query = '' }) {
   const iconSets = useSyncExternalStore(subscribeIconSets, getIconSets);
-  const sets = albumSets(iconSets);
+  const wanted = query.trim().toLowerCase();
+  const sets = albumSets(iconSets)
+    .map((set) => (wanted ? { ...set, icons: set.icons.filter((icon) => icon.name.toLowerCase().includes(wanted)) } : set))
+    .filter((set) => set.icons.length);
   const [, redraw] = useState(0);
   useEffect(() => subscribeIconThemes(() => redraw((value) => value + 1)), []);
   const upload = () => {
@@ -96,21 +103,24 @@ export function IconAlbum({ mode, onPick, value = '' }) {
     input.click();
   };
   return (
-    <div className="graph_adjust_album" role="listbox" aria-label="Icon album">
+    <div className={`graph_adjust_album${names ? ' has-names' : ''}`} role="listbox" aria-label="Icon album">
       {/* The sets turned on in Libraries ▸ Icon sets: the built-in one, then
           the analyst's own, each under its name when there are several. */}
       {sets.map((set) => (
         <React.Fragment key={set.id}>
           {sets.length > 1 ? <div className="graph_adjust_album_title" role="presentation">{set.name}</div> : null}
           {set.icons.map((icon) => (
-            <button key={icon.id} type="button" role="option" aria-selected={value === icon.src} className={`graph_adjust_album_icon${value === icon.src ? ' is-current' : ''}`} title={icon.name} aria-label={icon.name} onClick={() => onPick(icon.src)}>
+            <button key={icon.id} type="button" role="option" aria-selected={value === icon.src} className={`graph_adjust_album_icon${value === icon.src ? ' is-current' : ''}`} title={icon.name} aria-label={icon.name} onClick={() => onPick(icon.src)} onDoubleClick={onChoose ? () => onChoose(icon.src) : undefined}>
               <img src={set.builtIn ? iconForTheme(resolveIconUrl(icon.name), mode) : icon.src} alt="" />
+              {names ? <span className="graph_adjust_album_name" aria-hidden="true">{icon.name}</span> : null}
             </button>
           ))}
         </React.Fragment>
       ))}
+      {wanted && !sets.length ? <div className="graph_adjust_album_title" role="status">No icon has that name</div> : null}
       <button type="button" className="graph_adjust_album_icon is-upload" title="Upload an image" aria-label="Upload an image" onClick={upload}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4" /><path d="m6 10 6-6 6 6" /><path d="M4 20h16" /></svg>
+        {names ? <span className="graph_adjust_album_name" aria-hidden="true">Upload</span> : null}
       </button>
     </div>
   );
@@ -158,34 +168,7 @@ function AnnotationFields({ kind, values, onChange }) {
       </>
     );
   }
-  if (kind === 'event') {
-    const types = new Set(values.types);
-    return (
-      <>
-        <Row label="Label"><CommitField aria-label="Event frame label" placeholder="Event frame label" value={values.label} onCommit={(value) => onChange('label', value)} /></Row>
-        <Row label="Date & Time">
-          <input type="datetime-local" aria-label="Date and time" value={values.datetime} onChange={(event) => onChange('eventDateTime', event.target.value)} />
-        </Row>
-        <Row label="Event Types">
-          <div className="graph_adjust_checks">
-            {EVENT_TYPES.map((type) => (
-              <label key={type.value}>
-                <input
-                  type="checkbox"
-                  checked={types.has(type.value)}
-                  onChange={(event) => {
-                    const next = EVENT_TYPES.map((entry) => entry.value).filter((value) => (value === type.value ? event.target.checked : types.has(value)));
-                    onChange('eventTypes', next);
-                  }}
-                />
-                {type.label}
-              </label>
-            ))}
-          </div>
-        </Row>
-      </>
-    );
-  }
+  if (kind === 'event') return <GraphEventFields values={values} onChange={onChange} onMore={() => onChange('openEvent')} />;
   // Object attachment.
   const pickFile = (event) => {
     const file = event.target.files?.[0];
@@ -226,14 +209,24 @@ export default function GraphAdjustBox({ kind, values, at, onChange, onClose }) 
   const ref = useRef(null);
 
   // Beside the element, inside the canvas (production positionAdjustBox).
+  // Placed again when its own size changes (a part of it unfolds) or the
+  // canvas's does; what does not fit the canvas's height scrolls (CSS).
   useLayoutEffect(() => {
     const box = ref.current;
     const stage = box?.parentElement;
-    if (!box || !stage) return;
-    const maxLeft = stage.clientWidth - box.offsetWidth - MARGIN;
-    const maxTop = stage.clientHeight - box.offsetHeight - MARGIN;
-    box.style.left = `${Math.max(MARGIN, Math.min(at.x + OFFSET, maxLeft))}px`;
-    box.style.top = `${Math.max(MARGIN, Math.min(at.y + OFFSET, maxTop))}px`;
+    if (!box || !stage) return undefined;
+    const place = () => {
+      const maxLeft = stage.clientWidth - box.offsetWidth - MARGIN;
+      const maxTop = stage.clientHeight - box.offsetHeight - MARGIN;
+      box.style.left = `${Math.max(MARGIN, Math.min(at.x + OFFSET, maxLeft))}px`;
+      box.style.top = `${Math.max(MARGIN, Math.min(at.y + OFFSET, maxTop))}px`;
+    };
+    place();
+    if (typeof ResizeObserver !== 'function') return undefined;
+    const observer = new ResizeObserver(place);
+    observer.observe(box);
+    observer.observe(stage);
+    return () => observer.disconnect();
   }, [at.x, at.y, kind]);
 
   useEffect(() => {
@@ -248,7 +241,7 @@ export default function GraphAdjustBox({ kind, values, at, onChange, onClose }) 
     label: 'Label', note: values.title || 'Note', event: 'Event Frame', object: 'Object',
   }[kind];
   return (
-    <section ref={ref} className="graph_adjust_box is-annotation" aria-label={`${title} adjustments`} onContextMenu={(event) => event.preventDefault()}>
+    <section ref={ref} className={`graph_adjust_box is-annotation${kind === 'event' ? ' is-event' : ''}`} aria-label={`${title} adjustments`} onContextMenu={(event) => event.preventDefault()}>
       <header className="graph_adjust_header">
         <strong className="graph_adjust_title">{kind === 'object' ? 'Object Attachment' : kind === 'label' ? 'Label Adjustment' : title}</strong>
         <button type="button" className="graph_adjust_close" aria-label="Close adjustments" title="Close" onClick={onClose}>×</button>

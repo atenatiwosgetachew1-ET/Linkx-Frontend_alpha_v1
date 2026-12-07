@@ -98,6 +98,69 @@
      which let the animated workspace background show through the graph. */
   --graph-bg: var(--input-bg);
   --graph-canvas-bg: var(--input-bg);
+  /* Grid lines behind the graph: a tint of the graph's text colour, so they
+     show on light and dark canvases alike. */
+  --graph-grid-line: color-mix(in srgb, var(--graph-text) 7%, transparent);
+  --graph-grid-line-sub: color-mix(in srgb, var(--graph-text) 3.5%, transparent);
+  --graph-grid-line-major: color-mix(in srgb, var(--graph-text) 16%, transparent);
+  --graph-grid-line-width: 1px;
+  --graph-grid-ruler-bg: color-mix(in srgb, var(--graph-canvas-bg) 85%, transparent);
+  --graph-grid-ruler-text: var(--graph-muted-text);
+  --graph-grid-ruler-height: 16px;
+  --graph-grid-ruler-font-size: 9px;
+  /* Link sub text (the smaller line under a link's label): its colour and
+     its size in graph units (a link label is 10). */
+  /* Shapes (Add ▸ Shape) until they are given colours of their own, and
+     the corner handles a selected shape or image is resized by. */
+  --graph-area-fill: var(--graph-accent);
+  --graph-area-border: var(--graph-node-border);
+  --graph-area-title: var(--graph-text);
+  --graph-area-handle-size: 9px;
+  --graph-area-popup-width: 600px;
+  --graph-event-box-width: 440px;
+  --graph-event-types-height: 168px;
+  --graph-event-popup-width: 720px;
+  --graph-event-preview-width: 240px;
+  --graph-event-more-padding: 11px;
+  --graph-event-moment-width: 220px;
+  --graph-event-matches-height: 132px;
+  --graph-area-popup-side: 220px;
+  /* Geo location halo (lib/graphGeo.js): the map's colours, the halo's
+     radius in graph units and its strength while the pointer is not on it. */
+  --graph-geo-land: color-mix(in srgb, var(--graph-accent) 22%, var(--graph-canvas-bg));
+  --graph-geo-water: color-mix(in srgb, var(--graph-accent) 6%, var(--graph-canvas-bg));
+  --graph-geo-border: color-mix(in srgb, var(--graph-text) 45%, transparent);
+  --graph-geo-text: var(--graph-text);
+  --graph-geo-road: color-mix(in srgb, var(--graph-text) 32%, var(--graph-geo-land));
+  --graph-geo-road-major: color-mix(in srgb, var(--graph-text) 68%, var(--graph-geo-land));
+  --graph-geo-river: color-mix(in srgb, var(--graph-accent) 62%, var(--graph-canvas-bg));
+  --graph-timeline-line: color-mix(in srgb, var(--graph-text) 30%, transparent);
+  --graph-timeline-tick: color-mix(in srgb, var(--graph-text) 12%, transparent);
+  --graph-timeline-text: var(--graph-muted-text);
+  --graph-timeline-guide: var(--graph-selected);
+  /* Each mixed toward the text colour, so the canvas-coloured text on it reads in any theme. */
+  --graph-timeline-event: color-mix(in srgb, var(--graph-accent) 78%, var(--graph-text));
+  --graph-timeline-event-communication: color-mix(in srgb, var(--graph-group) 78%, var(--graph-text));
+  --graph-timeline-event-money: color-mix(in srgb, var(--graph-pinned) 78%, var(--graph-text));
+  --graph-timeline-event-movement: color-mix(in srgb, var(--graph-merged) 78%, var(--graph-text));
+  --graph-timeline-event-enforcement: color-mix(in srgb, var(--graph-alert-high) 78%, var(--graph-text));
+  --graph-timeline-event-records: color-mix(in srgb, color-mix(in srgb, var(--graph-group) 55%, var(--graph-merged)) 78%, var(--graph-text));
+  --graph-timeline-selected-opacity: 1;
+  --graph-timeline-guide-text: var(--graph-canvas-bg);
+  --graph-timeline-band: color-mix(in srgb, color-mix(in srgb, var(--accent) 16%, var(--graph-canvas-bg)) 82%, transparent);
+  --graph-geo-halo-radius: 170;
+  --graph-geo-halo-opacity: 0.45;
+  --graph-geo-halo-fade: 260;
+  --graph-geo-span-field-width: 84px;
+  --graph-link-subtext: var(--graph-label);
+  --graph-link-subtext-size: 8;
+  /* The box a double-click opens over a link or a text annotation. */
+  --graph-inline-edit-width: 230px;
+  /* Add Node's icon palette: the name under each icon, the cell that
+     holds both, and the palette's height (it scrolls inside). */
+  --graph-icon-name-size: 9px;
+  --graph-icon-name-cell: 58px;
+  --graph-icon-palette-height: 190px;
   --graph-border: var(--panel-border);
   --graph-text: var(--app-text);
   --graph-muted-text: var(--muted-text);
@@ -1318,6 +1381,57 @@
   --central-file-list-bg: rgba(0, 0, 0, 0.03);
   --central-configs-tag-bg: rgba(174, 135, 79, 0.12);
   --central-realtime-card-hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  /* Quick analysis panel (owner, 2026-12-04): every value it reads is given
+     here, so the Theme Studio picker shows its real colour. Each is exactly
+     the fallback main.css used before. Left undefined on purpose: the
+     -custom background hooks (empty unless a whole background is set) and
+     the status colours that follow the run's state (--status-tone). */
+  --central-analyze-btn-icon: currentColor;
+  --central-analyze-btn-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 35%, transparent);
+  --central-analyze-btn-hover-shadow: 0 6px 20px color-mix(in srgb, var(--accent) 45%, transparent);
+  --central-analyze-btn-disabled-shadow: none;
+  --central-analyze-btn-disabled-icon: var(--central-analyze-btn-disabled-text, rgba(148, 163, 184, 0.9));
+  --central-config-body-bg: transparent;
+  --central-config-body-padding: 8px 0 2px;
+  --central-config-body-top-line: color-mix(in srgb, var(--central-config-review-border) 60%, transparent);
+  --central-config-body-divider: color-mix(in srgb, var(--central-config-review-border) 60%, transparent);
+  --central-config-body-label: var(--central-home-subtitle-color, #ae874f);
+  --central-config-body-value: var(--central-home-title-color, #131e2a);
+  --central-config-card-edge: var(--central-home-subtitle-color, #ae874f);
+  --central-config-missing: var(--graph-warning-text, #b45309);
+  --central-counted-card-border: var(--primary-action-border, var(--central-option-card-border));
+  --central-counted-card-hover-border: var(--primary-action-border, var(--central-hover-border));
+  --central-counted-card-text: var(--primary-action-text);
+  --central-counted-card-hover-text: var(--primary-action-text);
+  --central-counted-card-radio: var(--primary-action-text);
+  --central-panel-reset-btn-bg: transparent;
+  --central-panel-reset-btn-border: rgba(174, 135, 79, 0.35);
+  --central-panel-reset-btn-text: #ae874f;
+  --central-panel-reset-btn-hover-bg: rgba(174, 135, 79, 0.12);
+  --central-panel-reset-btn-hover-border: #FCC676;
+  --central-panel-reset-btn-hover-text: #131e2a;
+  --central-panel-subtitle-color: var(--central-home-subtitle-color, #ae874f);
+  --central-quick-status-text: var(--central-secondary-box-text, var(--muted-text));
+  --central-quick-status-note: var(--central-secondary-box-text, var(--muted-text));
+  --central-quick-status-busy: var(--accent-strong);
+  --central-quick-status-button: var(--accent-strong);
+  --central-quick-status-button-bg: transparent;
+  --central-quick-status-cancel: var(--central-quick-status-text, var(--muted-text));
+  --central-quick-status-cancel-bg: var(--central-quick-status-button-bg, transparent);
+  --central-quick-status-drop: var(--central-quick-status-text, var(--muted-text));
+  --central-quick-status-clean: var(--status-success-text, #15803d);
+  --central-quick-status-flagged: var(--graph-warning-text, #b45309);
+  --central-quick-status-failed: var(--status-error-text, #b91c1c);
+  --central-quick-status-stop: var(--status-error-text, #b91c1c);
+  --central-quick-status-running: var(--stream-hot-dot-color, #dc2626);
+  --central-quick-status-focus-ring: var(--accent-strong);
+  --stream-hot-dot-color: #dc2626;
+  /* Fixed before (owner, 2026-12-04): now tokens. */
+  --central-option-active-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 18%, transparent);
+  --central-realtime-card-active-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 22%, transparent);
+  --central-page-dot-active-glow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent);
+  --central-footer-partner-letters-text: #131e2a;
+  --central-footer-partner-ring: color-mix(in srgb, var(--accent-strong) 70%, transparent);
   /* Right panel. */
   --right-disabled-icon-bg: rgba(148, 163, 184, 0.12);
   --right-chat-scroll-btn-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);

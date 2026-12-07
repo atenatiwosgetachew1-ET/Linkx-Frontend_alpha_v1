@@ -11,6 +11,8 @@
 
 import { DEFAULT_LINK_AGGREGATION, normalizeLinkAggregation } from './linkAggregation.js';
 import { DEFAULT_FORMATTING, normalizeFormatting } from './conditionalFormatting.js';
+import { GEO_DEFAULTS, normalizeGeo } from './graphGeo.js';
+import { TIMELINE_SPACINGS } from './graphTimelineChart.js';
 
 // Production limits (A:37-38) plus the G0 benchmark limits (plan §5.3).
 export const GRAPH_LIMITS = Object.freeze({
@@ -30,7 +32,7 @@ export const GRAPH_LIMITS = Object.freeze({
 // peacock / grouped: G3.5 i2 #6 (not in production; analyst decision 2026-11-17).
 // Grouped reuses layerMode / layerKey: 'by_key' groups by that property, any
 // other mode by node type.
-export const LAYOUT_TYPES = Object.freeze(['concentric', 'hierarchical', 'layered', 'circle', 'star', 'radial', 'grid', 'spiral', 'peacock', 'grouped']);
+export const LAYOUT_TYPES = Object.freeze(['concentric', 'hierarchical', 'layered', 'circle', 'star', 'radial', 'grid', 'spiral', 'peacock', 'grouped', 'timeline']);
 // Their names (Settings ▸ Layout, the toolbar's layout switch).
 export const LAYOUT_LABELS = Object.freeze({
   concentric: 'Concentric (default)',
@@ -44,6 +46,8 @@ export const LAYOUT_LABELS = Object.freeze({
   // G3.5 i2 #6 (not in production).
   peacock: 'Peacock (hubs and their leaves)',
   grouped: 'Grouped (clusters by type or property)',
+  // The timeline chart (lib/graphTimelineChart.js; owner, 2026-12-07).
+  timeline: 'Timeline (entities on lines, links by date)',
 });
 // The layout after `type` (the toolbar switch), skipping hierarchical when
 // too many nodes are shown for it (as Settings ▸ Layout does).
@@ -55,18 +59,51 @@ export const nextLayoutType = (type, shown = 0) => {
   }
   return type;
 };
+// The node types the Service sends. A graph may hold others (an entity
+// type given in Add Node): "Label by property" offers the types the graph
+// has (labelTypesOf), these when it has none.
 export const LABEL_GROUPS = Object.freeze(['Entity Node', 'Source Node', 'Target Node']);
+// An entity without an identity of its own (a plain one, added by hand)
+// counts as this one (owner, 2026-12-07).
+export const PLAIN_IDENTITY = 'Entity';
+// An entity's identity: its node_identity, else PLAIN_IDENTITY. null for
+// what is not an entity (annotations and text).
+export const identityOf = (node) => {
+  if (!node || node.annotationType || String(node.shape || '').toLowerCase() === 'text') return null;
+  const own = node.node_identity == null ? '' : String(node.node_identity).trim();
+  return own || PLAIN_IDENTITY;
+};
+// The identities a graph's entities have: the Service's first, then the
+// plain one, then the others by name.
+export const labelTypesOf = (graph) => {
+  const found = new Set();
+  graph?.forEachNode?.((id, attributes) => {
+    const type = identityOf(attributes);
+    if (type) found.add(type);
+  });
+  if (!found.size) return [...LABEL_GROUPS];
+  const rest = [...found].filter((type) => !LABEL_GROUPS.includes(type) && type !== PLAIN_IDENTITY).sort((a, b) => a.localeCompare(b));
+  return [...LABEL_GROUPS.filter((type) => found.has(type)), ...(found.has(PLAIN_IDENTITY) ? [PLAIN_IDENTITY] : []), ...rest];
+};
 export const LAYER_MODES = Object.freeze(['hop_distance', 'node_identity', 'by_key']);
 
 export const DEFAULT_GRAPH_SETTINGS = Object.freeze({
   limit: Object.freeze({ key: '', sort: 'asc', min: 0, max: GRAPH_LIMITS.DEFAULT_VISIBLE }),
-  labels: Object.freeze({ group: '', byKey: '' }),
+  // Label by property, per node identity (owner, 2026-12-07): byType maps
+  // a node type to the property its nodes are labelled by. group / byKey
+  // are production's single pair (one type, one property): the first of
+  // byType, kept for files and views production can read.
+  labels: Object.freeze({ group: '', byKey: '', byType: Object.freeze({}) }),
   edgeWeight: '', // '' (off) | 'default' | property key
   showTitles: false,
+  // Link sub text (lib/edgeSubText.js): 'auto' (the links' date) | 'off' | property key.
+  edgeSubText: 'auto',
+  // Geo location halo (lib/graphGeo.js): { show: 'pointer' | 'selected' | 'off', span: km across }.
+  geo: { ...GEO_DEFAULTS },
   showLabels: false,
   editInfos: false, // always disabled in production (A:8521); kept for parity
   physics: false,
-  layout: Object.freeze({ type: 'concentric', direction: 'UD', sortMethod: 'directed', layerMode: 'hop_distance', layerKey: '' }),
+  layout: Object.freeze({ type: 'concentric', direction: 'UD', sortMethod: 'directed', layerMode: 'hop_distance', layerKey: '', spacing: 'time', hideIdle: false, rowOrder: Object.freeze([]) }),
   // Production creates every Graph window with performance mood ON
   // (setIframePerformanceMood(... [id]: true), src/App.jsx ~13240).
   performance: true,
@@ -89,6 +126,39 @@ export const DEFAULT_GRAPH_SETTINGS = Object.freeze({
   // graph's own, unless turned off here.
   useDomainRules: true,
 });
+
+// Production's default type for its single pair.
+export const DEFAULT_LABEL_TYPE = 'Entity Node';
+const LABEL_TYPES_MAX = 60;
+
+// Any labels object -> { group, byKey, byType }. A pair without its entry in
+// byType (production's files, earlier settings) becomes that type's entry.
+export const normalizeLabels = (input = {}) => {
+  const byType = {};
+  const source = input?.byType && typeof input.byType === 'object' && !Array.isArray(input.byType) ? input.byType : {};
+  Object.entries(source).slice(0, LABEL_TYPES_MAX).forEach(([type, key]) => {
+    const name = typeof type === 'string' ? type.trim().slice(0, 60) : '';
+    const property = typeof key === 'string' ? key.trim().slice(0, 120) : '';
+    if (name && property && name !== '__proto__') byType[name] = property;
+  });
+  const group = typeof input?.group === 'string' ? input.group.trim().slice(0, 60) : '';
+  const byKey = typeof input?.byKey === 'string' ? input.byKey.trim().slice(0, 120) : '';
+  if (byKey && !byType[group || DEFAULT_LABEL_TYPE]) byType[group || DEFAULT_LABEL_TYPE] = byKey;
+  return { group, byKey, byType };
+};
+
+// The labels with `type` labelled by `key` ('' : by the node's own label
+// again). The pair follows: the first type that has a property.
+export const withLabelKey = (labels, type, key) => {
+  const byType = { ...normalizeLabels(labels).byType };
+  const name = String(type || '').trim();
+  if (name) {
+    if (key) byType[name] = String(key);
+    else delete byType[name];
+  }
+  const [first] = Object.entries(byType);
+  return { group: first ? first[0] : '', byKey: first ? first[1] : '', byType };
+};
 
 const clampInt = (value, min, max) => Math.max(min, Math.min(max, Math.floor(Number(value) || 0)));
 
@@ -120,9 +190,11 @@ export const normalizeGraphSettings = (input = {}) => {
   const layoutType = input.layout?.type === 'default' ? 'concentric' : input.layout?.type;
   return {
     limit: { key: text(input.limit?.key), sort: input.limit?.sort === 'desc' ? 'desc' : 'asc', min: range.min, max: range.max },
-    labels: { group: oneOf(input.labels?.group, LABEL_GROUPS, ''), byKey: text(input.labels?.byKey) },
+    labels: normalizeLabels(input.labels),
     edgeWeight: text(input.edgeWeight),
     showTitles: bool(input.showTitles),
+    edgeSubText: text(input.edgeSubText) || d.edgeSubText,
+    geo: normalizeGeo(input.geo),
     showLabels: bool(input.showLabels),
     editInfos: false,
     physics: bool(input.physics),
@@ -132,6 +204,12 @@ export const normalizeGraphSettings = (input = {}) => {
       sortMethod: input.layout?.sortMethod === 'hubsize' ? 'hubsize' : 'directed',
       layerMode: oneOf(input.layout?.layerMode, LAYER_MODES, d.layout.layerMode),
       layerKey: text(input.layout?.layerKey),
+      // The timeline chart: links by true time, or evenly (lib/graphTimelineChart.js).
+      spacing: oneOf(input.layout?.spacing, TIMELINE_SPACINGS, d.layout.spacing),
+      // Entities with no link on the chart get no line.
+      hideIdle: bool(input.layout?.hideIdle),
+      // The lines as the analyst ordered them (entity ids; the rest follow by date).
+      rowOrder: Array.isArray(input.layout?.rowOrder) ? input.layout.rowOrder.slice(0, GRAPH_LIMITS.WEBGL_HARD_CAP).map(String) : [],
     },
     performance: input.performance === undefined ? d.performance : bool(input.performance),
     alertRules: input.alertRules === undefined ? d.alertRules : bool(input.alertRules),

@@ -30,4 +30,6 @@ export const SNAPSHOT_LAYOUTS = Object.freeze([
   { id: 'spiral', label: 'Spiral' },
   { id: 'peacock', label: 'Peacock (hubs and their leaves)' },
   { id: 'grouped', label: 'Grouped (clusters by type or property)' },
+  // The timeline chart (lib/graphTimelineChart.js).
+  { id: 'timeline', label: 'Timeline (entities on lines, links by date)' },
 ]);

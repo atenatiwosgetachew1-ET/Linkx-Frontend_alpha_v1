@@ -9,7 +9,7 @@
 // Not part of a production build: main.jsx loads it only in the dev server.
 import {
   DEMO_DOMAINS, DEMO_GRANTS, DEMO_MAIN_SESSION, DEMO_PERMISSION_CATALOG, DEMO_ROLES,
-  demoActor, demoAlert, demoConfiguration, demoGraph, demoReports, demoTasks, demoUsers,
+  demoActor, demoAlert, demoConfiguration, demoGraph, demoReports, demoTasks, demoUsers, demoGeoGraph,
 } from './demoData.js';
 
 const BASE = '/backend';
@@ -98,6 +98,9 @@ const myGraphs = new Map([
       : version)) }],
   ['demo-graph-2', { id: 'demo-graph-2', name: 'Circular flow sketch', created_at: '2026-12-01T11:00:00Z', updated_at: '2026-12-01T11:00:00Z', first: 1,
     versions: [demoVersion(5, '', '2026-12-01T11:00:00Z')] }],
+  // Entities with coordinates, for the geo location halo.
+  ['demo-graph-3', { id: 'demo-graph-3', name: 'Located parties (geo location)', created_at: '2026-12-07T10:00:00Z', updated_at: '2026-12-07T10:00:00Z', first: 1,
+    versions: [{ graph: { ...demoGeoGraph(), positions: null, run_settings: null, view: {} }, note: 'Select an entity to see where it is', saved_at: '2026-12-07T10:00:00Z', saved_by: 'demo.analyst' }] }],
 ]);
 const myGraphCounts = (version) => ({ nodes: version.graph.nodes.length, edges: version.graph.edges.length });
 const myGraphEntry = (item) => {

@@ -115,3 +115,34 @@ describe('annotation boxes and attachments', () => {
     expect(clicks[1].href).toBe('https://x.org/');
   });
 });
+
+describe('the event frame’s box', () => {
+  it('gives every field, a frame made before them reading as confirmed and empty', async () => {
+    const { annotationBoxValues, eventDurationText } = await import('./graphAnnotations.js');
+    expect(annotationBoxValues({ annotationType: 'event_frame', label: 'Old' })).toMatchObject({ endDatetime: '', place: '', status: 'confirmed', source: '', description: '' });
+    expect(annotationBoxValues({ annotationType: 'event_frame', eventPlace: 'Bole', eventStatus: 'probable', eventSource: 'Case 12', eventDescription: 'Seen twice' }))
+      .toMatchObject({ place: 'Bole', status: 'probable', source: 'Case 12', description: 'Seen twice' });
+    expect(eventDurationText('2026-11-06T10:00', '2026-11-08T13:00')).toBe('2 days 3 hours');
+    expect(eventDurationText('2026-11-06T10:00', '2026-11-06T10:01')).toBe('1 minute');
+    expect(eventDurationText('2026-11-06T10:00', '2026-11-05T10:00')).toBe('');
+    expect(eventDurationText('2026-11-06T10:00', '')).toBe('');
+  });
+
+  it('has many event types, each in a group, with a picture, and draws a frame as its first known type', async () => {
+    const { EVENT_GROUPS, EVENT_TYPES, EVENT_TYPE_ICONS, annotationBoxValues, eventColourName, eventIconDataUri, eventTypeOf } = await import('./graphAnnotations.js');
+    expect(EVENT_TYPES.length).toBeGreaterThanOrEqual(24);
+    expect(new Set(EVENT_TYPES.map((type) => type.value)).size).toBe(EVENT_TYPES.length);
+    EVENT_TYPES.forEach((type) => {
+      expect(EVENT_GROUPS.some((group) => group.id === type.group)).toBe(true);
+      expect(EVENT_TYPE_ICONS[type.value]).toMatch(/^M/);
+    });
+    // Production's six are still there.
+    expect(['meeting', 'calling', 'email', 'payment', 'travel', 'surveillance'].every((value) => EVENT_TYPES.some((type) => type.value === value))).toBe(true);
+    expect(eventTypeOf({ eventTypes: ['unknown', 'transfer', 'meeting'] })).toMatchObject({ value: 'meeting', group: 'communication' });
+    expect(eventTypeOf({ eventTypes: [] })).toBeNull();
+    expect(eventColourName('money')).toBe('timelineEventMoney');
+    expect(eventColourName('')).toBe('timelineEvent');
+    expect(eventIconDataUri('email', 'rgb(1, 2, 3)')).toMatch(/^data:image\/svg\+xml;utf8,/);
+    expect(annotationBoxValues({ annotationType: 'event_frame', eventEntities: [3, 'A'] }).entities).toEqual(['3', 'A']);
+  });
+});

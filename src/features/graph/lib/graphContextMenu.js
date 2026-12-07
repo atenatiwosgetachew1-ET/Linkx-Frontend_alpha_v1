@@ -9,6 +9,15 @@
 //          or groups { group, label, items: [...], enabled, pending? }
 //          shown as submenus (see CANVAS_GROUPS).
 
+import { ARRANGE_ACTIONS, arrangeMin } from './graphArrange.js';
+import { AREA_ACTIONS, AREA_MENU_ACTIONS, AREA_TYPES } from './graphAreas.js';
+
+const ARRANGE_KEYS = Object.keys(ARRANGE_ACTIONS);
+
+// Link Nodes: the action -> the direction lib/graphStore.js linkNodes takes.
+export const LINK_DIRECTIONS = { link: 'to', link_back: 'from', link_both: 'both' };
+const LINK_ACTIONS = Object.keys(LINK_DIRECTIONS);
+
 const PENDING = {
   analysis: 'Coming with the analysis tools.',
   review: 'Coming with alerts, pinned evidence and saved views.',
@@ -69,11 +78,15 @@ export const AVAILABLE_ACTIONS = new Set([
   // G2.4 saved views
   'save_view', 'load_view', 'remove_saved_views',
   // G3.1 graph editing
-  'add_node', 'delete', 'link', 'unlink', 'unlinks', 'copy', 'paste', 'bring_to_front',
+  'add_node', 'delete', 'link', 'link_back', 'link_both', 'unlink', 'unlinks', 'copy', 'paste', 'bring_to_front',
   // G3.3 annotations
   'add_label', 'add_comment_box', 'add_text_block', 'add_event_frame', 'add_theme_line', 'add_ole_object',
+  // Shapes and images (lib/graphAreas.js)
+  ...AREA_ACTIONS, ...AREA_MENU_ACTIONS,
   // G3.4 group / merge
   'group', 'ungroup', 'merge_nodes',
+  // Alignment and Spacing of a selection (lib/graphArrange.js)
+  ...Object.keys(ARRANGE_ACTIONS),
   // G3.5 edge bundling
   'toggle_edge_bundling', 'configure_edge_bundling',
   // G3.6 selection tools (after i2 Analyst's Notebook; not in production)
@@ -101,11 +114,13 @@ export const AVAILABLE_ACTIONS = new Set([
 // alert scans, Table / Chart, saved views loaded.
 export const READ_ONLY_BLOCKED = new Set([
   'paste', 'add_node', 'add_label', 'add_comment_box', 'add_text_block', 'add_event_frame', 'add_theme_line', 'add_ole_object',
-  'delete', 'link', 'unlink', 'unlinks', 'group', 'ungroup', 'merge_nodes', 'bring_to_front',
+  'delete', 'link', 'link_back', 'link_both', 'unlink', 'unlinks', 'group', 'ungroup', 'merge_nodes', 'bring_to_front',
   'visual_degree', 'visual_property', 'measure_betweenness', 'measure_closeness', 'measure_eigenvector',
   'conditional_formatting', 'apply_community_detection', 'reset_node_styles',
   'configure_alert_rules', 'configure_edge_bundling', 'toggle_alert_rules', 'toggle_edge_bundling', 'copy',
   'pin_evidence', 'unpin_evidence', 'clear_pinned_evidence', 'save_view', 'remove_saved_views',
+  ...Object.keys(ARRANGE_ACTIONS),
+  ...AREA_ACTIONS, ...AREA_MENU_ACTIONS,
 ]);
 export const READ_ONLY_HINT = 'Your account can view this graph, not change or export it.';
 
@@ -147,7 +162,7 @@ export const edgeMenuHeader = (edge = {}, { isCdr = false, aggregate = null } = 
 // `null` groups stay at the top level.
 const CANVAS_GROUPS = [
   [null, ['paste']],
-  ['Add', ['add_node', 'add_label', 'add_comment_box', 'add_text_block', 'add_event_frame', 'add_theme_line', 'add_ole_object']],
+  ['Add', ['add_node', 'add_label', 'add_comment_box', 'add_text_block', 'add_event_frame', 'add_theme_line', 'add_ole_object', 'add_shape', 'add_image']],
   ['Select', ['select_all', 'invert_selection', 'select_by_type', 'select_by_property', 'select_link_ends', 'show_hidden']],
   ['Analyze', ['visual_degree', 'measure_betweenness', 'measure_closeness', 'measure_eigenvector', 'conditional_formatting', 'visual_property', 'filter_elements', 'apply_community_detection', 'link_traversal', 'cut_points', 'reset_node_styles']],
   // Not analysis: other views of this graph, named as the toolbar's Open as
@@ -169,7 +184,12 @@ const NODE_GROUPS = [
 ];
 const SELECTION_GROUPS = [
   ['Select', ['select_linked', 'select_same_type', 'hide_selected']],
-  ['Edit', ['copy', 'link', 'unlinks', 'group', 'merge_nodes', 'add_theme_line']],
+  ['Edit', ['copy', 'unlinks', 'group', 'merge_nodes', 'add_theme_line']],
+  // Which way the new links run (owner, 2026-12-07): by the order the
+  // entities were selected in.
+  ['Link Nodes', LINK_ACTIONS],
+  ['Alignment', ARRANGE_KEYS.filter((action) => ARRANGE_ACTIONS[action].group === 'align')],
+  ['Spacing', ARRANGE_KEYS.filter((action) => ARRANGE_ACTIONS[action].group === 'space')],
   ['Paths', ['path_finder', 'find_all_paths']],
   ['Evidence', ['pin_evidence', 'unpin_evidence']],
   ['Analyze', ['link_traversal', 'cut_points']],
@@ -204,7 +224,26 @@ const groupItems = (items, layout) => {
 // Every leaf item, groups flattened (order kept).
 export const flattenMenuItems = (items) => items.flatMap((entry) => (entry.items ? entry.items : [entry]));
 
-export const contextMenuItems = ({
+export const contextMenuItems = (options = {}) => {
+  // A shape or an image right-clicked (`area`: 'shape' | 'image'; alone, not
+  // as part of a selection): it may cover the whole canvas, so the menu is
+  // the canvas's own, with the shape's or image's items in a group on top.
+  if (options.kind === 'node' && options.area && (options.selection || []).length <= 1) {
+    const canvas = menuItemsFor({ ...options, kind: 'canvas', selection: [], area: null });
+    const title = AREA_TYPES[options.area] || AREA_TYPES.shape;
+    const own = [
+      item('area_resize', 'Customize and Resize…'),
+      item('area_front', 'Bring to Front'),
+      item('area_back', 'Send to Back'),
+      item('copy', 'Copy'),
+      item('delete', `Delete ${title}`),
+    ];
+    return { items: [{ group: 'area', label: title, items: own, enabled: own.some((entry) => entry.enabled) }, ...canvas.items] };
+  }
+  return menuItemsFor(options);
+};
+
+const menuItemsFor = ({
   kind,
   nodeId = null,
   selection = [],
@@ -258,6 +297,8 @@ export const contextMenuItems = ({
       item('add_event_frame', 'Event Frame'),
       item('add_theme_line', 'Theme Line', { disabled: selection.length < 2 }),
       item('add_ole_object', 'OLE Object'),
+      item('add_shape', 'Shape…'),
+      item('add_image', 'Image…'),
       item('select_all', 'Select All', { disabled: drawnCount === 0 }),
       item('invert_selection', 'Invert Selection', { disabled: drawnCount === 0 }),
       item('select_by_type', 'Select by Type…', { disabled: drawnCount === 0 }),
@@ -326,10 +367,19 @@ export const contextMenuItems = ({
   } else {
     items.push(
       item('copy', 'Copy Nodes/Edges'),
-      selectionFullyLinked ? item('unlinks', 'Unlink Nodes') : item('link', 'Link Nodes'),
+      ...(selectionFullyLinked ? [item('unlinks', 'Unlink Nodes')] : [
+        item('link', '→ From the First Selected'),
+        item('link_back', '← To the First Selected'),
+        item('link_both', '↔ Both Ways'),
+      ]),
       item('group', 'Group Nodes'),
       item('merge_nodes', 'Merge Nodes'),
       item('add_theme_line', 'Theme Line'),
+      // Alignment needs two entities, Spacing three (Align to Grid: any).
+      ...ARRANGE_KEYS.map((action) => {
+        const needed = arrangeMin(action);
+        return item(action, ARRANGE_ACTIONS[action].label, { disabled: selection.length < needed, hint: `Select at least ${needed} entities.` });
+      }),
     );
     if (selection.length === 2) items.push(item('path_finder', 'Find Shortest Path'));
     items.push(

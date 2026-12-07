@@ -210,3 +210,34 @@ export const demoReports = (kind) => (kind === 'parent' ? Array.from({ length: D
     payload: { account_no: account, entity_id: account, flagged_rules: [rule], is_flagged: true, linked_accounts_count: 6 + index, all_relationships: 20 + index * 3, domain: 'bank', resolved_domain: 'bank', requester_type: 'service', requester_name: 'Demo service', trace_id: row.trace_id },
   };
 }));
+
+// A graph whose entities are located (the Graph window's geo location halo,
+// features/graph/lib/graphGeo.js): invented branches and parties at public
+// places along the roads of Addis Ababa (squares and junctions; near
+// enough, not surveyed), written in the property names in use
+// internationally (a pair in several spellings, one "lat, lon" text, a
+// GeoJSON point, a plus code), and two entities with none.
+export const demoGeoGraph = () => {
+  const nodes = [
+    { id: 'GEO-001', label: 'Head office (given point)', node_identity: 'Company', city: 'Addis Ababa', latitude: 9.016501301876438, longitude: 38.75460401186207 },
+    { id: 'GEO-002', label: 'Branch (Bole Road)', node_identity: 'Company', city: 'Addis Ababa', road: 'Africa Avenue', lat: 8.995483, lon: 38.789517, opened_date: '2026-11-08' },
+    { id: 'GEO-003', label: 'Branch (Piazza)', node_identity: 'Company', city: 'Addis Ababa', road: 'Churchill Avenue', LATITUDE: '9.036984', LONGITUDE: '38.752013', opened_date: '2019-04-02' },
+    { id: 'GEO-004', label: 'Trader (Merkato)', node_identity: 'Company', city: 'Addis Ababa', road: 'Dejazmach Wolde Mikael Street', lat: 9.033021, lng: 38.739046 },
+    { id: 'GEO-005', label: 'Supplier (Mexico Square)', node_identity: 'Company', city: 'Addis Ababa', road: 'Sierra Leone Street', location: '9.010703, 38.744018' },
+    { id: 'GEO-006', label: 'Buyer (Megenagna)', node_identity: 'Company', city: 'Addis Ababa', road: 'Haile Gebrselassie Road', coordinates: { type: 'Point', coordinates: [38.801027, 9.020514] } },
+    { id: 'GEO-007', label: 'Agent (Kazanchis)', node_identity: 'Person', city: 'Addis Ababa', road: 'Menelik II Avenue', plus_code: '6GXW2Q84+M5J' },
+    { id: 'GEO-008', label: 'Shipper (Kality)', node_identity: 'Company', city: 'Addis Ababa', road: 'Debre Zeit Road', Latitude: 8.890018, Longitude: 38.760022 },
+    { id: 'GEO-009', label: 'Broker (Arat Kilo)', node_identity: 'Person', city: 'Addis Ababa', road: 'King George VI Street', geo: { lat: 9.034017, lon: 38.763041 } },
+    { id: 'GEO-010', label: 'Importer (CMC)', node_identity: 'Company', city: 'Addis Ababa', road: 'CMC Road', latlng: [9.020033, 38.850016] },
+    { id: 'GEO-011', label: 'Account holder (no place)', node_identity: 'Person' },
+    { id: 'GEO-012', label: 'Shell company (no place)', node_identity: 'Company' },
+  ];
+  const link = (from, to, amount, day) => ({ from, to, rel_type: 'TRANSFER', label: 'TRANSFER', amount, transactiondate: `2026-11-${String(day).padStart(2, '0')}` });
+  const edges = [
+    link('GEO-001', 'GEO-002', 184000, 3), link('GEO-001', 'GEO-003', 920000, 5), link('GEO-003', 'GEO-004', 450000, 6),
+    link('GEO-003', 'GEO-005', 610000, 9), link('GEO-004', 'GEO-006', 275000, 11), link('GEO-007', 'GEO-001', 64000, 12),
+    link('GEO-005', 'GEO-008', 330000, 14), link('GEO-008', 'GEO-003', 298000, 17), link('GEO-009', 'GEO-010', 142000, 19),
+    link('GEO-010', 'GEO-006', 505000, 21), link('GEO-011', 'GEO-001', 23000, 22), link('GEO-012', 'GEO-003', 780000, 24),
+  ];
+  return { nodes, edges };
+};
