@@ -612,6 +612,227 @@
 	cursor: not-allowed;
 }
 
+/* ── Info: Overview, the selected entity close up ── */
+.right_overview {
+	position: relative;
+	margin: 0;
+}
+
+.right_overview_view {
+	display: block;
+	width: 100%;
+	height: auto;
+	/* Square: its height follows its width. */
+	aspect-ratio: 1;
+	border: 1px solid var(--right-page-overview-border);
+	border-radius: 3px;
+	background: var(--right-page-overview-bg);
+	box-sizing: border-box;
+}
+
+.right_overview_link {
+	stroke: var(--right-page-overview-link);
+	stroke-width: 1.2;
+}
+
+.right_overview_link.is-tie {
+	stroke-dasharray: 4 3;
+}
+
+.right_overview_arrow {
+	fill: var(--right-page-overview-link);
+}
+
+.right_overview_count {
+	fill: var(--right-page-row-label);
+	font-size: 9px;
+}
+
+/* Each as the graph draws it (OverviewFigure.jsx). */
+.right_overview_shape,
+.right_overview_note {
+	fill: var(--overview-fill, var(--right-page-overview-node));
+	stroke: var(--overview-border, var(--right-page-overview-node-border));
+	stroke-width: 1.5;
+}
+
+.right_overview_words {
+	fill: var(--right-page-row-value);
+}
+
+.right_overview_event {
+	stroke: none;
+}
+
+.right_overview_event.is-plain {
+	fill: none;
+	stroke: var(--right-page-overview-node-border);
+	stroke-dasharray: 5 3;
+	stroke-width: 1.5;
+}
+
+.right_overview_event_icon {
+	fill: none;
+	stroke: var(--graph-canvas-bg);
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 1.4;
+}
+
+.right_overview_event_text {
+	fill: var(--graph-canvas-bg);
+	font-weight: 600;
+}
+
+.right_overview_area {
+	fill: var(--overview-fill, var(--graph-area-fill));
+	stroke: none;
+}
+
+.right_overview_area_edge {
+	fill: none;
+	stroke: var(--overview-border, var(--graph-area-border));
+	stroke-width: 1.5;
+}
+
+.right_overview_name {
+	fill: var(--right-page-row-label);
+	font-size: 9px;
+}
+
+.right_overview_name.is-centre {
+	fill: var(--right-page-row-value);
+	font-size: 10.5px;
+	font-weight: 600;
+}
+
+/* A neighbour: a round button over its place. */
+.right_overview_pick {
+	position: absolute;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+	transform: translate(-50%, -50%);
+}
+
+.right_overview_pick:hover,
+.right_overview_pick:focus-visible {
+	box-shadow: 0 0 0 2px var(--right-page-overview-pick);
+	outline: none;
+}
+
+.right_overview_caption {
+	margin-top: 6px;
+	color: var(--right-page-row-label);
+	font-size: 11px;
+}
+
+/* ── Info: Node properties of an entity made by hand (+ Add property
+   opens the Graph window's Add property popup) ── */
+.right_properties {
+	display: grid;
+	gap: 8px;
+	font-size: 12px;
+}
+
+.right_property_rows {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.right_property_row {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 18px;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 0;
+	border-bottom: 1px solid var(--right-page-row-line);
+}
+
+.right_property_name {
+	overflow: hidden;
+	color: var(--right-page-row-label);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The value reads as the list does until pointed at or written in. */
+.right_card_body .right_property_value {
+	min-height: var(--right-page-property-height);
+	padding: 0 6px;
+	border-color: transparent;
+	background: transparent;
+	color: var(--right-page-row-value);
+	text-align: right;
+}
+
+.right_card_body .right_property_value:focus {
+	background: var(--right-page-input-bg);
+	text-align: left;
+}
+
+.right_property_fixed {
+	overflow: hidden;
+	padding: 0 7px;
+	color: var(--right-page-row-value);
+	text-align: right;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.right_property_remove {
+	display: inline-grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+	border-radius: 3px;
+	background: none;
+	/* Always there, faint (only the ×), so the row is seen to be removable. */
+	color: var(--right-page-property-remove);
+	cursor: pointer;
+}
+
+.right_property_remove:hover {
+	background: color-mix(in srgb, var(--right-page-row-label) 14%, transparent);
+	color: var(--right-page-row-value);
+}
+
+.right_property_field {
+	display: block;
+	min-width: 0;
+}
+
+.right_property_field .right_property_value {
+	width: 100%;
+}
+
+.right_property_more {
+	justify-self: end;
+	padding: 2px 0;
+	border: 0;
+	background: none;
+	color: var(--right-page-property-add);
+	font: inherit;
+	cursor: pointer;
+	opacity: var(--right-page-property-add-opacity);
+	transition: opacity 140ms ease;
+}
+
+.right_property_more:hover,
+.right_property_more:focus-visible {
+	color: var(--right-page-property-add-hover);
+	opacity: 1;
+}
+
+
 /* ── Filter: the search card ── */
 .right_search {
 	display: flex;

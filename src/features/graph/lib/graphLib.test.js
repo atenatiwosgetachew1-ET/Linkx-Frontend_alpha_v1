@@ -146,3 +146,57 @@ describe('graph store', () => {
     expect(hasGraphStore('graph-1')).toBe(false);
   });
 });
+
+describe('properties of an entity made by hand (Info ▸ Node properties)', () => {
+  it('knows one made by hand, keeps plain numbers as numbers and refuses names that will not do', async () => {
+    const { isHandMade, propertyNameProblem, propertyTypeOf, propertyValueAs, propertyFieldText, PROPERTY_LIMITS } = await import('./graphModel.js');
+    expect(isHandMade({ __customized: { added: true } })).toBe(true);
+    expect(isHandMade({ __customized: { icon: true } })).toBe(false);
+    expect(isHandMade({})).toBe(false);
+    // The type is read from the value: text that is a number stays text.
+    expect([1200, true, '2026-11-05', '2026-11-05 09:30', '2026-11-05T09:30', '0911000000', '2026-13-45'].map(propertyTypeOf))
+      .toEqual(['number', 'yesno', 'date', 'datetime', 'datetime', 'text', 'text']);
+    expect(propertyValueAs('text', ' 0911000000 ')).toBe('0911000000');
+    expect(propertyValueAs('number', '1,200.5')).toBe(1200.5);
+    expect(propertyValueAs('number', 'abc')).toBeUndefined();
+    expect(propertyValueAs('number', '')).toBeUndefined();
+    expect(propertyValueAs('date', '2026-11-05')).toBe('2026-11-05');
+    expect(propertyValueAs('date', '')).toBeUndefined();
+    expect(propertyValueAs('datetime', '2026-11-05 09:30')).toBe('2026-11-05T09:30');
+    expect(propertyValueAs('yesno', 'yes')).toBe(true);
+    expect(propertyValueAs('yesno', 'no')).toBe(false);
+    expect(propertyFieldText('yesno', false)).toBe('no');
+    expect(propertyValueAs('text', 'x'.repeat(900))).toHaveLength(PROPERTY_LIMITS.value);
+    const node = { id: 'n1', label: 'A', city: 'Adama' };
+    expect(propertyNameProblem('', node)).toMatch(/name/);
+    expect(propertyNameProblem('CITY', node)).toMatch(/already/);
+    expect(propertyNameProblem('id', node)).toMatch(/Linkx/);
+    expect(propertyNameProblem('__x', node)).toMatch(/Linkx/);
+    expect(propertyNameProblem('color', node)).toMatch(/Linkx/);
+    expect(propertyNameProblem('x'.repeat(61), node)).toMatch(/at most/);
+    expect(propertyNameProblem('phone', node)).toBe('');
+  });
+});
+
+describe('Info ▸ Overview (the selected entity close up)', () => {
+  it('takes its links together by neighbour, the most linked first, and says how many more', async () => {
+    const { createGraphStore } = await import('./graphStore.js');
+    const { overviewOf, overviewPlaces } = await import('./graphOverview.js');
+    const store = createGraphStore();
+    store.replace({
+      nodes: [{ id: 'A', label: 'Hub' }, { id: 'B', label: 'Bea' }, { id: 'C', label: 'Cal' }, { id: 'D', label: 'Dan' },
+        { id: 'S', area: 'shape', label: 'Box' }],
+      edges: [{ from: 'A', to: 'B' }, { from: 'B', to: 'A' }, { from: 'A', to: 'C' }, { from: 'D', to: 'A' }, { from: 'A', to: 'B' }],
+    });
+    const view = overviewOf(store, 'A', { max: 2 });
+    expect(view.centre).toMatchObject({ id: 'A', label: 'Hub', kind: 'entity' });
+    expect(view.links).toBe(5);
+    expect(view.neighbours.map(({ id, out, in: into }) => [id, out, into])).toEqual([['B', 2, 1], ['C', 1, 0]]);
+    expect(view.more).toBe(1);
+    expect(overviewOf(store, 'missing')).toBeNull();
+    expect(overviewOf(store, null)).toBeNull();
+    const places = overviewPlaces(4, { width: 300, height: 176, margin: 26 });
+    expect(places[0]).toEqual({ x: 150, y: 26 });
+    expect(places[2].y).toBeCloseTo(150);
+  });
+});

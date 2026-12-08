@@ -120,6 +120,17 @@
   --graph-event-box-width: 440px;
   --graph-event-types-height: 168px;
   --graph-event-popup-width: 720px;
+  --graph-property-popup-width: 640px;
+  --graph-property-field-height: 28px;
+  --graph-property-tip-width: 260px;
+  --graph-property-rule: color-mix(in srgb, var(--graph-border) 70%, transparent);
+  --graph-property-head-bg: color-mix(in srgb, var(--graph-muted-text) 7%, transparent);
+  --graph-property-cell-hover: color-mix(in srgb, var(--graph-muted-text) 6%, transparent);
+  --graph-property-cell-focus: color-mix(in srgb, var(--graph-accent) 6%, transparent);
+  --graph-property-problem-bg: color-mix(in srgb, var(--graph-property-problem) 7%, transparent);
+  --graph-property-ok: var(--linkx-success-text);
+  --graph-property-idle: color-mix(in srgb, var(--graph-muted-text) 55%, transparent);
+  --graph-property-problem: color-mix(in srgb, #e5484d 78%, var(--graph-text));
   --graph-event-preview-width: 240px;
   --graph-event-more-padding: 11px;
   --graph-event-moment-width: 220px;
@@ -154,8 +165,24 @@
   --graph-geo-span-field-width: 84px;
   --graph-link-subtext: var(--graph-label);
   --graph-link-subtext-size: 8;
+  /* Between a link's label (its plate) and its sub text, graph units. */
+  --graph-link-subtext-gap: 5;
   /* The box a double-click opens over a link or a text annotation. */
   --graph-inline-edit-width: 230px;
+  /* …over a link: compact, a name and its field on one row. */
+  --graph-inline-edit-compact-width: 220px;
+  /* Customize ▸ Link ▸ Label plate ▸ Custom: the Plate / Ring name column. */
+  --graph-customize-plate-name-width: 34px;
+  --graph-inline-edit-name-width: 52px;
+  --graph-inline-edit-field-height: 24px;
+  --graph-inline-edit-reset-size: 18px;
+  --graph-inline-edit-reset-hover-bg: color-mix(in srgb, var(--graph-text) 10%, transparent);
+  /* Link labels on a small plate of the canvas's colour, ringed faintly:
+     easier to read, to tell apart and to click (owner, 2026-12-08). */
+  --graph-link-label-bg: var(--graph-canvas-bg);
+  --graph-link-label-bg-opacity: 0.92;
+  --graph-link-label-border: var(--graph-edge);
+  --graph-link-label-border-opacity: 0.55;
   /* Add Node's icon palette: the name under each icon, the cell that
      holds both, and the palette's height (it scrolls inside). */
   --graph-icon-name-size: 9px;

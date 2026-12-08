@@ -87,6 +87,124 @@ describe('right panel bound to the active Graph window', () => {
     expect(panel.queryByText('#fff')).not.toBeInTheDocument();
   });
 
+  it('Info: Overview shows the last selected entity with its neighbours; a neighbour clicked is selected', async () => {
+    const panel = setup('info');
+    expect(panel.getByText('Select an entity to see it close up.')).toBeInTheDocument();
+    act(() => getGraphStore('graph-1').setSelection(['2']));
+    const figure = panel.getByRole('figure');
+    expect(figure).toHaveAccessibleName('B: 2 links · 2 neighbours');
+    expect(figure).toHaveTextContent('2 links · 2 neighbours');
+    await userEvent.click(panel.getByRole('button', { name: 'Select C' }));
+    expect(getGraphStore('graph-1').getSnapshot().selection).toEqual(['3']);
+    expect(panel.getByRole('figure')).toHaveAccessibleName('C: 1 link · 1 neighbour');
+  });
+
+  it('Info: Overview draws each as the graph does: a label as words, an event frame as its pill, a shape in its outline', () => {
+    const panel = setup('info');
+    const store = getGraphStore('graph-1');
+    const figure = () => panel.getByRole('figure');
+    act(() => { store.addNode({ id: 'L1', label: 'Note this', annotationType: 'label', shape: 'text' }); store.setSelection(['L1']); });
+    expect(figure().querySelector('.right_overview_words')).toHaveTextContent('Note this');
+    expect(figure().querySelector('.right_overview_shape')).toBeNull();
+    act(() => { store.addNode({ id: 'E1', label: 'Meeting', annotationType: 'event_frame', shape: 'box', eventTypes: ['meeting'] }); store.setSelection(['E1']); });
+    expect(figure().querySelector('.right_overview_event').style.fill).toBe('var(--graph-timeline-event-communication)');
+    expect(figure().querySelector('.right_overview_event_text')).toHaveTextContent('Meeting');
+    // A label, note or event frame shows its links; an event frame its involved entities too.
+    act(() => { store.addEdge('E1', '1'); store.updateNodes([['E1', { eventEntities: ['2', 'Someone else'] }]]); });
+    expect(figure()).toHaveTextContent('1 link · involves 1 entity · 2 neighbours');
+    expect(figure().querySelectorAll('.right_overview_link.is-tie').length).toBe(1);
+    act(() => { store.addNode({ id: 'S1', annotationType: 'shape', shape: 'diamond', areaWidth: 200, areaHeight: 200, label: 'Zone' }); store.setSelection(['S1']); });
+    expect(figure().querySelector('polygon.right_overview_area')).not.toBeNull();
+    expect(figure()).toHaveTextContent('A shape or image, with no links');
+  });
+
+  it('Info: an entity made by hand has its properties written there; one from the data does not', async () => {
+    const panel = setup('info');
+    const store = getGraphStore('graph-1');
+    // From the data: read only.
+    act(() => store.setSelection(['1']));
+    expect(panel.queryByRole('button', { name: /Add property/ })).not.toBeInTheDocument();
+    const id = act(() => store.addNode({ label: 'Informant', node_identity: 'Person', __customized: { added: true } }));
+    const made = store.graph().nodes().find((node) => store.getNode(node).label === 'Informant');
+    void id;
+    act(() => store.setSelection([made]));
+    // + Add property opens the Graph window's table: a property to a row.
+    await userEvent.click(panel.getByRole('button', { name: /Add property/ }));
+    let popup = screen.getByRole('dialog', { name: 'Add properties' });
+    const cell = (name) => within(popup).getByLabelText(name);
+    expect(within(popup).getByRole('img', { name: 'Empty row' })).toBeInTheDocument();
+    await userEvent.type(cell('Name, row 1'), 'phone');
+    await userEvent.type(cell('Value, row 1'), '0911000000');
+    expect(within(popup).getByRole('img', { name: 'Ready to add' })).toBeInTheDocument();
+    await userEvent.click(within(popup).getByRole('button', { name: 'Add row' }));
+    await userEvent.type(cell('Name, row 2'), 'amount');
+    await userEvent.selectOptions(cell('Kind, row 2'), 'number');
+    await userEvent.type(cell('Value, row 2'), '2500');
+    await userEvent.click(within(popup).getByRole('button', { name: 'Add row' }));
+    await userEvent.type(cell('Name, row 3'), 'met_on');
+    await userEvent.selectOptions(cell('Kind, row 3'), 'date');
+    fireEvent.change(cell('Value, row 3'), { target: { value: '2026-11-05' } });
+    await userEvent.click(within(popup).getByRole('button', { name: 'Add row' }));
+    await userEvent.type(cell('Name, row 4'), 'informant');
+    await userEvent.selectOptions(cell('Kind, row 4'), 'yesno');
+    await userEvent.click(within(popup).getByRole('button', { name: 'Add row' }));
+    // A name Linkx uses, and one twice in the table: marked, nothing added.
+    await userEvent.type(cell('Name, row 5'), 'PHONE');
+    await userEvent.type(cell('Value, row 5'), 'x');
+    // Both rows of that name are marked.
+    expect(within(popup).getAllByRole('img', { name: 'This name is in the table twice.' })).toHaveLength(2);
+    expect(cell('Name, row 1')).toHaveAttribute('aria-invalid', 'true');
+    await userEvent.clear(cell('Name, row 5'));
+    await userEvent.type(cell('Name, row 5'), 'color');
+    expect(within(popup).getByRole('img', { name: 'That name is used by Linkx itself.' })).toHaveAttribute('data-tip', 'That name is used by Linkx itself.');
+    // Add stays off while a row has a warning.
+    expect(within(popup).getByRole('button', { name: 'Add 5 properties' })).toBeDisabled();
+    expect(within(popup).getByText(/A row needs putting right/)).toBeInTheDocument();
+    await userEvent.click(within(popup).getByRole('button', { name: 'Remove row 5' }));
+    await userEvent.click(within(popup).getByRole('button', { name: 'Add 4 properties' }));
+    expect(store.getNode(made)).toMatchObject({ phone: '0911000000', amount: 2500, met_on: '2026-11-05', informant: true });
+    expect(screen.queryByRole('dialog', { name: 'Add properties' })).not.toBeInTheDocument();
+    // All four were one step back.
+    act(() => { store.undo({}); });
+    expect('phone' in store.getNode(made)).toBe(false);
+    act(() => { store.redo({}); });
+    expect(store.getNode(made).phone).toBe('0911000000');
+    // From a file: a row of names over rows of values; another row is chosen.
+    await userEvent.click(panel.getByRole('button', { name: /Add property/ }));
+    popup = screen.getByRole('dialog', { name: 'Add properties' });
+    const csv = new File(['name,city,opened_date,balance\nAbebe,Adama,2026-11-05,1200\nKebede,Hawassa,2025-01-02,0912\n'], 'people.csv', { type: 'text/csv' });
+    await userEvent.upload(within(popup).getByLabelText('Import properties from a file'), csv);
+    expect(await within(popup).findByText(/4 from people.csv, row 1/)).toBeInTheDocument();
+    await userEvent.selectOptions(within(popup).getByRole('combobox', { name: 'Row of the file' }), '1');
+    expect(cell('Value, row 2')).toHaveValue('Hawassa');
+    expect(cell('Kind, row 4')).toHaveValue('text');
+    await userEvent.clear(cell('Name, row 1'));
+    await userEvent.type(cell('Name, row 1'), 'person');
+    await userEvent.click(within(popup).getByRole('button', { name: 'Add 4 properties' }));
+    expect(store.getNode(made)).toMatchObject({ person: 'Kebede', city: 'Hawassa', opened_date: '2025-01-02', balance: '0912' });
+    // Its rows get fields of their kind.
+    expect(panel.getByLabelText('met_on value')).toHaveAttribute('type', 'date');
+    await userEvent.selectOptions(panel.getByRole('combobox', { name: /informant value/i }), 'no');
+    expect(store.getNode(made).informant).toBe(false);
+    // Escape closes without adding.
+    await userEvent.click(panel.getByRole('button', { name: /Add property/ }));
+    popup = screen.getByRole('dialog', { name: 'Add properties' });
+    await userEvent.type(cell('Name, row 1'), 'unused{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Add properties' })).not.toBeInTheDocument();
+    expect('unused' in store.getNode(made)).toBe(false);
+    // A value written in place, then a property taken away; its name stays.
+    const city = panel.getByRole('textbox', { name: /City value/i });
+    await userEvent.clear(city);
+    await userEvent.type(city, 'Bahir Dar{Enter}');
+    expect(store.getNode(made).city).toBe('Bahir Dar');
+    await userEvent.click(panel.getByRole('button', { name: /Remove City/i }));
+    expect('city' in store.getNode(made)).toBe(false);
+    expect(panel.queryByRole('button', { name: /Remove Label/i })).not.toBeInTheDocument();
+    // Each was one step back in the window's history.
+    act(() => { store.undo({}); });
+    expect(store.getNode(made).city).toBe('Bahir Dar');
+  });
+
   it('Filter: a search replaces the view and reports the counts', async () => {
     const panel = setup('filter');
     await userEvent.type(panel.getByRole('textbox'), '>1000');

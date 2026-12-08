@@ -61,7 +61,16 @@ describe('link sub text', () => {
     const toPx = (point) => ({ x: point.x * 2, y: point.y * 2 });
     const edges = [edge({ sub: 'A', label: 'pays' }), edge({ sub: 'B' }), edge({ sub: 'C' }, { x: 10, y: 20 }, false), edge({ sub: 'D' }, { x: NaN, y: 0 })];
     expect(drawEdgeSubTexts(ctx, edges, { toPx, unit: 2, size: 8 })).toBe(2);
-    expect(calls).toEqual([['A', 20, 40 + (5 + 1.5 + 4) * 2], ['B', 20, 40]]);
+    // Clear of the label's plate: a gap of 5 by default, a theme's own when given.
+    expect(calls).toEqual([['A', 20, 40 + (5 + 5 + 4) * 2], ['B', 20, 40]]);
+    calls.length = 0;
+    drawEdgeSubTexts(ctx, [edge({ sub: 'A', label: 'pays' })], { toPx, unit: 2, size: 8, gap: 8 });
+    expect(calls).toEqual([['A', 20, 40 + (5 + 8 + 4) * 2]]);
+    // Its own colour when it has one.
+    const styles = [];
+    const painted = { save() {}, restore() {}, set fillStyle(value) { styles.push(value); }, fillText() {} };
+    drawEdgeSubTexts(painted, [edge({ sub: 'A', subColor: '#0000aa' }), edge({ sub: 'B' })], { toPx, unit: 2, size: 8, color: '#555' });
+    expect(styles.slice(-2)).toEqual(['#0000aa', '#555']);
     expect(drawEdgeSubTexts(ctx, edges, { toPx, unit: 0.5, size: 8 })).toBe(0);
     // Outside what is seen: skipped.
     expect(drawEdgeSubTexts(ctx, [edge({ sub: 'far' }, { x: 5000, y: 0 })], { toPx, unit: 2, size: 8, clip: { width: 300, height: 200 } })).toBe(0);

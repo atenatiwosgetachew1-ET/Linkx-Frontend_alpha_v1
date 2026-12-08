@@ -4,7 +4,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 // link (its label and sub text) or on a label, comment box or text block
 // (its text) opens this small box over it, in the right-click box's look.
 //
-// edit: { x, y, title, fields: [{ name, label, value, multiline?, maxLength? }] }
+// edit: { x, y, title, compact?, fields: [{ name, label, value, multiline?, maxLength? }] }
+//   compact: a name and its field on one row (over a link, owner 2026-12-08).
 //   x / y: the item's place on the canvas, in pixels; the box is centred
 //   there and kept inside the canvas.
 // onSave(values): only when something changed. onClose().
@@ -62,7 +63,7 @@ export default function GraphInlineEdit({ edit, onSave, onClose }) {
   return (
     <form
       ref={ref}
-      className="graph_dialog graph_inline_edit"
+      className={`graph_dialog graph_inline_edit${edit.compact ? ' is-compact' : ''}`}
       role="dialog"
       aria-label={edit.title}
       style={{ left: edit.x, top: edit.y }}
@@ -88,6 +89,25 @@ export default function GraphInlineEdit({ edit, onSave, onClose }) {
                 }
               }}
             />
+          ) : edit.compact ? (
+            // Over a link: a reset inside the field's right edge puts back
+            // what it held when the box opened (owner, 2026-12-08).
+            <span className="graph_inline_edit_input">
+              <input type="text" value={values[field.name]} maxLength={field.maxLength ?? 120} onChange={(event) => set(field.name, event.target.value)} />
+              <button
+                type="button"
+                className="graph_inline_edit_reset"
+                aria-label={`Reset ${field.label.toLowerCase()}`}
+                title="Put back what it was"
+                disabled={values[field.name] === (field.value ?? '')}
+                onClick={(event) => {
+                  set(field.name, field.value ?? '');
+                  event.currentTarget.parentElement.querySelector('input')?.focus();
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+              </button>
+            </span>
           ) : (
             <input type="text" value={values[field.name]} maxLength={field.maxLength ?? 120} onChange={(event) => set(field.name, event.target.value)} />
           )}
@@ -95,7 +115,7 @@ export default function GraphInlineEdit({ edit, onSave, onClose }) {
       ))}
       {/* Enter in a field saves (a form needs a submit control for it). */}
       <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
-      <span className="graph_inline_edit_hint">Enter saves · Esc cancels</span>
+      {edit.compact ? null : <span className="graph_inline_edit_hint">Enter saves · Esc cancels</span>}
     </form>
   );
 }

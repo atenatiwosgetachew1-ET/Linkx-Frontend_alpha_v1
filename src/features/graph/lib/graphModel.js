@@ -27,6 +27,74 @@ export const PROPERTY_KEY_HIDDEN = new Set([
   'borderWidth1', 'image', 'imagePadding', 'iconPath', 'title', 'batch_id', 'input_file', 'label', 'nodes_label', 'colorBehavior', 'borderColor', '__customized',
 ]);
 
+/* ── Properties of an entity made by hand (Info ▸ Node properties) ──── */
+
+// An entity added on the graph (right-click ▸ Add ▸ Node) is marked in
+// `__customized` (what the analyst made by hand travels with the graph:
+// files, evidence versions, My graphs). Its properties can be written,
+// changed and taken away in the Info tab; those that came with the data
+// are never changed there.
+export const HAND_MADE_MARK = 'added';
+export const isHandMade = (node) => Boolean(node?.__customized?.[HAND_MADE_MARK]);
+// Written there but not taken away: its name and its type.
+export const KEPT_PROPERTIES = new Set(['label', 'node_identity']);
+export const PROPERTY_LIMITS = Object.freeze({ key: 60, value: 500, count: 100 });
+
+// Why a new property name will not do ('' when it will).
+export const propertyNameProblem = (name, node) => {
+  const key = String(name ?? '').trim();
+  if (!key) return 'Give the property a name.';
+  if (key.length > PROPERTY_LIMITS.key) return `A name is at most ${PROPERTY_LIMITS.key} characters.`;
+  if (key.startsWith('__') || key === 'id' || INFO_HIDDEN_KEYS.has(key) || (PROPERTY_KEY_HIDDEN.has(key) && !KEPT_PROPERTIES.has(key))) return 'That name is used by Linkx itself.';
+  const taken = Object.keys(node || {}).some((existing) => existing.toLowerCase() === key.toLowerCase());
+  if (taken) return 'The entity has a property of that name already.';
+  if (Object.keys(nodeInfoProperties(node)).length >= PROPERTY_LIMITS.count) return `An entity holds at most ${PROPERTY_LIMITS.count} properties.`;
+  return '';
+};
+
+// What a value is, as it is written and kept (owner, 2026-12-08): no
+// type is stored beside it, it is read from the value itself: a number, a
+// yes / no, a day ("2026-11-05"), a day and time ("2026-11-05T09:30", or
+// with a space), else text. So text that is a number ("0911…") stays text.
+export const PROPERTY_TYPES = [
+  { value: 'text', label: 'Text' },
+  { value: 'number', label: 'Number' },
+  { value: 'date', label: 'Date' },
+  { value: 'datetime', label: 'Date and time' },
+  { value: 'yesno', label: 'Yes / No' },
+];
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?$/;
+const realDay = (text) => !Number.isNaN(new Date(`${text.slice(0, 10)}T00:00:00Z`).getTime());
+export const propertyTypeOf = (value) => {
+  if (typeof value === 'number') return 'number';
+  if (typeof value === 'boolean') return 'yesno';
+  const text = String(value ?? '');
+  if (DAY.test(text) && realDay(text)) return 'date';
+  if (DAY_TIME.test(text) && realDay(text)) return 'datetime';
+  return 'text';
+};
+// The value to keep for what was typed as `type`, or undefined when it is
+// not one (an empty or wrong number, an empty or impossible date).
+export const propertyValueAs = (type, input) => {
+  if (type === 'yesno') return input === true || input === 'yes';
+  const text = String(input ?? '').trim().slice(0, PROPERTY_LIMITS.value);
+  if (type === 'number') {
+    const number = Number(text.replace(/,/g, ''));
+    return text && Number.isFinite(number) ? number : undefined;
+  }
+  if (type === 'date') return DAY.test(text) && realDay(text) ? text : undefined;
+  if (type === 'datetime') return DAY_TIME.test(text) && realDay(text) ? text.replace(' ', 'T').slice(0, 16) : undefined;
+  return text;
+};
+// How a value is put in its field ("2026-11-05T09:30" for a day and time).
+export const propertyFieldText = (type, value) => {
+  if (type === 'yesno') return value ? 'yes' : 'no';
+  if (type === 'datetime') return String(value).replace(' ', 'T').slice(0, 16);
+  return value == null ? '' : String(value);
+};
+export const PROPERTY_TYPE_PROBLEMS = { number: 'Write a number.', date: 'Choose a date.', datetime: 'Choose a date and a time.' };
+
 // GA:8301 getNodeValue: property lookup ignoring case.
 export const getNodeValue = (node, key) => {
   if (typeof key !== 'string' || !key.trim() || !node) return null;

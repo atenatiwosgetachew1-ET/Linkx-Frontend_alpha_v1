@@ -13,7 +13,9 @@ import { PanelBlock, PanelField, PanelHint, PanelNote, PanelPage, PanelRows, Pan
 import { getActiveDomainKey } from '../../../configuration/lib/configModel.js';
 import { Masthead, PageHero, Pill, Stat, Stats } from '../../../settings/components/SettingsPage.jsx';
 import { formatPropertyKeyLabel, formatPropertyValue } from '../../lib/graphFormat.js';
-import { nodeInfoProperties } from '../../lib/graphModel.js';
+import { isHandMade, nodeInfoProperties } from '../../lib/graphModel.js';
+import NodePropertiesEditor from './NodePropertiesEditor.jsx';
+import NodeOverviewCard from './NodeOverviewCard.jsx';
 import { getGpuLimits, subscribeGpuBenchmark } from '../../lib/gpuBenchmark.js';
 import { getGraphDefaults } from '../../lib/graphDefaults.js';
 import { GEO_SHOWS, GEO_SPAN, normalizeSpan, slideToSpan, spanToSlide } from '../../lib/graphGeo.js';
@@ -49,6 +51,8 @@ const CARD_ICONS = {
   session: 'M22 12h-4l-3 9L9 3l-3 9H2',
   search: ['M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14Z', 'm20 20-3.5-3.5'],
   properties: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+  // A node and its neighbours.
+  overview: ['M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z', 'M4.5 6a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z', 'M19.5 6a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z', 'M12 22a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z', 'M5.6 5.1 10.2 10.2', 'M18.4 5.1 13.8 10.2', 'M12 14.5V19'],
   drawing: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
   nodes: ['M12 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', 'M5 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', 'M19 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z', 'm10.5 7.6-4 8.8', 'm13.5 7.6 4 8.8'],
   labels: ['M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z', 'M7 7h.01'],
@@ -176,11 +180,30 @@ function SessionCard({ sessionId }) {
 export function GraphInfoPanel({ graph }) {
   const { configuration } = useSession();
   const isCdr = getActiveDomainKey(configuration) === 'cdr';
-  const { windowItem, store, snapshot } = graph;
+  const { windowItem, store, snapshot, settings } = graph;
+  const viewOnly = useViewOnly();
   const selection = snapshot.selection;
   const focusId = selection[selection.length - 1];
   const node = focusId ? store.getNode(focusId) : null;
   const properties = node ? Object.entries(nodeInfoProperties(node)) : [];
+  // An entity made on the graph holds what the analyst writes: its
+  // properties are written here (not while the graph loads, not on a view
+  // only account). Those that came with the data are not changed.
+  const editable = Boolean(node) && isHandMade(node) && !viewOnly && !['loading', 'queued'].includes(snapshot.status.state);
+  // One undo step each, in the Graph window's history.
+  const recordEdit = () => store.recordHistory({
+    graphSettings: settings,
+    graphSearch: windowItem.metadata?.graphSearch ?? null,
+    graphElementFilters: windowItem.metadata?.graphElementFilters ?? null,
+  });
+  const changeProperty = (key, value) => {
+    recordEdit();
+    store.updateNodes([[focusId, { [key]: value }]]);
+  };
+  const removeProperty = (key) => {
+    recordEdit();
+    store.removeNodeProperty(focusId, key);
+  };
 
   const { status, viewStats } = snapshot;
   const linked = Boolean(windowItem.metadata?.graphLinkSource) && !windowItem.metadata?.graphTaskId && !windowItem.metadata?.evidence?.traceId;
@@ -194,6 +217,7 @@ export function GraphInfoPanel({ graph }) {
           <Stat label="Selected" value={formatCount(selection.length)} note={selection.length === 1 ? 'node' : 'nodes'} />
         </Stats>
       </GraphPanelHeader>
+      <NodeOverviewCard graph={graph} icon={CARD_ICONS.overview} />
       <PanelBlock title="Source" label="Graph source" icon={CARD_ICONS.source} collapsible startCollapsed>
         <div className="right_card_body">
           <KeyValueList
@@ -214,7 +238,9 @@ export function GraphInfoPanel({ graph }) {
           {node ? (
             <>
               {selection.length > 1 ? <PanelHint>{formatCount(selection.length)} nodes selected; showing the last one.</PanelHint> : null}
-              <KeyValueList label="Selected node" rows={properties} isCdr={isCdr} />
+              {editable
+                ? <NodePropertiesEditor node={node} isCdr={isCdr} onChange={changeProperty} onRemove={removeProperty} onAdd={() => store.requestUi({ kind: 'add_property', id: focusId })} />
+                : <KeyValueList label="Selected node" rows={properties} isCdr={isCdr} />}
             </>
           ) : (
             <PanelNote>No information to show. Select a node in the graph.</PanelNote>

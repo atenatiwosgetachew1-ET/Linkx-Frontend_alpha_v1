@@ -188,7 +188,7 @@ export const renderOffscreenSnapshot = async (store, { isCdr = false, host = doc
     cy.style(buildStylesheet(theme, { curve: edgeCurveFor(view.nodeIds.length), zoom: scale }));
     cy.style().selector('edge').style('width', (edge) => Math.max(edge.data('width') || 1, EDGE_PRINT_PX / scale)).update();
     await nextFrames();
-    return graphPicture(cy, { full: true, scale: 2, maxSide, format: 'jpg', bg: readCanvasBackground(container), subText: { color: theme.subText, size: theme.subTextSize }, areas: theme, timeline: chart ? { theme, plan: chart } : null });
+    return graphPicture(cy, { full: true, scale: 2, maxSide, format: 'jpg', bg: readCanvasBackground(container), subText: { color: theme.subText, size: theme.subTextSize, gap: theme.subTextGap }, areas: theme, timeline: chart ? { theme, plan: chart } : null });
   } catch {
     return null;
   } finally {

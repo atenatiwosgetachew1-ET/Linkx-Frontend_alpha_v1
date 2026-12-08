@@ -866,6 +866,30 @@ export const createGraphStore = () => {
     if (changed) emit();
     return changed;
   };
+  // Asks of the Graph window from outside it (the right panel): not data,
+  // not kept, not in the history. request: { kind, ... }; the window's
+  // listener answers true when it took it. -> whether one did
+  const uiListeners = new Set();
+  const requestUi = (request) => {
+    let taken = false;
+    uiListeners.forEach((listener) => {
+      if (listener(request)) taken = true;
+    });
+    return taken;
+  };
+  const onUiRequest = (listener) => {
+    uiListeners.add(listener);
+    return () => uiListeners.delete(listener);
+  };
+  // A property taken off a node (Info ▸ Node properties, on an entity made
+  // by hand). -> whether it was there
+  const removeNodeProperty = (rawId, key) => {
+    const id = String(rawId);
+    if (!graph.hasNode(id) || !graph.hasNodeAttribute(id, key)) return false;
+    graph.removeNodeAttribute(id, key);
+    emit();
+    return true;
+  };
   const updateEdges = (entries) => {
     let changed = 0;
     entries.forEach(([key, patch]) => {
@@ -1072,6 +1096,9 @@ export const createGraphStore = () => {
     copyNodes,
     pasteNodes,
     updateNodes,
+    removeNodeProperty,
+    requestUi,
+    onUiRequest,
     updateEdges,
     hideNodes,
     hiddenCount,

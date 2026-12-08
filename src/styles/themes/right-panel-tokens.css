@@ -47,6 +47,20 @@
   --right-page-row-line: color-mix(in srgb, var(--right-card-border) 70%, transparent);
   /* A value's copy button once it copied (Info tab). */
   --right-page-copy-done: var(--linkx-success-text);
+  /* Info ▸ Node properties of an entity made by hand: the written values
+     and "+ Add property" (neutral until pointed at, then the theme's). */
+  /* Info ▸ Overview: the selected entity close up. */
+  --right-page-overview-bg: color-mix(in srgb, var(--right-value-color) 4%, transparent);
+  --right-page-overview-border: color-mix(in srgb, var(--right-card-border) 80%, transparent);
+  --right-page-overview-link: color-mix(in srgb, var(--right-value-color) 45%, transparent);
+  --right-page-overview-node: color-mix(in srgb, var(--right-value-color) 10%, transparent);
+  --right-page-overview-node-border: var(--right-label-color);
+  --right-page-overview-pick: var(--right-card-toggle-btn-color);
+  --right-page-property-height: 26px;
+  --right-page-property-add: var(--right-page-row-label);
+  --right-page-property-add-hover: var(--right-card-toggle-btn-color);
+  --right-page-property-add-opacity: 0.8;
+  --right-page-property-remove: color-mix(in srgb, var(--right-page-row-label) 50%, transparent);
   --right-page-note-text: var(--right-label-color);
   --right-page-hint-text: var(--right-label-color);
   --right-page-warning-text: color-mix(in srgb, #d97706 72%, var(--right-value-color));

@@ -184,7 +184,7 @@ const NODE_GROUPS = [
 ];
 const SELECTION_GROUPS = [
   ['Select', ['select_linked', 'select_same_type', 'hide_selected']],
-  ['Edit', ['copy', 'unlinks', 'group', 'merge_nodes', 'add_theme_line']],
+  ['Edit', ['copy', 'unlinks', 'group', 'merge_nodes', 'add_theme_line', 'bring_to_front', 'area_front', 'area_back']],
   // Which way the new links run (owner, 2026-12-07): by the order the
   // entities were selected in.
   ['Link Nodes', LINK_ACTIONS],
@@ -275,6 +275,8 @@ const menuItemsFor = ({
   chartOpen = false,
   windowLimit = '',
   readOnly = false,
+  // Shapes and images in a selection of several (Bring to Front / Send to Back).
+  selectionAreaCount = 0,
 } = {}) => {
   readOnlyMenu = readOnly;
   if (kind === 'edge') {
@@ -375,6 +377,13 @@ const menuItemsFor = ({
       item('group', 'Group Nodes'),
       item('merge_nodes', 'Merge Nodes'),
       item('add_theme_line', 'Theme Line'),
+      // Bring to Front for a selection (owner, 2026-12-08): with shapes or
+      // images in it, those go over (or behind) everything, keeping their
+      // order among themselves; of entities alone, they and their
+      // neighbours are what stay shown, as for one.
+      ...(selectionAreaCount > 0
+        ? [item('area_front', 'Bring to Front'), item('area_back', 'Send to Back')]
+        : [item('bring_to_front', 'Bring to Front')]),
       // Alignment needs two entities, Spacing three (Align to Grid: any).
       ...ARRANGE_KEYS.map((action) => {
         const needed = arrangeMin(action);

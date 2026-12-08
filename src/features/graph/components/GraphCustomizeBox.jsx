@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import {
-  COLOR_BEHAVIORS, EDGE_STYLES, EDGE_WIDTH_RANGE, NODE_SHAPES, NODE_SIZES, buildNodeColor,
+  COLOR_BEHAVIORS, EDGE_STYLES, EDGE_WIDTH_RANGE, LABEL_PLATE_FILLS, LABEL_PLATE_RINGS, NODE_SHAPES, NODE_SIZES, buildNodeColor,
 } from '../lib/graphEditing.js';
 import { iconForTheme, resolveIconUrl, themeModeOf } from '../lib/graphIcons.js';
 import { IconAlbum, LiveColor, Swatches } from './GraphAdjustBox.jsx';
@@ -34,7 +34,7 @@ import { IconAlbum, LiveColor, Swatches } from './GraphAdjustBox.jsx';
 const KINDS = { node: { one: 'node', many: 'nodes', title: 'Node' }, edge: { one: 'link', many: 'links', title: 'Link' } };
 // Applied in this order: the colour effect before the fill, the border last.
 const NODE_FIELDS = ['label', 'note', 'colorBehavior', 'icon', 'shape', 'size', 'fill', 'border'];
-const EDGE_FIELDS = ['label', 'subLabel', 'color', 'style', 'width'];
+const EDGE_FIELDS = ['label', 'subLabel', 'labelColor', 'subColor', 'color', 'style', 'width', 'plate', 'plateFill', 'plateRing'];
 const THEME = { fill: 'var(--graph-node-fill)', border: 'var(--graph-node-border)', edge: 'var(--graph-edge)' };
 
 const changesOf = (draft, initial, fields) => Object.fromEntries(fields
@@ -182,8 +182,27 @@ function EdgePreview({ draft, initial, look }) {
           markerEnd={look?.arrow === false ? undefined : `url(#${markerId})`}
         />
         {draft.label ? (
-          <text x={mid.x} y={mid.y} dy={-12} className="graph_customize_label is-edge" transform={`rotate(${(angle * 180) / Math.PI} ${mid.x} ${mid.y})`}>
-            {draft.label.length > 24 ? `${draft.label.slice(0, 23)}…` : draft.label}
+          // On the link's middle on its plate, as the canvas draws it.
+          <g className={`graph_customize_label_group is-plate-${draft.plate || 'theme'}`}>
+            {draft.plate === 'none' ? null : (
+              <rect
+                className="graph_customize_plate"
+                x={mid.x - (Math.min(draft.label.length, 24) * 6.2 + 10) / 2}
+                y={mid.y - 9}
+                width={Math.min(draft.label.length, 24) * 6.2 + 10}
+                height={18}
+                rx={4}
+                style={draft.plate === 'own' ? { fill: draft.plateFill, stroke: draft.plateRing, fillOpacity: 1, strokeOpacity: 1 } : undefined}
+              />
+            )}
+            <text x={mid.x} y={mid.y} dominantBaseline="middle" className="graph_customize_label is-edge" style={draft.labelColor ? { fill: draft.labelColor, opacity: 1 } : undefined}>
+              {draft.label.length > 24 ? `${draft.label.slice(0, 23)}…` : draft.label}
+            </text>
+          </g>
+        ) : null}
+        {draft.subLabel ? (
+          <text x={mid.x} y={mid.y + (draft.label ? 19 : 0)} dominantBaseline="middle" className="graph_customize_label is-sub" style={draft.subColor ? { fill: draft.subColor, opacity: 1 } : undefined}>
+            {draft.subLabel.length > 30 ? `${draft.subLabel.slice(0, 29)}…` : draft.subLabel}
           </text>
         ) : null}
       </g>
@@ -317,13 +336,63 @@ function IconPicker({ draft, set, mode, album, onAlbum }) {
   );
 }
 
-function EdgeOptions({ draft, set }) {
+// A text's own colour: the picker, and a chip back to the theme's while it
+// has one (owner, 2026-12-08).
+function TextColour({ label, value, fallback, onPick }) {
+  return (
+    <span className="graph_customize_colour graph_customize_text_colour">
+      <LiveColor label={label} value={value || fallback} onPick={onPick} />
+      {value ? (
+        <button type="button" className="graph_customize_chip" aria-label={`${label}: the theme's`} title="Back to the theme's colour" onClick={() => onPick('')}>Theme</button>
+      ) : null}
+    </span>
+  );
+}
+
+// part 'main': Text, Paint and Line, beside the preview; 'more': Label
+// plate, under them across the popup (owner, 2026-12-08).
+function EdgeOptions({ draft, set, part = 'main' }) {
+  if (part === 'more') {
+    return (
+      <>
+        {/* The label's plate (owner, 2026-12-08): the theme's, its own, or none. */}
+        <Section title="Label plate">
+          <Segments
+            label="Label plate"
+            options={[{ value: 'theme', label: 'Theme' }, { value: 'own', label: 'Custom' }, { value: 'none', label: 'None' }]}
+            value={draft.plate}
+            onPick={(value) => set('plate', value)}
+          />
+          {draft.plate === 'own' ? (
+            // Custom: a row each, its name, its picker, then its own swatches
+            // (soft fills for the plate, matching hues for the ring).
+            <div className="graph_customize_plate_colours">
+              <span className="graph_customize_plate_name">Plate</span>
+              <LiveColor label="Plate colour" value={draft.plateFill} onPick={(color) => set('plateFill', color)} />
+              <Swatches label="Plate colours" colors={LABEL_PLATE_FILLS} value={draft.plateFill} onPick={(color) => set('plateFill', color)} />
+              <span className="graph_customize_plate_name">Ring</span>
+              <LiveColor label="Plate ring colour" value={draft.plateRing} onPick={(color) => set('plateRing', color)} />
+              <Swatches label="Ring colours" colors={LABEL_PLATE_RINGS} value={draft.plateRing} onPick={(color) => set('plateRing', color)} />
+            </div>
+          ) : (
+            <span className="graph_customize_hint">{draft.plate === 'none' ? 'The label is drawn on the link alone.' : "The theme's plate and ring."}</span>
+          )}
+        </Section>
+      </>
+    );
+  }
   return (
     <>
       <Section title="Text">
-        <input type="text" className="graph_customize_input" aria-label="Link label" placeholder="Label" value={draft.label} onChange={(event) => set('label', event.target.value)} />
+        <div className="graph_customize_text_row">
+          <input type="text" className="graph_customize_input" aria-label="Link label" placeholder="Label" value={draft.label} onChange={(event) => set('label', event.target.value)} />
+          <TextColour label="Label colour" value={draft.labelColor} fallback="#334155" onPick={(color) => set('labelColor', color)} />
+        </div>
         {/* The smaller line under the label (lib/edgeSubText.js); empty: the graph's sub text property. */}
-        <input type="text" className="graph_customize_input" aria-label="Link sub text" placeholder="Sub text, e.g. date and time" maxLength={40} value={draft.subLabel} onChange={(event) => set('subLabel', event.target.value)} />
+        <div className="graph_customize_text_row">
+          <input type="text" className="graph_customize_input" aria-label="Link sub text" placeholder="Sub text, e.g. date and time" maxLength={40} value={draft.subLabel} onChange={(event) => set('subLabel', event.target.value)} />
+          <TextColour label="Sub text colour" value={draft.subColor} fallback="#64748B" onPick={(color) => set('subColor', color)} />
+        </div>
       </Section>
       <Section title="Paint">
         <div className="graph_customize_colour">
@@ -427,6 +496,7 @@ export default function GraphCustomizeBox({ nodes, edges, nodeValues, edgeValues
   const [kind, setKind] = useState(nodes.length ? 'node' : 'edge');
   const [nodeDraft, setNodeDraft] = useState(nodeValues);
   const [edgeDraft, setEdgeDraft] = useState(edgeValues);
+  const setEdge = (field, value) => setEdgeDraft((current) => ({ ...current, [field]: value }));
   const [mode, setMode] = useState('light');
   // Held down: the preview shows the element as it is now.
   const [comparing, setComparing] = useState(false);
@@ -504,11 +574,11 @@ export default function GraphCustomizeBox({ nodes, edges, nodeValues, edgeValues
           ) : null}
           <button type="button" className="graph_customize_close" aria-label="Close" title="Close (Esc)" onClick={onClose}>×</button>
         </header>
-        <div className="graph_customize_body">
+        <div className={`graph_customize_body${kind === 'edge' ? ' is-edge' : ''}`}>
           <div className="graph_customize_options">
             {kind === 'node' ? (
               <NodeOptions draft={nodeDraft} initial={nodeValues} look={nodeLook} set={setNode} />
-            ) : <EdgeOptions draft={edgeDraft} set={(field, value) => setEdgeDraft((current) => ({ ...current, [field]: value }))} />}
+            ) : <EdgeOptions draft={edgeDraft} set={setEdge} />}
           </div>
           <figure className={`graph_customize_preview${comparing ? ' is-comparing' : ''}`}>
             {/* Held down (pointer, or Space / Enter), it shows the element as it is now. */}
@@ -533,6 +603,12 @@ export default function GraphCustomizeBox({ nodes, edges, nodeValues, edgeValues
             </figcaption>
             {kind === 'node' ? <IconPicker draft={nodeDraft} mode={mode} album={Boolean(album)} onAlbum={openAlbum} set={setNode} /> : null}
           </figure>
+          {/* A link's Label plate: under the options and the preview, full width. */}
+          {kind === 'edge' ? (
+            <div className="graph_customize_more">
+              <EdgeOptions draft={edgeDraft} set={setEdge} part="more" />
+            </div>
+          ) : null}
         </div>
         <footer className="graph_customize_footer">
           <span className="graph_customize_hint">{changed ? `${changed} ${changed === 1 ? 'change' : 'changes'} to apply` : 'Nothing changed yet'}</span>

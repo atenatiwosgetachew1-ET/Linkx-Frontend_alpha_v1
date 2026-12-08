@@ -95,6 +95,7 @@ const GraphCanvasOverlay = forwardRef(function GraphCanvasOverlay({ cy, themeRef
           toPx: (point) => ({ x: point.x * zoom + pan.x, y: point.y * zoom + pan.y }),
           unit: zoom,
           size: theme.subTextSize || 8,
+          gap: theme.subTextGap,
           color: theme.subText || '#555555',
           clip: { width, height },
         });

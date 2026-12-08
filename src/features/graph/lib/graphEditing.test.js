@@ -82,9 +82,29 @@ describe('adjust box node patches', () => {
 describe('adjust box edge patches', () => {
   it('reads the box values from an edge', () => {
     expect(edgeBoxValues({ label: 'pays', color: { color: '#00ff00' }, edgeStyle: 'dotted', width: 3 }))
-      .toEqual({ label: 'pays', subLabel: '', color: '#00ff00', style: 'dotted', width: 3 });
+      .toEqual({ label: 'pays', subLabel: '', color: '#00ff00', style: 'dotted', width: 3, plate: 'theme', plateFill: '#FFFFFF', plateRing: '#94A3B8', labelColor: '', subColor: '' });
     expect(edgeBoxValues({ subLabel: '2026-03-04 14:22' }).subLabel).toBe('2026-03-04 14:22');
-    expect(edgeBoxValues({})).toEqual({ label: '', subLabel: '', color: '#000000', style: 'solid', width: 1 });
+    expect(edgeBoxValues({})).toEqual({ label: '', subLabel: '', color: '#000000', style: 'solid', width: 1, plate: 'theme', plateFill: '#FFFFFF', plateRing: '#94A3B8', labelColor: '', subColor: '' });
+  });
+
+  it('a label plate: the theme\'s, its own colours, or none; drawn so on the canvas', async () => {
+    const { labelPlatePatch, labelPlateValues } = await import('./graphEditing.js');
+    const { toCyEdge } = await import('./graphElements.js');
+    expect(labelPlatePatch('plate', 'own')).toEqual({ labelPlate: 'own' });
+    expect(labelPlatePatch('plate', 'theme')).toEqual({ labelPlate: '' });
+    expect(labelPlatePatch('plateFill', 'red; x')).toEqual({ labelPlateFill: '#FFFFFF' });
+    expect(labelPlatePatch('plateRing', '#123456')).toEqual({ labelPlateRing: '#123456' });
+    expect(labelPlateValues({ labelPlate: 'odd' }).plate).toBe('theme');
+    const edge = { from: 'a', to: 'b', label: 'pays' };
+    expect(toCyEdge('e', { ...edge, labelPlate: 'own', labelPlateFill: '#fef3c7', labelPlateRing: '#b45309' }).data).toMatchObject({ plateFill: '#fef3c7', plateRing: '#b45309' });
+    expect(toCyEdge('e', { ...edge, labelPlate: 'none' }).data.plateNone).toBe(1);
+    expect(toCyEdge('e', edge).data.plateFill).toBeUndefined();
+    expect(toCyEdge('e', { from: 'a', to: 'b', labelPlate: 'none' }).data.plateNone).toBeUndefined();
+    // The label's and the sub text's own colours.
+    expect(labelPlatePatch('labelColor', '#aa0000')).toEqual({ labelColor: '#aa0000' });
+    expect(labelPlatePatch('subColor', '')).toEqual({ subLabelColor: '' });
+    expect(toCyEdge('e', { ...edge, labelColor: '#aa0000', subLabelColor: '#0000aa' }, { sub: '2026' }).data).toMatchObject({ labelColor: '#aa0000', subColor: '#0000aa' });
+    expect(toCyEdge('e', { ...edge, labelColor: 'url(x)' }).data.labelColor).toBeUndefined();
   });
 
   it('style, colour and width use production\'s values; width stays 1-6', () => {

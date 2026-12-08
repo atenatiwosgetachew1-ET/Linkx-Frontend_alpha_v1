@@ -63,7 +63,9 @@ export const subTextOf = (edge, key = '') => {
 //   unit: picture pixels per graph unit
 //   size: the font size in graph units; color: a CSS colour
 //   clip: { width, height } of what is seen (links outside are skipped)
-export const drawEdgeSubTexts = (ctx, edges, { toPx, unit, size = 8, color = '#555555', clip = null } = {}) => {
+//   gap: graph units between the label (its plate) and the sub text
+export const SUB_TEXT_GAP = 5;
+export const drawEdgeSubTexts = (ctx, edges, { toPx, unit, size = 8, color = '#555555', clip = null, gap = SUB_TEXT_GAP } = {}) => {
   const px = size * unit;
   if (!ctx || !edges?.length || px < SUB_TEXT_MIN_PX) return 0;
   ctx.save();
@@ -80,8 +82,10 @@ export const drawEdgeSubTexts = (ctx, edges, { toPx, unit, size = 8, color = '#5
     if (!middle || !Number.isFinite(middle.x) || !Number.isFinite(middle.y)) return;
     const at = toPx(middle);
     // Under the label when there is one, else on the link's middle.
-    const y = at.y + (edge.data('label') ? (EDGE_LABEL_SIZE / 2 + 1.5 + size / 2) * unit : 0);
+    const y = at.y + (edge.data('label') ? (EDGE_LABEL_SIZE / 2 + gap + size / 2) * unit : 0);
     if (clip && (at.x < -80 || at.x > clip.width + 80 || y < -px || y > clip.height + px)) return;
+    // Its own colour (Customize ▸ Link), else the theme's.
+    ctx.fillStyle = edge.data('subColor') || color;
     ctx.fillText(text, at.x, y);
     drawn += 1;
   });

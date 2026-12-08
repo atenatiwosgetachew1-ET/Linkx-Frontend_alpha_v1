@@ -1131,6 +1131,83 @@
 	font-size: 10px;
 }
 
+/* Over a link: compact, each name beside its field. */
+.graph_inline_edit.is-compact {
+	gap: 4px;
+	width: min(var(--graph-inline-edit-compact-width), calc(100% - 20px));
+	padding: 6px 8px;
+}
+
+.graph_inline_edit.is-compact .graph_dialog_field {
+	display: grid;
+	grid-template-columns: var(--graph-inline-edit-name-width) minmax(0, 1fr);
+	align-items: center;
+	gap: 6px;
+}
+
+.graph_inline_edit.is-compact .graph_dialog_field > span {
+	color: var(--graph-muted-text);
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.graph_inline_edit.is-compact .graph_dialog_field input {
+	width: 100%;
+	min-width: 0;
+	height: var(--graph-inline-edit-field-height);
+	padding-right: calc(var(--graph-inline-edit-field-height) - 2px);
+	border-radius: 4px;
+	box-sizing: border-box;
+}
+
+/* The field and its reset, at its right edge inside it. */
+.graph_inline_edit_input {
+	position: relative;
+	display: block;
+	min-width: 0;
+}
+
+.graph_inline_edit_reset {
+	position: absolute;
+	top: 50%;
+	right: 3px;
+	display: grid;
+	width: var(--graph-inline-edit-reset-size);
+	height: var(--graph-inline-edit-reset-size);
+	padding: 0;
+	place-items: center;
+	border: 0;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--graph-muted-text);
+	cursor: pointer;
+	opacity: 0.85;
+	transform: translateY(-50%);
+}
+
+.graph_inline_edit_reset:hover:not(:disabled),
+.graph_inline_edit_reset:focus-visible {
+	background: var(--graph-inline-edit-reset-hover-bg);
+	color: var(--graph-text);
+	opacity: 1;
+	outline: none;
+}
+
+.graph_inline_edit_reset:disabled {
+	cursor: default;
+	opacity: 0.35;
+}
+
+.graph_inline_edit_reset svg {
+	width: 12px;
+	height: 12px;
+	fill: none;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 2;
+}
+
 .graph_dialog_group {
 	display: flex;
 	flex-direction: column;
@@ -1658,6 +1735,277 @@
 /* The Event Frame's popup (GraphEventPopup.jsx): a strip along the top
    with the frame as it is drawn and what is known of it, two columns of
    parts under it, the description across both. It scrolls as one. */
+/* Add properties (GraphPropertyPopup.jsx): one column (not the Customize
+   popup's options-and-preview grid), a bar for the file, then a plain
+   table, a property to a row; what does not fit scrolls under the header. */
+.graph_customize.is-property {
+	position: relative;
+	width: min(var(--graph-property-popup-width), 100%);
+}
+
+.graph_customize.is-property .graph_customize_body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	overflow-y: auto;
+	scrollbar-width: thin;
+}
+
+.graph_property_bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	min-height: var(--graph-property-field-height);
+}
+
+.graph_customize.is-property .graph_property_import {
+	height: var(--graph-property-field-height);
+	border: 1px solid var(--graph-border);
+}
+
+.graph_property_record {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--graph-muted-text);
+	font-size: 10.5px;
+}
+
+.graph_customize.is-property .graph_property_record select {
+	width: auto;
+	max-width: 220px;
+	height: var(--graph-property-field-height);
+}
+
+.graph_property_note {
+	margin-left: auto;
+	color: var(--graph-muted-text);
+	font-size: 10.5px;
+}
+
+.graph_customize.is-property .graph_property_file_problem {
+	margin: 0;
+	color: var(--graph-property-problem);
+}
+
+/* A plain table: ruled cells, the fields in them without borders of their
+   own (a field shows only while written in). */
+.graph_property_table {
+	width: 100%;
+	border: 1px solid var(--graph-property-rule);
+	border-collapse: collapse;
+	table-layout: fixed;
+}
+
+.graph_property_table th {
+	padding: 5px 8px;
+	border: 1px solid var(--graph-property-rule);
+	background: var(--graph-property-head-bg);
+	color: var(--graph-muted-text);
+	font-size: 10.5px;
+	font-weight: 600;
+	text-align: left;
+}
+
+.graph_property_table .graph_property_col_name {
+	width: 34%;
+}
+
+.graph_property_table .graph_property_col_kind {
+	width: 24%;
+}
+
+.graph_property_table .graph_property_col_remove {
+	width: 30px;
+}
+
+.graph_property_table td {
+	padding: 0;
+	border: 1px solid var(--graph-property-rule);
+	vertical-align: middle;
+}
+
+.graph_customize.is-property .graph_property_table .graph_customize_input {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	height: var(--graph-property-field-height);
+	padding: 0 8px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.graph_customize.is-property .graph_property_table .graph_customize_input:hover {
+	background: var(--graph-property-cell-hover);
+}
+
+.graph_customize.is-property .graph_property_table .graph_customize_input:focus {
+	background: var(--graph-property-cell-focus);
+	box-shadow: inset 0 0 0 1px var(--customize-accent);
+}
+
+/* A row that will not do: its cells tinted. */
+.graph_property_table tr.is-marked td {
+	background: var(--graph-property-problem-bg);
+}
+
+.graph_property_table .graph_property_col_state {
+	width: 22px;
+	padding-right: 0;
+	padding-left: 0;
+}
+
+.graph_property_table td.graph_property_state {
+	text-align: center;
+}
+
+.graph_property_table td:last-child {
+	text-align: center;
+}
+
+/* A row that will do: a check (an empty one: a faint ring). */
+.graph_property_mark {
+	display: inline-grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+}
+
+.graph_property_mark svg {
+	width: 15px;
+	height: 15px;
+	fill: none;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 2;
+}
+
+.graph_property_mark.is-idle {
+	color: var(--graph-property-idle);
+}
+
+.graph_property_mark.is-ok {
+	color: var(--graph-property-ok);
+}
+
+/* A row that will not do: a warning sign, the reason in its tooltip. */
+.graph_property_warning {
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 3px;
+	cursor: help;
+	outline: none;
+}
+
+.graph_property_warning svg {
+	width: 14px;
+	height: 14px;
+	fill: var(--graph-property-problem);
+	stroke: var(--graph-property-problem);
+	stroke-linejoin: round;
+	stroke-width: 1;
+}
+
+.graph_property_warning .graph_property_warning_mark {
+	fill: none;
+	stroke: var(--graph-toolbar-bg);
+	stroke-linecap: round;
+	stroke-width: 1.6;
+}
+
+.graph_property_warning:focus-visible {
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--graph-property-problem) 45%, transparent);
+}
+
+.graph_property_warning::after {
+	position: absolute;
+	top: 50%;
+	left: calc(100% + 6px);
+	z-index: 2;
+	width: max-content;
+	max-width: var(--graph-property-tip-width);
+	padding: 5px 8px;
+	border: 1px solid color-mix(in srgb, var(--graph-property-problem) 45%, var(--graph-border));
+	border-radius: 3px;
+	background: var(--graph-toolbar-bg);
+	box-shadow: var(--graph-panel-shadow);
+	color: var(--graph-text);
+	content: attr(data-tip);
+	font-size: 10.5px;
+	line-height: 1.35;
+	text-align: left;
+	white-space: normal;
+	opacity: 0;
+	pointer-events: none;
+	transform: translateY(-50%);
+	transition: opacity 120ms ease;
+}
+
+.graph_property_warning:hover::after,
+.graph_property_warning:focus-visible::after {
+	opacity: 1;
+}
+
+.graph_property_hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.graph_customize.is-property .graph_property_remove {
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	margin: 0 auto;
+	padding: 0;
+	border: 0;
+	border-radius: 3px;
+	background: none;
+	color: var(--graph-muted-text);
+	font-size: 14px;
+	cursor: pointer;
+}
+
+.graph_customize.is-property .graph_property_remove:hover {
+	background: color-mix(in srgb, var(--graph-muted-text) 14%, transparent);
+	color: var(--graph-text);
+}
+
+.graph_customize.is-property .graph_property_add_row {
+	align-self: flex-start;
+	padding: 2px 4px;
+	border: 0;
+	background: none;
+	color: var(--graph-muted-text);
+	font-size: 11px;
+	cursor: pointer;
+}
+
+.graph_customize.is-property .graph_property_add_row:hover {
+	color: var(--customize-accent);
+}
+
+/* A narrow window: the kind of value takes less room. */
+@container (max-width: 520px) {
+	.graph_property_table .graph_property_col_name {
+		width: 32%;
+	}
+
+	.graph_property_table .graph_property_col_kind {
+		width: 28%;
+	}
+}
+
 .graph_customize.is-event {
 	width: min(var(--graph-event-popup-width), 100%);
 }
@@ -4744,6 +5092,111 @@ textarea.graph_customize_input {
 .graph_customize_label.is-edge {
 	font-size: 10px;
 	opacity: 0.85;
+}
+
+/* A link label's plate in the preview: the theme's (as the canvas), or
+   the link's own colours (inline). */
+.graph_customize_plate {
+	fill: var(--graph-link-label-bg);
+	fill-opacity: var(--graph-link-label-bg-opacity);
+	stroke: var(--graph-link-label-border);
+	stroke-opacity: var(--graph-link-label-border-opacity);
+	stroke-width: 0.8;
+}
+
+.graph_customize_label.is-sub {
+	fill: var(--graph-link-subtext);
+	font-size: 8px;
+	opacity: 0.75;
+}
+
+/* A link's tab: Text, Paint and Line beside the preview, Label plate under
+   them across the popup. The body scrolls as one. */
+.graph_customize_body.is-edge {
+	overflow-y: auto;
+	scrollbar-width: thin;
+}
+
+.graph_customize_body.is-edge .graph_customize_options {
+	overflow: visible;
+}
+
+.graph_customize_more {
+	grid-column: 1 / -1;
+	border-top: 1px solid color-mix(in srgb, var(--customize-accent) 14%, var(--graph-border));
+}
+
+
+
+/* A text field and its colour on one row. */
+.graph_customize_text_row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.graph_customize_text_row .graph_customize_input {
+	flex: 1;
+	min-width: 0;
+}
+
+.graph_customize_text_colour {
+	flex: none;
+	flex-wrap: nowrap;
+	gap: 4px;
+}
+
+/* Custom: a row for the plate and one for the ring, each its name, its
+   picker and its swatches, lined up in columns. */
+.graph_customize_plate_colours {
+	display: grid;
+	grid-template-columns: var(--graph-customize-plate-name-width) auto minmax(0, 1fr);
+	align-items: center;
+	gap: 8px 10px;
+}
+
+.graph_customize_plate_name {
+	color: var(--graph-muted-text);
+	font-size: 11px;
+}
+
+.graph_customize_plate_colours .graph_adjust_color {
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: 1px solid var(--graph-border);
+	border-radius: 50%;
+	overflow: hidden;
+}
+
+.graph_customize_plate_colours .graph_adjust_color::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+
+.graph_customize_plate_colours .graph_adjust_color::-webkit-color-swatch {
+	border: 0;
+	border-radius: 50%;
+}
+
+.graph_customize_plate_colours .graph_adjust_swatches {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	gap: 6px;
+}
+
+/* Light swatches stay visible on a light popup. */
+.graph_customize_plate_colours .graph_adjust_swatch {
+	box-shadow: inset 0 0 0 1px var(--graph-border);
+}
+
+.graph_customize_plate_colours .graph_adjust_swatch:hover {
+	box-shadow: inset 0 0 0 1px var(--graph-border), 0 0 0 2px var(--graph-toolbar-bg), 0 0 0 3px var(--graph-muted-text);
+}
+
+.graph_customize_plate_colours .graph_adjust_swatch.is-current {
+	box-shadow: inset 0 0 0 1px var(--graph-border), 0 0 0 2px var(--graph-toolbar-bg), 0 0 0 3px var(--graph-text);
 }
 
 .graph_customize_footer {

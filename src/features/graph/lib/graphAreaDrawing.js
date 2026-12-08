@@ -8,7 +8,7 @@
 // same in standard and GPU drawing, on the screen (GraphAreaLayer) and in
 // pictures of the graph (graphPicture).
 import { areaShape } from './graphAreas.js';
-import { NODE_BORDER_PX, NODE_BORDER_SELECTED_PX } from './graphElements.js';
+import { MARKER_STYLES, NODE_BORDER_PX, NODE_BORDER_SELECTED_PX } from './graphElements.js';
 
 const FONT = 'Helvetica Neue, Helvetica, Arial, sans-serif';
 const MIN_TITLE_PX = 5;
@@ -92,7 +92,14 @@ export const drawAreas = (ctx, nodes, { layer, toPx, unit, theme = {}, clip = nu
     const y = centre.y - h / 2;
     if (clip && (x > clip.width || y > clip.height || x + w < 0 || y + h < 0)) return;
     const selected = node.selected();
-    const line = (selected ? NODE_BORDER_SELECTED_PX : NODE_BORDER_PX) * pixel;
+    // Flagged (an alert, a path…): its own outline in the flag's colour,
+    // with a soft glow; being selected shows over it.
+    const flag = !selected && MARKER_STYLES[data.marker];
+    const line = (selected || flag ? NODE_BORDER_SELECTED_PX : NODE_BORDER_PX) * pixel;
+    const glow = (on) => {
+      ctx.shadowColor = on && flag ? flag.glow : 'transparent';
+      ctx.shadowBlur = on && flag ? 8 * pixel : 0;
+    };
     if (data.area === 'image') {
       const picture = data.areaSrc ? pictureOf(data.areaSrc) : null;
       if (picture) {
@@ -101,10 +108,12 @@ export const drawAreas = (ctx, nodes, { layer, toPx, unit, theme = {}, clip = nu
         ctx.globalAlpha = 1;
       }
       // Its frame while selected, or while its picture is not there yet.
-      if (selected || !picture) {
+      if (selected || flag || !picture) {
         ctx.lineWidth = line;
-        ctx.strokeStyle = selected ? theme.selected : theme.areaBorder;
+        ctx.strokeStyle = selected ? theme.selected : flag ? flag.border : theme.areaBorder;
+        glow(true);
         ctx.strokeRect(x, y, w, h);
+        glow(false);
       }
       return;
     }
@@ -117,8 +126,10 @@ export const drawAreas = (ctx, nodes, { layer, toPx, unit, theme = {}, clip = nu
     }
     ctx.lineWidth = line;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = selected ? theme.selected : data.border || theme.areaBorder;
+    ctx.strokeStyle = selected ? theme.selected : flag ? flag.border : data.border || theme.areaBorder;
+    glow(true);
     ctx.stroke();
+    glow(false);
     const size = (data.fontSize || 14) * unit;
     if (data.areaTitle && size >= MIN_TITLE_PX) {
       ctx.font = `${size}px ${data.fontFamily || FONT}`;

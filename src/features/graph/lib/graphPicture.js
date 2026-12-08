@@ -60,7 +60,7 @@ const pictureWithExtras = (cy, options, format, { subText, areas, geo, timeline 
   const theme = { ...areas, selected: areas?.areaBorder };
   ctx.globalCompositeOperation = 'source-over';
   if (areaNodes.length) drawAreas(ctx, areaNodes, { ...placing, layer: 'front', theme, pixel });
-  if (!edges.empty()) drawEdgeSubTexts(ctx, edges.toArray(), { ...placing, size: subText.size, color: subText.color });
+  if (!edges.empty()) drawEdgeSubTexts(ctx, edges.toArray(), { ...placing, size: subText.size, color: subText.color, gap: subText.gap });
   if (areaNodes.length || located.length || timeline || tied.length) {
     // Behind the graph: drawn on a canvas of its own (the nearest last),
     // then put under what is there.

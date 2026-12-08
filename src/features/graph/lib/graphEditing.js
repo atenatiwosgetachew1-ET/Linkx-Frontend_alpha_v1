@@ -155,7 +155,38 @@ export const edgeBoxValues = (edge = {}) => {
     color: /^#[0-9a-f]{6}$/i.test(color) ? color : '#000000',
     style: edge.edgeStyle || 'solid',
     width: Number(edge.width) || 1,
+    ...labelPlateValues(edge),
   };
+};
+
+// A link label's plate (owner, 2026-12-08): the theme's ('theme'), colours
+// of its own ('own': a fill and a ring), or none ('none'). Kept on the link
+// as labelPlate ('own' | 'none'; absent: the theme's), labelPlateFill and
+// labelPlateRing (#rrggbb).
+export const LABEL_PLATES = Object.freeze(['theme', 'own', 'none']);
+export const LABEL_PLATE_DEFAULTS = Object.freeze({ fill: '#FFFFFF', ring: '#94A3B8' });
+// Custom's swatches (owner, 2026-12-08): soft fills a label reads on, light
+// to dark; rings from quiet to strong, in the same hues.
+export const LABEL_PLATE_FILLS = Object.freeze(['#FFFFFF', '#F1F5F9', '#FEF3C7', '#DCFCE7', '#E0F2FE', '#EDE9FE', '#FFE4E6', '#1E293B']);
+export const LABEL_PLATE_RINGS = Object.freeze(['#94A3B8', '#475569', '#D97706', '#16A34A', '#0284C7', '#7C3AED', '#E11D48', '#0F172A']);
+const hex = (value, fallback) => (/^#[0-9a-f]{6}$/i.test(String(value || '')) ? String(value) : fallback);
+export const labelPlateValues = (edge = {}) => ({
+  plate: edge.labelPlate === 'own' || edge.labelPlate === 'none' ? edge.labelPlate : 'theme',
+  plateFill: hex(edge.labelPlateFill, LABEL_PLATE_DEFAULTS.fill),
+  plateRing: hex(edge.labelPlateRing, LABEL_PLATE_DEFAULTS.ring),
+  // The label's and the sub text's own colours ('': the theme's).
+  labelColor: hex(edge.labelColor, ''),
+  subColor: hex(edge.subLabelColor, ''),
+});
+// A Customize field ('plate', 'plateFill', 'plateRing', 'labelColor',
+// 'subColor') -> the link's patch.
+export const labelPlatePatch = (field, value) => {
+  if (field === 'plate') return { labelPlate: value === 'own' || value === 'none' ? value : '' };
+  if (field === 'plateFill') return { labelPlateFill: hex(value, LABEL_PLATE_DEFAULTS.fill) };
+  if (field === 'plateRing') return { labelPlateRing: hex(value, LABEL_PLATE_DEFAULTS.ring) };
+  if (field === 'labelColor') return { labelColor: hex(value, '') };
+  if (field === 'subColor') return { subLabelColor: hex(value, '') };
+  return null;
 };
 
 // Edits are kept twice: under production's keys (exports read them) and in

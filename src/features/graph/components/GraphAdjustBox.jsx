@@ -66,10 +66,12 @@ export function LiveColor({ value, onPick, label }) {
   );
 }
 
-export function Swatches({ onPick, value = '' }) {
+// colors: the swatches offered (the standard set when not given); label:
+// the group's name.
+export function Swatches({ onPick, value = '', colors = COLOR_SWATCHES, label = 'Colours' }) {
   return (
-    <div className="graph_adjust_swatches" role="group" aria-label="Colours">
-      {COLOR_SWATCHES.map((color) => (
+    <div className="graph_adjust_swatches" role="group" aria-label={label}>
+      {colors.map((color) => (
         <button key={color} type="button" className={`graph_adjust_swatch${value.toLowerCase() === color.toLowerCase() ? ' is-current' : ''}`} style={{ backgroundColor: color }} aria-label={`Colour ${color}`} title={color} onClick={() => onPick(color)} />
       ))}
     </div>

@@ -961,6 +961,42 @@ describe('GraphWindowBody undo brings the camera back (owner, 2026-12-04)', () =
     await waitFor(() => expect(count()).toBe('2'));
   });
 
+  it('Bring to Front for a selection: the selected entities and their neighbours; shapes in it go over everything, in their order', async () => {
+    // 1 linked to 2..5, and 5 to 6 and 7.
+    const graph = graphOf(5);
+    graph.nodes.push({ id: 6, label: 'N6' }, { id: 7, label: 'N7' }, { id: 8, label: 'N8' });
+    graph.edges.push({ from: 5, to: 6 }, { from: 5, to: 7 });
+    cacheEvidenceGraph('tr-many-fronts', { data: {}, ...graph });
+    renderGraph({ metadata: { evidence: { traceId: 'tr-many-fronts', reportId: 1 } } });
+    const count = () => screen.getByTestId('canvas').getAttribute('data-nodes');
+    await waitFor(() => expect(count()).toBe('8'));
+    const store = getGraphStore('graph-1');
+    act(() => canvasProps.current.onContextMenu({ x: 20, y: 20, kind: 'node', id: '6', selection: ['6', '2'] }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Bring to Front' }));
+    // 6 with 5, and 2 with 1: four; 8 (alone) and the rest go.
+    await waitFor(() => expect(count()).toBe('4'));
+    expect([...store.getMarkers().path.nodes].sort()).toEqual(['2', '6']);
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(count()).toBe('8'));
+    // Shapes: both over everything, the nearer one still nearer; one undo step.
+    act(() => {
+      store.addNode({ id: 'sa', annotationType: 'shape', shape: 'box', areaWidth: 50, areaHeight: 50, layer: 'back', zOrder: 1 });
+      store.addNode({ id: 'sb', annotationType: 'shape', shape: 'box', areaWidth: 50, areaHeight: 50, layer: 'back', zOrder: 5 });
+      store.addNode({ id: 'sc', annotationType: 'shape', shape: 'box', areaWidth: 50, areaHeight: 50, layer: 'front', zOrder: 3 });
+    });
+    act(() => canvasProps.current.onContextMenu({ x: 20, y: 20, kind: 'node', id: 'sb', selection: ['sb', 'sa', '1'] }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    expect(screen.getByRole('menuitem', { name: 'Send to Back' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Bring to Front' }));
+    expect(store.getNode('sa')).toMatchObject({ layer: 'front', zOrder: 4 });
+    expect(store.getNode('sb')).toMatchObject({ layer: 'front', zOrder: 5 });
+    expect(store.getNode('1').layer).toBeUndefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(store.getNode('sa')).toMatchObject({ layer: 'back', zOrder: 1 });
+    expect(store.getNode('sb')).toMatchObject({ layer: 'back', zOrder: 5 });
+  });
+
   afterEach(() => { canvasApi.current = null; });
 
   it('Bring to Front is undone with the view as it stood, zoom and pan', async () => {
@@ -1550,6 +1586,19 @@ describe('GraphWindowBody graph editing (G3.1)', () => {
     expect(store.getEdge(edgeKey)).toMatchObject({ label: 'pays', subLabel: '2026-03-04 14:22' });
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(store.getEdge(edgeKey).subLabel).toBeUndefined();
+    // No footer; a reset inside each field puts back what it held (off until changed).
+    act(() => canvasProps.current.onEdgeDoubleClick(edgeKey, { x: 50, y: 50 }));
+    const again = screen.getByRole('dialog', { name: 'Link text' });
+    expect(again).not.toHaveTextContent('Enter saves');
+    const reset = within(again).getByRole('button', { name: 'Reset label' });
+    expect(reset).toBeDisabled();
+    await userEvent.type(within(again).getByRole('textbox', { name: 'Label' }), 'zz');
+    expect(within(again).getByRole('textbox', { name: 'Label' })).toHaveValue('zz');
+    await userEvent.click(reset);
+    // Back to what it held when the box opened (empty: the undo above).
+    expect(within(again).getByRole('textbox', { name: 'Label' })).toHaveValue('');
+    expect(reset).toBeDisabled();
+    await userEvent.keyboard('{Escape}');
     // Escape leaves it as it was.
     act(() => canvasProps.current.onEdgeDoubleClick(edgeKey, { x: 50, y: 50 }));
     await userEvent.type(within(screen.getByRole('dialog', { name: 'Link text' })).getByRole('textbox', { name: 'Label' }), 'x{Escape}');
@@ -2074,6 +2123,40 @@ describe('GraphWindowBody Customize popup (replaces the G3.2 adjust boxes)', () 
     fireEvent.change(screen.getByRole('slider', { name: 'Link width' }), { target: { value: '4' } });
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(store.getEdge(key)).toMatchObject({ label: 'wire', edgeStyle: 'dotted', dashes: [2, 6], width: 4 });
+  });
+
+  it('a link label\'s plate: the theme\'s, its own colours (shown in the preview), or none; one undo step', async () => {
+    const store = await open();
+    const [key] = store.graph().edges();
+    act(() => store.updateEdges([[key, { label: 'wire' }]]));
+    selectEdges([key]);
+    await userEvent.click(customize());
+    expect(screen.getByRole('radio', { name: 'Theme' })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(screen.getByRole('radio', { name: 'Custom' }));
+    // Its own swatches: soft fills for the plate, matching hues for the ring.
+    expect(within(screen.getByRole('group', { name: 'Plate colours' })).getAllByRole('button')).toHaveLength(8);
+    expect(within(screen.getByRole('group', { name: 'Ring colours' })).getAllByRole('button')).toHaveLength(8);
+    fireEvent.change(screen.getByLabelText('Plate colour'), { target: { value: '#fef3c7' } });
+    // The picker applies on the next frame.
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Link preview' }).querySelector('.graph_customize_plate').style.fill).toBe('#fef3c7'));
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(store.getEdge(key)).toMatchObject({ labelPlate: 'own', labelPlateFill: '#fef3c7' });
+    await userEvent.click(customize());
+    await userEvent.click(screen.getByRole('radio', { name: 'None' }));
+    expect(screen.getByRole('img', { name: 'Link preview' }).querySelector('.graph_customize_plate')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(store.getEdge(key).labelPlate).toBe('none');
+    // The label's own colour, and back to the theme's.
+    await userEvent.click(customize());
+    fireEvent.change(screen.getByLabelText('Label colour'), { target: { value: '#aa0000' } });
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Link preview' }).querySelector('.graph_customize_label.is-edge').style.fill).toBe('#aa0000'));
+    expect(screen.getByRole('button', { name: "Label colour: the theme's" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(store.getEdge(key).labelColor).toBe('#aa0000');
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(store.getEdge(key).labelColor).toBeUndefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(store.getEdge(key).labelPlate).toBe('own');
   });
 
   it('with nodes and links selected, Node / Link tabs switch; Apply covers both', async () => {

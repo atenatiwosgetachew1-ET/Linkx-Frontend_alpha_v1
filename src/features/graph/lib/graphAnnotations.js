@@ -128,9 +128,30 @@ export const eventDurationText = (from, to) => {
 /* ── OLE object icon (GA:942 getDocumentOneIconDataUri) ─────────────── */
 
 const DOCUMENT_PATH = 'M19.5 3h0.5l6 7v18.009c0 1.093-0.894 1.991-1.997 1.991h-15.005c-1.107 0-1.997-0.899-1.997-2.007v-22.985c0-1.109 0.897-2.007 2.003-2.007h10.497zM19 4h-10.004c-0.55 0-0.996 0.455-0.996 0.995v23.009c0 0.55 0.455 0.995 1 0.995h15c0.552 0 1-0.445 1-0.993v-17.007h-4.002c-1.103 0-1.998-0.887-1.998-2.006v-4.994zM20 4.5v4.491c0 0.557 0.451 1.009 0.997 1.009h3.703l-4.7-5.5z';
+// Polished (owner, 2026-12-08): a rounded page with a soft tint, its
+// corner folded and filled, and three lines of text, all in one colour.
+const SVG_PREFIX = 'data:image/svg+xml;charset=UTF-8,';
+const safeColour = (fill) => (/^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\))$/i.test(String(fill)) ? String(fill) : '#4f6c86');
 export const documentIconDataUri = (fill = '#4f6c86') => {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path fill="${fill}" d="${DOCUMENT_PATH}"/></svg>`;
-  return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
+  const colour = safeColour(fill);
+  const line = `stroke="${colour}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" data-linkx="document-2">`
+    + `<path d="M9.5 3H19l8 8v15.5A2.5 2.5 0 0 1 24.5 29h-15A2.5 2.5 0 0 1 7 26.5v-21A2.5 2.5 0 0 1 9.5 3Z" fill="${colour}" fill-opacity=".12" ${line}/>`
+    + `<path d="M19 3v5.5a2.5 2.5 0 0 0 2.5 2.5H27Z" fill="${colour}" fill-opacity=".38" ${line}/>`
+    + `<path d="M11.5 16.5h9M11.5 20.5h9M11.5 24.5h5.5" fill="none" ${line}/>`
+    + '</svg>';
+  return `${SVG_PREFIX}${encodeURIComponent(svg)}`;
+};
+
+// A document's icon as saved before the polish (the old outline): drawn
+// as the new one, in its colour. Anything else is kept as it is.
+export const modernDocumentIcon = (uri) => {
+  const text = String(uri || '');
+  if (!text.startsWith(SVG_PREFIX)) return text;
+  let svg = '';
+  try { svg = decodeURIComponent(text.slice(SVG_PREFIX.length)); } catch { return text; }
+  if (!svg.includes(DOCUMENT_PATH)) return text;
+  return documentIconDataUri(svg.match(/fill="([^"]+)"/)?.[1]);
 };
 
 // GA:949 getOleObjectThemeDefaults

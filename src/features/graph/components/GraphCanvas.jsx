@@ -224,7 +224,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       const restyled = full && pictured < cy.zoom();
       try {
         if (restyled) cy.style(buildStylesheet(themeRef.current, { curve: curveRef.current, zoom: pictured }));
-        return capture(cy, { full, scale, maxSide, format, subText: themeRef.current ? { color: themeRef.current.subText, size: themeRef.current.subTextSize } : null, areas: themeRef.current, geo: themeRef.current && geoRef.current?.show === 'selected' ? { theme: themeRef.current, span: geoRef.current?.span } : null, timeline: themeRef.current && timelineRef.current ? { theme: themeRef.current, plan: timelineRef.current } : null });
+        return capture(cy, { full, scale, maxSide, format, subText: themeRef.current ? { color: themeRef.current.subText, size: themeRef.current.subTextSize, gap: themeRef.current.subTextGap } : null, areas: themeRef.current, geo: themeRef.current && geoRef.current?.show === 'selected' ? { theme: themeRef.current, span: geoRef.current?.span } : null, timeline: themeRef.current && timelineRef.current ? { theme: themeRef.current, plan: timelineRef.current } : null });
       } finally {
         if (restyled) zoomStyleRef.current();
         if (restore.length) cy.batch(() => restore.forEach(([node, label]) => node.data('label', label)));

@@ -62,7 +62,7 @@ import GraphRelationshipTabs from './GraphRelationshipTabs.jsx';
 import { applyTimeFilter } from '../lib/graphTimeline.js';
 import { timelineChartPlan, timelineKeyOf } from '../lib/graphTimelineChart.js';
 import {
-  edgeBoxValues, edgeColorPatch, edgeStylePatch, edgeWidthPatch, nodeBoxValues, nodeColorPatches, nodeBorderPatch, nodeFillClearPatch,
+  edgeBoxValues, edgeColorPatch, edgeStylePatch, edgeWidthPatch, labelPlatePatch, nodeBoxValues, nodeColorPatches, nodeBorderPatch, nodeFillClearPatch,
   nodeIconClearPatch, nodeIconPatch, nodeShapePatch,
 } from '../lib/graphEditing.js';
 import {
@@ -74,10 +74,11 @@ import { getGridPrefs, setGridPref, subscribeGridPrefs } from '../lib/gridPrefs.
 import { arrangeNodes, isArrangeAction } from '../lib/graphArrange.js';
 import { getClipboard, setClipboard, subscribeClipboard } from '../lib/graphClipboard.js';
 import { nodeTypeOf } from '../lib/graphAnalysis.js';
-import { getNodeValue } from '../lib/graphModel.js';
+import { HAND_MADE_MARK, getNodeValue, isHandMade } from '../lib/graphModel.js';
 import { AREA_ACTIONS, AREA_MENU_ACTIONS, areaColors, areaEditPatch, areaLook, areaTypeOf, imageNode, isArea, layerPatch, readImageFile, resizePatch, shapeNode } from '../lib/graphAreas.js';
 import GraphAddEntityBox from './GraphAddEntityBox.jsx';
 import GraphEventPopup from './GraphEventPopup.jsx';
+import GraphPropertyPopup from './GraphPropertyPopup.jsx';
 import GraphAreaBox from './GraphAreaBox.jsx';
 import GraphDialog from './GraphDialog.jsx';
 import GraphInlineEdit from './GraphInlineEdit.jsx';
@@ -539,6 +540,7 @@ export default function GraphWindowBody({ windowItem }) {
       isCdr,
       nodeHasEdges,
       selectionFullyLinked: request.selection.length > 1 && allPairsLinked(graph, request.selection),
+      selectionAreaCount: request.selection.length > 1 ? request.selection.filter((id) => isArea(store.getNode(id))).length : 0,
       hasClipboard: clipboard.nodes.length > 0,
       pathHighlighted: store.hasMarkers('path') || store.hasMarkers('traversal', viewKey),
       nodeStylesChanged: store.hasNodePatches(),
@@ -980,21 +982,36 @@ export default function GraphWindowBody({ windowItem }) {
       input.click();
     } else if (AREA_MENU_ACTIONS.includes(action)) {
       const id = String(nodeId ?? selection[0] ?? '');
-      const target = store.getNode(id);
-      const type = areaTypeOf(target);
-      if (!type) return;
       if (action === 'area_resize') {
-        openAreaEdit([id]);
-      } else {
-        // Over or behind the entities and links, and past the other shapes
-        // and images of that layer.
-        const others = [];
-        graph.forEachNode((other, attributes) => {
-          if (other !== id && isArea(attributes)) others.push(attributes);
-        });
-        record();
-        store.updateNodes([[id, layerPatch(action === 'area_front' ? 'front' : 'back', others)]]);
+        if (areaTypeOf(store.getNode(id))) openAreaEdit([id]);
+        return;
       }
+      // Over or behind the entities and links, and past the other shapes
+      // and images of that layer: the one right-clicked, or every shape and
+      // image of a selection (owner, 2026-12-08), keeping their order among
+      // themselves; one undo step.
+      const ids = (selection.length > 1 && selection.includes(id) ? selection : [id]).filter((each) => isArea(store.getNode(each)));
+      if (!ids.length) return;
+      const moving = new Set(ids);
+      const others = [];
+      graph.forEachNode((other, attributes) => {
+        if (!moving.has(other) && isArea(attributes)) others.push(attributes);
+      });
+      const front = action === 'area_front';
+      // The furthest first going to the front (so the nearest ends nearest);
+      // the nearest first going to the back.
+      const ordered = ids
+        .map((each) => ({ id: each, look: areaLook(store.getNode(each)) }))
+        .sort((a, b) => (a.look.layer === b.look.layer ? a.look.zOrder - b.look.zOrder : a.look.layer === 'back' ? -1 : 1));
+      if (!front) ordered.reverse();
+      const patches = [];
+      ordered.forEach(({ id: each }) => {
+        const patch = layerPatch(front ? 'front' : 'back', others);
+        patches.push([each, patch]);
+        others.push({ ...store.getNode(each), ...patch });
+      });
+      record();
+      store.updateNodes(patches);
     } else if (ANNOTATION_ACTIONS.has(action)) {
       // Production handleAddLabelNode … handleAddOleObject: a prompt, then
       // the annotation where the menu was opened.
@@ -1097,19 +1114,23 @@ export default function GraphWindowBody({ windowItem }) {
       if (pasted.length) requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.select(pasted)));
     } else if (action === 'bring_to_front') {
       // Production bringNodeToFront: only the node and its neighbours stay
-      // shown, highlighted as a path, and fitted.
-      const focus = String(nodeId ?? selection[0] ?? '');
-      if (!graph.hasNode(focus)) return;
+      // shown, highlighted as a path, and fitted. For a selection (owner,
+      // 2026-12-08): every selected entity and their neighbours.
+      const clicked = String(nodeId ?? selection[0] ?? '');
+      const focus = (selection.length > 1 && selection.includes(clicked) ? selection : [clicked]).map(String).filter((id) => graph.hasNode(id));
+      if (!focus.length) return;
       recordView();
-      const shown = [focus, ...graph.neighbors(focus).filter((id) => id !== focus)].slice(0, cap);
+      const wanted = new Set(focus);
+      focus.forEach((id) => graph.forEachNeighbor(id, (other) => wanted.add(other)));
+      const shown = [...wanted].slice(0, cap);
       const set = new Set(shown);
       const edges = [];
       graph.forEachEdge((key, attributes, source, target) => {
         if (set.has(source) && set.has(target)) edges.push(key);
       });
-      if (graph.neighbors(focus).length + 1 > cap) notifyDrawingLimit(graph.neighbors(focus).length + 1 - cap);
+      if (wanted.size > cap) notifyDrawingLimit(wanted.size - cap);
       store.restoreVisibility(viewKey, plainNodeIds(), shown);
-      store.setMarkers('path', { nodes: [focus], edges });
+      store.setMarkers('path', { nodes: focus.filter((id) => set.has(id)), edges });
       requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.fit(shown)));
     }
   }, [cap, effective.layout, notifyDrawingLimit, openAreaEdit, plainNodeIds, record, recordView, report, showCombined, store, view.nodeIds, viewKey]);
@@ -1128,7 +1149,9 @@ export default function GraphWindowBody({ windowItem }) {
       (newId) => ({
         label: label || (effective.showLabels ? `Node ${newId}` : ''),
         color: defaultNodeColor(),
-        ...(icon ? { ...nodeIconPatch(icon), __customized: { icon: true } } : {}),
+        ...(icon ? nodeIconPatch(icon) : {}),
+        // Made by hand: its properties are written in Info ▸ Node properties.
+        __customized: { [HAND_MADE_MARK]: true, ...(icon ? { icon: true } : {}) },
         ...(type ? { node_identity: type } : {}),
       }),
       { position, viewKey, visibleIds: view.nodeIds },
@@ -1285,6 +1308,31 @@ export default function GraphWindowBody({ windowItem }) {
   // and its details. Opened from the frame's click box ("More") or by a
   // double-click on the frame; it chooses among the entities shown.
   const [eventBox, setEventBox] = useState(null);
+  // Add property (GraphPropertyPopup.jsx): asked for by Info ▸ Node
+  // properties, for an entity made by hand; { id }.
+  const [propertyBox, setPropertyBox] = useState(null);
+  useEffect(() => store.onUiRequest((request) => {
+    // Info ▸ Overview: a neighbour clicked is selected here (on the canvas
+    // when it is drawn now, and in the store either way).
+    if (request?.kind === 'select_node') {
+      const id = String(request.id);
+      if (!store.getNode(id)) return false;
+      if (view.nodeIds.includes(id)) canvasRef.current?.select([id]);
+      store.setSelection([id]);
+      return true;
+    }
+    if (request?.kind !== 'add_property' || readOnly) return false;
+    if (!isHandMade(store.getNode(request.id))) return false;
+    setPropertyBox({ id: String(request.id), seq: Date.now() });
+    return true;
+  }), [readOnly, store, view.nodeIds]);
+  const closePropertyBox = useCallback(() => setPropertyBox(null), []);
+  const addProperty = useCallback((patch) => {
+    if (!propertyBox || readOnly || !Object.keys(patch).length) return;
+    record();
+    store.updateNodes([[propertyBox.id, patch]]);
+  }, [propertyBox, readOnly, record, store]);
+  const propertyNode = propertyBox ? store.getNode(propertyBox.id) : null;
   const closeEventBox = useCallback(() => setEventBox(null), []);
   const eventTarget = eventBox && store.getNode(eventBox.id);
   const submitEventBox = useCallback((changes) => {
@@ -1480,7 +1528,7 @@ export default function GraphWindowBody({ windowItem }) {
         if (field === 'color') return edgeColorPatch(edge, value);
         if (field === 'style') return edgeStylePatch(edge, value);
         if (field === 'width') return edgeWidthPatch(edge, value);
-        return null;
+        return labelPlatePatch(field, value);
       };
       store.updateEdges(keys.map((key) => [key, patchFor(key)]));
     }
@@ -1806,7 +1854,7 @@ export default function GraphWindowBody({ windowItem }) {
     const values = edgeBoxValues(edge);
     setMenu(null);
     setInlineEdit({
-      kind: 'edge', id: key, x: at.x, y: at.y, title: 'Link text',
+      kind: 'edge', id: key, x: at.x, y: at.y, title: 'Link text', compact: true,
       fields: [
         { name: 'label', label: 'Label', value: values.label },
         { name: 'subLabel', label: 'Sub text', value: values.subLabel, maxLength: 40 },
@@ -2383,6 +2431,7 @@ export default function GraphWindowBody({ windowItem }) {
           {menu ? <GraphContextMenu menu={menu} onAction={runMenuAction} onClose={closeMenu} /> : null}
           {addEntity ? <GraphAddEntityBox onAdd={addEntityNode} onCancel={closeAddEntity} /> : null}
           {eventBox && eventTarget && !pickingEntities ? <GraphEventPopup key={`${eventBox.id}:${eventBox.round || 0}`} values={annotationBoxValues(eventTarget)} entities={eventEntities} startDraft={eventBox.draft || null} onPick={startEventPick} onOpen={() => openAttachment(eventTarget)} onSubmit={submitEventBox} onCancel={closeEventBox} /> : null}
+          {propertyBox && propertyNode ? <GraphPropertyPopup key={propertyBox.seq} node={propertyNode} onAdd={addProperty} onClose={closePropertyBox} /> : null}
           {pickingEntities ? (
             <div className="graph_event_pick" role="status">
               <span>Click the entities this event involves: <strong>{pickedEntities.length} chosen</strong></span>

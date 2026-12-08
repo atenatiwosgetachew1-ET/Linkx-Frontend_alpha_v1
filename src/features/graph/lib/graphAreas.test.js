@@ -78,6 +78,30 @@ describe('shapes and images', () => {
     expect([ctx.lineWidth]).toEqual([1.3]);
   });
 
+  it('flagged by an alert: a shape glows along its own outline; a label turns red, a note or pill gets a thin ring of its outline', () => {
+    const calls = [];
+    const ctx = new Proxy({}, {
+      get: (target, name) => (name in target ? target[name] : (...args) => calls.push([name, ...args])),
+      set: (target, name, value) => {
+        target[name] = value;
+        if (name === 'strokeStyle' || name === 'shadowColor') calls.push([name, value]);
+        return true;
+      },
+    });
+    const node = (data) => ({ data: (key) => (key ? data[key] : data), position: () => ({ x: 100, y: 100 }), selected: () => false });
+    drawAreas(ctx, [node({ area: 'shape', areaShape: 'diamond', areaWidth: 100, areaHeight: 100, areaOpacity: 0, layer: 'back', marker: 'alert' })], { layer: 'back', toPx: (point) => point, unit: 1, theme: { areaBorder: 'border' } });
+    expect(calls.filter(([name]) => name === 'strokeStyle' || name === 'shadowColor')).toEqual([['strokeStyle', '#dc2626'], ['shadowColor', 'rgb(220,38,38)'], ['shadowColor', 'transparent']]);
+    expect(calls.some(([name]) => name === 'rect')).toBe(false);
+    const sheet = buildStylesheet({ selected: 'sel' });
+    const rule = (selector) => sheet.find((entry) => entry.selector === selector)?.style;
+    expect(rule('node[marker][area]')).toEqual({ 'border-width': 0, 'underlay-opacity': 0 });
+    expect(rule('node[marker][textOnly]')).toEqual({ 'border-width': 0, 'underlay-opacity': 0 });
+    expect(rule('node[marker = "alert"][textOnly]')).toEqual({ color: '#dc2626' });
+    expect(rule('node[marker][annotation]')['underlay-shape']).toBe('round-rectangle');
+    expect(toCyNode('n', { label: 'A note', annotationType: 'comment', shape: 'box' }).data.annotation).toBe(1);
+    expect(toCyNode('e', { label: 'Kebede' }).data.annotation).toBeUndefined();
+  });
+
   it('Resize: within limits; with proportions kept, the changed side leads', () => {
     const image = imageNode({ dataUrl: PNG, width: 400, height: 200 });
     expect(resizePatch(image, { width: '800', height: '200', opacity: '50', keepRatio: true })).toEqual({ areaWidth: 800, areaHeight: 400, areaOpacity: 0.5 });
@@ -125,6 +149,19 @@ describe('shapes and images', () => {
     expect(layerPatch('front', others)).toEqual({ layer: 'front', zOrder: 8 });
     expect(layerPatch('front', [])).toEqual({ layer: 'front', zOrder: 0 });
     expect(areaLook({ annotationType: 'shape', layer: 'sideways', zOrder: 'x' })).toMatchObject({ layer: 'back', zOrder: 0 });
+  });
+
+  it('link labels sit on a plate of the canvas colour, faintly ringed, and pick their link; a selected one is ringed in the selection colour', () => {
+    const sheet = buildStylesheet({ canvas: '#fff', edge: '#999', selected: 'sel', linkLabelBg: '#fafafa', linkLabelBorder: '#888', linkLabelBgOpacity: 0.9, linkLabelBorderOpacity: 0.5 });
+    expect(sheet.find((rule) => rule.selector === 'edge[label]').style).toMatchObject({
+      'text-background-color': '#fafafa', 'text-background-opacity': 0.9, 'text-background-shape': 'round-rectangle',
+      'text-border-color': '#888', 'text-border-opacity': 0.5, 'text-events': 'yes',
+    });
+    expect(sheet.find((rule) => rule.selector === 'edge[label]:selected').style['text-border-color']).toBe('sel');
+    const menu = (selectionAreaCount) => contextMenuItems({ kind: 'node', nodeId: 'a', selection: ['a', 'b'], selectionAreaCount }).items.find((entry) => entry.group === 'edit').items.map((entry) => entry.label);
+    expect(menu(0)).toContain('Bring to Front');
+    expect(menu(0)).not.toContain('Send to Back');
+    expect(menu(1)).toEqual(expect.arrayContaining(['Bring to Front', 'Send to Back']));
   });
 
   it('is a component of its own kind: filtered and typed apart, never labelled as an entity', () => {

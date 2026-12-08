@@ -11,6 +11,9 @@ export const THEME_TOKENS = {
   selected: '--graph-selected',
   // Link sub text (lib/edgeSubText.js).
   subText: '--graph-link-subtext',
+  // Link labels' plate and its ring.
+  linkLabelBg: '--graph-link-label-bg',
+  linkLabelBorder: '--graph-link-label-border',
   // Shapes without colours of their own (lib/graphAreas.js).
   areaFill: '--graph-area-fill',
   areaBorder: '--graph-area-border',
@@ -81,6 +84,14 @@ export const readGraphTheme = (container) => {
   probe.style.color = 'var(--graph-canvas-bg)';
   const rgb = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/.exec(getComputedStyle(probe).color);
   theme.mode = rgb && (Number(rgb[1]) * 299 + Number(rgb[2]) * 587 + Number(rgb[3]) * 114) / 1000 < 128 ? 'dark' : 'light';
+  const number = (name, fallback) => {
+    const value = parseFloat(getComputedStyle(container).getPropertyValue(name));
+    return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : fallback;
+  };
+  theme.linkLabelBgOpacity = number('--graph-link-label-bg-opacity', 0.92);
+  theme.linkLabelBorderOpacity = number('--graph-link-label-border-opacity', 0.55);
+  const subTextGap = parseFloat(getComputedStyle(container).getPropertyValue('--graph-link-subtext-gap'));
+  theme.subTextGap = Number.isFinite(subTextGap) ? Math.max(0, subTextGap) : undefined;
   theme.subTextSize = parseFloat(getComputedStyle(container).getPropertyValue('--graph-link-subtext-size')) || 8;
   theme.geoRadius = parseFloat(getComputedStyle(container).getPropertyValue('--graph-geo-halo-radius')) || 170;
   const geoOpacity = parseFloat(getComputedStyle(container).getPropertyValue('--graph-geo-halo-opacity'));

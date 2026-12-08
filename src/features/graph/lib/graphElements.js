@@ -11,12 +11,12 @@
 import { aggregateLinks } from './linkAggregation.js';
 import { formatFor, lockedStyles } from './conditionalFormatting.js';
 import { nodeTypeOf } from './graphAnalysis.js';
-import { EDGE_STYLES, albumIconPath } from './graphEditing.js';
+import { EDGE_STYLES, albumIconPath, labelPlateValues } from './graphEditing.js';
 import { subTextKey, subTextOf } from './edgeSubText.js';
 import { edgeTitle, edgeWidthsFor, nodeTitle, resolveEdgeStyle } from './graphModel.js';
 import { GRAPH_LIMITS, identityOf } from './graphSettings.js';
 import { iconForTheme, resolveIconUrl } from './graphIcons.js';
-import { eventColourName, eventIconDataUri, eventOwnColour, eventTypeOf, keepsLabel } from './graphAnnotations.js';
+import { eventColourName, eventIconDataUri, eventOwnColour, eventTypeOf, keepsLabel, modernDocumentIcon } from './graphAnnotations.js';
 import { geoOf, townOf } from './graphGeo.js';
 import { glyphImage, glyphLayout, nodeGlyphs } from './graphGlyphs.js';
 import { areaColors, areaLook, areaShape, areaTypeOf } from './graphAreas.js';
@@ -145,7 +145,8 @@ export const toCyNode = (id, node, { showLabels = false, labels = {}, iconMode =
   const areaType = areaTypeOf(node);
   if (areaType) return toCyArea(id, node, areaType);
   const colors = nodeColors(node?.color);
-  const ownIconUrl = resolveIconUrl(node?.image || node?.iconPath);
+  // An attached document saved with the old icon shows the polished one.
+  const ownIconUrl = resolveIconUrl(node?.annotationType === 'ole_object' ? modernDocumentIcon(node?.image) || node?.iconPath : node?.image || node?.iconPath);
   const plain = !ownIconUrl && plainDot && isPlain(node);
   const iconUrl = plain ? resolveIconUrl(albumIconPath(PLAIN_ICON)) : ownIconUrl;
   const image = iconUrl ? iconForTheme(iconUrl, iconMode) : '';
@@ -189,6 +190,8 @@ export const toCyNode = (id, node, { showLabels = false, labels = {}, iconMode =
       ...(node?.annotationType === 'event_frame' && eventOwnColour(node) ? { eventColour: eventOwnColour(node) } : {}),
       ...(eventType ? { eventType: eventType.value, eventGroup: eventType.group, boxWidth: box.width + EVENT_PILL.ICON + EVENT_PILL.PAD, boxHeight: Math.max(box.height, EVENT_PILL.ICON + 8) } : {}),
       ...(Number.isFinite(borderPx) && borderPx >= 0 && node?.annotationType ? { borderPx } : {}),
+      // A label, note, event frame or document: its alert flag fits it.
+      ...(node?.annotationType ? { annotation: 1 } : {}),
       ...(colors.fill ? { fill: colors.fill } : {}),
       ...(colors.border ? { border: colors.border } : {}),
       ...(image ? {
@@ -230,6 +233,9 @@ export const toCyEdge = (key, edge, { isCdr = false, width = null, title = '', s
   }
   // Production drew edge labels (vis font size 10).
   const label = edge?.label == null ? '' : String(edge.label);
+  // Its plate: the theme's, its own colours, or none; its label's and sub
+  // text's colours (Customize ▸ Link).
+  const plate = labelPlateValues(edge);
   return {
     group: 'edges',
     data: {
@@ -243,7 +249,11 @@ export const toCyEdge = (key, edge, { isCdr = false, width = null, title = '', s
       ...(color ? { color } : {}),
       ...(title ? { title } : {}),
       ...(label ? { label } : {}),
+      ...(label && plate.plate === 'none' ? { plateNone: 1 } : {}),
+      ...(label && plate.plate === 'own' ? { plateFill: plate.plateFill, plateRing: plate.plateRing } : {}),
+      ...(label && plate.labelColor ? { labelColor: plate.labelColor } : {}),
       ...(sub ? { sub } : {}),
+      ...(sub && plate.subColor ? { subColor: plate.subColor } : {}),
       ...(style.arrow && arrowsBothWays(edge?.arrows) ? { bothWays: 1 } : {}),
       ...(edits?.curve ? { curve: Number(edits.curve) } : {}),
       ...(style.semantic ? { semantic: style.semantic } : {}),
@@ -656,6 +666,17 @@ export const buildStylesheet = (theme, { curve = 'bezier', zoom = 1 } = {}) => {
       color: theme.label,
       'text-opacity': 0.8,
       'min-zoomed-font-size': 5,
+      // On a small plate, ringed faintly (owner, 2026-12-08): readable over
+      // lines and entities, told apart from its neighbours, and a click on
+      // it picks the link (and a double-click edits it).
+      'text-background-color': theme.linkLabelBg || theme.canvas || '#ffffff',
+      'text-background-opacity': theme.linkLabelBgOpacity ?? 0.92,
+      'text-background-shape': 'round-rectangle',
+      'text-background-padding': 2,
+      'text-border-color': theme.linkLabelBorder || theme.edge || '#94a3b8',
+      'text-border-opacity': theme.linkLabelBorderOpacity ?? 0.55,
+      'text-border-width': 0.6,
+      'text-events': 'yes',
     },
   },
   // Link aggregation: the count label a little bolder (after edge[label]).
@@ -673,11 +694,30 @@ export const buildStylesheet = (theme, { curve = 'bezier', zoom = 1 } = {}) => {
       ...(marker.fill ? { 'background-color': marker.fill, 'background-opacity': 1 } : {}),
     },
   })),
+  // Flagged labels, notes, event frames and documents (owner, 2026-12-08):
+  // the flag fits each, not an entity's thick ring and round glow. A note
+  // or an event pill: a thin ring and a glow of its own outline; words
+  // alone (a label, a text entity): the words in the flag's colour, no box;
+  // a shape or an image: its own outline (lib/graphAreaDrawing.js).
+  {
+    selector: 'node[marker][annotation]',
+    style: { 'border-width': widths.border, 'underlay-padding': 3, 'underlay-shape': 'round-rectangle', 'underlay-corner-radius': 4 },
+  },
+  { selector: 'node[marker][eventType]', style: { 'underlay-corner-radius': (ele) => ele.data('boxHeight') / 2 + 3 } },
+  { selector: 'node[marker][textOnly]', style: { 'border-width': 0, 'underlay-opacity': 0 } },
+  ...Object.entries(MARKER_STYLES).map(([kind, marker]) => ({ selector: `node[marker = "${kind}"][textOnly]`, style: { color: marker.border } })),
+  { selector: 'node[marker][area]', style: { 'border-width': 0, 'underlay-opacity': 0 } },
   { selector: 'node[marker][imageOnly]', style: { 'background-opacity': 0, 'border-width': 0 } },
   { selector: 'node:selected', style: { 'border-width': widths.borderSelected, 'border-color': theme.selected } },
   { selector: 'node[area]:selected', style: { 'border-width': 0 } },
   // A selected text label shows in the selection colour (it has no border).
   { selector: 'node[textOnly]:selected', style: { 'border-width': 0, color: theme.selected } },
   { selector: 'edge:selected', style: { 'line-color': theme.selected, 'target-arrow-color': theme.selected } },
+  // A link's own plate (Customize ▸ Link), or none.
+  { selector: 'edge[label][plateFill]', style: { 'text-background-color': 'data(plateFill)', 'text-background-opacity': 1, 'text-border-color': 'data(plateRing)', 'text-border-opacity': 1 } },
+  { selector: 'edge[label][plateNone]', style: { 'text-background-opacity': 0, 'text-border-opacity': 0 } },
+  { selector: 'edge[labelColor]', style: { color: 'data(labelColor)', 'text-opacity': 1 } },
+  // A selected link's label: its plate ringed in the selection colour.
+  { selector: 'edge[label]:selected', style: { 'text-border-color': theme.selected, 'text-border-opacity': 1, 'text-border-width': 1 } },
   ];
 };

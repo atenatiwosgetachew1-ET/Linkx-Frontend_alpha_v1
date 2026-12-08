@@ -103,3 +103,15 @@ describe('view steps in the history (owner, 2026-12-04)', () => {
     expect(store.graph().order).toBe(5000);
   });
 });
+
+describe('properties of an entity made by hand', () => {
+  it('takes a property away, and says when there was none', async () => {
+    const { createGraphStore } = await import('./graphStore.js');
+    const store = createGraphStore();
+    store.replace({ nodes: [{ id: 'A', city: 'Adama' }], edges: [] });
+    expect(store.removeNodeProperty('A', 'city')).toBe(true);
+    expect('city' in store.getNode('A')).toBe(false);
+    expect(store.removeNodeProperty('A', 'city')).toBe(false);
+    expect(store.removeNodeProperty('missing', 'city')).toBe(false);
+  });
+});

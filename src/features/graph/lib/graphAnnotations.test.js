@@ -146,3 +146,18 @@ describe('the event frame’s box', () => {
     expect(annotationBoxValues({ annotationType: 'event_frame', eventEntities: [3, 'A'] }).entities).toEqual(['3', 'A']);
   });
 });
+
+describe('the attached document icon (polished 2026-12-08)', () => {
+  it('is a tinted page with a folded corner and lines; one saved with the old icon is drawn as the new, in its colour', async () => {
+    const { modernDocumentIcon } = await import('./graphAnnotations.js');
+    const { toCyNode } = await import('./graphElements.js');
+    const svg = decodeURIComponent(documentIconDataUri('#d5e1ec').split(',')[1]);
+    expect(svg).toContain('fill-opacity=".12"');
+    expect(svg).toContain('stroke="#d5e1ec"');
+    expect(decodeURIComponent(documentIconDataUri('"><script>').split(',')[1])).toContain('stroke="#4f6c86"');
+    const old = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><path fill="#d5e1ec" d="M19.5 3h0.5l6 7v18.009c0 1.093-0.894 1.991-1.997 1.991h-15.005c-1.107 0-1.997-0.899-1.997-2.007v-22.985c0-1.109 0.897-2.007 2.003-2.007h10.497zM19 4h-10.004c-0.55 0-0.996 0.455-0.996 0.995v23.009c0 0.55 0.455 0.995 1 0.995h15c0.552 0 1-0.445 1-0.993v-17.007h-4.002c-1.103 0-1.998-0.887-1.998-2.006v-4.994zM20 4.5v4.491c0 0.557 0.451 1.009 0.997 1.009h3.703l-4.7-5.5z"/></svg>')}`;
+    expect(modernDocumentIcon(old)).toBe(documentIconDataUri('#d5e1ec'));
+    expect(modernDocumentIcon('/icons/x.svg')).toBe('/icons/x.svg');
+    expect(toCyNode('o', { annotationType: 'ole_object', shape: 'image', image: old, label: 'Deed' }).data.image).toBe(documentIconDataUri('#d5e1ec'));
+  });
+});
