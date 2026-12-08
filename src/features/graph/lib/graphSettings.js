@@ -103,7 +103,7 @@ export const DEFAULT_GRAPH_SETTINGS = Object.freeze({
   showLabels: false,
   editInfos: false, // always disabled in production (A:8521); kept for parity
   physics: false,
-  layout: Object.freeze({ type: 'concentric', direction: 'UD', sortMethod: 'directed', layerMode: 'hop_distance', layerKey: '', spacing: 'time', hideIdle: false, rowOrder: Object.freeze([]) }),
+  layout: Object.freeze({ type: 'concentric', direction: 'UD', sortMethod: 'directed', layerMode: 'hop_distance', layerKey: '', spacing: 'time', hideIdle: false, everyDate: false, rowOrder: Object.freeze([]) }),
   // Production creates every Graph window with performance mood ON
   // (setIframePerformanceMood(... [id]: true), src/App.jsx ~13240).
   performance: true,
@@ -208,6 +208,8 @@ export const normalizeGraphSettings = (input = {}) => {
       spacing: oneOf(input.layout?.spacing, TIMELINE_SPACINGS, d.layout.spacing),
       // Entities with no link on the chart get no line.
       hideIdle: bool(input.layout?.hideIdle),
+      // The links' other dates are drawn too, and all of an entity's.
+      everyDate: bool(input.layout?.everyDate),
       // The lines as the analyst ordered them (entity ids; the rest follow by date).
       rowOrder: Array.isArray(input.layout?.rowOrder) ? input.layout.rowOrder.slice(0, GRAPH_LIMITS.WEBGL_HARD_CAP).map(String) : [],
     },

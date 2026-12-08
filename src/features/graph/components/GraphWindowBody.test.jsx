@@ -2157,6 +2157,41 @@ describe('GraphWindowBody annotations (G3.3)', () => {
     expect(store.getNode(id)).toMatchObject({ label: 'Bye', font: { face: 'Arial', size: 18 } });
   });
 
+  it('the event frame’s popup picks whom it involves on the graph, and gives it a colour and a link', async () => {
+    const store = blank();
+    await add('Event Frame');
+    const frame = store.graph().nodes()[0];
+    const entity = act(() => store.addNode({ label: 'Abebe' }, { position: { x: 10, y: 10 } }));
+    void entity;
+    const person = store.graph().nodes().find((id) => id !== frame);
+    tap({ kind: 'node', id: frame, x: 30, y: 30 });
+    await userEvent.click(screen.getByRole('button', { name: /Full Informations/ }));
+    let popup = screen.getByRole('dialog', { name: 'Event Frame' });
+    await userEvent.type(within(popup).getByRole('textbox', { name: 'Place' }), 'Bole');
+    // The popup steps aside; a click on an entity picks it, another lets go of it.
+    await userEvent.click(within(popup).getByRole('button', { name: 'Pick on the graph' }));
+    expect(screen.queryByRole('dialog', { name: 'Event Frame' })).not.toBeInTheDocument();
+    tap({ kind: 'node', id: person, x: 10, y: 10 });
+    expect(screen.getByText('1 chosen')).toBeInTheDocument();
+    tap({ kind: 'node', id: person, x: 10, y: 10 });
+    expect(screen.getByText('0 chosen')).toBeInTheDocument();
+    tap({ kind: 'node', id: person, x: 10, y: 10 });
+    // A click on the frame itself, or on nothing, picks nothing.
+    tap({ kind: 'node', id: frame, x: 30, y: 30 });
+    tap(null);
+    expect(screen.getByText('1 chosen')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    // Back, with them and with what was typed before.
+    popup = screen.getByRole('dialog', { name: 'Event Frame' });
+    expect(within(popup).getByRole('list', { name: 'Entities involved' })).toHaveTextContent('Abebe');
+    expect(within(popup).getByRole('textbox', { name: 'Place' })).toHaveValue('Bole');
+    await userEvent.click(within(popup).getByRole('button', { name: 'Colour #DC143C' }));
+    await userEvent.type(within(popup).getByRole('textbox', { name: 'Attached link' }), 'example.org/file.pdf');
+    expect(store.getNode(frame).eventEntities).toBeUndefined();
+    await userEvent.click(within(popup).getByRole('button', { name: 'Apply' }));
+    expect(store.getNode(frame)).toMatchObject({ eventEntities: [String(person)], eventPlace: 'Bole', eventColour: '#DC143C', attachmentLink: 'example.org/file.pdf', attachmentName: 'file.pdf' });
+  });
+
   it('the event frame box sets its type and its popup the rest; the note box sets the text', async () => {
     const store = blank();
     await add('Event Frame');

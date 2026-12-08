@@ -11,7 +11,7 @@
 // entities' places in the other layouts are not touched: they are back when
 // the layout is changed again.
 
-import { EVENT_TYPE_ICONS, eventColourName, eventStatusOf, eventTypeOf } from './graphAnnotations.js';
+import { EVENT_TYPE_ICONS, eventColourName, eventOwnColour, eventStatusOf, eventTypeOf } from './graphAnnotations.js';
 import { GRID_SPACING } from './graphGrid.js';
 import { DATE_NAME, chooseUnit, bucketStart, formatBucket, nextBucket, parseTimelineDate, timelineItems, timelineKeys } from './graphTimeline.js';
 
@@ -32,6 +32,8 @@ export const TIMELINE_CHART = Object.freeze({
   FRAME_ABOVE: 3 * GRID_SPACING, // an event frame sits this far above the first line
   FRAME_LANE: GRID_SPACING, // and one this much higher when another is near
   FRAME_APART: 4 * GRID_SPACING, // "near": closer along time than this
+  MAX_MARKS_ALL: 12, // with every date shown
+  MAX_LINK_DATES: 3, // a link's other dates drawn, at most (every date shown)
   MAX_MARKS: 3, // an entity's own dates drawn on its line, at most
   EVEN_STEP: GRID_SPACING, // even spacing: the room each link (or moment) gets
 });
@@ -98,7 +100,8 @@ export const timelineKeyOf = (graph, view, wanted = '') => {
 //   spacing: 'time' | 'even' (TIMELINE_SPACINGS);
 //   order: entity ids in the order the analyst put their lines (those not
 //   named follow, by when they are first seen);
-//   hideIdle: entities with no link on the chart get no line.
+//   hideIdle: entities with no link on the chart get no line;
+//   everyDate: the links' other dates are drawn too, and all of an entity's.
 // -> {
 //   signature,                       changes when the chart must be fitted again
 //   rows: [{ id, y }],               the lines, top to bottom
@@ -107,13 +110,15 @@ export const timelineKeyOf = (graph, view, wanted = '') => {
 //   dates: Map(edgeKey -> ms),       the dated links' moments
 //   marks: [{ id, x, ms, key, kind }],  the entities' own dates, on their lines (kind: MARK_KINDS)
 //   idle: Set(id),                   the entities left out (hideIdle)
+//   linkDates: [{ edgeKey, id, x, eventX, ms, key }],  the links' other dates, on
+//                                    their sender's line (everyDate)
 //   frames: [{ id, x, ms, endMs, endX, label, types, status, only, lane }],  the dated
 //                                    event frames (endMs / endX: null unless it lasts;
 //                                    only: Set of the entity ids it involves, null: all)
 //   framePlaces: { id: { x, y } },   where each sits: above the lines, at its date
 //   axis: { x0, x1, min, max, unit, ticks: [{ x, label }], undated: { x0, x1 } | null, end }
 // }
-export const timelineChartPlan = (graph, view, { key = '', from = null, to = null, orderView = view, isEntity = () => true, spacing = 'time', order = [], hideIdle = false } = {}) => {
+export const timelineChartPlan = (graph, view, { key = '', from = null, to = null, orderView = view, isEntity = () => true, spacing = 'time', order = [], hideIdle = false, everyDate = false } = {}) => {
   const C = TIMELINE_CHART;
   // When each entity is first seen, over every period: its own date or its
   // earliest link's.
@@ -261,11 +266,28 @@ export const timelineChartPlan = (graph, view, { key = '', from = null, to = nul
       const attributes = graph.getNodeAttributes(row.id) || {};
       let count = 0;
       Object.keys(attributes).forEach((name) => {
-        if (count >= C.MAX_MARKS || !DATE_NAME.test(name)) return;
+        if (count >= (everyDate ? C.MAX_MARKS_ALL : C.MAX_MARKS) || !DATE_NAME.test(name)) return;
         const ms = parseTimelineDate(attributes[name], { numeric: true });
         if (ms == null) return;
         count += 1;
         marks.push({ id: row.id, x: xAt(ms), ms, key: name, kind: markKindOf(name) });
+      });
+    });
+  }
+
+  // Every date shown: a link's dates other than the one it is placed by
+  // (a value date beside a transaction date), on its sender's line.
+  const linkDates = [];
+  if (everyDate && timed) {
+    dated.forEach(({ edgeKey, ms: placed, source }) => {
+      const attributes = graph.getEdgeAttributes(edgeKey) || {};
+      let count = 0;
+      Object.keys(attributes).forEach((name) => {
+        if (count >= C.MAX_LINK_DATES || name === key || !DATE_NAME.test(name)) return;
+        const ms = parseTimelineDate(attributes[name], { numeric: true });
+        if (ms == null || ms === placed) return;
+        count += 1;
+        linkDates.push({ edgeKey, id: source, x: xAt(ms), eventX: events.get(edgeKey), ms, key: name });
       });
     });
   }
@@ -287,6 +309,8 @@ export const timelineChartPlan = (graph, view, { key = '', from = null, to = nul
         label: String(attributes.label || '').trim(),
         types: Array.isArray(attributes.eventTypes) ? attributes.eventTypes.map(String) : [],
         status: eventStatusOf(attributes),
+        // A colour of its own, instead of its group's.
+        colour: eventOwnColour(attributes),
         // The entities of the graph it involves (none: all of them).
         only: involvedOf(graph, attributes.eventEntities),
       }))
@@ -307,6 +331,7 @@ export const timelineChartPlan = (graph, view, { key = '', from = null, to = nul
   return {
     signature: [key, min, max, rows.length, dated.length, undated.length, even ? 'even' : 'time', frames.length].join('|'),
     marks,
+    linkDates,
     idle,
     frames,
     framePlaces,
@@ -439,7 +464,7 @@ export const drawTimelineChart = (ctx, plan, { rowY, nameOf = null, toPx, unit, 
     px: toPx({ x: frame.x, y: 0 }).x,
     endPx: frame.endX == null ? null : toPx({ x: frame.endX, y: 0 }).x,
     y: rowY(frame.id) ?? plan.framePlaces[frame.id].y,
-    colour: eventColour(theme, frame.types),
+    colour: frame.colour || eventColour(theme, frame.types),
   }));
 
   if (back) {
@@ -516,6 +541,36 @@ export const drawTimelineChart = (ctx, plan, { rowY, nameOf = null, toPx, unit, 
           ctx.fill();
         });
         ctx.globalAlpha = 1;
+      });
+    }
+
+    // The links' other dates (every date shown): a short bar on the
+    // sender's line at that date, joined to the link by a thin bracket over
+    // the line; named when there is room to read it.
+    if (plan.linkDates?.length) {
+      const rise = 6 * pixel;
+      ctx.font = `${9 * pixel}px ${FONT}`;
+      ctx.textBaseline = 'bottom';
+      ctx.textAlign = 'left';
+      plan.linkDates.forEach((date) => {
+        const at = rowY(date.id);
+        if (at == null) return;
+        const point = toPx({ x: date.x, y: at });
+        const link = toPx({ x: date.eventX, y: at });
+        if (point.y < band || point.y > clip.height + rise) return;
+        if (Math.max(point.x, link.x) < 0 || Math.min(point.x, link.x) > clip.width) return;
+        ctx.strokeStyle = theme.timelineText;
+        ctx.lineWidth = pixel;
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(point.x, point.y - rise);
+        ctx.lineTo(link.x, point.y - rise);
+        ctx.lineTo(link.x, point.y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = theme.timelineText;
+        ctx.fillRect(point.x - pixel, point.y - rise, 2 * pixel, rise * 2);
+        if (unit >= 0.9 * pixel) ctx.fillText(`${markLabelOf(date.key)} · ${formatEventDate(date.ms)}`, point.x + 4 * pixel, point.y - rise - pixel);
       });
     }
 

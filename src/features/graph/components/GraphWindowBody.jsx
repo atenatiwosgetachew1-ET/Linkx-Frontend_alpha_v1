@@ -692,7 +692,7 @@ export default function GraphWindowBody({ windowItem }) {
   // chosen on it. While the bar plays, the scale stays that of every period,
   // so the chart holds still and the periods pass over it.
   const timelineOn = effective.layout.type === 'timeline';
-  const { spacing, rowOrder: order, hideIdle } = effective.layout;
+  const { spacing, rowOrder: order, hideIdle, everyDate } = effective.layout;
   const timelineChart = useMemo(() => {
     if (!timelineOn) return null;
     const graph = store.graph();
@@ -700,10 +700,10 @@ export default function GraphWindowBody({ windowItem }) {
     const isEntity = (id) => identityOf(store.getNode(id)) !== null;
     if (timeline.playing) {
       const whole = timelineChartPlan(graph, baseView, { key, isEntity });
-      return timelineChartPlan(graph, view, { key, from: whole.axis.min, to: whole.axis.max, orderView: baseView, isEntity, spacing, order, hideIdle });
+      return timelineChartPlan(graph, view, { key, from: whole.axis.min, to: whole.axis.max, orderView: baseView, isEntity, spacing, order, hideIdle, everyDate });
     }
-    return timelineChartPlan(graph, view, { key, from: timeline.from, to: timeline.to, orderView: baseView, isEntity, spacing, order, hideIdle });
-  }, [timelineOn, store, baseView, view, timeline.key, timeline.from, timeline.to, timeline.playing, spacing, order, hideIdle]);
+    return timelineChartPlan(graph, view, { key, from: timeline.from, to: timeline.to, orderView: baseView, isEntity, spacing, order, hideIdle, everyDate });
+  }, [timelineOn, store, baseView, view, timeline.key, timeline.from, timeline.to, timeline.playing, spacing, order, hideIdle, everyDate]);
   // Dragging an entity between the chart's lines orders them (kept with the
   // window's settings).
   const handleTimelineReorder = useCallback((ids) => {
@@ -2382,7 +2382,7 @@ export default function GraphWindowBody({ windowItem }) {
           </GraphOverlayDock>
           {menu ? <GraphContextMenu menu={menu} onAction={runMenuAction} onClose={closeMenu} /> : null}
           {addEntity ? <GraphAddEntityBox onAdd={addEntityNode} onCancel={closeAddEntity} /> : null}
-          {eventBox && eventTarget && !pickingEntities ? <GraphEventPopup key={`${eventBox.id}:${eventBox.round || 0}`} values={annotationBoxValues(eventTarget)} entities={eventEntities} startDraft={eventBox.draft || null} onPick={startEventPick} onSubmit={submitEventBox} onCancel={closeEventBox} /> : null}
+          {eventBox && eventTarget && !pickingEntities ? <GraphEventPopup key={`${eventBox.id}:${eventBox.round || 0}`} values={annotationBoxValues(eventTarget)} entities={eventEntities} startDraft={eventBox.draft || null} onPick={startEventPick} onOpen={() => openAttachment(eventTarget)} onSubmit={submitEventBox} onCancel={closeEventBox} /> : null}
           {pickingEntities ? (
             <div className="graph_event_pick" role="status">
               <span>Click the entities this event involves: <strong>{pickedEntities.length} chosen</strong></span>

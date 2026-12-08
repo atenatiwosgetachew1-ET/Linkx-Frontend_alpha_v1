@@ -1832,6 +1832,38 @@
 	border-top: 0;
 }
 
+/* What is attached: the file's button, its name, Open and Clear on a line. */
+.graph_event_attach {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.graph_event_attach_file {
+	position: relative;
+	flex: 0 0 auto;
+	overflow: hidden;
+	cursor: pointer;
+}
+
+.graph_event_attach_file input {
+	position: absolute;
+	inset: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.graph_event_attach_name {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--graph-muted-text);
+	font-size: 11px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 /* Involves: the name field, Add and Pick on the graph on one line. */
 .graph_event_involve {
 	display: flex;

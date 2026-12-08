@@ -102,6 +102,8 @@ export const eventIconDataUri = (type, colour) => {
 // The theme's colour of a group ('' or unknown: the plain event colour):
 // the name it has in the canvas's theme (lib/graphTheme.js).
 export const eventColourName = (group) => (EVENT_GROUPS.some((entry) => entry.id === group) ? `timelineEvent${group.charAt(0).toUpperCase()}${group.slice(1)}` : 'timelineEvent');
+// An event frame's own colour ('#rrggbb'), '' when it takes its group's.
+export const eventOwnColour = (node) => (/^#[0-9a-f]{6}$/i.test(String(node?.eventColour || '')) ? String(node.eventColour) : '');
 // How sure the event is ('' on frames made before this was asked: confirmed).
 export const EVENT_STATUSES = Object.freeze([
   { value: 'confirmed', label: 'Confirmed' },
@@ -357,6 +359,11 @@ export const annotationBoxValues = (node = {}) => {
       types: Array.isArray(node.eventTypes) ? node.eventTypes.map(String) : [],
       // The entities it involves (none: all of them).
       entities: Array.isArray(node.eventEntities) ? node.eventEntities.map(String) : [],
+      // Its own colour ('' : its group's), and what is attached to it.
+      colour: eventOwnColour(node),
+      link: text(node.attachmentLink),
+      attachmentName: text(node.attachmentName),
+      hasFile: Boolean(node.attachmentDataUrl),
       place: text(node.eventPlace),
       status: eventStatusOf(node),
       source: text(node.eventSource),

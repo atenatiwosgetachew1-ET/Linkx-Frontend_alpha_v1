@@ -4,13 +4,15 @@ import { EVENT_STATUSES, eventDurationText, eventTypeOf, fromDateTimeLocalValue 
 import { formatEventDate } from '../lib/graphTimelineChart.js';
 import { EventTypeIcon } from './GraphEventBox.jsx';
 import { Field, Section } from './GraphCustomizeBox.jsx';
+import { LiveColor, Swatches } from './GraphAdjustBox.jsx';
 
 // The Event Frame's own popup (owner, 2026-12-07), in the Customize popup's
 // look, as shapes and images have theirs: what an event holds beyond what
 // its click box changes (title and type; GraphEventBox.jsx).
 // Along the top the frame as it is drawn and what is known of it at a
 // glance; under it when it starts and ends; where and from where beside how
-// sure; whom it involves; the description. Whom it involves is clicked on
+// sure; its own colour beside what is attached to it (a link, a file);
+// whom it involves; the description. Whom it involves is clicked on
 // the graph itself ("Pick on the graph": the popup steps aside and comes
 // back with them), found by name, or written as the analyst knows them
 // (someone who is not an entity of the graph). Nothing changes on
@@ -20,8 +22,8 @@ import { Field, Section } from './GraphCustomizeBox.jsx';
 // values: annotationBoxValues (kind 'event'); entities: [{ id, label }] the
 // graph's entities, to choose from; startDraft: the fields as they were
 // when the popup stepped aside; onPick(draft): step aside to pick on the
-// graph; onSubmit(changes) with the changed of
-// eventDateTime, eventEndDateTime, eventEntities, eventPlace, eventStatus, eventSource, eventDescription;
+// graph; onOpen(): open what is attached now; onSubmit(changes) with the changed of
+// eventDateTime, eventEndDateTime, eventColour, attachment*, eventEntities, eventPlace, eventStatus, eventSource, eventDescription;
 // onCancel(). Enter in a one-line field applies, Escape or a click outside
 // cancels.
 
@@ -46,10 +48,10 @@ function Moment({ name, label, value, min, onChange }) {
   );
 }
 
-export default function GraphEventPopup({ values, entities = [], startDraft = null, onPick, onSubmit, onCancel }) {
+export default function GraphEventPopup({ values, entities = [], startDraft = null, onPick, onOpen, onSubmit, onCancel }) {
   const ref = useRef(null);
   const titleId = useId();
-  const initial = { datetime: values.datetime, endDatetime: values.endDatetime, entities: values.entities, place: values.place, status: values.status, source: values.source, description: values.description };
+  const initial = { datetime: values.datetime, endDatetime: values.endDatetime, entities: values.entities, place: values.place, status: values.status, source: values.source, description: values.description, colour: values.colour, link: values.link, file: null, cleared: false };
   const [draft, setDraft] = useState(startDraft || initial);
   const set = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
   const [query, setQuery] = useState('');
@@ -74,6 +76,15 @@ export default function GraphEventPopup({ values, entities = [], startDraft = nu
     if (draft.status !== initial.status) changes.eventStatus = draft.status;
     if (draft.source.trim() !== initial.source) changes.eventSource = draft.source.trim();
     if (draft.description.trim() !== initial.description) changes.eventDescription = draft.description.trim();
+    if (draft.colour !== initial.colour) changes.eventColour = draft.colour;
+    // What is attached: taken away, then a link and / or a file given anew.
+    if (draft.cleared) Object.assign(changes, { attachmentLink: '', attachmentName: '', attachmentDataUrl: '', attachmentMime: '' });
+    const link = draft.link.trim();
+    if (link !== (draft.cleared ? '' : initial.link)) {
+      changes.attachmentLink = link;
+      if (link && !draft.file && (draft.cleared || !values.attachmentName)) changes.attachmentName = link.split('/').pop() || link;
+    }
+    if (draft.file) Object.assign(changes, { attachmentDataUrl: draft.file.dataUrl, attachmentName: draft.file.name, attachmentMime: draft.file.mime });
     onSubmit(changes);
   };
 
@@ -91,6 +102,19 @@ export default function GraphEventPopup({ values, entities = [], startDraft = nu
   const duration = eventDurationText(draft.datetime, draft.endDatetime);
   const endsFirst = Boolean(draft.datetime && draft.endDatetime && draft.endDatetime < draft.datetime);
   const status = EVENT_STATUSES.find((entry) => entry.value === draft.status);
+  const pickFile = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') set('file', { dataUrl: reader.result, name: file.name || 'attachment', mime: file.type || '' });
+    };
+    reader.readAsDataURL(file);
+  };
+  // What is attached as it will be after Apply.
+  const savedFile = !draft.cleared && values.hasFile;
+  const fileName = draft.file ? draft.file.name : savedFile ? values.attachmentName : '';
+  const attached = Boolean(fileName || draft.link.trim());
   // What is known of it, beside the preview: only what is filled in.
   const facts = [
     ['Type', type ? type.label : 'None'],
@@ -100,6 +124,7 @@ export default function GraphEventPopup({ values, entities = [], startDraft = nu
     ...(draft.place.trim() ? [['Place', draft.place.trim()]] : []),
     ['How sure', status?.label || ''],
     ...(draft.source.trim() ? [['Source', draft.source.trim()]] : []),
+    ...(attached ? [['Attached', fileName || draft.link.trim()]] : []),
   ];
 
   // The draft as it would be applied (what "Pick on the graph" hands over
@@ -129,7 +154,7 @@ export default function GraphEventPopup({ values, entities = [], startDraft = nu
           {/* At a glance: the frame as it is drawn, and what is known of it. */}
           <div className="graph_event_hero">
             <div className="graph_event_stage" role="img" aria-label="Preview">
-              <span className={`graph_event_pill${type ? ` graph_event_group is-${type.group}` : ' is-plain'}${draft.status === 'confirmed' ? '' : ' is-unsure'}`}>
+              <span className={`graph_event_pill${type ? ` graph_event_group is-${type.group}` : ' is-plain'}${draft.status === 'confirmed' ? '' : ' is-unsure'}`} style={type && draft.colour ? { background: draft.colour } : undefined}>
                 {type ? <EventTypeIcon type={type.value} /> : null}
                 <span>{values.label || 'Event'}</span>
               </span>
@@ -174,6 +199,32 @@ export default function GraphEventPopup({ values, entities = [], startDraft = nu
                 ))}
               </div>
               <p className="graph_customize_hint">{draft.status === 'confirmed' ? 'Drawn with a firm marker on the timeline.' : 'Drawn with a broken marker on the timeline, and said on its flag.'}</p>
+            </Section>
+          </div>
+
+          {/* Side by side: its colour; what is attached to it. */}
+          <div className="graph_event_grid">
+            <Section title="Colour">
+              <div className="graph_customize_colour">
+                <LiveColor label="Event colour" value={draft.colour || '#6b7280'} onPick={(colour) => set('colour', colour)} />
+                <Swatches value={draft.colour} onPick={(colour) => set('colour', colour)} />
+                <button type="button" className={`graph_customize_chip${draft.colour ? '' : ' is-current'}`} aria-pressed={!draft.colour} title="Use the colour of the event type's group" onClick={() => set('colour', '')}>Group&apos;s</button>
+              </div>
+              <p className="graph_customize_hint">{draft.colour ? 'Its own colour: on the graph, its ties and the timeline.' : 'The colour of its type\'s group.'}</p>
+            </Section>
+            <Section title="Attachment">
+              <Field label="Link">
+                <input type="text" className="graph_customize_input" aria-label="Attached link" placeholder="https://example.com or www.example.com" maxLength={500} value={draft.link} onChange={(event) => set('link', event.target.value)} />
+              </Field>
+              <div className="graph_event_attach">
+                <label className="graph_customize_button graph_event_attach_file">
+                  <input type="file" aria-label="Attach file" onChange={pickFile} />
+                  <span>{fileName ? 'Replace file' : 'Attach a file'}</span>
+                </label>
+                <span className="graph_event_attach_name" title={fileName}>{fileName || 'No file'}</span>
+                {values.hasFile || values.link ? <button type="button" className="graph_customize_button" title="Open what is attached now (as last applied)" disabled={draft.cleared} onClick={onOpen}>Open</button> : null}
+                {attached ? <button type="button" className="graph_customize_button" onClick={() => setDraft((current) => ({ ...current, link: '', file: null, cleared: true }))}>Clear</button> : null}
+              </div>
             </Section>
           </div>
 

@@ -22,7 +22,7 @@ export const drawEventTies = (ctx, frames, { entityOf, toPx, unit, pixel = 1, th
   ctx.lineCap = 'round';
   frames.forEach((frame) => {
     const from = toPx(frame.position());
-    const colour = theme[eventColourName(frame.data('eventGroup'))] || theme.timelineEvent;
+    const colour = frame.data('eventColour') || theme[eventColourName(frame.data('eventGroup'))] || theme.timelineEvent;
     ctx.strokeStyle = colour;
     (frame.data('involves') || []).forEach((id) => {
       const entity = entityOf(id);

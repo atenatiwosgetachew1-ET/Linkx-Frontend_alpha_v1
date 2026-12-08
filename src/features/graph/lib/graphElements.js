@@ -16,7 +16,7 @@ import { subTextKey, subTextOf } from './edgeSubText.js';
 import { edgeTitle, edgeWidthsFor, nodeTitle, resolveEdgeStyle } from './graphModel.js';
 import { GRAPH_LIMITS, identityOf } from './graphSettings.js';
 import { iconForTheme, resolveIconUrl } from './graphIcons.js';
-import { eventColourName, eventIconDataUri, eventTypeOf, keepsLabel } from './graphAnnotations.js';
+import { eventColourName, eventIconDataUri, eventOwnColour, eventTypeOf, keepsLabel } from './graphAnnotations.js';
 import { geoOf, townOf } from './graphGeo.js';
 import { glyphImage, glyphLayout, nodeGlyphs } from './graphGlyphs.js';
 import { areaColors, areaLook, areaShape, areaTypeOf } from './graphAreas.js';
@@ -186,6 +186,7 @@ export const toCyNode = (id, node, { showLabels = false, labels = {}, iconMode =
       ...(textBox ? { textOnly: 1, textWidth: textBox.width, textHeight: textBox.height } : {}),
       ...(box ? { boxed: 1, boxWidth: box.width, boxHeight: box.height } : {}),
       ...(involves.length ? { involves } : {}),
+      ...(node?.annotationType === 'event_frame' && eventOwnColour(node) ? { eventColour: eventOwnColour(node) } : {}),
       ...(eventType ? { eventType: eventType.value, eventGroup: eventType.group, boxWidth: box.width + EVENT_PILL.ICON + EVENT_PILL.PAD, boxHeight: Math.max(box.height, EVENT_PILL.ICON + 8) } : {}),
       ...(Number.isFinite(borderPx) && borderPx >= 0 && node?.annotationType ? { borderPx } : {}),
       ...(colors.fill ? { fill: colors.fill } : {}),
@@ -579,7 +580,7 @@ export const buildStylesheet = (theme, { curve = 'bezier', zoom = 1 } = {}) => {
     style: {
       shape: 'round-rectangle',
       'corner-radius': (ele) => ele.data('boxHeight') / 2,
-      'background-color': (ele) => theme[eventColourName(ele.data('eventGroup'))] || theme.timelineEvent || theme.nodeBorder,
+      'background-color': (ele) => ele.data('eventColour') || theme[eventColourName(ele.data('eventGroup'))] || theme.timelineEvent || theme.nodeBorder,
       'background-opacity': 1,
       'border-width': 0,
       color: theme.canvas || theme.label,

@@ -319,4 +319,39 @@ describe('the timeline chart', () => {
     expect(texts.some((text) => text.startsWith('Call · ') && text.includes(' → ') && text.endsWith(' · unconfirmed'))).toBe(true);
     expect(texts.some((text) => text.startsWith('Opened · '))).toBe(true);
   });
+
+  it('with every date shown, sets a link’s other dates on its sender’s line and all of an entity’s', () => {
+    const store = createGraphStore();
+    store.replace({
+      nodes: [{ id: 'A', a_date: '2026-11-04', b_date: '2026-11-05', c_date: '2026-11-06', d_date: '2026-11-07' }, { id: 'B' }],
+      edges: [
+        { from: 'A', to: 'B', when_date: '2026-11-03', value_date: '2026-11-06' },
+        { from: 'B', to: 'A', when_date: '2026-11-09', value_date: '2026-11-09' },
+      ],
+    });
+    const view = viewOf(store);
+    const plain = timelineChartPlan(store.graph(), view, { key: 'when_date' });
+    expect(plain.linkDates).toEqual([]);
+    expect(plain.marks).toHaveLength(TIMELINE_CHART.MAX_MARKS);
+    const plan = timelineChartPlan(store.graph(), view, { key: 'when_date', everyDate: true });
+    expect(plan.marks).toHaveLength(4);
+    // The first link's value date, half way along, tied to the link at the
+    // start; the second's is its own date, so nothing more is drawn.
+    expect(plan.linkDates).toHaveLength(1);
+    expect(plan.linkDates[0]).toMatchObject({ key: 'value_date', eventX: plan.axis.x0 });
+    expect(String(plan.linkDates[0].id)).toBe('A');
+    expect(plan.linkDates[0].x).toBeCloseTo((plan.axis.x0 + plan.axis.x1) / 2);
+  });
+
+  it('gives an event frame its own colour when it has one', () => {
+    const store = createGraphStore();
+    store.replace({
+      nodes: [{ id: 'A' }, { id: 'B' },
+        { id: 'own', annotationType: 'event_frame', eventDateTime: '2026-11-05', eventTypes: ['payment'], eventColour: '#112233' },
+        { id: 'bad', annotationType: 'event_frame', eventDateTime: '2026-11-06', eventTypes: ['payment'], eventColour: 'red' }],
+      edges: [{ from: 'A', to: 'B', when_date: '2026-11-03' }, { from: 'B', to: 'A', when_date: '2026-11-09' }],
+    });
+    const plan = timelineChartPlan(store.graph(), viewOf(store), { key: 'when_date', isEntity: isEntity(store) });
+    expect(plan.frames.map((frame) => frame.colour)).toEqual(['#112233', '']);
+  });
 });

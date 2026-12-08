@@ -751,6 +751,7 @@ export function GraphSettingsPanel({ graph }) {
                 </select>
               </PanelField>
               <PanelSwitch label="Hide entities with no link on the chart" checked={settings.layout.hideIdle} onChange={(checked) => patch({ layout: { ...settings.layout, hideIdle: checked } })} />
+              <PanelSwitch label="Show every date (links' other dates, all of an entity's)" checked={settings.layout.everyDate} onChange={(checked) => patch({ layout: { ...settings.layout, everyDate: checked } })} />
               {settings.layout.rowOrder.length ? (
                 <button type="button" className="settings_button is-compact" title="The lines were ordered by dragging entities; this puts them back in the order of their first dates" onClick={() => patch({ layout: { ...settings.layout, rowOrder: [] } })}>Order lines by date again</button>
               ) : null}
