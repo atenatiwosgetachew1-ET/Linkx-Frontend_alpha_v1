@@ -34,6 +34,13 @@ export default function GraphTimelineLayer({ cy, themeRef, plan, layer = 'back' 
         label: ms === undefined ? 'No date' : formatEventDate(ms),
       };
     };
+    // The selected links, found again only when the selection changes (not
+    // on every frame: a search of every link).
+    let picked = null;
+    const selectedEdges = () => {
+      if (!picked) picked = cy.edges(':selected').toArray();
+      return picked;
+    };
     const draw = () => {
       frame = 0;
       if (cy.destroyed()) return;
@@ -64,7 +71,7 @@ export default function GraphTimelineLayer({ cy, themeRef, plan, layer = 'back' 
         isSelected: (id) => cy.getElementById(id).selected(),
         hover: front ? markOf(pointed) : null,
         // The selected links keep their dates.
-        selected: front ? cy.edges(':selected').filter((edge) => edge !== pointed).map(markOf).filter(Boolean) : [],
+        selected: front ? selectedEdges().filter((edge) => edge !== pointed).map(markOf).filter(Boolean) : [],
         theme: themeRef.current || {},
       });
     };
@@ -74,6 +81,10 @@ export default function GraphTimelineLayer({ cy, themeRef, plan, layer = 'back' 
     const drawNow = () => {
       cancelAnimationFrame(frame);
       draw();
+    };
+    const reselected = () => {
+      picked = null;
+      schedule();
     };
     const onOver = (event) => {
       pointed = event.target;
@@ -91,7 +102,7 @@ export default function GraphTimelineLayer({ cy, themeRef, plan, layer = 'back' 
     if (front) {
       cy.on('mouseover', 'edge', onOver);
       cy.on('mouseout', 'edge', onOut);
-      cy.on('select unselect', 'edge', schedule);
+      cy.on('select unselect add remove', 'edge', reselected);
     }
     schedule();
     return () => {
@@ -103,7 +114,7 @@ export default function GraphTimelineLayer({ cy, themeRef, plan, layer = 'back' 
         cy.off('select unselect', 'node', schedule);
         cy.off('mouseover', 'edge', onOver);
         cy.off('mouseout', 'edge', onOut);
-        cy.off('select unselect', 'edge', schedule);
+        cy.off('select unselect add remove', 'edge', reselected);
       }
     };
   }, [cy, themeRef, plan, layer]);

@@ -23,6 +23,12 @@ export const GRAPH_LIMITS = Object.freeze({
   WEBGL_WARNING: 5000, // also the GPU limit until this computer's benchmark
   WEBGL_HARD_CAP: 20000, // the most a benchmark can give (largest size tested)
   CANVAS_FAST_ABOVE: 300, // pixel ratio 1 above this (canvas)
+  // Links drawn above which the zoom restyle waits for the zoom to settle
+  // (each restyle goes over every element: links weigh as entities do).
+  LINKS_RESTYLE_SETTLED_ABOVE: 1000,
+  // Links drawn above which standard drawing uses pixel ratio 1 and leaves
+  // link labels out while the view moves (owner, 2026-12-08).
+  CANVAS_FAST_LINKS_ABOVE: 1000,
   CANVAS_HIDE_EDGES_ABOVE: 1000, // edges hidden while panning / zooming above this
   PHYSICS_AUTO_OFF_AT: 300, // production AUTO_PHYSICS_NODE_THRESHOLD
   ELK_INTERACTIVE_MAX: 500,

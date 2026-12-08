@@ -27,6 +27,7 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 ### Improvements
 
+- **Graph: faster with many links.** The speed-ups for large graphs now count links as well as entities: with more than 1,000 links drawn, the line widths follow the zoom once it settles (no longer on every frame, in either drawing mode), and standard drawing draws at pixel ratio 1 and leaves link labels out while the view pans or zooms (they are back once it is still). On the timeline chart, the dates of selected links are no longer looked for on every frame. A demo graph, "A year of transfers (timeline)" (280 entities, 1,800 dated links, 14 event frames, all invented), is in the demo's My graphs.
 - Graph window: its code is divided into separate parts (loading, alerts, analysis tools, saved views, files and snaps, the report) to make new features safer to add. Nothing looks or works differently; all of it was checked by hand against a full list on 2026-12-07.
 - Graph window, GPU mode: clicking and hovering find what is under the pointer more reliably. A fault in the drawing library could make the browser refuse one of its hidden drawing steps (the console said "Feedback loop formed between Framebuffer and active Texture"); Linkx now prevents it.
 - Closing a Source window: when the Service refuses the clean-up, Linkx records the Service's reason, so the cause can be found.

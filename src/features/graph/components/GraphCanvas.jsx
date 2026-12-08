@@ -5,6 +5,7 @@ import { graphPicture, pictureScale } from '../lib/graphPicture.js';
 import { buildElements, buildStylesheet, edgeCurveFor } from '../lib/graphElements.js';
 import { GRAPH_LIMITS, layoutSignatureOf } from '../lib/graphSettings.js';
 import GraphEventLayer from './GraphEventLayer.jsx';
+import { hideLinkLabelsWhileMoving } from '../lib/graphCanvasSpeed.js';
 import GraphTimelineLayer from './GraphTimelineLayer.jsx';
 import { TIMELINE_CHART } from '../lib/graphTimelineChart.js';
 import { requestLayout, startPhysics } from '../lib/layoutClient.js';
@@ -125,7 +126,10 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
   callbacksRef.current = { onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, onLinkDrag, onTimelineReorder };
 
   const visibleCount = view.nodeIds.length;
-  const fast = renderer === RENDERERS.CANVAS && visibleCount > GRAPH_LIMITS.CANVAS_FAST_ABOVE;
+  // Many links weigh as many entities do (owner, 2026-12-08).
+  const manyLinks = view.edgeIds.length > GRAPH_LIMITS.CANVAS_FAST_LINKS_ABOVE;
+  const fast = renderer === RENDERERS.CANVAS && (visibleCount > GRAPH_LIMITS.CANVAS_FAST_ABOVE || manyLinks);
+  const quietLabels = renderer === RENDERERS.CANVAS && manyLinks;
   const hideEdgesWhileMoving = renderer === RENDERERS.CANVAS && visibleCount > GRAPH_LIMITS.CANVAS_HIDE_EDGES_ABOVE;
   const curve = edgeCurveFor(visibleCount);
   curveRef.current = curve;
@@ -342,8 +346,8 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
         selectionType: 'single',
         // No textureOnViewport: it draws a cached snapshot while zooming and
         // fills around it with grey (visible when zooming out fast). Large
-        // canvas views use pixel ratio 1, and hide edges while moving only
-        // above 1 000 nodes.
+        // canvas views (by entities or by links) use pixel ratio 1, and hide
+        // edges while moving only above 1 000 nodes.
         motionBlur: false,
         ...(fast ? { pixelRatio: 1 } : {}),
         ...(hideEdgesWhileMoving ? { hideEdgesOnViewport: true } : {}),
@@ -355,6 +359,8 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     }
     cyRef.current = cy;
     setCyInstance(cy);
+    // Many links: their labels are left out while the view moves.
+    const undoQuietLabels = quietLabels ? hideLinkLabelsWhileMoving(cy) : () => {};
     needsFitRef.current = !viewport;
     fitCapRef.current = 1;
     if (saved?.whole) {
@@ -376,7 +382,8 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
 
     // Constant on-screen border / minimum edge widths (vis-network): restyle
     // for the new zoom every frame on normal views, after the zoom settles on
-    // large ones (a full restyle of thousands of elements per frame is costly).
+    // large ones, by entities or by links (a full restyle of thousands of
+    // elements per frame is costly).
     let zoomFrame = 0;
     let zoomTimer = 0;
     let styledZoom = 1;
@@ -388,7 +395,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       cy.style(buildStylesheet(themeRef.current, { curve: curveRef.current, zoom }));
     };
     cy.on('zoom', () => {
-      if (cy.nodes().length > GRAPH_LIMITS.CANVAS_FAST_ABOVE) {
+      if (cy.nodes().length > GRAPH_LIMITS.CANVAS_FAST_ABOVE || cy.edges().length > GRAPH_LIMITS.LINKS_RESTYLE_SETTLED_ABOVE) {
         clearTimeout(zoomTimer);
         zoomTimer = setTimeout(applyZoomStyle, 120);
       } else if (!zoomFrame) {
@@ -658,6 +665,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     canvases.forEach((canvas) => canvas.addEventListener('webglcontextlost', onContextLost));
 
     return () => {
+      undoQuietLabels();
       cancelAnimationFrame(zoomFrame);
       clearTimeout(zoomTimer);
       canvases.forEach((canvas) => canvas.removeEventListener('webglcontextlost', onContextLost));
@@ -667,7 +675,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     };
     // `store` is per window and stable; elements are synced below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [renderer, fast, hideEdgesWhileMoving]);
+  }, [renderer, fast, hideEdgesWhileMoving, quietLabels]);
 
   useEffect(() => () => {
     const cy = cyRef.current;

@@ -1,6 +1,7 @@
 // Invented data for the demo Service (development only; owner, 2026-12-01:
 // the manual's screenshots never show real records). Every name, account
 // and number here is made up. Seeded, so every run draws the same pictures.
+import { annotationNode } from '../../features/graph/lib/graphAnnotations.js';
 import rules from './demoRules.json';
 
 export const DEMO_MAIN_SESSION = '700100';
@@ -239,5 +240,86 @@ export const demoGeoGraph = () => {
     link('GEO-005', 'GEO-008', 330000, 14), link('GEO-008', 'GEO-003', 298000, 17), link('GEO-009', 'GEO-010', 142000, 19),
     link('GEO-010', 'GEO-006', 505000, 21), link('GEO-011', 'GEO-001', 23000, 22), link('GEO-012', 'GEO-003', 780000, 24),
   ];
+  return { nodes, edges };
+};
+
+// A large graph for the timeline chart (Settings ▸ Layout ▸ Timeline):
+// invented entities and a year of dated links between them, enough to see
+// the chart under load. Some links carry a value date beside the date they
+// are placed by (Show every date), entities their own dates (opened,
+// registered, born), and event frames of every group sit on the chart,
+// with durations, how sure, whom they involve and one written-in name.
+// All names, numbers and places are made up.
+export const DEMO_TIMELINE_SIZE = { entities: 280, links: 1800, events: 14 };
+export const demoTimelineGraph = ({ seed = 31 } = {}) => {
+  const random = seeded(seed);
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  const START = Date.UTC(2026, 0, 1);
+  const DAY = 86400000;
+  const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const nodes = [];
+  for (let i = 0; i < DEMO_TIMELINE_SIZE.entities; i += 1) {
+    const company = i % 5 === 0;
+    const id = `TL-${String(i + 1).padStart(4, '0')}`;
+    const node = {
+      id,
+      label: company ? `${COMPANIES[i % COMPANIES.length]} ${Math.floor(i / 5) + 1}` : `${pick(FIRST)} ${pick(LAST)} ${i + 1}`,
+      accountno: `DEMO-${String(300100 + i * 13).padStart(7, '0')}`,
+      node_identity: company ? 'Company' : 'Person',
+    };
+    // Their own dates: an account opened (some during the year), a company
+    // registered, a person born.
+    if (i % 3 === 0) node.opened_date = dayOf(START - DAY * 400 + Math.floor(random() * 700) * DAY);
+    if (company && i % 2 === 0) node.registered_date = dayOf(START - DAY * Math.floor(random() * 3000));
+    if (!company && i % 7 === 0) node.birth_date = dayOf(Date.UTC(1960 + Math.floor(random() * 40), Math.floor(random() * 12), 1 + Math.floor(random() * 27)));
+    nodes.push(node);
+  }
+  // A few busy hubs, many who send now and then.
+  const hubs = [0, 5, 10, 15, 20, 25];
+  const someone = () => (random() < 0.3 ? pick(hubs) : Math.floor(random() * nodes.length));
+  const RELS = ['TRANSFER', 'TRANSFER', 'TRANSFER', 'CASH_DEPOSIT', 'PAYMENT', 'LOAN_REPAYMENT'];
+  const edges = [];
+  for (let i = 0; i < DEMO_TIMELINE_SIZE.links; i += 1) {
+    const from = someone();
+    let to = someone();
+    if (to === from) to = (from + 1 + Math.floor(random() * 40)) % nodes.length;
+    const when = START + Math.floor(random() * 333 * 24) * 3600000;
+    const rel = pick(RELS);
+    const edge = { from: nodes[from].id, to: nodes[to].id, rel_type: rel, label: rel, amount: Math.round(random() * random() * 900000 + 500), transactiondate: new Date(when).toISOString().slice(0, 16).replace('T', ' ') };
+    // About a third settle on a later value date.
+    if (random() < 0.33) edge.value_date = dayOf(when + (1 + Math.floor(random() * 4)) * DAY);
+    edges.push(edge);
+  }
+  // Event frames: one of each group's types at least, a few lasting days,
+  // some only probable or unconfirmed.
+  const EVENTS = [
+    ['Meeting at the hotel', 'meeting', '2026-01-19T10:00', '', 'confirmed', [0, 7, 33], 'Hotel lobby, Bole'],
+    ['Account opened under a new name', 'account_opened', '2026-02-03T09:15', '', 'confirmed', [5], 'Branch (invented)'],
+    ['Large cash deposit', 'deposit', '2026-02-27T14:30', '', 'probable', [10, 41], ''],
+    ['Phone calls between the two', 'calling', '2026-03-12T08:00', '2026-03-14T20:00', 'confirmed', [15, 20], ''],
+    ['Travel abroad', 'travel', '2026-04-02T06:00', '2026-04-11T22:00', 'probable', [25], 'Airport (invented)'],
+    ['Loan taken', 'loan', '2026-04-28T11:00', '', 'confirmed', [0, 60], ''],
+    ['Border crossing', 'border', '2026-05-16T05:30', '', 'unconfirmed', [33, 'An unnamed courier'], 'Border post (invented)'],
+    ['Shell company registered', 'registration', '2026-06-05T09:00', '', 'confirmed', [20], 'Registry (invented)'],
+    ['Messages about the shipment', 'message', '2026-06-22T19:00', '2026-06-25T23:00', 'probable', [5, 15, 72], ''],
+    ['Funds frozen', 'seizure', '2026-07-30T16:00', '', 'confirmed', [10], ''],
+    ['Watch on the premises', 'surveillance', '2026-08-18T07:00', '', 'confirmed', [25, 90], 'Warehouse (invented)'],
+    ['Arrest', 'arrest', '2026-09-09T06:15', '', 'probable', [0], ''],
+    ['Court hearing', 'court', '2026-10-14T09:30', '2026-10-15T17:00', 'confirmed', [0, 5], 'Court (invented)'],
+    ['Report filed', 'report', '2026-11-20T15:00', '', 'unconfirmed', [], ''],
+  ].slice(0, DEMO_TIMELINE_SIZE.events);
+  EVENTS.forEach(([label, type, from, to, status, involved, place], index) => {
+    nodes.push({
+      ...annotationNode('add_event_frame', label),
+      id: `TL-EVENT-${String(index + 1).padStart(2, '0')}`,
+      eventDateTime: from,
+      ...(to ? { eventEndDateTime: to } : {}),
+      eventTypes: [type],
+      eventStatus: status,
+      eventEntities: involved.map((entry) => (typeof entry === 'number' ? nodes[entry].id : entry)),
+      ...(place ? { eventPlace: place } : {}),
+      eventSource: `Case note ${index + 1} (invented)`,
+    });
+  });
   return { nodes, edges };
 };
