@@ -85,6 +85,7 @@ export const drawAreas = (ctx, nodes, { layer, toPx, unit, theme = {}, clip = nu
   ctx.save();
   mine.forEach((node) => {
     const data = node.data();
+    if (data.visualGroupHidden) return;
     const centre = toPx(node.position());
     const w = data.areaWidth * unit;
     const h = data.areaHeight * unit;
@@ -127,9 +128,11 @@ export const drawAreas = (ctx, nodes, { layer, toPx, unit, theme = {}, clip = nu
     ctx.lineWidth = line;
     ctx.lineJoin = 'round';
     ctx.strokeStyle = selected ? theme.selected : flag ? flag.border : data.border || theme.areaBorder;
+    if (data.visualGroupMembers) ctx.setLineDash([5 * pixel, 3 * pixel]);
     glow(true);
     ctx.stroke();
     glow(false);
+    if (data.visualGroupMembers) ctx.setLineDash([]);
     const size = (data.fontSize || 14) * unit;
     if (data.areaTitle && size >= MIN_TITLE_PX) {
       ctx.font = `${size}px ${data.fontFamily || FONT}`;

@@ -20,7 +20,7 @@ import RunLivePulse from './RunLivePulse.jsx';
 import GraphFileMenu from './GraphFileMenu.jsx';
 import RunRemarkFlag from '../../../shared/components/RunRemarkFlag.jsx';
 import { getGraphSession, subscribeGraphSession } from '../lib/graphStatus.js';
-import { GRAPH_LIMITS, LAYOUT_LABELS, applyPerformancePolicy, identityOf, nextLayoutType, layoutSignatureOf, normalizeGraphSettings, viewKeyOf, visibleCapFor, warnAtFor } from '../lib/graphSettings.js';
+import { GRAPH_LIMITS, applyPerformancePolicy, identityOf, layoutSignatureOf, normalizeGraphSettings, viewKeyOf, visibleCapFor, warnAtFor } from '../lib/graphSettings.js';
 import { getGraphDefaults, subscribeGraphDefaults } from '../lib/graphDefaults.js';
 import { getGpuLimits, shouldPromptBenchmark, subscribeGpuBenchmark } from '../lib/gpuBenchmark.js';
 import { RENDERERS, markGpuSuggested, resolveRenderer, shouldSuggestGpu, subscribeRenderer } from '../lib/rendererPreference.js';
@@ -44,6 +44,8 @@ import GraphPinnedPanel from './GraphPinnedPanel.jsx';
 import GraphCombinedPanel from './GraphCombinedPanel.jsx';
 import GraphSemanticLegend from './GraphSemanticLegend.jsx';
 import GraphOverlayMenu from './GraphOverlayMenu.jsx';
+import GraphLayoutMenu from './GraphLayoutMenu.jsx';
+import GraphToolbarCounts from './GraphToolbarCounts.jsx';
 import GraphZoomBox from './GraphZoomBox.jsx';
 import GraphAdjustBox from './GraphAdjustBox.jsx';
 import GraphCustomizeBox from './GraphCustomizeBox.jsx';
@@ -76,6 +78,7 @@ import { getClipboard, setClipboard, subscribeClipboard } from '../lib/graphClip
 import { nodeTypeOf } from '../lib/graphAnalysis.js';
 import { HAND_MADE_MARK, getNodeValue, isHandMade } from '../lib/graphModel.js';
 import { AREA_ACTIONS, AREA_MENU_ACTIONS, areaColors, areaEditPatch, areaLook, areaTypeOf, imageNode, isArea, layerPatch, readImageFile, resizePatch, shapeNode } from '../lib/graphAreas.js';
+import { isVisualGroup, visualGroupBounds, visualGroupIds, visualGroupName, visualGroupNode, withVisualGroupFrames } from '../lib/graphVisualGroups.js';
 import GraphAddEntityBox from './GraphAddEntityBox.jsx';
 import GraphEventPopup from './GraphEventPopup.jsx';
 import GraphPropertyPopup from './GraphPropertyPopup.jsx';
@@ -135,7 +138,8 @@ const ICONS = {
 const defaultNodeColor = () => readAddedNodeColor();
 
 // Graph editing actions (G3.1), run by runEditAction.
-const EDIT_ACTIONS = new Set(['group', 'ungroup', 'merge_nodes', 'add_node', 'delete', 'link', 'link_back', 'link_both', 'unlink', 'unlinks', 'copy', 'paste', 'bring_to_front', 'add_theme_line', ...ANNOTATION_ACTIONS, ...AREA_ACTIONS, ...AREA_MENU_ACTIONS]);
+const EDIT_ACTIONS = new Set(['group', 'ungroup', 'merge_nodes', 'add_node', 'delete', 'link', 'link_back', 'link_both', 'unlink', 'unlinks', 'copy', 'paste', 'bring_to_front', 'add_theme_line',
+  'add_group_frame', 'rename_group_frame', 'select_group_members', 'remove_group_frame', ...ANNOTATION_ACTIONS, ...AREA_ACTIONS, ...AREA_MENU_ACTIONS]);
 // Selection tools (G3.6, after i2 Analyst's Notebook), run by runSelectAction.
 const SELECT_ACTIONS = new Set(['select_all', 'invert_selection', 'select_by_type', 'select_by_property', 'select_link_ends', 'show_hidden', 'select_linked', 'select_same_type', 'hide_selected']);
 // Every dark theme, not only "dark" (themeRegistry's colorScheme).
@@ -191,6 +195,7 @@ export default function GraphWindowBody({ windowItem }) {
   );
   const canvasRef = useRef(null);
   const [isLayingOut, setIsLayingOut] = useState(false);
+  const [isLayingOutSelection, setIsLayingOutSelection] = useState(false);
   const [linkTarget, setLinkTarget] = useState('');
 
   const source = useMemo(() => sourceOf(metadata), [metadata]);
@@ -251,10 +256,21 @@ export default function GraphWindowBody({ windowItem }) {
   // Under a tab the view is drawn from that relationship's entities, so the
   // drawing limit counts among them (owner's report 2026-11-30: a type
   // beyond the first 25 nodes drew nothing).
-  const relationshipScope = useMemo(
-    () => relationshipNodes(store.graph(), localRelationship),
+  const frameIds = useMemo(
+    () => store.graph().filterNodes((id, node) => isVisualGroup(node)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [store, snapshot.version, localRelationship],
+    [store, snapshot.version],
+  );
+  const relationshipScope = useMemo(() => {
+    const graph = store.graph();
+    const scope = relationshipNodes(graph, localRelationship);
+    if (!frameIds.length) return scope;
+    const frames = new Set(frameIds);
+    // Frames follow their members outside the entity limit.
+    return (scope ?? graph.nodes()).filter((id) => !frames.has(id));
+  },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [store, snapshot.version, localRelationship, frameIds],
   );
   const pickLocalRelationship = useCallback((type) => {
     updateWindowMetadata(windowId, { metadata: { graphLocalRelationship: type === '*' ? null : type } });
@@ -299,9 +315,10 @@ export default function GraphWindowBody({ windowItem }) {
   );
   // The timeline's applied period, shown as a title top-left of the canvas.
   const [timelinePeriod, setTimelinePeriod] = useState('');
+  const showGroupFrames = settings.layout.type !== 'timeline' && elementFilters.shapes !== false && elementFilters.shapes !== 'false';
   const view = useMemo(
-    () => applyTimeFilter(store.graph(), baseView, timeline),
-    [baseView, store, timeline],
+    () => withVisualGroupFrames(store.graph(), applyTimeFilter(store.graph(), baseView, timeline), frameIds, { show: showGroupFrames }),
+    [baseView, frameIds, showGroupFrames, store, timeline],
   );
   // While the timeline plays, each step focuses the nodes and links of its
   // period once drawn (two frames: the canvas redraws after the render).
@@ -535,6 +552,9 @@ export default function GraphWindowBody({ windowItem }) {
       kind: request.kind,
       nodeId: request.id,
       area: request.kind === 'node' ? areaTypeOf(store.getNode(request.id)) : null,
+      visualGroup: request.kind === 'node' && isVisualGroup(store.getNode(request.id)),
+      canCreateGroupFrame: effective.layout.type !== 'timeline'
+        && request.selection.filter((id) => visible.has(id) && !isVisualGroup(store.getNode(id))).length >= 2,
       selection: request.selection,
       edge: request.kind === 'edge' ? store.getEdge(request.id) : null,
       isCdr,
@@ -561,7 +581,7 @@ export default function GraphWindowBody({ windowItem }) {
     });
     if (!content.header && !content.items.length) return;
     setMenu({ ...request, content });
-  }, [aggregateOf, clipboard.nodes.length, isCdr, notify, windowItem.title, pinned, readOnly, settings.alertRules, settings.edgeBundling, store, view.nodeIds, viewKey, windowId, workspace.windows]);
+  }, [aggregateOf, clipboard.nodes.length, effective.layout.type, isCdr, notify, windowItem.title, pinned, readOnly, settings.alertRules, settings.edgeBundling, store, view.nodeIds, viewKey, windowId, workspace.windows]);
 
   const notifyDrawingLimit = useCallback((skipped) => notify({
     title: 'Drawing limit reached',
@@ -607,6 +627,61 @@ export default function GraphWindowBody({ windowItem }) {
     warnedLargeHistory.current = true;
     notify({ title: 'History', message: 'Undo/Redo is disabled for large graphs (more than 4,500 entities).', level: 'warning', source: windowItem.title });
   }, [historyContext, notify, store, windowItem.title]);
+  const selectedForLayout = useMemo(() => {
+    if (!snapshot.selection.length) return [];
+    const shown = new Set(view.nodeIds);
+    const selected = new Set();
+    for (const id of snapshot.selection) {
+      if (!shown.has(id)) continue;
+      const node = store.getNode(id);
+      const candidates = isVisualGroup(node) ? visualGroupIds(node) : [id];
+      for (const member of candidates) {
+        if (shown.has(member) && !isArea(store.getNode(member))) selected.add(member);
+      }
+    }
+    return [...selected];
+  }, [snapshot.selection, store, view.nodeIds]);
+  const fixedForLayout = new Set(settings.layout.fixedIds);
+  const fixedSelectionCount = selectedForLayout.filter((id) => fixedForLayout.has(id)).length;
+  const setSelectedPositionsFixed = (fixed) => {
+    if (readOnly || !selectedForLayout.length) return;
+    record();
+    const positions = canvasRef.current?.positionsOf(selectedForLayout) || [];
+    store.setPositions(positions);
+    for (const id of selectedForLayout) {
+      if (fixed) fixedForLayout.add(id);
+      else fixedForLayout.delete(id);
+    }
+    updateWindowMetadata(windowId, { metadata: { graphSettings: { ...settings, layout: { ...settings.layout, fixedIds: [...fixedForLayout] } } } });
+  };
+  const applyToolbarLayout = async (type, selectionOnly, { cycle = false } = {}) => {
+    if (readOnly || isLayingOut || isLayingOutSelection) return;
+    if (!selectionOnly) {
+      record();
+      store.setLayoutSignature('');
+      const layout = { ...settings.layout, type };
+      if (cycle && type === 'hierarchical') {
+        layout.direction = 'UD';
+        layout.sortMethod = 'directed';
+      }
+      updateWindowMetadata(windowId, { metadata: { graphSettings: { ...settings, layout } } });
+      return;
+    }
+    setIsLayingOutSelection(true);
+    try {
+      const moved = await canvasRef.current?.layoutSelection(selectedForLayout, type);
+      if (!moved?.length) return;
+      record();
+      canvasRef.current?.placeNodes(moved);
+      if (effective.physics && settingsRef.current.physics) {
+        updateWindowMetadata(windowId, { metadata: { graphSettings: { ...settingsRef.current, physics: false } } });
+      }
+    } catch {
+      report('The selected entities could not be arranged.', 'error');
+    } finally {
+      setIsLayingOutSelection(false);
+    }
+  };
   // A view step (Bring to Front, a card's "Show only these"; owner
   // 2026-12-04): what is drawn and the camera only, kept at any graph size,
   // so one focus after another can be stepped back through.
@@ -953,7 +1028,7 @@ export default function GraphWindowBody({ windowItem }) {
     const nodeId = request?.id ?? null;
     const graph = store.graph();
     // Where the menu was opened, in graph coordinates.
-    const at = () => canvasRef.current?.toGraphPosition?.({ x: request?.x ?? 0, y: request?.y ?? 0 }) || { x: 0, y: 0 };
+    const at = () => request?.position ?? canvasRef.current?.toGraphPosition?.({ x: request?.x ?? 0, y: request?.y ?? 0 }) ?? { x: 0, y: 0 };
     // Placed nodes on a graph never laid out (a new graph) must not trigger
     // the layout of the whole view.
     const keepLayout = () => {
@@ -1042,6 +1117,48 @@ export default function GraphWindowBody({ windowItem }) {
       if (selection.length < 2) return;
       record();
       if (store.groupNodes(selection, { color: defaultNodeColor(), viewKey, visibleIds: view.nodeIds })) showCombined();
+    } else if (action === 'add_group_frame') {
+      const ids = [...new Set(selection.map(String))].filter((id) => graph.hasNode(id) && !isVisualGroup(store.getNode(id)));
+      if (ids.length < 2 || effective.layout.type === 'timeline') return;
+      setDialog({
+        title: 'Create Group Frame',
+        okText: 'Create',
+        fields: [{ name: 'name', label: 'Group name', type: 'text', value: 'Group frame' }],
+        onSubmit: ({ name }) => {
+          const members = ids.filter((id) => store.graph().hasNode(id));
+          if (members.length < 2) return;
+          const points = (canvasRef.current?.positionsOf?.(members) || []).map(([, point]) => point);
+          const bounds = visualGroupBounds(points.map(({ x, y }) => ({ x1: x, x2: x, y1: y, y2: y })));
+          const node = visualGroupNode(name, members);
+          if (bounds) Object.assign(node, { areaWidth: bounds.width, areaHeight: bounds.height });
+          record();
+          keepLayout();
+          const id = store.addNode(node, { position: bounds?.position ?? at(), prefix: 'frame' });
+          requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.select?.([id])));
+        },
+      });
+    } else if (action === 'rename_group_frame' || action === 'select_group_members' || action === 'remove_group_frame') {
+      const id = String(nodeId ?? selection[0] ?? '');
+      const frame = store.getNode(id);
+      if (!isVisualGroup(frame)) return;
+      if (action === 'select_group_members') {
+        const drawn = new Set(view.nodeIds);
+        canvasRef.current?.select?.(visualGroupIds(frame).filter((member) => drawn.has(member)));
+      } else if (action === 'remove_group_frame') {
+        record();
+        store.removeNodes([id]);
+      } else {
+        setDialog({
+          title: 'Rename Group Frame',
+          okText: 'Save',
+          fields: [{ name: 'name', label: 'Group name', type: 'text', value: frame.label }],
+          onSubmit: ({ name }) => {
+            if (!isVisualGroup(store.getNode(id))) return;
+            record();
+            store.updateNodes([[id, { label: visualGroupName(name) }]]);
+          },
+        });
+      }
     } else if (action === 'ungroup') {
       const id = String(nodeId ?? selection[0] ?? '');
       if (!store.getNode(id)?.isGroup) return;
@@ -1106,12 +1223,22 @@ export default function GraphWindowBody({ windowItem }) {
       store.unlinkNodes(selection);
     } else if (action === 'copy') {
       const ids = selection.length ? selection : [nodeId].filter((id) => id != null);
-      if (ids.length) setClipboard(store.copyNodes(ids));
+      const edgeIds = request?.copyEdgeIds || [];
+      if (ids.length || edgeIds.length) setClipboard(store.copyNodes(ids, { visibleIds: view.nodeIds, edgeIds }));
     } else if (action === 'paste') {
+      const clip = getClipboard();
+      if (!clip.nodes.length) return;
       record();
       keepLayout();
-      const pasted = store.pasteNodes(getClipboard(), { position: at(), viewKey, visibleIds: view.nodeIds });
-      if (pasted.length) requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.select(pasted)));
+      const pasted = store.pasteNodes(clip, {
+        position: at(), viewKey, visibleIds: view.nodeIds,
+        obstacles: canvasRef.current?.pasteObstacles?.(),
+        labels: { showLabels: effective.showLabels, labels: effective.labels },
+      });
+      if (pasted.length) requestAnimationFrame(() => requestAnimationFrame(() => {
+        canvasRef.current?.select?.(pasted);
+        canvasRef.current?.revealPasted?.(pasted);
+      }));
     } else if (action === 'bring_to_front') {
       // Production bringNodeToFront: only the node and its neighbours stay
       // shown, highlighted as a path, and fitted. For a selection (owner,
@@ -1133,7 +1260,7 @@ export default function GraphWindowBody({ windowItem }) {
       store.setMarkers('path', { nodes: focus.filter((id) => set.has(id)), edges });
       requestAnimationFrame(() => requestAnimationFrame(() => canvasRef.current?.fit(shown)));
     }
-  }, [cap, effective.layout, notifyDrawingLimit, openAreaEdit, plainNodeIds, record, recordView, report, showCombined, store, view.nodeIds, viewKey]);
+  }, [cap, effective.labels, effective.layout, effective.showLabels, notifyDrawingLimit, openAreaEdit, plainNodeIds, record, recordView, report, showCombined, store, view.nodeIds, viewKey]);
 
   // Add Node's popup answered: the entity where the menu was opened, with
   // the chosen icon and type (none: a plain entity, drawn with a dot). One
@@ -1194,18 +1321,10 @@ export default function GraphWindowBody({ windowItem }) {
   // and the place that keeps the opposite corner where it was. One undo step.
   const handleAreaResize = useCallback((id, { width, height, position }) => {
     const node = store.getNode(String(id));
-    if (!isArea(node) || readOnly) return;
+    if (!isArea(node) || isVisualGroup(node) || readOnly) return;
     record();
     store.setPositions([[String(id), { ...position }]]);
     store.updateNodes([[String(id), resizePatch(node, { width, height })]]);
-  }, [readOnly, record, store]);
-
-  // A link drawn by dragging from an entity that is not selected onto
-  // another (GraphCanvas): from the first to the second. One undo step.
-  const handleLinkDrag = useCallback((from, to) => {
-    if (readOnly || ['loading', 'queued'].includes(store.getStatus().state)) return;
-    record();
-    store.addEdge(from, to, { label: '', width: 1, arrows: 'to', dashes: false });
   }, [readOnly, record, store]);
 
   // "Show only these" on the overlay cards (owner, 2026-12-04): only the
@@ -1536,18 +1655,29 @@ export default function GraphWindowBody({ windowItem }) {
   const [customize, setCustomize] = useState(null); // { nodes, edges }
   const [edgeSelection, setEdgeSelection] = useState([]);
   const closeCustomize = useCallback(() => setCustomize(null), []);
+  // Edit the exact link just drawn, even if the canvas displays it as
+  // part of an aggregated pair.
+  const handleLinkDrag = useCallback((from, to) => {
+    if (readOnly || ['loading', 'queued'].includes(store.getStatus().state)) return;
+    record();
+    const key = store.addEdge(from, to, { label: '', width: 1, arrows: 'to', dashes: false });
+    if (!key) return;
+    setAdjust(null);
+    setCustomize({ nodes: [], edges: [key] });
+  }, [readOnly, record, store]);
+  const selectedLinkKeys = useCallback((keys) => [...new Set(keys.filter((key) => store.getEdge(key)).flatMap((key) => {
+    const aggregate = aggregateOf(key);
+    return aggregate && !aggregate.expanded && aggregate.key === key ? aggregate.members : [key];
+  }))], [aggregateOf, store]);
   // The selected plain nodes (annotations have their own boxes) and links.
   const customizable = useMemo(() => ({
     nodes: snapshot.selection.filter((id) => { const node = store.getNode(id); return node && !annotationBoxKind(node) && !isArea(node); }),
     // Shapes and images are not entities: they have a Customize of their own.
     areas: snapshot.selection.filter((id) => isArea(store.getNode(id))),
     // A link drawn for an aggregated pair stands for all of its links.
-    edges: [...new Set(edgeSelection.filter((key) => store.getEdge(key)).flatMap((key) => {
-      const aggregate = aggregateOf(key);
-      return aggregate && !aggregate.expanded && aggregate.key === key ? aggregate.members : [key];
-    }))],
+    edges: selectedLinkKeys(edgeSelection),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [aggregateOf, snapshot.selection, snapshot.version, edgeSelection, store]);
+  }), [selectedLinkKeys, snapshot.selection, snapshot.version, edgeSelection, store]);
   // Graph report: form, counts, download (useGraphReport.js).
   const { reportForm, reportDraft, reportCompanions, reportCounts, generateReport, setReportForm, dataCaveat, openReport } = useGraphReport({
     store, viewKey, settings, view, snapshot, describedAlerts, pinnedCards, activeRules,
@@ -1918,27 +2048,79 @@ export default function GraphWindowBody({ windowItem }) {
   // Escape is theirs first.
   const escapeFolds = workspace.activeWindowId === windowId && !menu && !dialog && !addEntity && !inlineEdit && !adjust && !customize && !formattingOpen && !profiles.length && !zoomingArea;
 
-  // Ctrl+Z undoes, Ctrl+Shift+Z redoes (owner, 2026-12-04; Cmd on a Mac), in
-  // the Graph window in front, when its Undo / Redo buttons could be pressed.
-  // A typed-in field keeps its own undo; an open dialog or menu takes no step.
-  const historyKeys = workspace.activeWindowId === windowId && !readOnly && snapshot.status.state !== 'loading' && snapshot.status.state !== 'queued' && !dialog && !menu;
-  const stepHistoryRef = useRef(stepHistory);
-  stepHistoryRef.current = stepHistory;
+  const deletePending = useRef(false);
+  const confirmDeleteSelection = useCallback(async (nodes, edges) => {
+    if (deletePending.current || !canEditNow()) return;
+    const graph = store.graph();
+    const linked = new Set(edges.filter((id) => graph.hasEdge(id)));
+    nodes.forEach((id) => { if (graph.hasNode(id)) graph.forEachEdge(id, (key) => linked.add(key)); });
+    const items = nodes.length ? `${formatCount(nodes.length)} ${nodes.length === 1 ? 'item' : 'items'}` : '';
+    const links = linked.size ? `${formatCount(linked.size)} ${linked.size === 1 ? 'link' : 'links'}` : '';
+    if (!items && !links) return;
+    deletePending.current = true;
+    try {
+      const ok = await requestConfirmation({
+        title: 'Delete selected components?',
+        icon: 'warning',
+        message: `This will delete ${[items, links].filter(Boolean).join(' and ')} from the graph.${items ? ' Deleting an item also removes its attached links.' : ''}`,
+        confirmText: 'Delete',
+        cancelText: 'Cancel',
+      });
+      if (!ok || store.graph() !== graph || !canEditNow()) return;
+      record();
+      store.removeComponents(nodes, edges);
+    } finally {
+      deletePending.current = false;
+    }
+  }, [canEditNow, record, requestConfirmation, store]);
+
+  const graphKeys = workspace.activeWindowId === windowId && snapshot.status.state !== 'loading'
+    && snapshot.status.state !== 'queued' && !dialog && !menu && !addEntity && !inlineEdit && !customize;
   useEffect(() => {
-    if (!historyKeys) return undefined;
+    if (!graphKeys) return undefined;
     const onKey = (event) => {
-      if (event.defaultPrevented || event.repeat || event.altKey || !(event.ctrlKey || event.metaKey)) return;
-      if (event.code !== 'KeyZ' && String(event.key).toLowerCase() !== 'z') return;
-      if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
-      const direction = event.shiftKey ? 'redo' : 'undo';
-      const { canUndo, canRedo } = store.getSnapshot().history || {};
-      if (!(direction === 'undo' ? canUndo : canRedo)) return;
-      event.preventDefault();
-      stepHistoryRef.current(direction);
+      if (event.defaultPrevented || event.repeat || event.altKey || event.isComposing) return;
+      if (event.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="dialog"], [role="menu"]')
+        || document.querySelector('[aria-modal="true"]')) return;
+      const key = String(event.key).toLowerCase();
+      const modified = event.ctrlKey || event.metaKey;
+      const canvas = canvasRef.current;
+      const selected = () => canvas?.selectedIds?.({ visibleOnly: true }) ?? { nodes: store.getSnapshot().selection, edges: edgeSelection };
+
+      if (!event.shiftKey && key === 'end') {
+        if (modified) {
+          const { nodes, edges } = selected();
+          if (nodes.length || edges.length) canvas?.fit?.([...nodes, ...edges]);
+        } else canvas?.fit?.();
+        event.preventDefault();
+      } else if (modified && !event.shiftKey && (key === 'a' || event.code === 'KeyA')) {
+        canvas?.selectAll?.();
+        event.preventDefault();
+      } else if (!readOnly && modified && (key === 'z' || event.code === 'KeyZ')) {
+        const { canUndo, canRedo } = store.getSnapshot().history || {};
+        if (!(event.shiftKey ? canRedo : canUndo)) return;
+        event.preventDefault();
+        stepHistory(event.shiftKey ? 'redo' : 'undo');
+      } else if (!readOnly && !event.shiftKey && modified && (key === 'c' || event.code === 'KeyC')) {
+        if (window.getSelection()?.isCollapsed === false) return;
+        const { nodes, edges } = selected();
+        if (!nodes.length && !edges.length) return;
+        event.preventDefault();
+        runEditAction('copy', { selection: nodes, copyEdgeIds: selectedLinkKeys(edges) });
+      } else if (!readOnly && !event.shiftKey && modified && (key === 'v' || event.code === 'KeyV')) {
+        if (!getClipboard().nodes.length) return;
+        event.preventDefault();
+        runEditAction('paste', { position: canvas?.getCamera?.()?.position });
+      } else if (!readOnly && !event.shiftKey && !modified && key === 'delete') {
+        const { nodes, edges } = selected();
+        if (!nodes.length && !edges.length) return;
+        event.preventDefault();
+        void confirmDeleteSelection(nodes, selectedLinkKeys(edges));
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [historyKeys, store]);
+  }, [confirmDeleteSelection, edgeSelection, graphKeys, readOnly, runEditAction, selectedLinkKeys, stepHistory, store]);
 
   /* ── Render ─────────────────────────────────────────────────────────── */
   const status = snapshot.status;
@@ -2020,6 +2202,19 @@ export default function GraphWindowBody({ windowItem }) {
   // Loaded while its run is still going (the toolbar's live signal).
   const runStale = status.state === 'ready' && Boolean(status.midRun) && Boolean(sessionId);
   const runLive = runStale && Boolean(runTask) && isTaskActive(runTask);
+  const shownText = formatCount(shown);
+  const totalText = formatCount(snapshot.nodes);
+  const countPrefix = view.searched ? 'Search: ' : 'Showing ';
+  const matchesText = view.searched && view.matches !== undefined
+    ? ` (${formatCount(view.matches)} ${view.matches === 1 ? 'match' : 'matches'})` : '';
+  const nodeCountSuffix = ` of ${totalText} nodes`;
+  const detailCounts = `${matchesText} · ${formatCount(view.edgeIds.length)} of ${formatCount(snapshot.edges)} edges`;
+  const emptyCountText = source.kind === 'none' && metadata.graphBlank ? 'New graph · 0 nodes' : 'No data';
+  const countStatus = [
+    busy && hasData ? status.message : '',
+    isLayingOut || isLayingOutSelection ? 'arranging…' : '',
+  ].filter(Boolean).map((message) => ` · ${message}`).join('');
+  const countSummary = (hasData ? `${countPrefix}${shownText}${nodeCountSuffix}${detailCounts}` : emptyCountText) + countStatus;
 
   return (
     <div className="workspace_window_body graph_window_body">
@@ -2033,14 +2228,13 @@ export default function GraphWindowBody({ windowItem }) {
               Its note shows by itself now and then; a click loads the latest
               graph, and then the dot is gone. */}
           {runStale ? <RunLivePulse finished={!runLive} onReload={() => fetchRelationship(metadata.graphRelationship || '*')} /> : null}
-          <p className="graph_window_counts" aria-live="polite">
-            {hasData
-              ? <>{view.searched ? 'Search: ' : 'Showing '}<strong>{formatCount(shown)}</strong> of {formatCount(snapshot.nodes)} nodes{view.searched && view.matches !== undefined ? ` (${formatCount(view.matches)} ${view.matches === 1 ? 'match' : 'matches'})` : ''} · {formatCount(view.edgeIds.length)} of {formatCount(snapshot.edges)} edges</>
-              : source.kind === 'none' && metadata.graphBlank ? 'New graph · 0 nodes' : 'No data'}
-            {busy && hasData ? <span className="graph_window_hint"> · {status.message}</span> : null}
-            {isLayingOut ? <span className="graph_window_hint"> · arranging…</span> : null}
-          </p>
-          <RunRemarkFlag remark={remark} />
+          <GraphToolbarCounts summary={countSummary} short={hasData ? `${shownText}/${totalText}` : null}
+            primary={hasData ? <>{countPrefix}<strong>{shownText}</strong>{nodeCountSuffix}</> : emptyCountText}>
+            {hasData ? detailCounts : null}
+            {countStatus ? <span className="graph_window_hint">{countStatus}</span> : null}
+          </GraphToolbarCounts>
+          <RunRemarkFlag remark={remark} iconOnly={remark?.kind === 'unknown'}
+            announce={workspace.activeWindowId === windowId} announcementOffset={runStale ? 5_000 : 0} />
           {status.state === 'ready' && status.partial ? (
             <span className="graph_window_flag is-warning linkx_tooltip_anchor" role="status" data-tooltip-placement="bottom" data-tooltip={`The Service finished with part of the graph missing: ${describePartial(status)}. Load it again before relying on it.`}>
               Incomplete
@@ -2212,28 +2406,10 @@ export default function GraphWindowBody({ windowItem }) {
               <Icon d={ICONS.zoomArea} />
             </button>
             <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Fit graph" data-tooltip-placement="bottom" data-tooltip="Fit graph" disabled={!hasData} onClick={() => canvasRef.current?.fit()}><Icon d={ICONS.fit} /></button>
-            {/* Layout switch: each click moves to the next layout (no menu);
-                its options stay in Settings ▸ Layout. */}
-            {(() => {
-              const current = settings.layout.type;
-              const next = nextLayoutType(current, view.nodeIds.length);
-              const name = (type) => String(LAYOUT_LABELS[type] || type).replace(/\s*\(.*\)$/, '');
-              return (
-                <button
-                  type="button"
-                  className="graph_window_icon_button linkx_tooltip_anchor"
-                  aria-label={`Switch layout (now ${name(current)})`}
-                  data-tooltip-placement="bottom"
-                  data-tooltip={readOnly ? VIEW_ONLY_HINT : `Layout: ${name(current)}. Click for ${name(next)}`}
-                  disabled={readOnly || !hasData || busy}
-                  onClick={() => updateWindowMetadata(windowId, {
-                    metadata: { graphSettings: { ...settings, layout: { ...settings.layout, type: next, ...(next === 'hierarchical' ? { direction: 'UD', sortMethod: 'directed' } : {}) } } },
-                  })}
-                >
-                  <Icon d={ICONS.layout} />
-                </button>
-              );
-            })()}
+            <GraphLayoutMenu icon={<Icon d={ICONS.layout} />} current={effective.layout.type} shownCount={view.nodeIds.length}
+              selectionCount={selectedForLayout.length} hasActiveSelection={snapshot.selection.length > 0}
+              fixedCount={fixedSelectionCount} disabled={readOnly || !hasData || busy || isLayingOut || isLayingOutSelection}
+              onApply={applyToolbarLayout} onFix={setSelectedPositionsFixed} />
             <button
               type="button"
               className={`graph_window_icon_button${!timeline.collapsed ? ' is-active' : ''}${timeline.from != null || timeline.to != null || timeline.hideUndated ? ' is-filtering' : ''} linkx_tooltip_anchor`}
@@ -2302,6 +2478,11 @@ export default function GraphWindowBody({ windowItem }) {
             onNodeDoubleClick={handleNodeDoubleClick}
             linkByDrag={!readOnly}
             onAreaResize={readOnly ? undefined : handleAreaResize}
+            onRecordVisualGroupMove={readOnly ? undefined : () => {
+              if (!canEditNow()) return false;
+              record();
+              return true;
+            }}
             timelineChart={timelineChart}
             onTimelineReorder={readOnly ? undefined : handleTimelineReorder}
             onLinkDrag={handleLinkDrag}

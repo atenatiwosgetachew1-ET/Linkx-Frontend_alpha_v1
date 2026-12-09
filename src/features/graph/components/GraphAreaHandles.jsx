@@ -39,7 +39,7 @@ export default function GraphAreaHandles({ cy, onResize }) {
       if (stale && !drag) {
         stale = false;
         const selected = cy.elements(':selected');
-        target = selected.length === 1 && selected[0].isNode() && selected[0].data('area') ? selected[0] : null;
+        target = selected.length === 1 && selected[0].isNode() && selected[0].data('area') && !selected[0].data('visualGroupMembers') ? selected[0] : null;
       }
       if (!target || target.removed()) {
         layer.hidden = true;

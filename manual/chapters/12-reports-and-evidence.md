@@ -151,7 +151,7 @@ Every record made from a run says what that run was made with: the domain's sett
 3. For Service evidence saved in versions, Linkx asks **Which version?**: **Version n** (the current one, stamped and with its history) or **The original**.
 4. The **Generate evidence report** form opens. Fill or check the **Cover** (**Case ID**, **Analysis Reference ID**, **Date & Time of Report**, **Analyst / Investigator Details**, **System Flagged Rule**, **Graph Alert**, **Report title**, **Purpose**).
 5. Under **Entities**, choose **Identify entities by**.
-6. Under **Graph**, choose what the picture shows: **Order by**, **Direction**, **Orientation** and **Amount** (1 to 2,000 entities).
+6. Under **Graph**, choose what the picture shows: **Order by**, **Direction**, **Orientation** and **Amount** (1 to 2,000 entities). For a graph with many overlapping links, try **Minimize crossed links** under **Orientation**.
 7. Under **Analyst** and **Range**, edit the findings and choose how much goes in.
 8. Choose **Generate PDF**. A notice confirms **Evidence report downloaded successfully.**
 

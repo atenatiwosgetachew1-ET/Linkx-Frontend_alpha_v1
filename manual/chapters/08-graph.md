@@ -41,7 +41,7 @@ To stop following the session, choose **Unlink** in the toolbar.
 
 | Part | Where | What it is for |
 | --- | --- | --- |
-| Counts | Toolbar, left | **Showing N of M nodes · n of m edges**: how much of the graph is drawn. During a search it reads **Search:** with the number of matches. |
+| Counts | Toolbar, left | **Showing N of M nodes · n of m edges**. During a search it also gives the match count. If the node count itself cannot fit, it shows **N/M**. Hover over a shortened count for the full details. |
 | Flags | Toolbar | Short warnings and states (see the table below). |
 | Tools | Toolbar, right | History, edit, file and view buttons (see The toolbar, below). |
 | Relationship tabs | Above the canvas | **All** and one tab per relationship. |
@@ -63,7 +63,7 @@ To stop following the session, choose **Unlink** in the toolbar.
 | A red dot before the counts | The graph was loaded while its run was still going. While the run goes, the dot sends out ripples, a streak runs along the toolbar's lower edge, and the note *Run going: new data is arriving* appears by itself every few seconds. Once the run has finished, the dot holds still and its note says *Run finished*. Click the dot to load the latest graph; the dot then goes away. |
 | **N links without ends** | Links whose entities were not in the data. They are not drawn or counted. |
 | **View only** | Your account can look but not change. |
-| Run settings flag | Whether the run behind the graph used the domain's settings or the analyst's own (for example **Settings not recorded**). |
+| Run settings flag | The warning triangle shows **Run settings: not recorded** briefly every 30 seconds while the Graph window is in front. Hover over the triangle to see it at any time. Change the symbol and outline colors in **Theme Studio** under **Graph Window**. When the run used the analyst's own settings, the toolbar shows a text flag. |
 
 ## Relationship tabs
 
@@ -116,7 +116,7 @@ Hover any button to see its tooltip. The buttons, left to right:
 | Zoom in / Zoom out | **Zoom in**, **Zoom out** | Zooms the view. |
 | Zoom to area | **Zoom to area: drag a box over the graph** | Drag a box; the view zooms to it. |
 | Fit graph | **Fit graph** | Fits everything drawn into the view. |
-| Switch layout | **Layout: (current). Click for (next)** | Moves to the next layout. |
+| Layout | **Layout** | Click to cycle the whole graph's layout. Right-click to choose a layout for the graph or a selection. |
 | Timeline | **Timeline: expand or collapse the date filter** | Opens or folds the timeline. It reads **Timeline (a period is applied)** while a period is kept. |
 | Open as table | **Open as table: this graph's nodes and links as rows, in their own window** | See [Table and Chart windows](#table-and-chart). |
 | Open as chart | **Open as chart: this graph's network metrics as charts, in their own window** | See [Table and Chart windows](#table-and-chart). |
@@ -172,6 +172,8 @@ Your choice is kept on this computer and applies to every Graph window.
 ## Selecting
 
 - Click a node to select it. Its **Actor profile** card opens beside it, when profiles are on in **Settings**.
+- Press [[Ctrl+A]] (on a Mac, [[Cmd+A]]) to select all visible components, including links. See [Keyboard shortcuts](#shortcuts) for copying, pasting, deleting, and fitting a selection.
+- Paste places copied items in clear space near the center of the view, or near the point where you right-clicked. If the pasted items fall outside the view, Linkx brings them into view.
 - [[Ctrl]]-click or [[Shift]]-click adds a node to the selection, and its card too. Up to 4 cards show at once; the oldest makes way.
 - Click the background, or a link, to close the profile cards. The cards follow their nodes as the view moves.
 - [[Esc]] folds the open **Graph Alerts**, **Pinned Evidence** and **Merged & Grouped** cards of the window in front.
@@ -179,6 +181,12 @@ Your choice is kept on this computer and applies to every Graph window.
 - The right panel's **Info** tab shows the selected node's properties.
 
 ![An actor profile](images/graph-profile.png "A click on a node shows its actor profile")
+
+## Draw and label a link
+
+1. Drag from an unselected entity and release over another entity.
+2. **Customize link** opens with the cursor in **Link label**. Type a label, add **Link sub text** if you wish, and adjust the link's appearance.
+3. Choose **Apply** to save your edits. **Cancel** closes the popup and keeps the new link as it was drawn.
 
 ## Right-click tools
 
@@ -216,7 +224,7 @@ Right-click a node, a selection, a link or the background to see what you can do
 | Group | Items |
 | --- | --- |
 | **Select** | **Select Linked**, **Select Same Type**, **Hide Selected Nodes** |
-| **Edit** | **Copy Nodes/Edges**, **Link Nodes** (or **Unlink Nodes** when all are linked), **Group Nodes**, **Merge Nodes**, **Theme Line** |
+| **Edit** | **Copy Nodes/Edges**, **Link Nodes** (or **Unlink Nodes** when all are linked), **Group Nodes**, **Create Group Frame…**, **Merge Nodes**, **Theme Line** |
 | **Paths** | **Find Shortest Path** and **Find All Paths** (exactly two nodes) |
 | **Evidence** | **Pin Evidence**, **Unpin Evidence** |
 | **Analyze** | **Link Traversal (5 degrees)**, **Cut Points** |
@@ -258,7 +266,24 @@ Right-click ▸ **Analyze ▸ Filter Elements** hides kinds of elements from the
 
 ## Layouts
 
-**Switch layout** in the toolbar moves through the layouts in turn: **Concentric** (the default), **Hierarchical**, **Layered**, **Circle**, **Star**, **Radial**, **Grid**, **Spiral**, **Peacock** (hubs and their leaves) and **Grouped** (clusters by type or property). The layout's own options (direction, how levels are ordered, what to group by) are in the right panel's **Settings** tab under **Layout**.
+Click **Layout** in the toolbar to cycle through layouts for the whole graph. Right-click **Layout** to choose **Concentric** (the default), **Hierarchical**, **Layered**, **Circle**, **Star**, **Radial**, **Grid**, **Spiral**, **Peacock** (hubs and their leaves), **Grouped** (clusters by type or property), **Minimize crossed links** or **Timeline**. The check mark shows the current layout. Open **Settings** ▸ **Layout** for options such as direction, how levels are ordered, and what to group by.
+
+To lay out part of the graph:
+
+1. Select at least two unlocked entities, or select a group frame with at least two visible, unlocked entities inside it.
+2. Right-click **Layout**, choose **Selected only** under **Apply to** at the top of the list, then choose a layout. The picker remembers this choice while a selection is active, even if you change which items are selected. Clearing the selection restores **Whole graph**.
+3. Linkx arranges the selected entities around their previous center and switches **Physics** off if it was on. You can use **Undo** to restore their earlier positions.
+
+To keep one or more entities in place, select them, right-click **Layout**, then choose **Lock selected positions**. Select them again and choose **Unlock selected positions** to move them. **Timeline** uses its own positions and applies to the whole graph.
+
+For a crowded graph, open **Settings** ▸ **Layout**. Set **Entity spacing** to **Wide** to spread entities out, or use **Compact** to bring them closer. Turn on **Route links around entities** to let links bend around entities and their labels where a clear detour is available. Routing uses Standard drawing and pauses while physics runs. Very large views use their usual link paths.
+
+To make links easier to follow in a crowded graph:
+
+1. In the right panel, open **Settings** and find **Layout**.
+2. Choose **Minimize crossed links**. Each connected group goes on its own ring, with unlinked entities below. Linkx changes the order of entities around the rings to reduce crossings where it can. Some links may still cross. You can also choose it as the **Orientation** for a generated graph picture in a report.
+
+**Physics** is off while you use this layout so the ring order stays in place.
 
 - **Hierarchical** needs fewer than 300 drawn nodes; with more it is skipped and **Layered** is used.
 - **Physics** stays off with 300 or more drawn nodes.

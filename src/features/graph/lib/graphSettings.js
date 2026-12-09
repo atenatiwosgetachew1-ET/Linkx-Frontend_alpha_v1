@@ -38,7 +38,7 @@ export const GRAPH_LIMITS = Object.freeze({
 // peacock / grouped: G3.5 i2 #6 (not in production; analyst decision 2026-11-17).
 // Grouped reuses layerMode / layerKey: 'by_key' groups by that property, any
 // other mode by node type.
-export const LAYOUT_TYPES = Object.freeze(['concentric', 'hierarchical', 'layered', 'circle', 'star', 'radial', 'grid', 'spiral', 'peacock', 'grouped', 'timeline']);
+export const LAYOUT_TYPES = Object.freeze(['concentric', 'hierarchical', 'layered', 'circle', 'star', 'radial', 'grid', 'spiral', 'peacock', 'grouped', 'minimize_crossed_links', 'timeline']);
 // Their names (Settings ▸ Layout, the toolbar's layout switch).
 export const LAYOUT_LABELS = Object.freeze({
   concentric: 'Concentric (default)',
@@ -52,19 +52,11 @@ export const LAYOUT_LABELS = Object.freeze({
   // G3.5 i2 #6 (not in production).
   peacock: 'Peacock (hubs and their leaves)',
   grouped: 'Grouped (clusters by type or property)',
+  minimize_crossed_links: 'Minimize crossed links',
   // The timeline chart (lib/graphTimelineChart.js; owner, 2026-12-07).
   timeline: 'Timeline (entities on lines, links by date)',
 });
-// The layout after `type` (the toolbar switch), skipping hierarchical when
-// too many nodes are shown for it (as Settings ▸ Layout does).
-export const nextLayoutType = (type, shown = 0) => {
-  const start = Math.max(0, LAYOUT_TYPES.indexOf(type));
-  for (let step = 1; step <= LAYOUT_TYPES.length; step += 1) {
-    const candidate = LAYOUT_TYPES[(start + step) % LAYOUT_TYPES.length];
-    if (candidate !== 'hierarchical' || shown < GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT) return candidate;
-  }
-  return type;
-};
+export const LAYOUT_SPACING = Object.freeze({ compact: 0.8, standard: 1, wide: 1.5 });
 // The node types the Service sends. A graph may hold others (an entity
 // type given in Add Node): "Label by property" offers the types the graph
 // has (labelTypesOf), these when it has none.
@@ -109,7 +101,11 @@ export const DEFAULT_GRAPH_SETTINGS = Object.freeze({
   showLabels: false,
   editInfos: false, // always disabled in production (A:8521); kept for parity
   physics: false,
-  layout: Object.freeze({ type: 'concentric', direction: 'UD', sortMethod: 'directed', layerMode: 'hop_distance', layerKey: '', spacing: 'time', hideIdle: false, everyDate: false, rowOrder: Object.freeze([]) }),
+  layout: Object.freeze({
+    type: 'concentric', direction: 'UD', sortMethod: 'directed', layerMode: 'hop_distance', layerKey: '',
+    nodeSpacing: 'standard', routeLinks: false, fixedIds: Object.freeze([]),
+    spacing: 'time', hideIdle: false, everyDate: false, rowOrder: Object.freeze([]),
+  }),
   // Production creates every Graph window with performance mood ON
   // (setIframePerformanceMood(... [id]: true), src/App.jsx ~13240).
   performance: true,
@@ -210,6 +206,11 @@ export const normalizeGraphSettings = (input = {}) => {
       sortMethod: input.layout?.sortMethod === 'hubsize' ? 'hubsize' : 'directed',
       layerMode: oneOf(input.layout?.layerMode, LAYER_MODES, d.layout.layerMode),
       layerKey: text(input.layout?.layerKey),
+      nodeSpacing: oneOf(input.layout?.nodeSpacing, Object.keys(LAYOUT_SPACING), 'standard'),
+      routeLinks: bool(input.layout?.routeLinks),
+      fixedIds: Array.isArray(input.layout?.fixedIds)
+        ? [...new Set(input.layout.fixedIds.slice(0, GRAPH_LIMITS.WEBGL_HARD_CAP).filter((id) => typeof id === 'string'))]
+        : [],
       // The timeline chart: links by true time, or evenly (lib/graphTimelineChart.js).
       spacing: oneOf(input.layout?.spacing, TIMELINE_SPACINGS, d.layout.spacing),
       // Entities with no link on the chart get no line.
@@ -281,15 +282,17 @@ export const applyPerformancePolicy = (settings, visibleCount = 0) => {
     edgeWeight: forced ? '' : s.edgeWeight,
     showTitles: forced ? false : s.showTitles,
     showLabels: forced ? false : s.showLabels,
-    physics: forced || large ? false : s.physics,
+    physics: s.physics && !forced && !large && s.layout.type !== 'minimize_crossed_links',
     layout: { ...s.layout, type: large && s.layout.type === 'hierarchical' ? 'layered' : s.layout.type },
   };
 };
 
 // Positions are reused while the layout settings stay the same (GraphCanvas).
 export const layoutSignatureOf = (layout = DEFAULT_GRAPH_SETTINGS.layout) => {
-  const { type, direction, sortMethod, layerMode, layerKey } = layout;
-  return JSON.stringify([type, direction, sortMethod, layerMode, layerKey]);
+  const { type, direction, sortMethod, layerMode, layerKey, nodeSpacing } = layout;
+  const signature = [type, direction, sortMethod, layerMode, layerKey];
+  if (nodeSpacing && nodeSpacing !== 'standard') signature.push(nodeSpacing);
+  return JSON.stringify(signature);
 };
 
 // Which plain view expand / collapse edits belong to: the limit and the

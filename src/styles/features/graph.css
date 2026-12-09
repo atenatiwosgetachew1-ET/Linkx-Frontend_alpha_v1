@@ -111,6 +111,23 @@
 	color: var(--graph-text);
 }
 
+.graph_toolbar_counts {
+	position: relative;
+	flex-basis: 0;
+}
+
+.graph_toolbar_counts_primary {
+	display: inline-block;
+}
+
+.graph_toolbar_counts.is-compact .graph_toolbar_counts_full {
+	position: absolute;
+	inset-inline-start: 0;
+	width: max-content;
+	opacity: 0;
+	pointer-events: none;
+}
+
 .graph_window_hint {
 	color: var(--graph-muted-text);
 }
@@ -131,6 +148,29 @@
 	border-color: color-mix(in srgb, var(--graph-warning-text) 40%, transparent);
 }
 
+.graph_window_flag.is-warning-icon {
+	display: inline-grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: 0;
+}
+
+.graph_window_flag.is-warning-icon svg {
+	width: 100%;
+	height: 100%;
+	fill: none;
+	stroke: var(--graph-run-settings-info-ring, var(--graph-warning-text));
+	stroke-width: 1.6;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+
+.graph_window_flag.is-warning-icon .graph_run_warning_mark {
+	stroke: var(--graph-run-settings-info-text, var(--graph-warning-text));
+	stroke-width: 1.4;
+}
 .graph_window_flag.is-gpu {
 	color: var(--graph-gpu-text);
 	border-color: color-mix(in srgb, var(--graph-gpu-text) 45%, transparent);
@@ -213,6 +253,49 @@
 .graph_overlay_menu_item:focus-visible {
 	background: color-mix(in srgb, var(--graph-accent) 12%, transparent);
 	outline: none;
+}
+
+.graph_layout_picker {
+	max-height: 65vh;
+	overflow-y: auto;
+}
+
+.graph_layout_scope_option input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.graph_layout_scope_option:has(input:focus-visible) {
+	background: color-mix(in srgb, var(--graph-accent) 12%, transparent);
+}
+
+.graph_layout_scope_option:has(input:disabled),
+.graph_layout_picker .graph_overlay_menu_item:disabled {
+	color: var(--graph-muted-text);
+	cursor: default;
+}
+
+.graph_layout_divider {
+	margin: 2px 0;
+	border: 0;
+	border-top: 1px solid var(--graph-border);
+}
+
+.graph_layout_choice {
+	/* Match the shared menu row, leaving enough room for both lines. */
+	min-block-size: calc(1lh + 10px);
+	padding-block: 0;
+}
+
+.graph_layout_item_label {
+	line-height: 1;
+}
+
+.graph_layout_item_label small {
+	display: block;
+	color: var(--graph-muted-text);
+	font-size: 0.82em;
 }
 
 .graph_overlay_menu_item.is-all {

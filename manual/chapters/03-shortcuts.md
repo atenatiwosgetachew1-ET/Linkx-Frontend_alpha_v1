@@ -99,6 +99,14 @@ When the window list is open:
 | The lock screen's slider | [[→]] or [[↑]], [[←]] or [[↓]], [[Home]], [[End]] | Moves the handle; reaching the end unlocks |
 | The Graph window in front | [[Ctrl+Z]] | **Undo**: one step back (on a Mac, [[Cmd+Z]]) |
 | The Graph window in front | [[Ctrl+Shift+Z]] | **Redo**: one step forward again (on a Mac, [[Cmd+Shift+Z]]) |
+| The Graph window in front | [[Ctrl+A]] | Select all visible components, including links |
+| The Graph window in front | [[Ctrl+C]] | Copy the selection to the Graph clipboard |
+| The Graph window in front | [[Ctrl+V]] | Paste from the Graph clipboard in clear space near the center of the view |
+| The Graph window in front | [[Delete]] | Delete the selection after confirmation, including links attached to deleted items |
+| The Graph window in front | [[End]] | Fit the whole graph in the window |
+| The Graph window in front | [[Ctrl+End]] | Fit the selection in the window |
+
+Use [[Cmd]] in place of [[Ctrl]] on a Mac. Copy, paste and delete require permission to edit the graph. When you copy a link, Linkx includes its endpoints so you can paste the link into another Graph window.
 
 [[Ctrl+Z]] and [[Ctrl+Shift+Z]] work when the Graph window's **Undo** and **Redo** buttons could be pressed: not while the graph is loading, nor while a dialog or the right-click menu is open, nor for a view-only account. In a text field they undo your typing instead.
 

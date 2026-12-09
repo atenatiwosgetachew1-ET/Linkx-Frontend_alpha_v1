@@ -9,6 +9,7 @@ import { timelineChartPlan, timelineKeyOf } from './graphTimelineChart.js';
 import { ORDER_BY_DEGREE, SNAPSHOT_DEFAULTS, SNAPSHOT_LAYOUTS, SNAPSHOT_MAX_NODES } from './snapshotOptions.js';
 import { requestLayout } from './layoutClient.js';
 import { readCanvasBackground, readGraphTheme } from './graphTheme.js';
+import { fitVisualGroups, isVisualGroup, withVisualGroupFrames } from './graphVisualGroups.js';
 
 // A graph snapshot drawn without a window (graph-chart-plan §3.6): an
 // offscreen Cytoscape instance in a container out of sight, laid out by the
@@ -54,7 +55,9 @@ export const normalizeSnapshotOptions = (options = {}) => {
 // The entities drawn and the links among them.
 export const snapshotView = (graph, options = {}) => {
   const { order, direction, amount } = normalizeSnapshotOptions(options);
-  let entries = graph.nodes().map((id, index) => ({ id, index }));
+  const frames = graph.filterNodes((id, node) => isVisualGroup(node));
+  const frameIds = new Set(frames);
+  let entries = graph.nodes().map((id, index) => ({ id, index })).filter(({ id }) => !frameIds.has(id));
   if (order === ORDER_BY_DEGREE) {
     entries.forEach((entry) => { entry.value = graph.degree(entry.id); });
     entries.sort((a, b) => (direction === 'asc' ? a.value - b.value : b.value - a.value) || a.index - b.index);
@@ -67,7 +70,7 @@ export const snapshotView = (graph, options = {}) => {
   const nodeIds = entries.slice(0, amount).map((entry) => entry.id);
   const shown = new Set(nodeIds);
   const edgeIds = graph.edges().filter((key) => shown.has(graph.source(key)) && shown.has(graph.target(key)));
-  return { nodeIds, edgeIds, searched: false, viewKey: SNAPSHOT_VIEW_KEY };
+  return withVisualGroupFrames(graph, { nodeIds, edgeIds, searched: false, viewKey: SNAPSHOT_VIEW_KEY }, frames, { show: options.layout !== 'timeline' });
 };
 
 // The most connected nodes (kept for callers that want only that).
@@ -100,8 +103,9 @@ export const layoutRequestOf = (store, view, options) => {
   };
 };
 const layoutPositions = (store, view, options) => {
-  const request = layoutRequestOf(store, view, options);
-  return requestLayout(LAYOUT_OWNER, request.type, view.nodeIds, request.edgePairs, request.options);
+  const nodeIds = view.nodeIds.filter((id) => !isVisualGroup(store.getNode(id)));
+  const request = layoutRequestOf(store, { ...view, nodeIds }, options);
+  return requestLayout(LAYOUT_OWNER, request.type, nodeIds, request.edgePairs, request.options);
 };
 
 // Waits for the node icons so the capture shows them (an icon that does
@@ -179,9 +183,11 @@ export const renderOffscreenSnapshot = async (store, { isCdr = false, host = doc
       container,
       style: buildStylesheet(theme, { curve: edgeCurveFor(view.nodeIds.length), zoom: 1 }),
       elements: { nodes, edges },
-      layout: { name: 'preset', fit: true, padding: 30 },
+      layout: { name: 'preset', fit: false },
       motionBlur: false,
     });
+    fitVisualGroups(cy, undefined, Boolean(chart));
+    cy.fit(undefined, 30);
     // The capture's scale: the whole drawing fitted into maxSide (at most
     // 2x). Node borders and links are widened for it, so they print.
     const scale = pictureScale(cy, { full: true, scale: 2, maxSide });

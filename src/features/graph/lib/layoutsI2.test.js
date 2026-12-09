@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { groupedLayout, LAYOUTS, neighbourIndex, peacockLayout } from './layouts.js';
+import { applyPerformancePolicy } from './graphSettings.js';
+import { circleLayout, groupedLayout, LAYOUTS, neighbourIndex, peacockLayout } from './layouts.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const closestPair = (positions) => {
@@ -88,5 +89,35 @@ describe('grouped layout (i2 #6)', () => {
   it('is in the worker\'s table with peacock', () => {
     expect(LAYOUTS.grouped).toBe(groupedLayout);
     expect(LAYOUTS.peacock).toBe(peacockLayout);
+  });
+});
+
+describe('Minimize crossed links', () => {
+  it('removes a crossing between links by changing the ring order', () => {
+    const ids = ['a', 'b', 'c', 'd'];
+    const links = neighbourIndex([['a', 'b'], ['a', 'c'], ['a', 'd'], ['b', 'c'], ['b', 'd']]);
+    const sideOfAC = ({ a, c }, point) => Math.sign((c.x - a.x) * (point.y - a.y) - (c.y - a.y) * (point.x - a.x));
+    const circle = circleLayout(ids);
+    expect(sideOfAC(circle, circle.b)).not.toBe(sideOfAC(circle, circle.d));
+
+    const arranged = LAYOUTS.minimize_crossed_links(ids, links);
+    expect(sideOfAC(arranged, arranged.b)).toBe(sideOfAC(arranged, arranged.d));
+    expect(closestPair(arranged)).toBeGreaterThan(25);
+  });
+
+  it('ignores hidden neighbours and positions disconnected entities', () => {
+    const ids = ['a', 'b', 'c', 'd', 'isolated'];
+    const links = neighbourIndex([['a', 'b'], ['c', 'd'], ['isolated', 'hidden'], ['a', 'b'], ['a', 'a']]);
+    const arranged = LAYOUTS.minimize_crossed_links(ids, links);
+    expect(Object.keys(arranged).sort()).toEqual(ids);
+    expect(arranged.isolated.y).toBeGreaterThan(arranged.d.y);
+    expect(closestPair(arranged)).toBeGreaterThan(25);
+  });
+
+  it('suspends physics only while the layout is in use', () => {
+    const type = 'minimize_crossed_links';
+    const settings = { physics: true, performance: false, layout: { type } };
+    expect(applyPerformancePolicy(settings)).toMatchObject({ physics: false, layout: { type } });
+    expect(applyPerformancePolicy({ ...settings, layout: { type: 'circle' } }).physics).toBe(true);
   });
 });

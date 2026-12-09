@@ -24,7 +24,7 @@ export const INFO_HIDDEN_KEYS = new Set([
 // Keys never offered for search / limit / label-by (GA:1706 getAllNodeKeys).
 export const PROPERTY_KEY_HIDDEN = new Set([
   'size', 'x', 'y', 'vx', 'vy', 'index', 'edges', 'neighbors', 'color', 'shape', 'borderWidth', 'borderWidthSelected',
-  'borderWidth1', 'image', 'imagePadding', 'iconPath', 'title', 'batch_id', 'input_file', 'label', 'nodes_label', 'colorBehavior', 'borderColor', '__customized',
+  'borderWidth1', 'image', 'imagePadding', 'iconPath', 'title', 'batch_id', 'input_file', 'label', 'nodes_label', 'colorBehavior', 'borderColor', '__customized', 'visualGroupMembers',
 ]);
 
 /* ── Properties of an entity made by hand (Info ▸ Node properties) ──── */

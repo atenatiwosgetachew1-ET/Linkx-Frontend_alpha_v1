@@ -68,6 +68,7 @@ const { getGpuPreference, setGpuPreference } = await import('../lib/rendererPref
 
 afterEach(() => {
   cleanup();
+  canvasApi.current = null;
   clearGraphStatus();
   clearGraphStores();
   resetTasks();
@@ -701,13 +702,59 @@ describe('GraphWindowBody graph alerts (G2.4)', () => {
     await userEvent.click(screen.getByRole('menuitem', { name }));
   };
 
-  it('the toolbar layout switch moves to the next layout on each click', async () => {
+  it('cycles the whole graph on left-click and opens the picker on right-click', async () => {
     await open();
     const layoutOf = () => graphWindow().metadata.graphSettings?.layout?.type;
-    await userEvent.click(screen.getByRole('button', { name: 'Switch layout (now Concentric)' }));
+    const layout = screen.getByRole('button', { name: 'Layout' });
+    await userEvent.click(layout);
     expect(layoutOf()).toBe('hierarchical');
-    await userEvent.click(screen.getByRole('button', { name: 'Switch layout (now Hierarchical)' }));
-    expect(layoutOf()).toBe('layered');
+    expect(screen.queryByRole('dialog', { name: 'Graph layout' })).not.toBeInTheDocument();
+    fireEvent.contextMenu(layout);
+    const dialog = screen.getByRole('dialog', { name: 'Graph layout' });
+    const picker = within(dialog);
+    expect(layoutOf()).toBe('hierarchical');
+    expect(picker.getByRole('button', { name: 'Hierarchical' })).toHaveAttribute('aria-pressed', 'true');
+    const scope = picker.getByRole('radiogroup', { name: 'Apply to' });
+    const selectedOnly = within(scope).getByRole('radio', { name: 'Selected only' });
+    expect(selectedOnly).toBeDisabled();
+    expect(within(scope).getByRole('radio', { name: 'Whole graph' })).toBeChecked();
+    expect(dialog.firstElementChild).toHaveTextContent('Apply to');
+    expect(dialog.firstElementChild.nextElementSibling).toBe(scope);
+    expect(within(picker.getByRole('button', { name: 'Concentric default' })).getByText('default', { selector: 'small' })).toBeInTheDocument();
+    await userEvent.click(picker.getByRole('button', { name: 'Minimize crossed links' }));
+    expect(layoutOf()).toBe('minimize_crossed_links');
+    expect(screen.queryByRole('dialog', { name: 'Graph layout' })).not.toBeInTheDocument();
+  });
+
+  it('places only a selection without changing the whole graph layout', async () => {
+    const moved = [['one', { x: 10, y: 20 }]];
+    const layoutSelection = vi.fn(async () => moved);
+    const placeNodes = vi.fn();
+    canvasApi.current = { layoutSelection, placeNodes };
+    await open();
+    const ids = store().graph().nodes().slice(0, 2);
+    act(() => store().setSelection(ids));
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Layout' }));
+    const picker = within(screen.getByRole('dialog', { name: 'Graph layout' }));
+    const selectedOnly = picker.getByRole('radio', { name: 'Selected only' });
+    const wholeGraph = picker.getByRole('radio', { name: 'Whole graph' });
+    expect(selectedOnly).not.toBeChecked();
+    await userEvent.click(picker.getByText('Selected only'));
+    expect(selectedOnly).toBeChecked();
+    expect(wholeGraph).not.toBeChecked();
+    await userEvent.click(picker.getByRole('button', { name: 'Grid' }));
+    expect(layoutSelection).toHaveBeenCalledWith(ids, 'grid');
+    expect(placeNodes).toHaveBeenCalledWith(moved);
+    expect(canvasProps.current.settings.layout.type).toBe('concentric');
+    const layout = screen.getByRole('button', { name: 'Layout' });
+    fireEvent.contextMenu(layout);
+    expect(screen.getByRole('radio', { name: 'Selected only' })).toBeChecked();
+    act(() => store().setSelection(store().graph().nodes().slice(1, 3)));
+    expect(screen.getByRole('radio', { name: 'Selected only' })).toBeChecked();
+    act(() => store().setSelection([]));
+    expect(screen.getByRole('radio', { name: 'Whole graph' })).toBeChecked();
+    act(() => store().setSelection(ids));
+    expect(screen.getByRole('radio', { name: 'Whole graph' })).toBeChecked();
   });
 
   it('the first scan flags the hub, opens the panel and highlights it; a card focuses it in Info', async () => {
@@ -930,6 +977,77 @@ describe('GraphWindowBody undo brings the camera back (owner, 2026-12-04)', () =
     await waitFor(() => expect(count()).toBe('2'));
     fireEvent.keyDown(document, { key: 'z', code: 'KeyZ', metaKey: true });
     await waitFor(() => expect(count()).toBe('5'));
+  });
+
+  it('uses the Graph shortcuts to select, copy and paste an edge, and fit the graph or selection', async () => {
+    const selectAll = vi.fn();
+    const select = vi.fn();
+    const fit = vi.fn();
+    const selectedIds = vi.fn();
+    canvasApi.current = { selectAll, select, fit, selectedIds, getCamera: () => ({ position: { x: 90, y: 120 } }) };
+    cacheEvidenceGraph('tr-shortcuts', { data: {}, ...graphOf(4) });
+    render(
+      <NotificationProvider><SessionContext.Provider value={{ apiFetch: vi.fn(), configuration: { active_domain: 'bank' } }}>
+        <WorkspaceProvider><LiveGraph metadata={{ evidence: { traceId: 'tr-shortcuts', reportId: 1 } }} /></WorkspaceProvider>
+      </SessionContext.Provider></NotificationProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '4'));
+    const id = workspaceRef.windows.find((entry) => entry.type === WORKSPACE_WINDOW_TYPES.GRAPH).id;
+    const store = getGraphStore(id);
+    const key = store.graph().edges()[0];
+    selectedIds.mockReturnValue({ nodes: [], edges: [key] });
+    fireEvent.keyDown(document, { key: 'a', ctrlKey: true });
+    expect(selectAll).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document, { key: 'c', metaKey: true });
+    const copied = JSON.parse(localStorage.getItem(CLIPBOARD_KEY));
+    expect(copied.nodes.map((node) => node.id)).toEqual(['1', '2']);
+    expect(copied.edges).toHaveLength(1);
+    fireEvent.keyDown(document, { key: 'v', ctrlKey: true });
+    const pasted = store.graph().nodes().slice(4);
+    expect(pasted).toHaveLength(2);
+    expect(store.getPosition(pasted[0])).toEqual({ x: 90, y: 120 });
+    expect(store.graph().hasDirectedEdge(...pasted)).toBe(true);
+    fireEvent.keyDown(document, { key: 'End' });
+    fireEvent.keyDown(document, { key: 'End', ctrlKey: true });
+    expect(fit.mock.calls).toEqual([[], [[key]]]);
+  });
+
+  it('asks before Delete removes selected components and restores them in one undo step', async () => {
+    const selectedIds = vi.fn();
+    canvasApi.current = { selectedIds, select: vi.fn() };
+    cacheEvidenceGraph('tr-delete-selection', { data: {}, ...graphOf(4) });
+    render(
+      <NotificationProvider><SessionContext.Provider value={{ apiFetch: vi.fn(), configuration: { active_domain: 'bank' } }}>
+        <WorkspaceProvider><LiveGraph metadata={{ evidence: { traceId: 'tr-delete-selection', reportId: 1 } }} /></WorkspaceProvider>
+      </SessionContext.Provider></NotificationProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('canvas')).toHaveAttribute('data-nodes', '4'));
+    const id = workspaceRef.windows.find((entry) => entry.type === WORKSPACE_WINDOW_TYPES.GRAPH).id;
+    const store = getGraphStore(id);
+    const [, key] = store.graph().edges();
+    selectedIds.mockReturnValue({ nodes: ['2'], edges: [key] });
+    const field = document.createElement('input');
+    document.body.appendChild(field);
+    expect(fireEvent.keyDown(field, { key: 'Delete' })).toBe(true);
+    expect(fireEvent.keyDown(field, { key: 'a', ctrlKey: true })).toBe(true);
+    field.remove();
+
+    fireEvent.keyDown(document, { key: 'Delete' });
+    const confirmation = await screen.findByRole('dialog', { name: 'Delete selected components?' });
+    expect(confirmation).toHaveTextContent('1 item and 2 links');
+    expect(store.graph().order).toBe(4);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(confirmation).not.toBeInTheDocument());
+    expect(store.graph().order).toBe(4);
+
+    fireEvent.keyDown(document, { key: 'Delete' });
+    const confirmed = await screen.findByRole('dialog', { name: 'Delete selected components?' });
+    await userEvent.click(within(confirmed).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(store.graph().order).toBe(3));
+    expect(store.graph().size).toBe(1);
+    fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
+    await waitFor(() => expect(store.graph().order).toBe(4));
+    expect(store.graph().size).toBe(3);
   });
 
   it('one Bring to Front after another; Undo steps back through them to the whole graph', async () => {
@@ -2125,6 +2243,22 @@ describe('GraphWindowBody Customize popup (replaces the G3.2 adjust boxes)', () 
     expect(store.getEdge(key)).toMatchObject({ label: 'wire', edgeStyle: 'dotted', dashes: [2, 6], width: 4 });
   });
 
+  it('opens Customize link on a new drag link and focuses its label', async () => {
+    const store = await open();
+    const existing = store.graph().edges();
+    selectEdges([existing[0]]);
+    act(() => canvasProps.current.onLinkDrag('1', '2'));
+    const key = store.graph().edges().find((id) => !existing.includes(id));
+    const popup = within(screen.getByRole('dialog', { name: 'Customize link' }));
+    const label = popup.getByRole('textbox', { name: 'Link label' });
+    expect(label).toHaveFocus();
+    await userEvent.keyboard('Transfer');
+    await userEvent.type(popup.getByRole('textbox', { name: 'Link sub text' }), 'Invoice 42');
+    await userEvent.click(popup.getByRole('button', { name: 'Apply' }));
+    expect(store.getEdge(key)).toMatchObject({ from: '1', to: '2', label: 'Transfer', subLabel: 'Invoice 42' });
+    expect(store.getEdge(existing[0]).label).not.toBe('Transfer');
+  });
+
   it('a link label\'s plate: the theme\'s, its own colours (shown in the preview), or none; one undo step', async () => {
     const store = await open();
     const [key] = store.graph().edges();
@@ -2371,6 +2505,37 @@ describe('GraphWindowBody group / ungroup / merge (G3.4)', () => {
     expect(screen.getByTestId('canvas')).toHaveAttribute('data-edges', '4');
   });
 
+  it('creates a Group Frame, lays out its members, and removes the frame without changing links', async () => {
+    const moved = [['1', { x: 20, y: 30 }], ['2', { x: 40, y: 30 }]];
+    const layoutSelection = vi.fn(async () => moved);
+    const placeNodes = vi.fn();
+    canvasApi.current = { layoutSelection, placeNodes, select: vi.fn() };
+    const store = await open();
+    const edges = store.graph().edges();
+    rightClick({ kind: 'node', id: '1', selection: ['1', '2'] });
+    await choose('Edit', 'Create Group Frame…');
+    const name = screen.getByRole('textbox', { name: 'Group name' });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Accounts under review');
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+    const id = store.graph().nodes().find((key) => key.startsWith('frame_'));
+    expect(store.getNode(id)).toMatchObject({ label: 'Accounts under review', visualGroupMembers: ['1', '2'], annotationType: 'shape' });
+    expect(canvasProps.current.view.nodeIds).toContain(id);
+    expect(store.getNode('1')).toBeTruthy();
+    expect(store.graph().edges()).toEqual(edges);
+    act(() => store.setSelection([id, '1']));
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Layout' }));
+    const picker = within(screen.getByRole('dialog', { name: 'Graph layout' }));
+    await userEvent.click(picker.getByText('Selected only'));
+    await userEvent.click(picker.getByRole('button', { name: 'Grid' }));
+    expect(layoutSelection).toHaveBeenCalledWith(['1', '2'], 'grid');
+    expect(placeNodes).toHaveBeenCalledWith(moved);
+    rightClick({ kind: 'node', id, selection: [id] });
+    await choose('Group Frame', 'Remove Frame');
+    expect(store.getNode(id)).toBeNull();
+    expect(store.graph().edges()).toEqual(edges);
+  });
+
   it('Merge Nodes asks which properties and the prefix, then keeps the first node', async () => {
     const store = await open();
     rightClick({ kind: 'node', id: '2', selection: ['2', '3', '4'] });
@@ -2599,7 +2764,7 @@ describe('GraphWindowBody timeline filter (i2 benchmark #1)', () => {
     expect(chart.axis.undated).not.toBeNull();
     // The bar is not opened for it.
     expect(screen.queryByRole('img', { name: /Histogram/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Switch layout (now Timeline)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Layout' })).toHaveAttribute('data-tooltip', 'Layout: Timeline. Click for Concentric. Right-click for options.');
     unmount();
 
     cacheEvidenceGraph('tr-chart-2', graph);
@@ -3132,7 +3297,7 @@ describe('GraphWindowBody view only (no graph:create: the Viewer role)', () => {
     }
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Fit graph' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: /Switch layout/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Layout' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
     expect(screen.queryByRole('form', { name: 'Link to a source' })).not.toBeInTheDocument();
   });

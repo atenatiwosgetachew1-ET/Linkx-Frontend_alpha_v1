@@ -126,6 +126,18 @@ Nodes you grouped or merged are listed here.
 
 The empty card says: "No merged or grouped nodes in this graph. Select nodes and right-click: Edit ▸ Group Nodes or Merge Nodes."
 
+## Group frames
+
+Use a frame to show which items belong together while keeping each item and its links visible. **Group Nodes** puts its members into one group node. **Create Group Frame…** draws a named outline behind the members.
+
+1. Select at least two items on the graph.
+2. Right-click a selected item and choose **Edit** ▸ **Create Group Frame…**. Enter a **Group name** and choose **Create**.
+3. Click an open part of the frame and drag it to move its visible, unlocked members together. The frame follows the members as you move them or change layouts.
+
+Right-click the frame and open **Group Frame** to **Rename…**, **Select Members**, **Copy**, or **Remove Frame**. Removing the frame leaves its members and their links in place. The **Timeline** layout hides group frames.
+
+To arrange the entities inside a frame, select the frame, then right-click **Layout** and choose **Selected only**. Choose a layout to move the visible, unlocked entities within the frame.
+
 ## Under a relationship tab
 
 Each row of **Pinned Evidence** and **Merged & Grouped** shows, as small badges, the relationships its item belongs to. A row that the chosen relationship tab cannot show is dimmed; clicking it switches to **All** and shows it there.

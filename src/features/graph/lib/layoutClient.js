@@ -1,5 +1,6 @@
 import ELK from 'elkjs/lib/elk-api.js';
 import elkWorkerUrl from 'elkjs/lib/elk-worker.min.js?url';
+import { LAYOUT_SPACING } from './graphSettings.js';
 
 // Main-thread side of the layout worker. One shared worker; requests are
 // matched by id, and a newer request for the same window supersedes older
@@ -41,18 +42,18 @@ const ensureWorker = () => {
 // sort) runs in ELK's own worker. Production switches hierarchical to layered
 // at 300 visible nodes, so ELK only sees small graphs (G0: ~0.65 s at 300).
 let elk = null;
-const elkLayout = async (nodeIds, edgePairs, direction) => {
+const elkLayout = async (nodeIds, edgePairs, { direction, info = {} }, spacing) => {
   if (!elk) elk = new ELK({ workerFactory: () => new Worker(elkWorkerUrl) });
   const result = await elk.layout({
     id: 'root',
     layoutOptions: {
       'elk.algorithm': 'layered',
       'elk.direction': direction === 'LR' ? 'RIGHT' : 'DOWN',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '120',
-      'elk.spacing.nodeNode': '70',
+      'elk.layered.spacing.nodeNodeBetweenLayers': String(120 * spacing),
+      'elk.spacing.nodeNode': String(70 * spacing),
       'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
     },
-    children: nodeIds.map((id) => ({ id, width: 30, height: 30 })),
+    children: nodeIds.map((id) => ({ id, width: info[id]?.width || 30, height: info[id]?.height || 30 })),
     edges: edgePairs.filter(([source, target]) => source !== target).map(([source, target], index) => ({ id: `e${index}`, sources: [source], targets: [target] })),
   });
   const positions = {};
@@ -69,12 +70,23 @@ export const requestLayout = (owner, layout, nodeIds, edgePairs, options = {}) =
   const requestId = ++seq;
   latestByOwner.set(owner, requestId);
   const current = (positions) => (latestByOwner.get(owner) === requestId ? positions : null);
+  const spacing = LAYOUT_SPACING[options.nodeSpacing] || 1;
   if (layout === 'hierarchical' && options.sortMethod !== 'hubsize') {
-    return elkLayout(nodeIds, edgePairs, options.direction).then(current);
+    const visible = new Set(nodeIds);
+    return elkLayout(nodeIds, edgePairs.filter(([a, b]) => visible.has(a) && visible.has(b)), options, spacing).then(current);
   }
   const workerLayout = layout === 'hierarchical' ? 'hubsize' : layout;
   return new Promise((resolve, reject) => {
-    pending.set(requestId, { resolve: (positions) => resolve(current(positions)), reject });
+    pending.set(requestId, { resolve: (positions) => {
+      const result = current(positions);
+      if (result && spacing !== 1 && workerLayout !== 'layered' && workerLayout !== 'hubsize') {
+        Object.values(result).forEach((point) => {
+          point.x *= spacing;
+          point.y *= spacing;
+        });
+      }
+      resolve(result);
+    }, reject });
     ensureWorker().postMessage({ requestId, layout: workerLayout, nodeIds, edgePairs, options });
   });
 };
@@ -102,13 +114,13 @@ const stopPhysicsSim = (simId) => {
 // gets each live frame and `onSettled` the positions once nodes stop.
 // Returns { stop, moveNode(id, position, fixed) }: a dragged node is pinned
 // at the pointer and wakes the simulation, as in vis-network.
-export const startPhysics = (owner, { nodeIds, edgePairs, positions, stabilize = false }, { onStabilized, onFrame, onSettled } = {}) => {
+export const startPhysics = (owner, { nodeIds, edgePairs, positions, fixed, stabilize = false }, { onStabilized, onFrame, onSettled } = {}) => {
   sims.forEach((sim, simId) => {
     if (sim.owner === owner) stopPhysicsSim(simId);
   });
   const simId = ++simSeq;
   sims.set(simId, { owner, onStabilized, onFrame, onSettled });
-  ensureWorker().postMessage({ type: 'physics-start', simId, nodeIds, edgePairs, positions, stabilize });
+  ensureWorker().postMessage({ type: 'physics-start', simId, nodeIds, edgePairs, positions, fixed, stabilize });
   return {
     stop: () => stopPhysicsSim(simId),
     moveNode: (id, position, fixed) => {

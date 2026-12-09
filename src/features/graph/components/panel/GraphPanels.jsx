@@ -576,6 +576,8 @@ export function GraphSettingsPanel({ graph }) {
   const patch = (next) => updateSettings({ ...settings, ...next });
   const count = settings.limit.max - settings.limit.min;
   const shownCount = snapshot.viewStats.nodes;
+  const minimizesCrossings = settings.layout.type === 'minimize_crossed_links';
+  const physicsDisabled = settings.performance || shownCount >= GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT || minimizesCrossings;
   // Expanded, hidden or added nodes keep the view at the size they were made on.
   const editedAt = store.editedCap(viewKeyOf(settings.limit, windowItem.metadata?.graphSearch));
   const heldAt = editedAt !== null && editedAt < Math.min(count, cap) ? editedAt : 0;
@@ -820,8 +822,24 @@ export function GraphSettingsPanel({ graph }) {
               ) : null}
             </>
           ) : null}
-          <PanelSwitch label="Physics" checked={settings.physics && !settings.performance && shownCount < GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT} disabled={settings.performance || shownCount >= GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT} onChange={(checked) => patch({ physics: checked })} />
-          {shownCount >= GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT ? (
+          {settings.layout.type !== 'timeline' ? (
+            <>
+              <PanelField label="Entity spacing">
+                <select className="settings_input" value={settings.layout.nodeSpacing} onChange={(event) => patch({ layout: { ...settings.layout, nodeSpacing: event.target.value } })}>
+                  <option value="compact">Compact</option>
+                  <option value="standard">Standard</option>
+                  <option value="wide">Wide</option>
+                </select>
+              </PanelField>
+              <PanelSwitch label="Route links around entities" checked={settings.layout.routeLinks}
+                onChange={(routeLinks) => patch({ layout: { ...settings.layout, routeLinks } })} />
+              {settings.layout.routeLinks ? <PanelHint>Routing uses Standard drawing and pauses while physics runs. Very large views use their usual link paths.</PanelHint> : null}
+            </>
+          ) : null}
+          <PanelSwitch label="Physics" checked={settings.physics && !physicsDisabled} disabled={physicsDisabled} onChange={(checked) => patch({ physics: checked })} />
+          {minimizesCrossings ? (
+            <PanelHint>Physics stays off to keep the entities in their arranged order.</PanelHint>
+          ) : shownCount >= GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT ? (
             <PanelHint>Physics stays off with {GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT} or more shown nodes.</PanelHint>
           ) : null}
         </fieldset>

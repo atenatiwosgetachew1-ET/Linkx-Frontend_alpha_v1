@@ -192,6 +192,8 @@
   --graph-text: var(--app-text);
   --graph-muted-text: var(--muted-text);
   --graph-toolbar-bg: var(--input-bg);
+  --graph-run-settings-info-text: var(--graph-warning-text);
+  --graph-run-settings-info-ring: var(--graph-warning-text);
   --graph-node-fill: transparent;
   --graph-node-border: var(--muted-text);
   /* A node added from the canvas (production's default node colour). */

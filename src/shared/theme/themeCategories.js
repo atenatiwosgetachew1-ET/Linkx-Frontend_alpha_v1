@@ -1636,6 +1636,8 @@ export const THEME_COMPONENT_CATEGORIES = [
       { key: '--graph-text', label: 'Text — Primary', type: 'color', default: '#131E2A' },
       { key: '--graph-muted-text', label: 'Text — Secondary', type: 'color', default: '#54595F' },
       { key: '--graph-toolbar-bg', label: 'Toolbar — Background', type: 'color', default: '#FFFFFF' },
+      { key: '--graph-run-settings-info-text', label: 'Toolbar — Run Settings Warning Symbol', type: 'color', default: 'var(--graph-warning-text)' },
+      { key: '--graph-run-settings-info-ring', label: 'Toolbar — Run Settings Warning Outline', type: 'color', default: 'var(--graph-warning-text)' },
       { key: '--graph-node-fill', label: 'Node — Default Fill', type: 'color', default: 'transparent' },
       { key: '--graph-node-border', label: 'Node — Default Border', type: 'color', default: '#54595F' },
       { key: '--graph-added-node-border', label: 'Added Node — Border', type: 'color', default: '#777777' },

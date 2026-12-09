@@ -4,6 +4,7 @@
 // worker (workers/layout.worker.js); also unit-tested directly.
 
 import { parseAmount } from '../../../shared/numbers/values.js';
+import { LAYOUT_SPACING } from './graphSettings.js';
 
 // GA:6248
 export const layoutRadius = (nodeCount, baseRadius = 200, step = 16, maxRadius = 1800) => (
@@ -246,38 +247,48 @@ const propertyLayers = (nodeIds, info) => {
 };
 
 // Places layers as rows (UD) or columns (LR), as production applyLayeredLayout.
-export const placeLayers = (layers, nodeCount, direction = 'UD') => {
+export const placeLayers = (layers, nodeCount, direction = 'UD', info = {}, nodeSpacing = 'standard') => {
   const cleaned = layers.filter((ids) => ids.length);
   if (!cleaned.length) return {};
   const largest = Math.max(...cleaned.map((ids) => ids.length), 1);
   const layerGap = Math.max(140, Math.min(320, Math.round(layoutRadius(nodeCount, 180, 2, 320))));
   const slotGap = Math.max(70, Math.min(200, Math.round(1700 / Math.max(3, largest + 1))));
-  const primaryStart = -((cleaned.length - 1) * layerGap) / 2;
+  const spacing = LAYOUT_SPACING[nodeSpacing];
+  const primarySize = direction === 'LR' ? 'width' : 'height';
+  const secondarySize = direction === 'LR' ? 'height' : 'width';
+  const offsets = (sizes, gap) => {
+    const points = [0];
+    for (let index = 1; index < sizes.length; index += 1) {
+      const minimum = (sizes[index - 1] + sizes[index]) / 2 + 12;
+      points.push(points[index - 1] + Math.max(gap * spacing, minimum));
+    }
+    const middle = points[points.length - 1] / 2;
+    return points.map((point) => point - middle);
+  };
+  const primary = offsets(cleaned.map((ids) => ids.reduce((max, id) => Math.max(max, info[id]?.[primarySize] || 0), 0)), layerGap);
   const positions = {};
   cleaned.forEach((ids, layerIndex) => {
-    const primary = primaryStart + (layerIndex * layerGap);
-    const secondaryStart = -((ids.length - 1) * slotGap) / 2;
+    const secondary = offsets(ids.map((id) => info[id]?.[secondarySize] || 0), slotGap);
     ids.forEach((id, index) => {
-      const secondary = secondaryStart + (index * slotGap);
-      positions[id] = direction === 'LR' ? { x: primary, y: secondary } : { x: secondary, y: primary };
+      positions[id] = direction === 'LR' ? { x: primary[layerIndex], y: secondary[index] } : { x: secondary[index], y: primary[layerIndex] };
     });
   });
   return positions;
 };
 
 // options: { direction: 'UD'|'LR', layerMode: 'hop_distance'|'node_identity'|'by_key', info: { id: { identity, layerValue } } }
-export const layeredLayout = (nodeIds, neighbours, { direction = 'UD', layerMode = 'hop_distance', info = {} } = {}) => {
+export const layeredLayout = (nodeIds, neighbours, { direction = 'UD', layerMode = 'hop_distance', info = {}, nodeSpacing } = {}) => {
   const visible = new Set(nodeIds);
   let layers;
   if (layerMode === 'node_identity') layers = identityLayers(nodeIds, info);
   else if (layerMode === 'by_key' && nodeIds.some((id) => info[id]?.layerValue !== undefined)) layers = propertyLayers(nodeIds, info);
   else layers = nodeIds.length ? hopLayers(nodeIds, neighbours, visible, layeredRoot(nodeIds, neighbours, visible, info)) : [];
-  return placeLayers(orderLayers(layers, neighbours, visible), nodeIds.length, direction);
+  return placeLayers(orderLayers(layers, neighbours, visible), nodeIds.length, direction, info, nodeSpacing);
 };
 
 // vis-network hierarchical "hubsize": the biggest unplaced hub starts at
 // level 0 and its neighbours follow level by level; repeated for the rest.
-export const hubsizeLayout = (nodeIds, neighbours, { direction = 'UD' } = {}) => {
+export const hubsizeLayout = (nodeIds, neighbours, { direction = 'UD', info = {}, nodeSpacing } = {}) => {
   const visible = new Set(nodeIds);
   const levelOf = new Map();
   const byDegree = [...nodeIds].sort((a, b) => (visibleNeighbourCount(b, neighbours, visible) - visibleNeighbourCount(a, neighbours, visible)) || naturalCompare(a, b));
@@ -299,7 +310,7 @@ export const hubsizeLayout = (nodeIds, neighbours, { direction = 'UD' } = {}) =>
     const level = levelOf.get(id) || 0;
     (layers[level] = layers[level] || []).push(id);
   });
-  return placeLayers(orderLayers(layers.filter(Boolean), neighbours, visible), nodeIds.length, direction);
+  return placeLayers(orderLayers(layers.filter(Boolean), neighbours, visible), nodeIds.length, direction, info, nodeSpacing);
 };
 
 /* ── Peacock and grouped (G3.5 i2 #6; after IBM i2 Analyst's Notebook; not
@@ -507,6 +518,89 @@ export const groupedLayout = (nodeIds, neighbours, { info = {} } = {}) => {
   return positions;
 };
 
+// Only links incident to these two neighbours can change their crossings
+// when the neighbours exchange places on the ring. A pair crosses when its
+// endpoints alternate around the ring. Pairs sharing an endpoint never count.
+const crossingGain = (a, b, index, order, links) => {
+  const rank = (id) => (order.get(id) - index + order.size) % order.size;
+  let gain = 0;
+  for (const otherA of links.get(a)) {
+    if (otherA === b) continue;
+    const rankA = rank(otherA);
+    for (const otherB of links.get(b)) {
+      if (otherB !== a) gain += Math.sign(rank(otherB) - rankA);
+    }
+  }
+  return gain;
+};
+
+export const minimizeCrossedLinksLayout = (nodeIds, neighbours) => {
+  const visible = new Set(nodeIds);
+  const links = new Map(nodeIds.map((id) => [id, [...(neighbours.get(id) || [])].filter((other) => other !== id && visible.has(other))]));
+  const visited = new Set();
+  const components = [];
+  const isolated = [];
+  for (const root of nodeIds) {
+    if (visited.has(root)) continue;
+    if (!links.get(root).length) {
+      isolated.push(root);
+      continue;
+    }
+    // Start with a walk through each connected group so related entities
+    // start near one another. Keep disconnected groups on separate rings.
+    const ids = [];
+    const stack = [root];
+    visited.add(root);
+    while (stack.length) {
+      const id = stack.pop();
+      ids.push(id);
+      const adjacent = links.get(id);
+      for (let i = adjacent.length - 1; i >= 0; i -= 1) {
+        const other = adjacent[i];
+        if (visited.has(other)) continue;
+        visited.add(other);
+        stack.push(other);
+      }
+    }
+    components.push(ids);
+  }
+
+  // Bound the crossing comparisons across the whole view, including graphs
+  // with very high-degree hubs. Keep only swaps that reduce crossings.
+  let comparisonsLeft = 1_000_000;
+  const groups = components.sort((a, b) => b.length - a.length).map((ids) => {
+    const order = new Map(ids.map((id, index) => [id, index]));
+    for (let pass = 0; ids.length >= 4 && pass < 8 && comparisonsLeft > 0; pass += 1) {
+      let changed = false;
+      for (let i = 0; i < ids.length; i += 1) {
+        const next = (i + 1) % ids.length;
+        const a = ids[i];
+        const b = ids[next];
+        const cost = links.get(a).length * links.get(b).length;
+        if (cost > comparisonsLeft) continue;
+        comparisonsLeft -= cost;
+        if (crossingGain(a, b, i, order, links) <= 0) continue;
+        ids[i] = b;
+        ids[next] = a;
+        order.set(a, next);
+        order.set(b, i);
+        changed = true;
+      }
+      if (!changed) break;
+    }
+    return { ids, radius: LEAF_GAP / (2 * Math.sin(Math.PI / ids.length)) };
+  });
+  const centres = packAround(groups.map(({ radius }) => radius + NODE_ROOM));
+  const positions = {};
+  groups.forEach(({ ids, radius }, index) => {
+    for (const [id, point] of Object.entries(ring(ids, radius))) {
+      positions[id] = { x: centres[index].x + point.x, y: centres[index].y + point.y };
+    }
+  });
+  gridBelow(isolated, positions);
+  return positions;
+};
+
 export const LAYOUTS = {
   concentric: concentricLayout,
   circle: circleLayout,
@@ -518,6 +612,7 @@ export const LAYOUTS = {
   hubsize: hubsizeLayout,
   peacock: peacockLayout,
   grouped: groupedLayout,
+  minimize_crossed_links: minimizeCrossedLinksLayout,
 };
 
 // Undirected, distinct neighbour index from [source, target] pairs

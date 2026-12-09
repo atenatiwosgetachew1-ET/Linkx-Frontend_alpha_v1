@@ -56,7 +56,7 @@ describe('graph editing (production GA:2777-3310)', () => {
     expect(store.graph().size).toBe(0);
   });
 
-  it('copies nodes with the links among them, and pastes them with new ids 20 apart', () => {
+  it('copies nodes with the links among them, and pastes them with new ids and space between them', () => {
     const store = chain();
     store.setPositions([['1', { x: 10, y: 10 }]]);
     const clip = store.copyNodes(['1', '2', '4']);
@@ -66,7 +66,7 @@ describe('graph editing (production GA:2777-3310)', () => {
     const pasted = store.pasteNodes(clip, { position: { x: 100, y: 50 }, viewKey: 'v', visibleIds: [] });
     expect(pasted).toHaveLength(3);
     expect(pasted.every((id) => /^node_/.test(id))).toBe(true);
-    expect(pasted.map((id) => store.getPosition(id))).toEqual([{ x: 100, y: 50 }, { x: 120, y: 70 }, { x: 140, y: 90 }]);
+    expect(pasted.map((id) => store.getPosition(id))).toEqual([{ x: 100, y: 50 }, { x: 148, y: 50 }, { x: 100, y: 98 }]);
     expect(store.getNode(pasted[0]).label).toBe('N1');
     expect(store.getNode(pasted[0]).x).toBeUndefined();
     const graph = store.graph();

@@ -8,7 +8,9 @@ import GraphEventLayer from './GraphEventLayer.jsx';
 import { hideLinkLabelsWhileMoving } from '../lib/graphCanvasSpeed.js';
 import GraphTimelineLayer from './GraphTimelineLayer.jsx';
 import { TIMELINE_CHART } from '../lib/graphTimelineChart.js';
-import { requestLayout, startPhysics } from '../lib/layoutClient.js';
+import { forgetLayoutOwner, requestLayout, startPhysics } from '../lib/layoutClient.js';
+import { updateLinkRoutes } from '../lib/graphRouting.js';
+import { bindVisualGroupDrag, fitVisualGroups } from '../lib/graphVisualGroups.js';
 import { neighbourIndex, placeNear } from '../lib/layouts.js';
 import { getNodeValue } from '../lib/graphModel.js';
 import { nodeTypeOf } from '../lib/graphAnalysis.js';
@@ -39,6 +41,20 @@ const syncData = (element, next) => {
   element.data(next);
 };
 
+const layoutInfo = (node, data, type, { layerMode, layerKey }) => {
+  if (type === 'grouped') {
+    return { group: layerMode === 'by_key' && layerKey ? getNodeValue(node, layerKey) : nodeTypeOf(node) };
+  }
+  const lines = String(data.label || '').split('\n');
+  const labelWidth = lines.reduce((longest, line) => Math.max(longest, line.length * 9), 0);
+  return {
+    identity: node?.node_identity,
+    layerValue: layerKey ? getNodeValue(node, layerKey) : undefined,
+    width: Math.max(data.boxWidth || data.textWidth || data.diameter || 30, labelWidth),
+    height: (data.boxHeight || data.textHeight || data.diameter || 30) + (labelWidth && !data.boxed && !data.textOnly ? lines.length * 20 + 5 : 0),
+  };
+};
+
 // A click zooms in first when the node is drawn narrower than this, or a
 // link is clicked below this zoom.
 const FAR_NODE_PX = 14;
@@ -63,7 +79,7 @@ const LINK_DRAG_PX = 6;
 // A stable empty list (a default prop must not change every render).
 const EMPTY_LIST = [];
 
-const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, settings, renderer, isCdr, onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, expandedLinks = EMPTY_LIST, onLinkDrag, linkByDrag = false, onAreaResize, timelineChart = null, onTimelineReorder, showGrid = false, gridUnit = 'units', snapToGrid = false, showMinimap = true, showGlyphs = true, fitKey = '' }, ref) {
+const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, settings, renderer, isCdr, onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, expandedLinks = EMPTY_LIST, onLinkDrag, linkByDrag = false, onAreaResize, onRecordVisualGroupMove, timelineChart = null, onTimelineReorder, showGrid = false, gridUnit = 'units', snapToGrid = false, showMinimap = true, showGlyphs = true, fitKey = '' }, ref) {
   const containerRef = useRef(null);
   const cyRef = useRef(null);
   // The same instance as state, for the minimap (follows renderer switches).
@@ -72,6 +88,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
   const snapRef = useRef({ on: false, unit: 'units' });
   snapRef.current = { on: snapToGrid, unit: gridUnit };
   const themeRef = useRef(null);
+  useEffect(() => () => forgetLayoutOwner(`${windowId}:selection`), [windowId]);
   const overlayRef = useRef(null);
   // Whether dragging from an entity that is not selected draws a link.
   // The geo halo setting, for pictures of the graph.
@@ -88,6 +105,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
   // The selected nodes in the order they were selected (Link Nodes runs
   // from the first selected).
   const selectionOrderRef = useRef([]);
+  const batchingSelection = useRef(false);
   const selectedInOrder = useCallback(() => {
     const cy = cyRef.current;
     if (!cy) return [];
@@ -98,6 +116,18 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     selectionOrderRef.current = [...kept, ...now.filter((id) => !known.has(id))];
     return [...selectionOrderRef.current];
   }, []);
+  const updateSelection = useCallback((update, order) => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    batchingSelection.current = true;
+    try {
+      cy.batch(() => update(cy));
+    } finally {
+      batchingSelection.current = false;
+    }
+    if (order) selectionOrderRef.current = order.map(String);
+    store.setSelection(selectedInOrder());
+  }, [selectedInOrder, store]);
   const needsFitRef = useRef(true);
   const curveRef = useRef('bezier');
   // The running physics simulation ({ stop, moveNode }) while physics is on.
@@ -122,8 +152,8 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
   // Bumped when a theme change or a recoloured icon needs the elements redrawn.
   const [themeVersion, setThemeVersion] = useState(0);
   useEffect(() => subscribeIconThemes(() => setThemeVersion((value) => value + 1)), []);
-  const callbacksRef = useRef({ onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, onLinkDrag, onTimelineReorder });
-  callbacksRef.current = { onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, onLinkDrag, onTimelineReorder };
+  const callbacksRef = useRef({});
+  callbacksRef.current = { onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, onLinkDrag, onTimelineReorder, onRecordVisualGroupMove };
 
   const visibleCount = view.nodeIds.length;
   // Many links weigh as many entities do (owner, 2026-12-08).
@@ -179,10 +209,14 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       cy.animate({ zoom: scale, pan: { x: cy.width() / 2 - position.x * scale, y: cy.height() / 2 - position.y * scale } }, { duration: 280 });
     },
     // What is selected now (production network.getSelectedNodes / Edges).
-    selectedIds: () => {
+    selectedIds: ({ visibleOnly = false } = {}) => {
       const cy = cyRef.current;
       if (!cy) return { nodes: [], edges: [] };
-      return { nodes: selectedInOrder(), edges: cy.edges(':selected').map((edge) => edge.id()) };
+      const nodes = selectedInOrder();
+      return {
+        nodes: visibleOnly ? nodes.filter((id) => cy.getElementById(id).visible()) : nodes,
+        edges: cy.edges(visibleOnly ? ':selected:visible' : ':selected').map((edge) => edge.id()),
+      };
     },
     // How an element is drawn now, from its render data (not the selection
     // highlight): the Customize popup's preview. null colours are the theme's.
@@ -245,12 +279,40 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     },
     // Replaces the selection (production network.selectNodes).
     select: (ids) => {
-      const cy = cyRef.current;
-      if (!cy) return;
-      cy.batch(() => {
+      updateSelection((cy) => {
         cy.elements(':selected').unselect();
         ids.forEach((id) => cy.getElementById(String(id)).select());
+      }, ids);
+    },
+    selectAll: () => {
+      updateSelection((cy) => {
+        cy.elements(':selected:hidden').unselect();
+        cy.elements(':visible').select();
       });
+    },
+    pasteObstacles: () => {
+      const cy = cyRef.current;
+      if (!cy) return [];
+      const boxes = cy.nodes(':visible').map((node) => [
+        node.id(), node.boundingBox({ includeLabels: true, includeOverlays: false }),
+      ]);
+      cy.edges(':visible').forEach((edge) => {
+        if (!edge.data('label')) return;
+        const box = edge.boundingBox({ includeEdges: false, includeLabels: true, includeOverlays: false });
+        if (box.w > 0 && box.h > 0) boxes.push([edge.id(), box]);
+      });
+      return boxes;
+    },
+    revealPasted: (ids) => {
+      const cy = cyRef.current;
+      if (!cy) return;
+      const nodes = cy.collection(ids.map((id) => cy.getElementById(id))).filter(':visible');
+      if (nodes.empty()) return;
+      const box = nodes.boundingBox({ includeLabels: true, includeOverlays: false });
+      const view = cy.extent();
+      if (box.x1 < view.x1 || box.y1 < view.y1 || box.x2 > view.x2 || box.y2 > view.y2) {
+        cy.animate({ fit: { eles: nodes, padding: 30 } }, { duration: 300 });
+      }
     },
     // Focuses the given nodes (the timeline's Play step): fits them to the
     // view, animated, zooming in no further than maxZoom so a lone node is
@@ -303,13 +365,46 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     placeNodes: (entries) => {
       const cy = cyRef.current;
       if (!cy || !entries?.length) return;
+      const moved = [];
       cy.batch(() => entries.forEach(([id, position]) => {
         const node = cy.getElementById(String(id));
-        if (node.empty()) return;
+        if (node.empty() || node.locked()) return;
         node.position(position);
+        moved.push([String(id), { ...position }]);
         physicsRef.current?.moveNode(node.id(), { ...position }, false);
       }));
-      store.setPositions(entries.map(([id, position]) => [String(id), { ...position }]));
+      store.setPositions(moved);
+      store.setPositions(fitVisualGroups(cy));
+      if (cy.scratch('linkxRouteLinks')) updateLinkRoutes(cy, true);
+    },
+    layoutSelection: async (ids, type) => {
+      const cy = cyRef.current;
+      if (!cy) return null;
+      const revision = cy.scratch('linkxLayoutRevision');
+      const selected = ids.map((id) => cy.getElementById(id))
+        .filter((node) => node.nonempty() && node.visible() && !node.locked() && !node.data('area'));
+      if (selected.length < 2) return null;
+      const nodeIds = selected.map((node) => node.id());
+      const included = new Set(nodeIds);
+      const edgePairs = cy.edges().filter((edge) => included.has(edge.data('source')) && included.has(edge.data('target')))
+        .map((edge) => [edge.data('source'), edge.data('target')]);
+      const placed = selected.map((node) => ({ ...node.position() }));
+      const centre = (points) => points.reduce((sum, point) => ({ x: sum.x + point.x / points.length, y: sum.y + point.y / points.length }), { x: 0, y: 0 });
+      const info = Object.fromEntries(selected.map((node) => [
+        node.id(), layoutInfo(store.getNode(node.id()), node.data(), type, settings.layout),
+      ]));
+      const positions = await requestLayout(`${windowId}:selection`, type, nodeIds, edgePairs, { ...settings.layout, info });
+      if (!positions || cyRef.current !== cy || cy.scratch('linkxLayoutRevision') !== revision) return null;
+      if (!settings.physics && selected.some((node, index) => {
+        const current = node.position();
+        return current.x !== placed[index].x || current.y !== placed[index].y;
+      })) return null;
+      const origin = centre(placed);
+      const target = centre(Object.values(positions));
+      return nodeIds.flatMap((id) => {
+        const point = positions[id];
+        return point ? [[id, { x: origin.x + point.x - target.x, y: origin.y + point.y - target.y }]] : [];
+      });
     },
     zoomBy: (factor) => {
       const cy = cyRef.current;
@@ -317,7 +412,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       const center = { x: cy.width() / 2, y: cy.height() / 2 };
       cy.zoom({ level: cy.zoom() * factor, renderedPosition: center });
     },
-  }), [store, selectedInOrder]);
+  }), [store, selectedInOrder, settings.layout, settings.physics, updateSelection, windowId]);
 
   // (Re)create the renderer: on mount, renderer switch, or crossing the
   // canvas speed threshold (those options are fixed at creation). The view
@@ -409,7 +504,9 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     // A restored view (previous renderer / docked tab switch) has its own zoom.
     if (viewport) zoomStyleRef.current();
 
-    const syncSelection = () => store.setSelection(selectedInOrder());
+    const syncSelection = () => {
+      if (!batchingSelection.current) store.setSelection(selectedInOrder());
+    };
     cy.on('select unselect', 'node', syncSelection);
     // An entity is dragged only once it is selected (owner, 2026-12-07):
     // a click selects it, then it (and whatever else is selected) moves.
@@ -509,6 +606,12 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     cy.on('grab', 'node', (event) => physicsRef.current?.moveNode(event.target.id(), { ...event.target.position() }, true));
     cy.on('drag', 'node', (event) => physicsRef.current?.moveNode(event.target.id(), { ...event.target.position() }));
     cy.on('free', 'node', (event) => physicsRef.current?.moveNode(event.target.id(), { ...event.target.position() }, false));
+    const groupDrag = bindVisualGroupDrag(cy, {
+      canMove: () => Boolean(callbacksRef.current.onRecordVisualGroupMove),
+      recordMove: () => Boolean(callbacksRef.current.onRecordVisualGroupMove?.()),
+      store,
+      movePhysics: (id, position, fixed) => physicsRef.current?.moveNode(id, position, fixed),
+    });
     // On a timeline chart an entity moves only up and down, between the
     // lines; let go, the lines take the order they are then in. Its place in
     // the other layouts is not touched.
@@ -549,7 +652,9 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
         event.target.position(snapped);
         physicsRef.current?.moveNode(event.target.id(), snapped, false);
       }
-      store.setPositions([[event.target.id(), { ...event.target.position() }]]);
+      if (event.target.data('visualGroupMembers')) groupDrag.settle(event.target);
+      else store.setPositions([[event.target.id(), { ...event.target.position() }]]);
+      if (cy.scratch('linkxRouteLinks')) updateLinkRoutes(cy, true);
     });
 
     // Hover titles (production "Show titles"): plain text, never HTML.
@@ -665,6 +770,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     canvases.forEach((canvas) => canvas.addEventListener('webglcontextlost', onContextLost));
 
     return () => {
+      groupDrag.dispose();
       undoQuietLabels();
       cancelAnimationFrame(zoomFrame);
       clearTimeout(zoomTimer);
@@ -753,6 +859,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     const cy = cyRef.current;
     if (!cy) return undefined;
     let cancelled = false;
+    cy.scratch('linkxLayoutRevision', {});
     const iconMode = themeRef.current?.mode || 'light';
     const { nodes, edges } = buildElements(store, view, {
       showLabels: settings.showLabels,
@@ -781,6 +888,8 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     // places in the store are left as they are: they are back when the
     // layout is changed again.
     const chart = settings.layout.type === 'timeline' ? timelineChart : null;
+    const routeLinks = settings.layout.routeLinks && !chart && !settings.physics && renderer === RENDERERS.CANVAS;
+    cy.scratch('linkxRouteLinks', routeLinks);
     if (chart) {
       edges.forEach((edge) => {
         const x = chart.events.get(edge.data.id);
@@ -797,6 +906,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     // Layouts and physics place the entities; shapes and images stay where
     // they were put (lib/graphAreas.js).
     const placedIds = nodes.some((node) => node.data.area) ? nodes.filter((node) => !node.data.area).map((node) => node.data.id) : view.nodeIds;
+    const fixed = new Set(settings.layout.fixedIds);
     const stopPhysics = () => {
       physicsRef.current?.stop();
       physicsRef.current = null;
@@ -824,7 +934,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       };
       const live = () => !cancelled && cyRef.current === cy;
       // Settled positions continue live, without stabilising again.
-      physicsRef.current = startPhysics(windowId, { nodeIds: placedIds, edgePairs, positions, stabilize: !physicsSettledRef.current }, {
+      physicsRef.current = startPhysics(windowId, { nodeIds: placedIds, edgePairs, positions, fixed: [...fixed], stabilize: !physicsSettledRef.current }, {
         onStabilized: (next) => {
           if (!live()) return;
           draw(next);
@@ -852,8 +962,10 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
           const existing = cy.getElementById(element.data.id);
           if (existing.nonempty()) {
             syncData(existing, element.data);
+            existing.unlock();
             if (element.position) existing.position(element.position);
-          } else additions.push(element);
+            if (!chart && fixed.has(existing.id())) existing.lock();
+          } else additions.push({ ...element, locked: !chart && fixed.has(element.data.id) });
         });
         if (additions.length) cy.add(additions);
         const edgeAdditions = edges.filter((element) => cy.getElementById(element.data.id).empty());
@@ -863,6 +975,8 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
         });
         if (edgeAdditions.length) cy.add(edgeAdditions);
       });
+      store.setPositions(fitVisualGroups(cy));
+      if (routeLinks) updateLinkRoutes(cy, true);
       if (fit && positioned.length) {
         cy.fit(undefined, 30);
         // vis-network's fit never zoomed past 1 (one node, or a few close
@@ -897,7 +1011,6 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       timelineFittedRef.current = '';
       needsFitRef.current = true;
     }
-    const { direction, sortMethod, layerMode, layerKey } = settings.layout;
     // A chart with nothing to draw it from (no plan given): the default layout.
     const type = settings.layout.type === 'timeline' ? 'concentric' : settings.layout.type;
     const signature = layoutSignatureOf(settings.layout);
@@ -928,23 +1041,16 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       };
     }
     callbacksRef.current.onLayoutState?.(true);
-    const info = {};
-    if (type === 'layered' || type === 'hierarchical') {
-      view.nodeIds.forEach((id) => {
-        const node = store.getNode(id) || {};
-        info[id] = { identity: node.node_identity, layerValue: layerKey ? getNodeValue(node, layerKey) : undefined };
-      });
-    } else if (type === 'grouped') {
-      // Grouped (i2 #6): by a property's value, else by node type.
-      const byKey = layerMode === 'by_key' && layerKey;
-      view.nodeIds.forEach((id) => {
-        const node = store.getNode(id) || {};
-        info[id] = { group: byKey ? getNodeValue(node, layerKey) : nodeTypeOf(node) };
-      });
-    }
-    requestLayout(windowId, type, placedIds, edgePairs, { direction, sortMethod, layerMode, info })
+    const info = type === 'layered' || type === 'hierarchical' || type === 'grouped'
+      ? Object.fromEntries(nodes.map(({ data }) => [data.id, layoutInfo(store.getNode(data.id), data, type, settings.layout)]))
+      : {};
+    requestLayout(windowId, type, placedIds, edgePairs, { ...settings.layout, info })
       .then((positions) => {
         if (cancelled || !positions || cyRef.current !== cy) return;
+        fixed.forEach((id) => {
+          const position = store.getPosition(id);
+          if (position && Object.hasOwn(positions, id)) positions[id] = position;
+        });
         const entries = Object.entries(positions);
         setPhysicsSettled(false);
         store.setPositions(entries);

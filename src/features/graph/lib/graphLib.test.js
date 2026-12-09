@@ -28,7 +28,7 @@ describe('graph settings', () => {
     expect(typed.edgeWeight).toBe('default');
     expect(typed.showTitles).toBe(true);
     expect(typed.physics).toBe(true);
-    expect(typed.layout).toEqual({ type: 'concentric', direction: 'LR', sortMethod: 'hubsize', layerMode: 'by_key', layerKey: 'branch', spacing: 'time', hideIdle: false, everyDate: false, rowOrder: [] });
+    expect(typed.layout).toEqual({ type: 'concentric', direction: 'LR', sortMethod: 'hubsize', layerMode: 'by_key', layerKey: 'branch', nodeSpacing: 'standard', routeLinks: false, fixedIds: [], spacing: 'time', hideIdle: false, everyDate: false, rowOrder: [] });
   });
 
   it('normalises limit ranges like production', () => {

@@ -20,6 +20,7 @@ import { eventColourName, eventIconDataUri, eventOwnColour, eventTypeOf, keepsLa
 import { geoOf, townOf } from './graphGeo.js';
 import { glyphImage, glyphLayout, nodeGlyphs } from './graphGlyphs.js';
 import { areaColors, areaLook, areaShape, areaTypeOf } from './graphAreas.js';
+import { isVisualGroup, visualGroupIds } from './graphVisualGroups.js';
 
 // vis-network shapes -> Cytoscape shapes.
 const SHAPES = {
@@ -123,6 +124,7 @@ const toCyArea = (id, node, type) => {
       // The shorter side (border widths are kept within it).
       diameter: Math.min(look.width, look.height),
       area: type,
+      ...(isVisualGroup(node) ? { visualGroupMembers: visualGroupIds(node) } : {}),
       areaWidth: look.width,
       areaHeight: look.height,
       areaOpacity: look.opacity,
@@ -615,6 +617,7 @@ export const buildStylesheet = (theme, { curve = 'bezier', zoom = 1 } = {}) => {
   },
   { selector: 'node[area][layer = "back"]', style: { 'z-compound-depth': 'bottom' } },
   { selector: 'node[area][layer = "front"]', style: { 'z-compound-depth': 'top' } },
+  { selector: 'node[visualGroupHidden]', style: { display: 'none' } },
   {
     selector: 'edge',
     style: {
@@ -640,6 +643,10 @@ export const buildStylesheet = (theme, { curve = 'bezier', zoom = 1 } = {}) => {
   {
     selector: 'edge[curveDistance]',
     style: { 'curve-style': 'unbundled-bezier', 'control-point-distances': 'data(curveDistance)', 'control-point-weights': 0.5 },
+  },
+  {
+    selector: 'edge[routeWeights]',
+    style: { 'curve-style': 'segments', 'edge-distances': 'node-position', 'segment-distances': 'data(routeDistances)', 'segment-weights': 'data(routeWeights)' },
   },
   // The timeline chart (lib/graphTimelineChart.js): a link with a place
   // along time (`tlx`, from its ends, which sit at the left of their lines)

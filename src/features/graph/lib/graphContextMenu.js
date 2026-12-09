@@ -84,7 +84,7 @@ export const AVAILABLE_ACTIONS = new Set([
   // Shapes and images (lib/graphAreas.js)
   ...AREA_ACTIONS, ...AREA_MENU_ACTIONS,
   // G3.4 group / merge
-  'group', 'ungroup', 'merge_nodes',
+  'group', 'ungroup', 'merge_nodes', 'add_group_frame', 'rename_group_frame', 'select_group_members', 'remove_group_frame',
   // Alignment and Spacing of a selection (lib/graphArrange.js)
   ...Object.keys(ARRANGE_ACTIONS),
   // G3.5 edge bundling
@@ -115,6 +115,7 @@ export const AVAILABLE_ACTIONS = new Set([
 export const READ_ONLY_BLOCKED = new Set([
   'paste', 'add_node', 'add_label', 'add_comment_box', 'add_text_block', 'add_event_frame', 'add_theme_line', 'add_ole_object',
   'delete', 'link', 'link_back', 'link_both', 'unlink', 'unlinks', 'group', 'ungroup', 'merge_nodes', 'bring_to_front',
+  'add_group_frame', 'rename_group_frame', 'remove_group_frame',
   'visual_degree', 'visual_property', 'measure_betweenness', 'measure_closeness', 'measure_eigenvector',
   'conditional_formatting', 'apply_community_detection', 'reset_node_styles',
   'configure_alert_rules', 'configure_edge_bundling', 'toggle_alert_rules', 'toggle_edge_bundling', 'copy',
@@ -184,7 +185,7 @@ const NODE_GROUPS = [
 ];
 const SELECTION_GROUPS = [
   ['Select', ['select_linked', 'select_same_type', 'hide_selected']],
-  ['Edit', ['copy', 'unlinks', 'group', 'merge_nodes', 'add_theme_line', 'bring_to_front', 'area_front', 'area_back']],
+  ['Edit', ['copy', 'unlinks', 'group', 'add_group_frame', 'merge_nodes', 'add_theme_line', 'bring_to_front', 'area_front', 'area_back']],
   // Which way the new links run (owner, 2026-12-07): by the order the
   // entities were selected in.
   ['Link Nodes', LINK_ACTIONS],
@@ -230,8 +231,13 @@ export const contextMenuItems = (options = {}) => {
   // the canvas's own, with the shape's or image's items in a group on top.
   if (options.kind === 'node' && options.area && (options.selection || []).length <= 1) {
     const canvas = menuItemsFor({ ...options, kind: 'canvas', selection: [], area: null });
-    const title = AREA_TYPES[options.area] || AREA_TYPES.shape;
-    const own = [
+    const title = options.visualGroup ? 'Group Frame' : AREA_TYPES[options.area] || AREA_TYPES.shape;
+    const own = options.visualGroup ? [
+      item('rename_group_frame', 'Rename…'),
+      item('select_group_members', 'Select Members'),
+      item('copy', 'Copy'),
+      item('remove_group_frame', 'Remove Frame'),
+    ] : [
       item('area_resize', 'Customize and Resize…'),
       item('area_front', 'Bring to Front'),
       item('area_back', 'Send to Back'),
@@ -277,6 +283,7 @@ const menuItemsFor = ({
   readOnly = false,
   // Shapes and images in a selection of several (Bring to Front / Send to Back).
   selectionAreaCount = 0,
+  canCreateGroupFrame = true,
 } = {}) => {
   readOnlyMenu = readOnly;
   if (kind === 'edge') {
@@ -375,6 +382,7 @@ const menuItemsFor = ({
         item('link_both', '↔ Both Ways'),
       ]),
       item('group', 'Group Nodes'),
+      item('add_group_frame', 'Create Group Frame…', { disabled: !canCreateGroupFrame }),
       item('merge_nodes', 'Merge Nodes'),
       item('add_theme_line', 'Theme Line'),
       // Bring to Front for a selection (owner, 2026-12-08): with shapes or

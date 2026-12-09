@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest';
 
 import RunLivePulse from './RunLivePulse.jsx';
+import RunRemarkFlag from '../../../shared/components/RunRemarkFlag.jsx';
 import TooltipLayer from '../../../shared/components/TooltipLayer.jsx';
 
 const tooltip = () => document.querySelector('.linkx_tooltip');
@@ -15,6 +16,31 @@ beforeEach(() => {
   vi.useFakeTimers();
   // jsdom lays nothing out: give the anchor a box so it counts as on screen.
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{ width: 14, height: 14 }]);
+});
+
+describe('Run settings warning', () => {
+  const remark = { marked: true, kind: 'unknown', label: 'Settings not recorded', text: 'Run settings: not recorded' };
+
+  it('shows again after 30 seconds, twice the live notice interval', () => {
+    render(<><TooltipLayer /><RunRemarkFlag remark={remark} iconOnly announce /></>);
+    act(() => { vi.advanceTimersByTime(2200); });
+    expect(tooltip()).toHaveClass('is-visible');
+    expect(tooltip()).toHaveTextContent(remark.text);
+    act(() => { vi.advanceTimersByTime(13000); });
+    expect(tooltip()).not.toHaveClass('is-visible');
+    act(() => { vi.advanceTimersByTime(15000); });
+    expect(tooltip()).toHaveClass('is-visible');
+    expect(tooltip()).toHaveTextContent(remark.text);
+  });
+
+  it('shows the warning after the live notice when both are present', () => {
+    render(<><TooltipLayer /><RunLivePulse /><RunRemarkFlag remark={remark} iconOnly announce announcementOffset={5000} /></>);
+    act(() => { vi.advanceTimersByTime(2200); });
+    expect(tooltip()).toHaveTextContent('Run going');
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(tooltip()).toHaveClass('is-visible');
+    expect(tooltip()).toHaveTextContent(remark.text);
+  });
 });
 afterEach(() => {
   cleanup();

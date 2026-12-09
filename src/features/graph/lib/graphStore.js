@@ -11,6 +11,8 @@ import { MultiDirectedGraph } from 'graphology';
 import { getNodeValue, normalizeGraphId, PROPERTY_KEY_HIDDEN } from './graphModel.js';
 import { normalizeLimitRange } from './graphSettings.js';
 import { searchNodes } from './graphSearch.js';
+import { pasteBoundsAt, placePastedNodes } from './graphPastePlacement.js';
+import { isVisualGroup, visualGroupIds } from './graphVisualGroups.js';
 import { sortByValue } from '../../../shared/numbers/values.js';
 import { exportRunSettings, importRunSettings, mergeRunSettings } from '../../../shared/runSettings.js';
 
@@ -553,6 +555,7 @@ export const createGraphStore = () => {
     const a = String(from);
     const b = String(to);
     if (a === b || !graph.hasNode(a) || !graph.hasNode(b)) return null;
+    if (isVisualGroup(graph.getNodeAttributes(a)) || isVisualGroup(graph.getNodeAttributes(b))) return null;
     const id = patch.id != null ? String(patch.id) : uniqueEdgeId('edge');
     const key = `id:${id}`;
     if (graph.hasEdge(key)) return null;
@@ -581,28 +584,20 @@ export const createGraphStore = () => {
     MARKER_KINDS.forEach((kind) => keys.forEach((key) => markers[kind].edges.delete(key)));
   };
 
-  // Production removeFullGraphNode: the node and its links. -> nodes removed
-  const removeNodes = (ids) => {
-    const present = [...new Set(ids.map(String))].filter((id) => graph.hasNode(id));
-    if (!present.length) return 0;
-    const edges = new Set();
-    present.forEach((id) => graph.forEachEdge(id, (key) => edges.add(key)));
+  const removeComponents = (nodeIds, edgeIds) => {
+    const nodes = [...new Set(nodeIds.map(String))].filter((id) => graph.hasNode(id));
+    const edges = new Set(edgeIds.map(String).filter((id) => graph.hasEdge(id)));
+    nodes.forEach((id) => graph.forEachEdge(id, (key) => edges.add(key)));
+    if (!nodes.length && !edges.size) return { nodes: 0, edges: 0 };
+    edges.forEach((id) => graph.dropEdge(id));
+    nodes.forEach((id) => graph.dropNode(id));
     forgetEdges([...edges]);
-    present.forEach((id) => graph.dropNode(id));
-    forgetNodes(present);
+    forgetNodes(nodes);
     emit();
-    return present.length;
+    return { nodes: nodes.length, edges: edges.size };
   };
-
-  // -> edges removed
-  const removeEdges = (keys) => {
-    const present = [...new Set(keys.map(String))].filter((key) => graph.hasEdge(key));
-    if (!present.length) return 0;
-    present.forEach((key) => graph.dropEdge(key));
-    forgetEdges(present);
-    emit();
-    return present.length;
-  };
+  const removeNodes = (ids) => removeComponents(ids, []).nodes;
+  const removeEdges = (keys) => removeComponents([], keys).edges;
 
   // Production handleLinkNodes: an edge for each pair of the nodes not yet
   // linked either way. -> edges made
@@ -645,25 +640,45 @@ export const createGraphStore = () => {
 
   // Production copyNodes: the nodes (with where they are) and the links
   // among them, in production's clipboard shape { nodes, edges }.
-  const copyNodes = (ids) => {
-    const wanted = [...new Set(ids.map(String))].filter((id) => graph.hasNode(id));
-    const set = new Set(wanted);
-    const nodes = wanted.map((id) => {
-      const at = positions.get(id);
-      return { ...cloneDeep(graph.getNodeAttributes(id)), id, ...(at ? { x: at.x, y: at.y } : {}) };
-    });
+  const copyNodes = (ids, { visibleIds, edgeIds = [] } = {}) => {
+    const visible = visibleIds ? new Set(visibleIds) : null;
+    const set = new Set(ids.map(String).filter((id) => graph.hasNode(id)));
+    for (const id of [...set]) {
+      visualGroupIds(graph.getNodeAttributes(id)).forEach((member) => {
+        if (graph.hasNode(member) && (!visible || visible.has(member)) && !isVisualGroup(graph.getNodeAttributes(member))) set.add(member);
+      });
+    }
+    const copied = new Set(set);
+    const selectedEdges = new Set(edgeIds);
     const edges = [];
     graph.forEachEdge((key, attributes, source, target) => {
-      if (set.has(source) && set.has(target)) edges.push({ ...cloneDeep(attributes), from: source, to: target });
+      if (selectedEdges.has(key)) {
+        copied.add(source);
+        copied.add(target);
+      } else if (!set.has(source) || !set.has(target)) return;
+      edges.push({ ...cloneDeep(attributes), from: source, to: target });
+    });
+    const nodes = [...copied].map((id) => {
+      const at = positions.get(id);
+      const attributes = cloneDeep(graph.getNodeAttributes(id));
+      if (isVisualGroup(attributes)) attributes.visualGroupMembers = visualGroupIds(attributes).filter((member) => copied.has(member));
+      return { ...attributes, id, ...(at ? { x: at.x, y: at.y } : {}) };
     });
     return { nodes, edges, runSettings: exportRunSettings(runSettings) };
   };
 
-  // Production pasteNodes: new ids ("Group…" nodes stay groups), placed from
-  // `position` 20 apart, links among them remapped. -> the new node ids
-  const pasteNodes = (clip, { position = { x: 0, y: 0 }, viewKey, visibleIds } = {}) => {
+  // New ids ("Group…" nodes stay groups) and remapped links, with space
+  // around both the pasted items and the graph that was already there.
+  const pasteNodes = (clip, { position = { x: 0, y: 0 }, viewKey, visibleIds, obstacles = [], labels } = {}) => {
     const nodes = Array.isArray(clip?.nodes) ? clip.nodes : [];
     if (!nodes.length) return [];
+    const occupied = new Map(obstacles);
+    positions.forEach((point, id) => {
+      if (!occupied.has(id) && graph.hasNode(id) && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+        occupied.set(id, pasteBoundsAt(graph.getNodeAttributes(id), point, labels));
+      }
+    });
+    const placement = placePastedNodes(nodes, position, [...occupied.values()], labels);
     const idMap = new Map();
     const pasted = [];
     nodes.forEach((raw, i) => {
@@ -672,9 +687,16 @@ export const createGraphStore = () => {
       idMap.set(String(raw?.id), id);
       const { x: _x, y: _y, ...attributes } = raw || {};
       graph.addNode(id, { ...cloneDeep(attributes), id });
-      positions.set(id, { x: position.x + i * 20, y: position.y + i * 20 });
+      positions.set(id, placement[i]);
       pasted.push(id);
     });
+    for (const id of pasted) {
+      const frame = graph.getNodeAttributes(id);
+      if (!isVisualGroup(frame)) continue;
+      const members = visualGroupIds(frame).map((member) => idMap.get(member))
+        .filter((member) => member && !isVisualGroup(graph.getNodeAttributes(member)));
+      graph.setNodeAttribute(id, 'visualGroupMembers', members);
+    }
     (Array.isArray(clip?.edges) ? clip.edges : []).forEach((edge, index) => {
       const from = idMap.get(String(edge?.from ?? edge?.source));
       const to = idMap.get(String(edge?.to ?? edge?.target));
@@ -683,7 +705,7 @@ export const createGraphStore = () => {
     });
     // Both remarks stand; taking the paste back keeps them, to be safe.
     runSettings = mergeRunSettings(runSettings, importRunSettings(clip.runSettings));
-    showAuthored(pasted, viewKey, visibleIds);
+    showAuthored(pasted.filter((id) => !isVisualGroup(graph.getNodeAttributes(id))), viewKey, visibleIds);
     emit();
     return pasted;
   };
@@ -1090,6 +1112,7 @@ export const createGraphStore = () => {
     addEdge,
     removeNodes,
     removeEdges,
+    removeComponents,
     linkNodes,
     unlinkNode,
     unlinkNodes,
