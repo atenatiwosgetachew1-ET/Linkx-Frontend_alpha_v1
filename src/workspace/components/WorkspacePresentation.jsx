@@ -413,16 +413,18 @@ function PaneFooterDetails({ item, paneStatus }) {
   const defaults = useSyncExternalStore(subscribeDefaults, getDefaults);
   const scopeState = item?.type === CHART ? normalizeChartState(item.metadata?.chartState, defaults)
     : item?.type === TABLE ? normalizeTableState(item.metadata?.tableState, defaults) : null;
-  const details = [
+  const sourceDetails = [
     source && item?.type !== GRAPH ? source.title : '',
     SCOPE_LABELS[scopeState?.scope],
     scopeState?.filter?.trim() ? `Filter: ${scopeState.filter.trim()}` : '',
-    loadedAt ? `Last loaded ${loadTime.format(loadedAt)}` : '',
   ].filter(Boolean).join(' · ');
+  const lastLoaded = loadedAt ? loadTime.format(loadedAt) : '';
+  const description = [freshness?.label, lastLoaded && `Last loaded ${lastLoaded}`, sourceDetails, freshness?.detail, monitoring?.refreshBlock].filter(Boolean).join(' · ');
   return (
-    <span className="presentation_footer_details" title={[freshness?.label, details, freshness?.detail, monitoring?.refreshBlock].filter(Boolean).join(' · ')}>
+    <span className="presentation_footer_details" title={description}>
       <span className="presentation_status_label" data-tone={freshness?.tone}>{freshness?.label}</span>
-      {details ? <span className="presentation_footer_metadata">{details}</span> : null}
+      {lastLoaded ? <span className="presentation_footer_time">Last loaded <time dateTime={new Date(loadedAt).toISOString()}>{lastLoaded}</time></span> : null}
+      {sourceDetails ? <span className="presentation_footer_metadata">{sourceDetails}</span> : null}
     </span>
   );
 }
@@ -619,16 +621,13 @@ function GraphPreview({ id, previewId, onLoadingChange, options, graphApiRefs, o
   const graph = source?.graph();
   const nodeCount = canvasReady === false ? 0 : (previewView?.nodeIds.length ?? 0);
   const linkCount = canvasReady === false ? 0 : (previewView?.edgeIds.length ?? 0);
-  const countText = (shown, total, label) => {
-    const count = shown.toLocaleString();
-    return total > shown ? `${count} / ${total.toLocaleString()} ${label}` : `${count} ${label}`;
-  };
+  const countText = (shown, total) => total > shown ? `${shown.toLocaleString()} / ${total.toLocaleString()}` : shown.toLocaleString();
   const footer = (
     <footer className="chart_footer presentation_graph_footer" aria-label="Graph counts and source status">
       {footerDetails}
       <span className="presentation_footer_counts">
-        {countText(nodeCount, graph?.order, 'nodes')} · {countText(linkCount, graph?.size, 'links')}
-        {canvasReady && selection.length > 0 ? ` · ${selection.length.toLocaleString()} selected` : ''}
+        <span>{countText(nodeCount, graph?.order)}</span> nodes · <span>{countText(linkCount, graph?.size)}</span> links
+        {canvasReady && selection.length > 0 ? <> · <span>{selection.length.toLocaleString()}</span> selected</> : null}
       </span>
     </footer>
   );
@@ -1091,7 +1090,12 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
           <main className="presentation_main">
             <section className="presentation_notice" aria-label="Presentation status">
               <div className="presentation_notice_board">
-                <strong className="presentation_notice_title" title={activeBoard?.name}>{activeBoard?.name || 'Presentation'}</strong>
+                <strong className="presentation_notice_title" title={activeBoard?.name}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M3 4.5h18v12H3v-12ZM12 16.5V20m-4 0h8M10 8l5 2.5-5 2.5V8Z" />
+                  </svg>
+                  {activeBoard?.name || 'Presentation'}
+                </strong>
                 <span>{occupiedPanes} / {paneItems.length} panes</span>
                 <details className="presentation_board_menu" ref={boardMenuRef} inert={displayLocked}>
                   <summary>Boards</summary>

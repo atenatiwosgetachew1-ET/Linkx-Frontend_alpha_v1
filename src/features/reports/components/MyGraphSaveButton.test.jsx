@@ -24,11 +24,17 @@ const drawn = (id, metadata = {}) => {
   store.setStatus({ state: 'ready', source: 'import' });
   return { id, title: 'Graph 1', customTitle: '', metadata };
 };
-const show = (windowItem, permissions = ['graph:create']) => render(
-  <AuthContext.Provider value={{ hasPermission: (key) => permissions.includes(key) }}>
-    <MyGraphSaveButton windowItem={windowItem} />
-  </AuthContext.Provider>,
-);
+const show = (windowItem, permissions = ['graph:create'], sourceAnalysisActive = false) => {
+  const stageRef = React.createRef();
+  return render(
+    <AuthContext.Provider value={{ hasPermission: (key) => permissions.includes(key) }}>
+      <div className="graph_window_toolbar">
+        <MyGraphSaveButton windowItem={windowItem} stageRef={stageRef} sourceAnalysisActive={sourceAnalysisActive} />
+      </div>
+      <div className="graph_window_stage" ref={stageRef} />
+    </AuthContext.Provider>,
+  );
+};
 const openPopup = () => fireEvent.click(screen.getByRole('button', { name: /^Save to My graphs/ }));
 
 beforeEach(() => {
@@ -90,6 +96,24 @@ describe('Save to My graphs in a Graph window (B-67)', () => {
     getGraphStore('w1');
     show({ id: 'w1', title: 'Graph 1', customTitle: '', metadata: { graphBlank: true } });
     expect(screen.getByRole('button', { name: 'Save to My graphs' })).toBeDisabled();
+  });
+
+  it('allows saving a loaded snapshot during a run and blocks an incomplete fetch', async () => {
+    apiFetch.mockResolvedValue({ id: 'g1', name: 'Run snapshot', current_version: 1 });
+    const windowItem = drawn('w1');
+    const store = getGraphStore('w1');
+    store.setStatus({ state: 'ready', source: 'relationship', midRun: true });
+    show(windowItem, ['graph:create'], true);
+    openPopup();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('The source analysis is still running.');
+    expect(dialog.closest('.graph_window_stage')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Run snapshot' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(apiFetch).toHaveBeenCalledTimes(1);
+    store.setStatus({ state: 'ready', source: 'relationship', midRun: true, partial: true });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save to My graphs' })).toBeDisabled());
   });
 
   it('saves the next version of the graph the window is tied to', async () => {

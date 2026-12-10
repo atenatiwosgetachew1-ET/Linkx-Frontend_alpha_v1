@@ -88,7 +88,7 @@ Choose **Refresh sources** to reload the eligible graph sources shown in the gri
 
 Set **Auto refresh** to an interval to repeat the same refresh while Presentation is visible. The status strip shows the next scheduled refresh. Use **Pause**, **Resume**, or **Off** to control it. A failed refresh doubles the wait before the next automatic attempt. The interval is off when the app is reloaded.
 
-Choose **Lock display** to protect the board from accidental changes. It locks the grid, resize handles, pane assignments, and interactions inside panes. Data updates continue, and you can still refresh sources or change the automatic refresh interval. Choose **Unlock display** to resume using the pane controls.
+Choose **Lock display** to protect the board from accidental changes. The resize handles disappear and the editing controls dim. Pane titles, status, and alerts stay visible. Data updates continue, and you can still refresh sources or change the automatic refresh interval. Choose **Unlock display** to resize panes, change assignments, and interact with their contents again.
 
 Use the expand icon beside a pane’s window picker to focus that pane. The pane fills the grid area while the other previews stay open. Use **Return to grid** in the same spot to restore the previous grid and pane sizes. Each press of [[Escape]] takes one step back. It closes an open alert card first, then restores the grid if a pane is focused, then exits Presentation.
 

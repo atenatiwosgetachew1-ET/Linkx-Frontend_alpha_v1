@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 
 import { AuthContext } from '../../../auth/authContext.js';
 import StrokeIcon from '../../../shared/icons/StrokeIcon.jsx';
@@ -7,7 +8,7 @@ import { useSession } from '../../../shared/session/useSession.js';
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
 import { getGraphStore, hasGraphStore } from '../../graph/lib/graphStore.js';
 import {
-  MY_GRAPHS_PERMISSION, forgetMyGraphWindow, isMyGraphChanged, myGraphOf, offersMyGraphs, saveWindowToMyGraphs, settleMyGraphWindow,
+  MY_GRAPHS_PERMISSION, forgetMyGraphWindow, isMyGraphChanged, myGraphOf, myGraphSaveBlock, offersMyGraphs, saveWindowToMyGraphs, settleMyGraphWindow,
 } from '../lib/myGraphs.js';
 import MyGraphSaveDialog from './MyGraphSaveDialog.jsx';
 
@@ -21,25 +22,28 @@ const noopSubscribe = () => () => {};
 // a new graph, or saves the next version of the one the window is tied to.
 // Only with graph:create, and not in a window that has the evidence or the
 // alert save. A dot marks unsaved changes of a graph saved before.
-export default function MyGraphSaveButton({ windowItem }) {
+export default function MyGraphSaveButton({ windowItem, stageRef, sourceAnalysisActive = false }) {
   const { apiFetch } = useSession();
   const { notify, requestConfirmation } = useNotifications();
   const { updateWindowMetadata, windows } = useWorkspace();
   const allowed = Boolean(useContext(AuthContext)?.hasPermission?.(MY_GRAPHS_PERMISSION));
-  const [open, setOpen] = useState(false);
+  const [dialogHost, setDialogHost] = useState(null);
   const store = hasGraphStore(windowItem.id) ? getGraphStore(windowItem.id) : null;
   // Re-rendered with the graph, so a change shows at once.
   const snapshot = useSyncExternalStore(store ? store.subscribe : noopSubscribe, store ? store.getSnapshot : () => null);
   const tied = myGraphOf(windowItem);
   const offered = allowed && offersMyGraphs(windowItem);
-  // A graph built by hand is never "loaded": it can be saved once it has
-  // something on it and nothing is still arriving.
-  const hasData = Boolean(snapshot?.nodes) && ['ready', 'idle'].includes(store?.getStatus().state);
+  const blocked = myGraphSaveBlock(snapshot);
+  const snapshotNotice = sourceAnalysisActive
+    ? 'The source analysis is still running. This saves a snapshot of the graph as it is now. Later results will not appear in this saved version.'
+    : snapshot?.status.midRun
+      ? 'This graph was loaded while the source analysis was running. Reload it to include any later results before saving.'
+      : '';
   const waitingWork = Boolean(windowItem.metadata?.graphAnalystWork);
 
   // What it shows once opened (and its pins and views are in) counts as saved.
   useEffect(() => {
-    if (tied && hasData && !waitingWork) settleMyGraphWindow(windowItem);
+    if (tied && !blocked && !waitingWork) settleMyGraphWindow(windowItem);
   });
   useEffect(() => () => forgetMyGraphWindow(windowItem.id), [windowItem.id]);
 
@@ -60,15 +64,15 @@ export default function MyGraphSaveButton({ windowItem }) {
     }
     if (result.ok) {
       updateWindowMetadata(windowItem.id, { metadata: { myGraph: result.saved }, customTitle: result.saved.name });
-      setOpen(false);
+      setDialogHost(null);
       notify({ title: 'Saved to My graphs', message: result.message, level: 'success', source: windowItem.title });
     }
     return result;
   };
 
   const changed = Boolean(tied) && isMyGraphChanged(windowItem);
-  const tooltip = !hasData
-    ? 'Save to My graphs: nothing on this graph to save yet'
+  const tooltip = blocked
+    ? `Save to My graphs: ${blocked}`
     : tied
       ? changed
         ? `Changed since it was saved: save “${tied.name}” to My graphs as version ${tied.version + 1}`
@@ -83,20 +87,23 @@ export default function MyGraphSaveButton({ windowItem }) {
         aria-haspopup="dialog"
         data-tooltip-placement="bottom"
         data-tooltip={tooltip}
-        disabled={!hasData}
-        onClick={() => setOpen(true)}
+        disabled={Boolean(blocked)}
+        onClick={() => setDialogHost(stageRef.current)}
       >
         <StrokeIcon d={SAVE_ICON} />
         {changed ? <span className="alert_results_save_dot" aria-hidden="true" /> : null}
       </button>
-      {open ? (
+      {dialogHost ? createPortal(
         <MyGraphSaveDialog
           tied={tied}
           initialName={tied ? tied.name : windowItem.customTitle || ''}
           windowLabel={windowItem.customTitle || windowItem.title}
+          snapshotNotice={snapshotNotice}
+          saveBlocked={blocked}
           onSave={save}
-          onCancel={() => setOpen(false)}
-        />
+          onCancel={() => setDialogHost(null)}
+        />,
+        dialogHost,
       ) : null}
     </>
   );

@@ -9,7 +9,7 @@ import { MY_GRAPH_NAME_MAX, MY_GRAPH_NOTE_MAX, cleanMyGraphName } from '../../..
 // version unless "a new graph" is ticked. onSave({ name, note, asNew }) ->
 // Promise<{ ok, message? }>: busy until it settles; closed by the caller on
 // success. Escape, Cancel or a click outside closes it.
-export default function MyGraphSaveDialog({ tied = null, initialName = '', windowLabel = '', onSave, onCancel }) {
+export default function MyGraphSaveDialog({ tied = null, initialName = '', windowLabel = '', snapshotNotice = '', saveBlocked = '', onSave, onCancel }) {
   const [name, setName] = useState(initialName);
   const [asNew, setAsNew] = useState(false);
   const naming = !tied || asNew;
@@ -35,7 +35,7 @@ export default function MyGraphSaveDialog({ tied = null, initialName = '', windo
   const named = !naming || Boolean(cleanMyGraphName(name));
   const submit = async (event) => {
     event.preventDefault();
-    if (busy || !named) return;
+    if (busy || !named || saveBlocked) return;
     setBusy(true);
     setMessage('');
     try {
@@ -66,6 +66,17 @@ export default function MyGraphSaveDialog({ tied = null, initialName = '', windo
                 <p className="my_graph_save_about">
                   Your own copy, kept by the Service for your account only, with everything made on the graph: positions, styling, pins, saved views, settings and filters. It is not evidence, and no evidence record is changed.
                 </p>
+                {snapshotNotice ? (
+                  <div className="my_graph_save_notice">
+                    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M10.3 4.9a2 2 0 0 1 3.4 0l7.4 12.8a2 2 0 0 1-1.7 3H4.6a2 2 0 0 1-1.7-3zM12 9v4m0 3.5v.2" />
+                    </svg>
+                    <div>
+                      <strong>Analysis snapshot</strong>
+                      <p>{snapshotNotice}</p>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="graph_report_row">
                   <label className="graph_report_area">
                     <span className="graph_customize_field_label">Name</span>
@@ -91,13 +102,13 @@ export default function MyGraphSaveDialog({ tied = null, initialName = '', windo
                 </div>
               </div>
             </fieldset>
-            {message ? <p className="tasks_evidence_message" role="alert">{message}</p> : null}
+            {saveBlocked || message ? <p className="tasks_evidence_message" role="alert">{saveBlocked || message}</p> : null}
           </div>
         </div>
         <footer className="graph_customize_footer">
           <span className="graph_customize_hint">{busy ? 'Saving…' : 'Reports ▸ My graphs'}</span>
           <button type="button" className="graph_customize_button" disabled={busy} onClick={onCancel}>Cancel</button>
-          <button type="submit" className="graph_customize_button is-primary tasks_evidence_button" disabled={busy || !named}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="submit" className="graph_customize_button is-primary tasks_evidence_button" disabled={busy || !named || Boolean(saveBlocked)}>{busy ? 'Saving…' : 'Save'}</button>
         </footer>
       </form>
     </div>

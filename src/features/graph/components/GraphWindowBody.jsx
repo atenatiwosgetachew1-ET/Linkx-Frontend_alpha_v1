@@ -194,6 +194,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
     [configuration, deviceProfile, domainKey],
   );
   const canvasRef = useRef(null);
+  const stageRef = useRef(null);
   const [isLayingOut, setIsLayingOut] = useState(false);
   const [isLayingOutSelection, setIsLayingOutSelection] = useState(false);
   const [linkTarget, setLinkTarget] = useState('');
@@ -2329,7 +2330,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
             {/* The analyst's own copy, in Reports ▸ My graphs (B-67): a
                 different icon and menu, and never in a window that has
                 one of the two saves above. */}
-            <MyGraphSaveButton windowItem={windowItem} />
+            <MyGraphSaveButton windowItem={windowItem} stageRef={stageRef} sourceAnalysisActive={Boolean(sessionId) && isTaskActive(runTask)} />
             <MyGraphOpenButton windowItem={windowItem} />
           </div>
           <div className="graph_window_tools" role="group" aria-label="Edit">
@@ -2479,7 +2480,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
             onPick={pickLocalRelationship}
           />
         ) : null}
-        <div className="graph_window_stage">
+        <div className="graph_window_stage" ref={stageRef}>
           <GraphCanvas
             ref={canvasRef}
             fitKey={localRelationship}

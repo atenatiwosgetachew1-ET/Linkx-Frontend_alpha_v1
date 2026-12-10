@@ -211,7 +211,7 @@ What is saved is everything made on the graph: entities and links, positions, st
 
 The **Table** and **Chart** windows linked to the graph are saved with it: how each was set up (columns, sorting, scope, the charts on the board and their colours), not their rows or figures. Those are worked out again from the graph when it is opened. Up to 4 are kept, as many as can be open beside the graph. Changing only a Table or Chart window does not mark the graph as changed: save the graph again to keep the new setup.
 
-The icon is greyed out while the graph has nothing on it.
+If the Source analysis is still running, the popup explains that the save keeps a snapshot of the currently loaded graph. Reload the graph to include later results before saving another version. The icon is greyed out while the graph is empty, still loading, or only partially loaded.
 
 ### To save it again
 

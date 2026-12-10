@@ -2587,8 +2587,8 @@
 	flex-direction: column;
 	gap: 4px;
 	padding: 6px 10px 8px;
-	border-top: 1px solid var(--graph-border);
-	background: var(--graph-toolbar-bg);
+	border: 1px solid var(--graph-border);
+	background: color-mix(in srgb, var(--primary-action-bg) 2%, var(--graph-toolbar-bg));
 	color: var(--graph-text);
 	font-size: 11px;
 }
@@ -2601,6 +2601,11 @@
 	grid-template-areas: 'start player end';
 	align-items: center;
 	gap: 6px 10px;
+}
+
+.graph_timeline_header:has(+ :is(.graph_timeline_options, .graph_timeline_bars)) {
+	padding-block-end: 4px;
+	border-block-end: 1px solid color-mix(in srgb, var(--graph-border) 55%, transparent);
 }
 
 .graph_timeline_side {

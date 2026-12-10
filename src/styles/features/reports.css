@@ -2994,6 +2994,32 @@
 	font-size: 11px;
 	line-height: 1.4;
 }
+.my_graph_save_notice {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	padding: 6px 8px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--graph-warning-text) 7%, transparent);
+	color: var(--graph-warning-text);
+}
+.my_graph_save_notice svg {
+	flex: none;
+	width: 15px;
+	height: 15px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.my_graph_save_notice strong {
+	font-weight: 600;
+}
+.my_graph_save_notice p {
+	margin: 2px 0 0;
+	color: var(--graph-muted-text);
+}
 .my_graph_save_fields .graph_report_hint {
 	padding-left: 0;
 }

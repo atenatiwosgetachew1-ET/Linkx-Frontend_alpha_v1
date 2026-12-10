@@ -910,7 +910,10 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
         ) : null}
         <footer className="chart_footer">
           {previewId ? previewFooterDetails : null}
-          <span className={previewId ? 'presentation_footer_counts' : undefined}>{state.cards.length.toLocaleString()} {state.cards.length === 1 ? 'chart' : 'charts'}{selectedNodes.length + selectedEdges.length ? ` · ${(selectedNodes.length + selectedEdges.length).toLocaleString()} selected${previewId ? '' : ' on the graph'}` : ''}</span>
+          <span className={previewId ? 'presentation_footer_counts' : undefined}>
+            <span>{state.cards.length.toLocaleString()}</span> {state.cards.length === 1 ? 'chart' : 'charts'}
+            {selectedNodes.length + selectedEdges.length ? <> · <span>{(selectedNodes.length + selectedEdges.length).toLocaleString()}</span> selected{previewId ? '' : ' on the graph'}</> : null}
+          </span>
           {previewId ? null : <span className="chart_footer_hint">Click a bar to select it on the graph · Ctrl / Shift + click adds · double-click focuses it · a pin marks what is selected: click it to zoom</span>}
         </footer>
       </div>

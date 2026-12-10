@@ -80,16 +80,23 @@ const saveLimits = () => ({
 
 const failed = (error, fallback) => ({ ok: false, message: myGraphRefusal(error) || getServiceRefusalMessage(error) || error?.message || fallback });
 
+export function myGraphSaveBlock(snapshot) {
+  const { status, nodes } = snapshot ?? {};
+  if (status?.state === 'queued' || status?.state === 'loading') return 'Wait for the graph to finish loading.';
+  if (status?.partial) return 'The graph has not loaded in full. Reload it before saving.';
+  if (status?.state === 'error') return 'The graph could not be loaded. Reload it before saving.';
+  if (!nodes) return 'There is nothing on this graph to save yet.';
+  // A graph built by hand stays idle and can be saved.
+  return ['ready', 'idle'].includes(status?.state) ? '' : 'The graph has not loaded.';
+}
+
 // Save the window's graph. name given: a new entry; otherwise the next
 // version of the entry it is tied to (baseVersion: to save over a version
 // saved elsewhere in between). -> { ok, message, saved?, conflict? }
 export const saveWindowToMyGraphs = async (apiFetch, windowItem, { name = '', note = '', baseVersion = null, windows = [] } = {}) => {
   if (!hasGraphStore(windowItem.id)) return { ok: false, message: 'The graph has not loaded.' };
-  const store = getGraphStore(windowItem.id);
-  const status = store.getStatus();
-  // A graph built by hand stays 'idle' (nothing was loaded): that is whole too.
-  if (!['ready', 'idle'].includes(status.state) || status.partial) return { ok: false, message: 'The graph has not loaded in full: it cannot be saved.' };
-  if (!store.getSnapshot().nodes) return { ok: false, message: 'There is nothing on this graph to save yet.' };
+  const blocked = myGraphSaveBlock(getGraphStore(windowItem.id).getSnapshot());
+  if (blocked) return { ok: false, message: blocked };
   const tied = name ? null : myGraphOf(windowItem);
   const wanted = cleanMyGraphName(name);
   if (!tied && !wanted) return { ok: false, message: 'Give the graph a name.' };
