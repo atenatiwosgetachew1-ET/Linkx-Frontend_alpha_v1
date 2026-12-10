@@ -79,7 +79,23 @@ const LINK_DRAG_PX = 6;
 // A stable empty list (a default prop must not change every render).
 const EMPTY_LIST = [];
 
-const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, settings, renderer, isCdr, onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, expandedLinks = EMPTY_LIST, onLinkDrag, linkByDrag = false, onAreaResize, onRecordVisualGroupMove, timelineChart = null, onTimelineReorder, showGrid = false, gridUnit = 'units', snapToGrid = false, showMinimap = true, showGlyphs = true, fitKey = '' }, ref) {
+function resizeCanvas(cy, sizeRef, fit = false) {
+  cy.resize();
+  const before = sizeRef.current;
+  const width = cy.width();
+  const height = cy.height();
+  if (width && height && (before?.width !== width || before?.height !== height)) {
+    if (fit && cy.elements().length) {
+      cy.fit(undefined, 30);
+    } else if (before?.width) {
+      // Keep the same graph point at the centre when the canvas changes size.
+      cy.panBy({ x: (width - before.width) / 2, y: (height - before.height) / 2 });
+    }
+  }
+  sizeRef.current = { width, height };
+}
+
+const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, settings, renderer, isCdr, onRendererFailed, onLayoutState, onViewDrawn, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, expandedLinks = EMPTY_LIST, onLinkDrag, linkByDrag = false, onAreaResize, onRecordVisualGroupMove, timelineChart = null, onTimelineReorder, showGrid = false, gridUnit = 'units', snapToGrid = false, showMinimap = true, showGlyphs = true, fitKey = '', autoFitOnResize = false, nodeDragging = true, preserveNativePixelRatio = false }, ref) {
   const containerRef = useRef(null);
   const cyRef = useRef(null);
   // The same instance as state, for the minimap (follows renderer switches).
@@ -96,6 +112,14 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
   geoRef.current = settings.geo;
   const linkByDragRef = useRef(linkByDrag);
   linkByDragRef.current = linkByDrag;
+  const nodeDraggingRef = useRef(nodeDragging);
+  nodeDraggingRef.current = nodeDragging;
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    if (nodeDragging) cy.nodes(':selected').grabify();
+    else cy.nodes().ungrabify();
+  }, [nodeDragging]);
   // The timeline chart while that layout is on (lib/graphTimelineChart.js):
   // read by the drag rules and by pictures of the graph; and the chart last
   // fitted to the view.
@@ -153,7 +177,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
   const [themeVersion, setThemeVersion] = useState(0);
   useEffect(() => subscribeIconThemes(() => setThemeVersion((value) => value + 1)), []);
   const callbacksRef = useRef({});
-  callbacksRef.current = { onRendererFailed, onLayoutState, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, onLinkDrag, onTimelineReorder, onRecordVisualGroupMove };
+  callbacksRef.current = { onRendererFailed, onLayoutState, onViewDrawn, onContextMenu, onNodeDoubleClick, onElementTap, tapZoomsTo, onEdgeSelection, onViewportChange, onEdgeDoubleClick, onCanvasDoubleClick, onLinkDrag, onTimelineReorder, onRecordVisualGroupMove };
 
   const visibleCount = view.nodeIds.length;
   // Many links weigh as many entities do (owner, 2026-12-08).
@@ -171,6 +195,24 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       if (!cy) return;
       const eles = ids?.length ? cy.collection(ids.map((id) => cy.getElementById(String(id))).filter((ele) => ele.nonempty())) : undefined;
       cy.animate({ fit: { eles, padding: 30 } }, { duration: 300 });
+    },
+    fitIfZoomedOut: () => {
+      const cy = cyRef.current;
+      if (!cy) return null;
+      resizeCanvas(cy, sizeRef);
+      const elements = cy.elements(':visible');
+      if (!elements.length) return null;
+      const fitted = cy.getFitViewport(elements, 30);
+      const scale = cy.zoom();
+      if (!fitted || scale >= fitted.zoom * 0.9) return null;
+      const pan = cy.pan();
+      const camera = {
+        position: { x: (cy.width() / 2 - pan.x) / scale, y: (cy.height() / 2 - pan.y) / scale },
+        scale,
+      };
+      cy.stop();
+      cy.viewport(fitted);
+      return camera;
     },
     // Centres one node at a zoom level (production network.focus, scale 1.2).
     focus: (id, scale = 1.2) => {
@@ -203,10 +245,17 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       cy.animate({ zoom: saved.zoom, pan: { x: saved.pan.x + shift.x, y: saved.pan.y + shift.y } }, { duration: 250 });
     },
     // Production network.moveTo({ position, scale }).
-    moveTo: ({ position, scale }) => {
+    moveTo: ({ position, scale, duration = 280 }) => {
       const cy = cyRef.current;
       if (!cy || !position || !Number.isFinite(scale)) return;
-      cy.animate({ zoom: scale, pan: { x: cy.width() / 2 - position.x * scale, y: cy.height() / 2 - position.y * scale } }, { duration: 280 });
+      if (duration === 0) resizeCanvas(cy, sizeRef);
+      const viewport = { zoom: scale, pan: { x: cy.width() / 2 - position.x * scale, y: cy.height() / 2 - position.y * scale } };
+      if (duration === 0) {
+        cy.stop();
+        cy.viewport(viewport);
+      } else {
+        cy.animate(viewport, { duration });
+      }
     },
     // What is selected now (production network.getSelectedNodes / Edges).
     selectedIds: ({ visibleOnly = false } = {}) => {
@@ -444,12 +493,13 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
         // canvas views (by entities or by links) use pixel ratio 1, and hide
         // edges while moving only above 1 000 nodes.
         motionBlur: false,
-        ...(fast ? { pixelRatio: 1 } : {}),
+        ...(fast && !preserveNativePixelRatio ? { pixelRatio: 1 } : {}),
         ...(hideEdgesWhileMoving ? { hideEdgesOnViewport: true } : {}),
       }, { gpu: renderer === RENDERERS.WEBGL });
     } catch (error) {
       setCyInstance(null);
       if (renderer === RENDERERS.WEBGL) callbacksRef.current.onRendererFailed?.(error);
+      callbacksRef.current.onViewDrawn?.(false);
       return undefined;
     }
     cyRef.current = cy;
@@ -519,6 +569,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       const held = Boolean(event.ctrlKey || event.metaKey);
       if (held === ctrlDrags) return;
       ctrlDrags = held;
+      if (!nodeDraggingRef.current) return;
       if (held) {
         cy.nodes().grabify();
         cy.nodes('[area]').unpanify();
@@ -532,7 +583,8 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     // is not selected, a drag on it moves the view, as on the empty canvas
     // (Cytoscape never drags what it pans by, so that ends once selected).
     cy.on('select', 'node', (event) => {
-      event.target.grabify();
+      if (nodeDraggingRef.current) event.target.grabify();
+      else event.target.ungrabify();
       if (event.target.data('area')) event.target.unpanify();
     });
     cy.on('unselect', 'node', (event) => {
@@ -545,6 +597,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       event.target.ungrabify();
       if (event.target.data('area')) event.target.panify();
     });
+    if (!nodeDraggingRef.current) cy.nodes().ungrabify();
     // Cytoscape turns a Ctrl + drag into a box selection, also when it
     // starts on a node: for a press on a node, the box is switched off
     // until the pointer is released (from the empty canvas it stays).
@@ -808,15 +861,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       frame = requestAnimationFrame(() => {
         const cy = cyRef.current;
         if (!cy || cy.destroyed()) return;
-        cy.resize();
-        // Keep the view's centre where it was (Cytoscape keeps the top-left).
-        const before = sizeRef.current;
-        const width = cy.width();
-        const height = cy.height();
-        if (before?.width && width && (before.width !== width || before.height !== height)) {
-          cy.panBy({ x: (width - before.width) / 2, y: (height - before.height) / 2 });
-        }
-        sizeRef.current = { width, height };
+        resizeCanvas(cy, sizeRef, autoFitOnResize);
       });
     });
     observer.observe(container);
@@ -824,7 +869,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, []);
+  }, [autoFitOnResize]);
 
   // Theme switches (light / dark / custom themes) restyle without redrawing data.
   useEffect(() => {
@@ -988,6 +1033,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
         needsFitRef.current = false;
         fitCapRef.current = 1;
       }
+      callbacksRef.current.onViewDrawn?.(true);
     };
 
     // Positions are reused unless the layout settings changed (the whole
@@ -997,7 +1043,8 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
       stopPhysics();
       // What has no line (a note, a shape never placed) goes under the chart.
       const under = { x: chart.axis.x0, y: (chart.rows.length + 1) * TIMELINE_CHART.ROW };
-      const refit = timelineFittedRef.current !== chart.signature;
+      const refit = timelineFittedRef.current !== chart.signature
+        && (!view.keepPositionsOnUpdate || !timelineFittedRef.current);
       timelineFittedRef.current = chart.signature;
       if (refit) fitCapRef.current = 1;
       apply(nodes.map((node) => ({ ...node, position: chart.positions[node.data.id] || chart.framePlaces[node.data.id] || node.position || under })), { fit: refit || needsFitRef.current });
@@ -1018,7 +1065,7 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
     const unplaced = (relayout ? nodes : nodes.filter((node) => !node.position)).filter((node) => !node.data.area || !node.position);
     // Nodes joining a drawn view (expand, double-click) are placed beside
     // their neighbours; nothing already drawn moves and the view is not refit.
-    if (view.edited && !relayout && unplaced.length && unplaced.length < nodes.length) {
+    if ((view.edited || view.keepPositionsOnUpdate) && !relayout && unplaced.length && unplaced.length < nodes.length) {
       const placed = {};
       nodes.forEach((node) => {
         if (node.position) placed[node.data.id] = node.position;
@@ -1055,14 +1102,14 @@ const GraphCanvas = forwardRef(function GraphCanvas({ windowId, store, view, set
         setPhysicsSettled(false);
         store.setPositions(entries);
         store.setLayoutSignature(signature);
-        apply(nodes.map((node) => ({ ...node, position: positions[node.data.id] || node.position || { x: 0, y: 0 } })), { fit: true });
+        apply(nodes.map((node) => ({ ...node, position: positions[node.data.id] || node.position || { x: 0, y: 0 } })), { fit: !view.keepPositionsOnUpdate || needsFitRef.current || relayout });
         runPhysics();
       })
       .catch(() => {
         // Worker unavailable: fall back to Cytoscape's grid so the graph shows.
         if (cancelled || cyRef.current !== cy) return;
         apply(nodes, { fit: false });
-        cy.layout({ name: 'grid', fit: true, padding: 30 }).run();
+        cy.layout({ name: 'grid', fit: !view.keepPositionsOnUpdate || needsFitRef.current || relayout, padding: 30 }).run();
       })
       .finally(() => {
         if (!cancelled) callbacksRef.current.onLayoutState?.(false);

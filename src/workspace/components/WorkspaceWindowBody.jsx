@@ -24,10 +24,10 @@ const bodyFallback = (
 const HEADER_ONLY_KEYS = new Set(['customTitle', 'updatedAt']);
 
 const areBodyPropsEqual = (prev, next) => {
-  if (Boolean(prev.hidden) !== Boolean(next.hidden)) return false;
+  if (Boolean(prev.hidden) !== Boolean(next.hidden) || Boolean(prev.presentationSource) !== Boolean(next.presentationSource)) return false;
   // Hidden (a docked Chart window kept mounted): nothing to draw, so no
   // re-render until it is shown again.
-  if (prev.hidden && next.hidden) return true;
+  if (prev.hidden && next.hidden && !next.presentationSource) return true;
   const a = prev.windowItem;
   const b = next.windowItem;
   if (a === b) return true;
@@ -39,7 +39,7 @@ const areBodyPropsEqual = (prev, next) => {
 };
 
 // hidden: kept mounted but not shown (docked mode; Chart windows only).
-function WindowBody({ windowItem, hidden = false }) {
+function WindowBody({ windowItem, hidden = false, presentationSource = false }) {
   if (windowItem.type === WORKSPACE_WINDOW_TYPES.SOURCE) {
     return <Suspense fallback={bodyFallback}><SourceWindowBody windowItem={windowItem} /></Suspense>;
   }
@@ -57,7 +57,7 @@ function WindowBody({ windowItem, hidden = false }) {
   }
 
   if (windowItem.type === WORKSPACE_WINDOW_TYPES.GRAPH) {
-    return <Suspense fallback={bodyFallback}><GraphWindowBody windowItem={windowItem} /></Suspense>;
+    return <Suspense fallback={bodyFallback}><GraphWindowBody windowItem={windowItem} presentationSource={presentationSource} /></Suspense>;
   }
 
   if (windowItem.type === WORKSPACE_WINDOW_TYPES.TABLE) {

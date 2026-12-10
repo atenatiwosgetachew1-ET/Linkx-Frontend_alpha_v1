@@ -3,10 +3,10 @@ id: windows
 title: Windows and tabs
 part: General
 order: 3
-summary: Opening, arranging, labelling and closing windows, floating or docked, and getting your workspace back after a reload.
+summary: Opening, arranging, labelling and closing windows, using Presentation, and getting your workspace back after a reload.
 ---
 
-Every tool in Linkx opens in a window: a Source window to read data, a Graph window to look at it, and Reports, Tasks and the others from the launcher. You can have several open at once, and arrange them in one of two ways: **floating** windows that you move and size freely, or **docked** tabs that show one window at a time.
+Every tool in Linkx opens in a window: a Source window to read data, a Graph window to look at it, and Reports, Tasks and the others from the launcher. You can have several open at once. Use **Floating** to move and resize windows freely, **Docked** to work in tabs, or **Presentation** to show graphs, charts and tables together in a full-screen grid.
 
 ## Who can use it
 
@@ -52,7 +52,7 @@ The label also shows in the window list, in docked tabs and in the restore offer
 
 ## Docked tabs
 
-Windows open docked by default: as tabs along the top of the workspace, one window shown at a time. The launcher's **Float** button turns them into floating windows, and **Dock** turns them back.
+Windows open docked by default: as tabs along the top of the workspace, one window shown at a time. Use **Dock** on the launcher to switch back to tabs.
 
 The switch **Dock windows as tabs** in Settings ▸ **Preferences** makes the same choice. Linkx remembers your choice in this browser, for your account, whichever of the two you used.
 
@@ -67,6 +67,38 @@ The switch **Dock windows as tabs** in Settings ▸ **Preferences** makes the sa
 | **Show all windows** | The button at the right end of the tab bar: lists every open window; choose one to show it |
 
 When you close the tab you are looking at, Linkx shows the window you looked at before it, not simply the next tab.
+
+## Presentation
+
+Choose **Presentation** on the launcher, just below **Dock** or **Float**. Open Graph, Chart, and Table windows automatically fill available panes. Presentation chooses a grid that fits them until you pick **2 × 1**, **2 × 2**, **3 × 2**, or **3 × 3** (columns × rows) from the sidebar. Use the window menu at the top of each pane to change its assignment or clear it. A dot marks the current choice. You can show the same window in several panes for independent views.
+
+Drag a grip at an inward-facing corner to resize adjacent panes. Where four panes meet, each pane has a grip that resizes both rows and columns. In the **2 × 1** layout, drag the vertical grip halfway down the shared divider. With a grip focused, you can also use the arrow keys. Choose **Reset pane sizes** below the grid presets to restore equal pane sizes for the current grid. Graph previews reuse the Graph window's saved entity positions and fit that arrangement when first opened. Resizing a pane keeps its current zoom and the point at the centre of the view. Use **Fit graph** to fit it again after panning or zooming. Drag the graph background to pan, drag entities or group frames within the preview, and use the wheel to zoom. You can select graph elements, chart points and table rows in their own panes. Charts support their usual zoom gestures and tables scroll in both directions. In large graphs, the pane shows up to 2,000 of the drawn nodes and displays the preview count.
+
+Each pane header has an **Interactivity** switch. Turn it off to freeze the preview, including graph dragging, panning, zooming, layout and Fit, chart selection and zoom, table selection and scrolling, and the Chart **Color schema** control. The window picker remains available. Graph panes also have the Graph toolbar's **Layout** and **Fit graph** buttons. Graph previews retain the renderer's automatic display pixel ratio, even in fast drawing mode; the preview node cap still applies. Chart previews keep the saved card order and scroll position. A Chart pane starts with **As saved** to preserve its chart colours; choosing a **Color schema** changes only the preview, not the Chart window's saved settings.
+
+The status strip counts panes that are waiting or need attention. Each pane footer shows source details on the left and counts on the right. Source details include the data state, linked graph, scope, and last completed load time when available. Hover over the footer details to read text that does not fit. A saved or imported graph can show **Snapshot**.
+
+Open **Source issues** for failed loads, incomplete data, and sources that need a reload. Open **Analysis alerts** for the latest alerts reported by the source Graph windows. Each shared graph counts once, and its row lists all panes that use it. Graph rules check the items drawn in the source window. Select a row to jump to the first Graph pane for that source, or the first linked pane if the graph itself is absent. The lists stay readable while the display is locked, and jumping is available when unlocked.
+
+Each alert card opens below its pill. Drag its header to move it within Presentation. Press [[Escape]] to close the card and return keyboard focus to its pill. Closing and reopening the card puts it back below the pill.
+
+Select a source in **Analysis alerts** to focus its pane and expand its findings. Select a finding to zoom to the flagged entity in an interactive Graph pane. A link finding selects both the link and its starting entity. The card and its expanded lists stay open as you switch between panes. Returning to the grid collapses the lists and leaves the alert card open.
+
+Choose **Refresh sources** to reload the eligible graph sources shown in the grid. Panes linked to the same graph share one request. They keep displaying the previous data until the request completes. An incomplete or failed response leaves that data in place and shows **Refresh failed**. Saved snapshots and graphs with local data edits are skipped. Graph panes keep their zoom and the positions of entities that are still present.
+
+Set **Auto refresh** to an interval to repeat the same refresh while Presentation is visible. The status strip shows the next scheduled refresh. Use **Pause**, **Resume**, or **Off** to control it. A failed refresh doubles the wait before the next automatic attempt. The interval is off when the app is reloaded.
+
+Choose **Lock display** to protect the board from accidental changes. It locks the grid, resize handles, pane assignments, and interactions inside panes. Data updates continue, and you can still refresh sources or change the automatic refresh interval. Choose **Unlock display** to resume using the pane controls.
+
+Use the expand icon beside a pane’s window picker to focus that pane. The pane fills the grid area while the other previews stay open. Use **Return to grid** in the same spot to restore the previous grid and pane sizes. Each press of [[Escape]] takes one step back. It closes an open alert card first, then restores the grid if a pane is focused, then exits Presentation.
+
+A focused Graph pane fits its content if the graph is zoomed far out. Returning to the grid restores the view from before that automatic fit. Selecting an alert zooms to its flagged entity.
+
+Linkx requests browser fullscreen and control of [[Escape]] once when you enter Presentation. Switching panes or grid sizes keeps the same fullscreen session. If your browser reserves [[Escape]] or denies keyboard access, use **Return to grid** to stay in fullscreen.
+
+Use **Boards** on the left of the status strip to name and save the grid. One saved board is kept per account and domain in this browser. Open it from the same menu to restore the grid, pane sizes, assignments, and preview choices. Linkx can reopen saved evidence and runs if the Service still has them. When a source cannot be reopened, its pane keeps its place so you can choose a replacement. The board keeps setup and references only.
+
+Choose **Exit presentation** at the bottom of the sidebar to return directly to your working layout. The grid size, pane sizes, and pane assignments are kept during the session, including assignments in panes hidden by a smaller grid.
 
 ## The window list
 

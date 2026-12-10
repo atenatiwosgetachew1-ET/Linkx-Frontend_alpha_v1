@@ -4,11 +4,11 @@ import WindowDock from './WindowDock.jsx';
 import WorkspaceWindow from './WorkspaceWindow.jsx';
 import { WORKSPACE_ORIENTATIONS } from '../state/workspaceTypes.js';
 
-function WindowManager({ workspace }) {
+function WindowManager({ workspace, presentationGraphIds }) {
   if (workspace.windows.length === 0) return null;
 
   if (workspace.orientation === WORKSPACE_ORIENTATIONS.DOCKED) {
-    return <WindowDock workspace={workspace} />;
+    return <WindowDock workspace={workspace} presentationGraphIds={presentationGraphIds} />;
   }
 
   return (

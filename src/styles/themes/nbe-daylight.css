@@ -96,6 +96,8 @@
      themes keep each popup's own veil. */
   --linkx-popup-backdrop: color-mix(in srgb, #f4f7fa 45%, transparent);
   --linkx-window-bg-active: #FFFFFF;
+  --notice-bg-opacity: 1;
+  --notice-shadow: rgba(0, 0, 0, 0.18);
 
   /* Text on navy surfaces */
   --window-header-text: #FFFFFF;

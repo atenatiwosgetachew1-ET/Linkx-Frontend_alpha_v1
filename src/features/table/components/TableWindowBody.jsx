@@ -111,7 +111,7 @@ function ColumnsMenu({ columns, onToggle, onMove, onReset }) {
 // The NBE logo for the print's header (the report's, as a data URL).
 const NBE_LOGO_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nbeLogoSvg)}`;
 
-export default function TableWindowBody({ windowItem }) {
+export default function TableWindowBody({ windowItem, preview = false, onPreviewLoadingChange, previewFooterDetails }) {
   const { windows, focusWindow, openWindow, nextWindowId, updateWindowMetadata } = useWorkspace();
   // View only (the Viewer role): the rows are read, filtered, sorted and
   // their columns arranged; nothing is exported or copied, and no graph is
@@ -124,8 +124,9 @@ export default function TableWindowBody({ windowItem }) {
   const defaults = useSyncExternalStore(subscribeTableDefaults, getTableDefaults);
   const state = useMemo(() => normalizeTableState(metadata.tableState, defaults), [metadata.tableState, defaults]);
   const setState = useCallback((patch) => {
+    if (preview) return;
     updateWindowMetadata(windowId, { metadata: { tableState: { ...state, ...patch } } });
-  }, [state, updateWindowMetadata, windowId]);
+  }, [preview, state, updateWindowMetadata, windowId]);
 
   const graphs = useMemo(() => windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH), [windows]);
   const graphId = metadata.tableGraph ? String(metadata.tableGraph) : '';
@@ -202,13 +203,16 @@ export default function TableWindowBody({ windowItem }) {
   // graph report takes the rows as seen), saved once typing pauses.
   const [filter, setFilter] = useState(() => state.filter);
   useEffect(() => {
-    if (filter === state.filter) return undefined;
+    if (preview || filter === state.filter) return undefined;
     const timer = setTimeout(() => setState({ filter }), 300);
     return () => clearTimeout(timer);
-  }, [filter, setState, state.filter]);
-  const rows = useMemo(() => sortRows(filterRows(allRows, filter, shownColumns), sort), [allRows, filter, shownColumns, sort]);
+  }, [filter, preview, setState, state.filter]);
+  const rows = useMemo(() => sortRows(filterRows(allRows, preview ? state.filter : filter, shownColumns), sort), [allRows, filter, preview, shownColumns, sort, state.filter]);
 
-  const selectedSet = useMemo(() => new Set(nodesTab ? selectedNodes : selectedEdges), [nodesTab, selectedEdges, selectedNodes]);
+  const [previewSelection, setPreviewSelection] = useState(null);
+  const displayedNodes = previewSelection?.nodes ?? selectedNodes;
+  const displayedEdges = previewSelection?.edges ?? selectedEdges;
+  const selectedSet = useMemo(() => new Set(nodesTab ? displayedNodes : displayedEdges), [nodesTab, displayedEdges, displayedNodes]);
   const selectedHere = useMemo(() => rows.filter((row) => selectedSet.has(row.id)).length, [rows, selectedSet]);
 
   /* ── Columns ── */
@@ -331,10 +335,11 @@ export default function TableWindowBody({ windowItem }) {
   const select = (row, event) => {
     const adding = event.ctrlKey || event.metaKey || event.shiftKey;
     const toggle = (list, id) => (list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id]);
-    const nodes = nodesTab ? (adding ? toggle(selectedNodes, row.id) : [row.id]) : (adding ? selectedNodes : []);
-    const edges = nodesTab ? (adding ? selectedEdges : []) : (adding ? toggle(selectedEdges, row.id) : [row.id]);
+    const nodes = nodesTab ? (adding ? toggle(displayedNodes, row.id) : [row.id]) : (adding ? displayedNodes : []);
+    const edges = nodesTab ? (adding ? displayedEdges : []) : (adding ? toggle(displayedEdges, row.id) : [row.id]);
     ownSelection.current = true;
-    requestGraphAction(graphId, { type: 'select', nodes, edges });
+    if (preview) setPreviewSelection({ nodes, edges });
+    else requestGraphAction(graphId, { type: 'select', nodes, edges });
   };
   // Docked, the Graph window is not mounted while this one is shown: a
   // selection waits for it (and shows here at once); a focus brings the
@@ -362,7 +367,32 @@ export default function TableWindowBody({ windowItem }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedSet]);
 
+  // Nothing drawn yet: the Graph window may still be fetching, or have failed.
+  const graphStatus = (store && !snapshot.nodes && snapshot.status) || {};
+  const graphLoading = (graphStatus.state === 'loading' || graphStatus.state === 'queued')
+    && !(preview && graphStatus.refreshing);
+  const graphError = graphStatus.state === 'error' ? graphStatus.message || '' : '';
+  let empty = '';
+  if (graphLoading) empty = 'Loading the graph…';
+  else if (graphStatus.state === 'error') empty = 'The linked graph could not be loaded.';
+  else if (!store || !snapshot.nodes) empty = 'The linked graph has no data yet.';
+  else if (!link.live && state.scope !== 'all') empty = 'Waiting for the Graph window…';
+  else if (!allRows.length) empty = state.scope === 'selected' ? (preview ? 'Nothing selected on the linked graph.' : `Nothing selected on the graph. Select ${nodesTab ? 'nodes' : 'links'} there, or switch the scope.`) : `No ${nodesTab ? 'nodes' : 'links'} in this scope.`;
+  else if (!rows.length) empty = 'No rows match the filter.';
+
+  useLayoutEffect(() => {
+    onPreviewLoadingChange?.(Boolean(graphWindow && graphLoading));
+  }, [graphLoading, graphWindow, onPreviewLoadingChange]);
+
   /* ── Not linked, or the graph went ── */
+  if (preview && !graphWindow) {
+    return (
+      <>
+        <p className="presentation_empty" role="status">This table has no linked Graph window.</p>
+        {previewFooterDetails ? <footer className="table_footer">{previewFooterDetails}</footer> : null}
+      </>
+    );
+  }
   if (!graphWindow) {
     return (
       <div className="workspace_window_body table_window_body">
@@ -408,18 +438,6 @@ export default function TableWindowBody({ windowItem }) {
     else { counts.nodes = link.nodeIds.length; counts.links = link.edgeIds.length; }
   }
 
-  // Nothing drawn yet: the Graph window may still be fetching, or have failed.
-  const graphStatus = (store && !snapshot.nodes && snapshot.status) || {};
-  const graphLoading = graphStatus.state === 'loading' || graphStatus.state === 'queued';
-  const graphError = graphStatus.state === 'error' ? graphStatus.message || '' : '';
-  let empty = '';
-  if (graphLoading) empty = 'Loading the graph…';
-  else if (graphStatus.state === 'error') empty = 'The linked graph could not be loaded.';
-  else if (!store || !snapshot.nodes) empty = 'The linked graph has no data yet.';
-  else if (!link.live && state.scope !== 'all') empty = 'Waiting for the Graph window…';
-  else if (!allRows.length) empty = state.scope === 'selected' ? `Nothing selected on the graph. Select ${nodesTab ? 'nodes' : 'links'} there, or switch the scope.` : `No ${nodesTab ? 'nodes' : 'links'} in this scope.`;
-  else if (!rows.length) empty = 'No rows match the filter.';
-
   const gridColumns = shownColumns.map((column) => (column.key === '@label' ? 'minmax(160px, 2fr)' : 'minmax(110px, 1fr)')).join(' ');
   // Wider than the window with many columns: it scrolls sideways.
   const gridMinWidth = shownColumns.reduce((sum, column) => sum + (column.key === '@label' ? 160 : 110), 0);
@@ -429,7 +447,7 @@ export default function TableWindowBody({ windowItem }) {
       <div className="table_window">
         {/* The Graph window's toolbar (analyst decision 2026-11-18): every
             top option in one bar, in the same container and buttons. */}
-        <div className="graph_window_toolbar table_toolbar">
+        {!preview && <div className="graph_window_toolbar table_toolbar">
           <p className="graph_window_counts" aria-live="polite">
             <strong>{counts.nodes.toLocaleString()}</strong> {counts.nodes === 1 ? 'node' : 'nodes'} · <strong>{counts.links.toLocaleString()}</strong> {counts.links === 1 ? 'link' : 'links'}
             <span className="graph_window_hint"> · {TABLE_SCOPES.find((entry) => entry.id === state.scope)?.label.toLowerCase()}</span>
@@ -483,9 +501,9 @@ export default function TableWindowBody({ windowItem }) {
               <StrokeIcon d={TOOL_ICONS.refresh} />
             </button>
           </div>
-        </div>
+        </div>}
         {graphLoading ? (
-          <WindowLoadScreen className="is-block" label="Loading the graph…" />
+          preview ? null : <WindowLoadScreen className="is-block" label="Loading the graph…" />
         ) : empty ? (
           <div className="table_state" role="status"><p>{empty}</p>{graphError ? <p>{graphError}</p> : null}</div>
         ) : (
@@ -500,10 +518,12 @@ export default function TableWindowBody({ windowItem }) {
                   const sorted = sort?.key === column.key ? sort.dir : null;
                   return (
                     <div key={column.key} role="columnheader" aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'} className="table_cell is-head">
-                      <button type="button" onClick={() => sortBy(column.key)} title={`Sort by ${column.label}`}>
-                        <span>{column.label}</span>
-                        {sorted ? <span className="table_sort" aria-hidden="true">{sorted === 'asc' ? '▲' : '▼'}</span> : null}
-                      </button>
+                      {preview ? <span title={column.label}>{column.label}</span> : (
+                        <button type="button" onClick={() => sortBy(column.key)} title={`Sort by ${column.label}`}>
+                          <span>{column.label}</span>
+                          {sorted ? <span className="table_sort" aria-hidden="true">{sorted === 'asc' ? '▲' : '▼'}</span> : null}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -518,9 +538,9 @@ export default function TableWindowBody({ windowItem }) {
                   tabIndex={0}
                   className={`table_row${(first + offset) % 2 ? ' is-alt' : ''}${selectedSet.has(row.id) ? ' is-selected' : ''}`}
                   onClick={(event) => select(row, event)}
-                  onDoubleClick={() => focus(row)}
+                  onDoubleClick={preview ? undefined : () => focus(row)}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') focus(row);
+                    if (event.key === 'Enter') { if (preview) select(row, event); else focus(row); }
                     else if (event.key === ' ') { event.preventDefault(); select(row, event); }
                   }}
                 >
@@ -536,8 +556,9 @@ export default function TableWindowBody({ windowItem }) {
           </div>
         )}
         <footer className="table_footer">
-          <span>{rows.length.toLocaleString()} {rows.length === 1 ? 'row' : 'rows'}{filter ? ` (of ${allRows.length.toLocaleString()})` : ''}{selectedHere ? ` · ${selectedHere.toLocaleString()} selected` : ''}</span>
-          <span className="table_footer_hint">Click a row to select it on the graph · Ctrl / Shift + click adds · double-click or Enter focuses it</span>
+          {preview ? previewFooterDetails : null}
+          <span className={preview ? 'presentation_footer_counts' : undefined}>{rows.length.toLocaleString()} {rows.length === 1 ? 'row' : 'rows'}{filter ? ` (of ${allRows.length.toLocaleString()})` : ''}{selectedHere ? ` · ${selectedHere.toLocaleString()} selected` : ''}</span>
+          {preview ? null : <span className="table_footer_hint">Click a row to select it on the graph · Ctrl / Shift + click adds · double-click or Enter focuses it</span>}
         </footer>
         {printOpen ? (
           <TablePrintDialog

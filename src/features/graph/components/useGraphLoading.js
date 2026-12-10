@@ -14,6 +14,12 @@ import { getGraphDefaults } from '../lib/graphDefaults.js';
 import { WORKSPACE_WINDOW_TYPES, findWindowLimitGroup } from '../../../workspace/state/workspaceTypes.js';
 import { applyAnalystWork } from '../lib/analystWork.js';
 
+function hasUntrackedGraphChanges(snapshot) {
+  const version = snapshot.status.loadedDataVersion;
+  if (version !== undefined) return version !== snapshot.dataVersion;
+  return snapshot.nodes + snapshot.edges > 0 || snapshot.history.canUndo;
+}
+
 // How a Graph window gets its graph: one kept to be drawn again, Reports
 // evidence, a finished run, a linked session's relationships; and the link /
 // unlink form. Moved whole out of GraphWindowBody (2026-12-07), behaviour
@@ -22,7 +28,7 @@ export function useGraphLoading(context) {
   const {
     settingsRef, updateWindowMetadata, windowId, notify, windowItem, closeWindow, metadata, store,
     snapshot, workspace, openWindow, source, apiFetch, tasks, sessionId, metadataRef,
-    session, linkTarget, setLinkTarget,
+    session, linkTarget, setLinkTarget, presentationSource,
   } = context;
   // Production: the first draw of each fetched graph shows nodes 0–25 (or
   // the count chosen in Libraries ▸ Graph defaults) and drops any search.
@@ -79,7 +85,7 @@ export function useGraphLoading(context) {
   // the graph is drawn, within the window limit; the graph stays in front.
   useEffect(() => {
     const companions = metadata.myGraphCompanions;
-    if (!Array.isArray(companions) || !companions.length || snapshot.nodes === 0 || snapshot.status?.state !== 'ready') return;
+    if (presentationSource || !Array.isArray(companions) || !companions.length || snapshot.nodes === 0 || snapshot.status?.state !== 'ready') return;
     updateWindowMetadata(windowId, { metadata: { myGraphCompanions: null } });
     const group = findWindowLimitGroup(WORKSPACE_WINDOW_TYPES.GRAPH);
     const room = group ? Math.max(0, group.limit - workspace.windows.filter((item) => group.types.includes(item.type)).length) : companions.length;
@@ -99,7 +105,7 @@ export function useGraphLoading(context) {
     }
     // Once per opening (the metadata key is cleared).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [metadata.myGraphCompanions, snapshot.nodes, snapshot.status?.state]);
+  }, [metadata.myGraphCompanions, presentationSource, snapshot.nodes, snapshot.status?.state]);
 
   /* ── Evidence (Reports) ─────────────────────────────────────────────── */
   const loadEvidence = useCallback(() => {
@@ -206,6 +212,38 @@ export function useGraphLoading(context) {
     });
   }, [apiFetch, metadataRef, notify, replacedRun, resetRange, sessionId, store, updateWindowMetadata, windowId, windowItem.title]);
 
+  const canRefreshSource = source.kind === 'run'
+    || (source.kind === 'session' && !session.terminated && !replacedRun);
+  const refreshBlock = canRefreshSource && hasUntrackedGraphChanges(snapshot)
+    && !['loading', 'queued'].includes(snapshot.status.state)
+    ? 'Refresh is unavailable for a graph with local edits or no recorded load baseline.'
+    : '';
+  const refreshPresentationGraph = useCallback(() => {
+    if (!canRefreshSource) return;
+    const current = store.getSnapshot();
+    if (['loading', 'queued'].includes(current.status.state)) return;
+    if (hasUntrackedGraphChanges(current)) return;
+    const isRun = source.kind === 'run';
+    const relationship = metadataRef.current.graphRelationship || '*';
+    return runGraphFetch({
+      store,
+      apiFetch,
+      source: isRun ? 'run' : 'relationship',
+      label: isRun ? 'the run’s graph' : relationship === '*' ? 'all relationships' : `“${relationship}”`,
+      payload: isRun ? buildTaskGraphPayload(source.serverId) : buildRelationshipPayload(sessionId, relationship),
+      preserveView: true,
+      canCommit: () => {
+        const metadata = metadataRef.current;
+        if (isRun) return String(metadata.graphTaskId || '') === source.serverId;
+        return String(metadata.graphLinkSource || '') === sessionId
+          && (metadata.graphRelationship || '*') === relationship;
+      },
+      onEmpty: () => { if (isRun) setEmptyRun(true); else setEmptySession(sessionId); },
+      onLoaded: () => { if (isRun) setEmptyRun(false); else setEmptySession(''); },
+      extra: !isRun && isSessionStreaming(sessionId) ? { midRun: true } : {},
+    });
+  }, [apiFetch, canRefreshSource, metadataRef, sessionId, source, store]);
+
   // A linked session starts on All once its relationships arrive (analyst
   // decision 2026-11-16; production waited for a pick). Only when nothing
   // was picked or drawn yet, once per session.
@@ -274,6 +312,6 @@ export function useGraphLoading(context) {
   }, [startedHere, updateWindowMetadata, windowId]);
   return {
     remark, runTask, handleUnlink, retry, linking, emptySession, fetchRelationship,
-    handleLink, candidates,
+    handleLink, candidates, canRefreshSource, refreshBlock, refreshPresentationGraph,
   };
 }

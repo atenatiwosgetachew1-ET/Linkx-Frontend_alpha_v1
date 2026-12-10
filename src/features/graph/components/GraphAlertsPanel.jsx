@@ -1,8 +1,10 @@
 import React from 'react';
 
 import GraphCardNode from './GraphCardNode.jsx';
+import GraphAlertRow from './GraphAlertRow.jsx';
 import GraphOverlayPanel from './GraphOverlayPanel.jsx';
 import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
+import { graphAlertMetric } from '../lib/graphAlerts.js';
 
 // Production's Graph Alerts panel (graphs_basic.html #alerts-overlay) in the
 // shared overlay frame. "Name by" picks the node property that names each
@@ -25,24 +27,9 @@ const RescanIcon = () => (
     <path d="M20 4v6h-6" />
   </svg>
 );
-// A flat warning sign, filled in the alert colour.
-const WarningIcon = () => (
-  <svg viewBox="0 0 24 24" focusable="false">
-    <path className="graph_card_row_sign" d="M10.3 3.9a2 2 0 0 1 3.4 0l8 13.8a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3Z" />
-    <path className="graph_card_row_bang" d="M12 9v4.5" />
-    <circle className="graph_card_row_dot" cx="12" cy="16.8" r="1.1" />
-  </svg>
-);
 
 // High first, then medium; each a group with its count.
 const GROUPS = [{ severity: 'high', title: 'High' }, { severity: 'medium', title: 'Medium' }];
-const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
-// The number that raised the alert: a hub's links, a link's weight.
-const metricOf = (alert) => {
-  if (alert?.type === 'high_degree' && Number.isFinite(Number(alert.degree))) return { value: compact.format(Number(alert.degree)), unit: 'links' };
-  if (alert?.type === 'heavy_edge' && Number.isFinite(Number(alert.value))) return { value: compact.format(Number(alert.value)), unit: 'weight' };
-  return null;
-};
 export default function GraphAlertsPanel({
   alerts, summary, emptyText, scanning, nameKey, nameKeys, onNameKey, onFocus, onRescan, canRescan = true, ...frame
 }) {
@@ -107,32 +94,21 @@ export default function GraphAlertsPanel({
               </h5>
               {items.map((alert, index) => {
                 const edge = alert.alert?.type === 'heavy_edge';
-                const metric = metricOf(alert.alert);
+                const metric = graphAlertMetric(alert.alert);
                 return (
-                  <button
+                  <GraphAlertRow
                     key={alert.key}
-                    type="button"
-                    className={`graph_card_row is-${alert.severity}${edge ? ' is-edge' : ''}`}
+                    severity={alert.severity}
+                    edge={edge}
                     style={{ '--i': Math.min(index, 12) }}
                     title={`${alert.detail}\nClick to focus it and open its details in the Info tab.`}
                     onClick={() => onFocus(alert.alert)}
-                  >
-                    <span className="graph_card_row_mark" aria-hidden="true"><WarningIcon /></span>
-                    <span className="graph_card_row_body">
-                      <strong className="graph_card_row_name">{alert.name}</strong>
-                      <span className="graph_card_row_line">
-                        <span className="graph_card_row_category">{alert.category}</span>
-                        <span className="graph_card_row_detail">{alert.short}</span>
-                      </span>
-                      {alert.nameMissing ? <span className="graph_overlay_note">No “{alert.nameMissing}” on this node; named automatically.</span> : null}
-                    </span>
-                    {metric ? (
-                      <span className="graph_card_row_metric">
-                        <b>{metric.value}</b>
-                        <small>{metric.unit}</small>
-                      </span>
-                    ) : null}
-                  </button>
+                    name={alert.name}
+                    category={alert.category}
+                    summary={alert.short}
+                    note={alert.nameMissing ? `No “${alert.nameMissing}” on this node; named automatically.` : null}
+                    metric={metric}
+                  />
                 );
               })}
             </section>

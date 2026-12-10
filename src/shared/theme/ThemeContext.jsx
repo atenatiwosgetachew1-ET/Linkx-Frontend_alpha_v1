@@ -16,6 +16,35 @@ const log = createLogger('theme');
 
 const ThemeContext = createContext();
 const EMPTY_OVERRIDES = Object.freeze({});
+const SEALED_NBE_DAYLIGHT_OVERRIDES = Object.freeze({
+  '--notice-bg-opacity': '1',
+  '--notice-shadow': 'rgba(0, 0, 0, 0.18)',
+});
+
+const withoutSealedNbeOverrides = (themeId, overrides) => {
+  if (themeId !== 'nbe-daylight' || !overrides) return overrides;
+  let next = overrides;
+  Object.entries(SEALED_NBE_DAYLIGHT_OVERRIDES).forEach(([key, value]) => {
+    if (next[key] !== value) return;
+    if (next === overrides) next = { ...overrides };
+    delete next[key];
+  });
+  return next;
+};
+
+const readSealedThemeOverrides = () => {
+  const currentTheme = localStorage.getItem(THEME_STORAGE_KEY);
+  const overridesByTheme = readStoredOverrides(isKnownTheme(currentTheme) ? currentTheme : DEFAULT_THEME_ID);
+  const daylightOverrides = overridesByTheme['nbe-daylight'];
+  if (!daylightOverrides) return overridesByTheme;
+  const remaining = withoutSealedNbeOverrides('nbe-daylight', daylightOverrides);
+  if (remaining === daylightOverrides) return overridesByTheme;
+
+  const next = { ...overridesByTheme };
+  if (Object.keys(remaining).length) next['nbe-daylight'] = remaining;
+  else delete next['nbe-daylight'];
+  return next;
+};
 
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(() => {
@@ -24,9 +53,7 @@ export function ThemeProvider({ children }) {
   });
 
   // Overrides are scoped per theme so tuning one theme never leaks into another.
-  const [overridesByTheme, setOverridesByTheme] = useState(() => readStoredOverrides(
-    isKnownTheme(localStorage.getItem(THEME_STORAGE_KEY)) ? localStorage.getItem(THEME_STORAGE_KEY) : DEFAULT_THEME_ID
-  ));
+  const [overridesByTheme, setOverridesByTheme] = useState(readSealedThemeOverrides);
   const customOverrides = useMemo(() => overridesByTheme[theme] || EMPTY_OVERRIDES, [overridesByTheme, theme]);
 
   const setThemeOverrides = useCallback((themeId, updater) => {
@@ -82,7 +109,7 @@ export function ThemeProvider({ children }) {
       const targetTheme = isKnownTheme(parsed.theme) ? parsed.theme : themeRef.current;
       setThemeState(targetTheme);
       if (parsed.customOverrides && typeof parsed.customOverrides === 'object') {
-        setThemeOverrides(targetTheme, { ...parsed.customOverrides });
+        setThemeOverrides(targetTheme, withoutSealedNbeOverrides(targetTheme, { ...parsed.customOverrides }));
       }
       return true;
     } catch (e) {

@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 
 import WorkspaceHome from './WorkspaceHome.jsx';
 import { useAuth } from '../../auth/useAuth.js';
 import NetworkBackground from './NetworkBackground.jsx';
 import RightWorkspace from './RightWorkspace.jsx';
 import WindowManager from './WindowManager.jsx';
+import WorkspacePresentation from './WorkspacePresentation.jsx';
 import WindowSwitcher from './WindowSwitcher.jsx';
 import { useWorkspace } from '../hooks/useWorkspace.js';
 import { useCan } from '../../auth/useCan.js';
@@ -68,6 +69,9 @@ import { rememberAwayRuns } from '../lib/awayRuns.js';
 import { useAwayRuns } from '../hooks/useAwayRuns.js';
 import { openSourceSession } from '../lib/openSourceSession.js';
 import { isRememberingWorkspace, windowOutcome, workspaceOwnerKey } from '../lib/workspaceCopy.js';
+import { fillPresentationPanes } from '../lib/presentationPanes.js';
+import { restorePresentationAssignments } from '../lib/presentationBoards.js';
+import { getActiveDomainKey } from '../../features/configuration/lib/configModel.js';
 import TaskEvidenceDialog from '../../features/tasks/components/TaskEvidenceDialog.jsx';
 import { canSaveAsEvidence, saveRunAsEvidence } from '../../features/tasks/lib/saveEvidence.js';
 import { VIEW_ONLY_WINDOW_TYPES, WORKSPACE_ORIENTATIONS, WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../state/workspaceTypes.js';
@@ -130,6 +134,11 @@ const orientationItem = {
   path: 'M4 5h16v5H4V5Zm0 9h7v5H4v-5Zm11 0h5v5h-5v-5Z',
 };
 
+const presentationItem = {
+  label: 'Presentation',
+  path: 'M3 4.5h18v12H3v-12ZM12 16.5V20m-4 0h8M10 8l5 2.5-5 2.5V8Z',
+};
+
 // The Analyst note (AnalystNote.jsx): a sticky note.
 const noteItem = {
   id: 'analyst-note',
@@ -153,7 +162,7 @@ function LauncherIcon({ path, className = 'workspace_launcher_icon' }) {
   );
 }
 
-export default function WorkspaceFrame({ user, token, mainSessionId, sessionError, onSignOut, logoSrc }) {
+export default function WorkspaceFrame({ user, token, mainSessionId, sessionError, onSignOut, logoSrc, locked = false }) {
   const displayName = user?.display_name || user?.username || user?.client_id || 'Analyst';
   const avatarLetter = displayName.trim().charAt(0).toUpperCase() || 'A';
   const launcherRef = React.useRef(null);
@@ -162,6 +171,62 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   const [sourceOpenError, setSourceOpenError] = useState('');
   const [isOpeningSource, setIsOpeningSource] = useState(false);
   const workspace = useWorkspace();
+  const presentationButtonRef = useRef(null);
+  const presentationRef = useRef(null);
+  const presentationOrientation = useRef(null);
+  const [presenting, setPresenting] = useState(false);
+  const [assignments, setAssignments] = useState({});
+  const [boardAssignments, setBoardAssignments] = useState(false);
+  const [dismissedPreviews, setDismissedPreviews] = useState([]);
+  const [presentationGraphIds, setPresentationGraphIds] = useState([]);
+  const presentedAssignments = useMemo(() => (
+    presenting && !boardAssignments ? fillPresentationPanes(workspace.windows, assignments, workspace.activeWindowId, dismissedPreviews) : assignments
+  ), [assignments, boardAssignments, dismissedPreviews, presenting, workspace.activeWindowId, workspace.windows]);
+  const exitPresentation = useCallback(() => {
+    setPresenting(false);
+    setPresentationGraphIds([]);
+    requestAnimationFrame(() => presentationButtonRef.current?.focus());
+  }, []);
+  useLayoutEffect(() => {
+    if (presenting && (locked || workspace.orientation !== presentationOrientation.current)) exitPresentation();
+  }, [exitPresentation, locked, presenting, workspace.orientation]);
+
+  const startPresentation = () => {
+    if (presenting) return;
+    presentationOrientation.current = workspace.orientation;
+    flushSync(() => {
+      if (!boardAssignments) setAssignments((current) => fillPresentationPanes(workspace.windows, current, workspace.activeWindowId, dismissedPreviews));
+      setPresenting(true);
+    });
+    const surface = presentationRef.current;
+    if (!surface?.requestFullscreen) return;
+    const keyboard = navigator.keyboard;
+    // Older browsers expose a separate, Escape-only lock. Newer ones can
+    // negotiate keyboard handling with the fullscreen request itself.
+    surface.requestFullscreen(keyboard?.lock ? {} : { keyboardLock: 'browser' }).then(() => {
+      if (presentationRef.current === surface && document.fullscreenElement === surface) {
+        return keyboard?.lock?.(['Escape']);
+      }
+    }).catch(() => {});
+  };
+
+  const assignPreview = (slot, id) => {
+    const previousId = presentedAssignments[slot];
+    if (previousId && previousId !== id) {
+      setDismissedPreviews((current) => current.includes(previousId) ? current : [...current, previousId]);
+    }
+    setAssignments({ ...presentedAssignments, [slot]: id });
+  };
+
+  const restoreBoard = (board) => {
+    const next = restorePresentationAssignments(board, workspace.windows, (type, options) => (
+      canUse(can, windowPermission(type)) && workspace.openWindow(type, options)
+    ));
+    setAssignments(next);
+    setBoardAssignments(true);
+    return next;
+  };
+
   // Help opened from the co-analyst's Platform help links: the windows step
   // aside first, as Ctrl+` does, so Help shows on a clear workspace (owner,
   // 2026-12-01). Only to minimize: windows already all minimized stay so.
@@ -291,6 +356,17 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   useAwayRuns({ user, notify, openTask });
   // The active domain's shared profile mapping and formatting rules.
   const activeDomain = configuration?.active_domain || configuration?.domain || '';
+  const presentationOwner = workspaceOwnerKey(user);
+  const presentationDomain = getActiveDomainKey(configuration);
+  const presentationScope = JSON.stringify([presentationOwner, presentationDomain]);
+  const previousPresentationScope = useRef(presentationScope);
+  useLayoutEffect(() => {
+    if (previousPresentationScope.current === presentationScope) return;
+    previousPresentationScope.current = presentationScope;
+    setAssignments({});
+    setDismissedPreviews([]);
+    setBoardAssignments(false);
+  }, [presentationScope]);
   useEffect(() => {
     if (token && activeDomain && can('config:read')) loadPresentation(apiFetch, activeDomain);
     // Once per domain and sign-in.
@@ -512,13 +588,13 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   closeAllRef.current = closeAllWindows;
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.code !== 'Backquote' || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat) return;
+      if (presenting || event.code !== 'Backquote' || !event.ctrlKey || !event.shiftKey || event.altKey || event.metaKey || event.repeat) return;
       event.preventDefault();
       closeAllRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [presenting]);
 
   const closePendingSave = () => {
     const targetWindow = pendingSave && windowsRef.current.find((windowItem) => windowItem.id === pendingSave.windowId);
@@ -923,8 +999,8 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   return (
     <main className="workspace_shell">
       <div className="workspace_background_overlay" aria-hidden="true" />
-      <NetworkBackground paused={activeWindowType === WORKSPACE_WINDOW_TYPES.GRAPH} />
-      <div className={`workspace_frame${isLauncherExpanded ? ' is-launcher-expanded' : ''}`}>
+      <NetworkBackground paused={presenting || activeWindowType === WORKSPACE_WINDOW_TYPES.GRAPH} />
+      <div className={`workspace_frame${isLauncherExpanded ? ' is-launcher-expanded' : ''}`} inert={presenting || undefined}>
         <aside ref={launcherRef} className="workspace_zone workspace_zone_left" aria-label="Workspace launcher">
           <nav className="workspace_launcher" aria-label="Workspace launcher">
             <div className="workspace_launcher_main">
@@ -968,7 +1044,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
               ))}
             </div>
             <div className="workspace_launcher_bottom">
-              {workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? (
+              {!presenting && workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? (
                 <WindowSwitcher
                   workspace={windowWorkspace}
                   iconPaths={windowIconPaths}
@@ -995,21 +1071,36 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
               )}
               <button
                 className="workspace_launcher_button workspace_launcher_orientation linkx_tooltip_anchor"
-              type="button"
-              data-tooltip={workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? 'Switch to docked tabs' : 'Switch to floating windows'}
-              aria-label={workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? 'Switch to docked tabs' : 'Switch to floating windows'}
-              aria-pressed={workspace.orientation === WORKSPACE_ORIENTATIONS.DOCKED}
-              onClick={() => {
-                // Remembered as the user's layout, as in Preferences.
-                saveWindowLayout(workspaceOwnerKey(user), workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? WORKSPACE_ORIENTATIONS.DOCKED : WORKSPACE_ORIENTATIONS.FLOATING);
-                workspace.toggleOrientation();
-                collapseLauncher();
-              }}
-            >
-              <LauncherIcon path={orientationItem.path} />
-              <span className="workspace_launcher_label">
-                {workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? 'Dock' : 'Float'}
-              </span>
+                type="button"
+                data-tooltip={workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? 'Switch to docked tabs' : 'Switch to floating windows'}
+                aria-label={workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? 'Switch to docked tabs' : 'Switch to floating windows'}
+                aria-pressed={workspace.orientation === WORKSPACE_ORIENTATIONS.DOCKED}
+                onClick={() => {
+                  // Remembered as the user's layout, as in Preferences.
+                  saveWindowLayout(workspaceOwnerKey(user), workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? WORKSPACE_ORIENTATIONS.DOCKED : WORKSPACE_ORIENTATIONS.FLOATING);
+                  workspace.toggleOrientation();
+                  collapseLauncher();
+                }}
+              >
+                <LauncherIcon path={orientationItem.path} />
+                <span className="workspace_launcher_label">
+                  {workspace.orientation === WORKSPACE_ORIENTATIONS.FLOATING ? 'Dock' : 'Float'}
+                </span>
+              </button>
+              <button
+                ref={presentationButtonRef}
+                className="workspace_launcher_button linkx_tooltip_anchor"
+                type="button"
+                data-tooltip={presentationItem.label}
+                aria-label={presentationItem.label}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  collapseLauncher();
+                  startPresentation();
+                }}
+              >
+                <LauncherIcon path={presentationItem.path} />
+                <span className="workspace_launcher_label">{presentationItem.label}</span>
               </button>
               <button
                 className="workspace_launcher_button workspace_launcher_signout linkx_tooltip_anchor"
@@ -1052,7 +1143,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
                 {sourceOpenError || sessionError}
               </div>
             )}
-            <WindowManager workspace={windowWorkspace} />
+            <WindowManager workspace={windowWorkspace} presentationGraphIds={presenting && !locked ? presentationGraphIds : undefined} />
             {pendingClose && (
               <CloseAnalysisDialog
                 windowTitle={pendingClose.windowTitle}
@@ -1062,7 +1153,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
                 onCancel={() => resolvePendingClose('cancel')}
               />
             )}
-            <Walkthrough />
+            {presenting ? null : <Walkthrough />}
             {lastWorkspace && mainSessionId ? (
               <RestoreWorkspaceDialog copy={lastWorkspace} iconPaths={windowIconPaths} busy={restoring} onRestore={restoreLastWorkspace} onFresh={lastWorkspaceAnswered} />
             ) : null}
@@ -1108,6 +1199,21 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
           />
         </div>
       </div>
+      <WorkspacePresentation
+        scope={presentationScope}
+        surfaceRef={presentationRef}
+        active={presenting && !locked}
+        logoSrc={logoSrc}
+        windows={workspace.windows}
+        iconPaths={windowIconPaths}
+        assignments={presentedAssignments}
+        owner={presentationOwner}
+        domain={presentationDomain}
+        onAssign={assignPreview}
+        onRestoreBoard={restoreBoard}
+        onGraphSourcesChange={setPresentationGraphIds}
+        onExit={exitPresentation}
+      />
     </main>
   );
 }

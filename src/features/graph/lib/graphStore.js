@@ -152,10 +152,10 @@ export const createGraphStore = () => {
   // Adds one chunk (or a whole graph). Nodes merge by id (later attributes
   // win, as production's chunk update); edges whose ends are unknown wait for
   // them (a later chunk may bring them) and are counted meanwhile.
-  const mergeChunk = ({ nodes = [], edges = [] } = {}) => {
+  const mergeChunk = ({ nodes = [], edges = [] } = {}, { publish = true } = {}) => {
     let added = 0;
     // Undoing to before this chunk would drop it.
-    history = { undo: [], redo: [] };
+    if (publish) history = { undo: [], redo: [] };
     nodes.forEach((raw) => {
       const id = normalizeGraphId(raw?.id);
       if (id == null) return;
@@ -184,7 +184,7 @@ export const createGraphStore = () => {
       added += 1;
     });
     danglingEdges = pendingEdges.length;
-    emit();
+    if (publish) emit();
     return added;
   };
 
@@ -215,6 +215,26 @@ export const createGraphStore = () => {
   const replace = (payload) => {
     reset();
     return mergeChunk(payload);
+  };
+
+  // Build the replacement before notifying views. A malformed response
+  // leaves the old graph and its bookkeeping intact.
+  const replaceKeepingView = (payload) => {
+    const previous = { graph, anonymousEdgeCounts, pendingEdges, danglingEdges };
+    graph = new MultiDirectedGraph({ allowSelfLoops: true });
+    anonymousEdgeCounts = new Map();
+    pendingEdges = [];
+    danglingEdges = 0;
+    try {
+      mergeChunk(payload, { publish: false });
+    } catch (error) {
+      ({ graph, anonymousEdgeCounts, pendingEdges, danglingEdges } = previous);
+      throw error;
+    }
+    selection = selection.filter((id) => graph.hasNode(id));
+    positions.forEach((_, id) => { if (!graph.hasNode(id)) positions.delete(id); });
+    history = { undo: [], redo: [] };
+    emit();
   };
 
   // Positions only change the drawing, not the data: no version bump.
@@ -1095,6 +1115,7 @@ export const createGraphStore = () => {
 
   return {
     mergeChunk,
+    replaceKeepingView,
     replace,
     clear,
     visibleView,

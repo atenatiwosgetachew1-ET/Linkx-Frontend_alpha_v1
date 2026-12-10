@@ -8,6 +8,8 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 ### New and changed
 
+- Workspace: The launcher’s **Presentation** button shows open Graph, Chart, and Table windows in a full-screen grid. Graph previews reuse saved entity positions and fit them to each pane; Chart previews preserve saved card order, scroll position and colours unless changed in the pane. Every pane has an **Interactivity** switch; Graph panes reuse the toolbar's **Layout** and **Fit graph** controls and retain display pixel density in fast drawing mode.
+
 - Graph window: a warning triangle shows the unrecorded run-settings notice on hover. When the full node count does not fit, the toolbar shows drawn and total nodes as **N/M** with the full counts in a tooltip.
 
 - Graph window: keyboard shortcuts select all visible components, copy and paste the selection, and delete selected components after confirmation. **End** fits the graph and **Ctrl+End** fits the selection.
@@ -19,6 +21,7 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 - Graph window: **Entity spacing** controls the room between entities. **Route links around entities** can bend links around entities and their labels in Standard drawing.
 - Graph window and report pictures: **Minimize crossed links** arranges connected groups on separate rings and reorders entities to reduce link crossings.
 
+- NBE Daylight: notification popups now use an opaque background with a slightly stronger shadow; these values are part of the theme rather than saved custom overrides.
 - NBE Darknight theme: now the night version of NBE Daylight, with the same navy chrome, gold accent and bronze-to-gold buttons, on a neutral dark-grey page with a grey quick analysis panel; every shadow is black.
 - Settings ▸ Theme Studio: every colour and shadow of the quick analysis panel can be picked and changed with the picker, including the selected option and card shadows, the active page dot, the footer's partner name and the status buttons' focus ring.
 - Graph window: **Grid lines**. The toolbar's **On-graph components** has a new **Grid lines** choice (off until ticked): a reference grid behind the graph, fine lines with a stronger line every fifth, that moves and scales with the graph. A small ruler along the top marks each line and numbers the stronger ones by their distance from the graph's origin. On screen only; snaps, prints and the report do not show it. The grid's and the ruler's colours and sizes are in Theme Studio.

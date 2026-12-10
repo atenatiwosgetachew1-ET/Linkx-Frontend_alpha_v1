@@ -78,7 +78,7 @@ function IncubationShell() {
     <WorkspaceProvider>
       <SessionLifecycle isLocked={isWorkspaceLocked} setLocked={setIsWorkspaceLocked} loginLogo={loginLogo}>
         {(performLogout) => (
-          <SessionWorkspaceFrame user={user} token={token} onSignOut={() => performLogout('user_logout')} />
+          <SessionWorkspaceFrame user={user} token={token} locked={isWorkspaceLocked} onSignOut={() => performLogout('user_logout')} />
         )}
       </SessionLifecycle>
     </WorkspaceProvider>
@@ -86,7 +86,7 @@ function IncubationShell() {
   );
 }
 
-function SessionWorkspaceFrame({ user, token, onSignOut }) {
+function SessionWorkspaceFrame({ user, token, locked, onSignOut }) {
   const { mainSessionId, configuration, sessionError, isSessionReady } = useSession();
   // Source windows are only opened against a session /init has confirmed.
   return (
@@ -96,6 +96,7 @@ function SessionWorkspaceFrame({ user, token, onSignOut }) {
       mainSessionId={isSessionReady ? mainSessionId : ''}
       sessionConfiguration={configuration}
       sessionError={sessionError}
+      locked={locked}
       onSignOut={onSignOut}
       logoSrc={loginLogo}
     />

@@ -11,6 +11,10 @@ export const WORKSPACE_WINDOW_TYPES = Object.freeze({
   SETTINGS: 'settings',
 });
 
+const presentationTypes = new Set([WORKSPACE_WINDOW_TYPES.GRAPH, WORKSPACE_WINDOW_TYPES.CHART, WORKSPACE_WINDOW_TYPES.TABLE]);
+
+export const canPresentWindow = (item) => presentationTypes.has(item.type);
+
 // View only (the Viewer role, no graph:create; analyst decision
 // 2026-11-27): the launcher offers Reports, Settings and Libraries only;
 // a report's graph opens in a (read-only) Graph window, with its Table and

@@ -44,7 +44,8 @@ At the foot of the launcher:
 | --- | --- | --- |
 | **Windows** | Opens the window list, with the number of open windows | With floating windows, when at least one is open |
 | **Analyst note** | Opens or closes your private note. See [Your analyst note](#analyst-note) | For every account except view-only |
-| **Dock** or **Float** | Turns the windows into tabs, or back into floating windows | Always |
+| **Dock** or **Float** | Switches between docked tabs and floating windows | Always |
+| **Presentation** | Shows open Graph, Chart, and Table windows in a full-screen grid | Always |
 | **Sign out** | Ends your session, after asking if something would be lost | Always |
 
 ### Badges

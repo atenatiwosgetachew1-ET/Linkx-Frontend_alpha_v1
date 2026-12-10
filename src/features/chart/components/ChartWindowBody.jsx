@@ -83,7 +83,7 @@ const CHART_MODE_OPTIONS = Object.freeze([
 // follows neither the graph nor its selection until shown again, then
 // catches up once (analyst report 2026-11-18: a hidden Chart window
 // redrawing on every graph selection made the Graph window slow).
-export default function ChartWindowBody({ windowItem, hidden = false }) {
+export default function ChartWindowBody({ windowItem, hidden = false, previewId, onPreviewLoadingChange, previewColorSchema = '', previewFooterDetails }) {
   const { windows, focusWindow, openWindow, nextWindowId, updateWindowMetadata } = useWorkspace();
   // View only (the Viewer role): the charts are seen, full screen and
   // selecting on them included; none is added, changed or removed, and
@@ -94,10 +94,19 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
   const metadata = useMemo(() => windowItem.metadata || {}, [windowItem.metadata]);
   // A window without a state of its own starts from Libraries ▸ Charts.
   const defaults = useSyncExternalStore(subscribeChartDefaults, getChartDefaults);
-  const state = useMemo(() => normalizeChartState(metadata.chartState, defaults), [metadata.chartState, defaults]);
+  const state = useMemo(() => {
+    const normalized = normalizeChartState(metadata.chartState, defaults);
+    if (!previewId || !previewColorSchema) return normalized;
+    return {
+      ...normalized,
+      global: { ...normalized.global, colorful: true, schema: previewColorSchema },
+      cards: normalized.cards.map((card) => ({ ...card, colorful: true, schema: previewColorSchema })),
+    };
+  }, [metadata.chartState, defaults, previewId, previewColorSchema]);
   const setState = useCallback((patch) => {
+    if (previewId) return;
     updateWindowMetadata(windowId, { metadata: { chartState: { ...state, ...patch } } });
-  }, [state, updateWindowMetadata, windowId]);
+  }, [previewId, state, updateWindowMetadata, windowId]);
 
   const graphs = useMemo(() => windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH), [windows]);
   const graphId = metadata.chartGraph ? String(metadata.chartGraph) : '';
@@ -140,7 +149,8 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
   const link = useFrozenWhile(hidden, liveLink);
   const dataNotice = graphDataNotice(snapshot, link, state.scope);
   const remark = runRemark(snapshot?.runSettings);
-  const selectedNodes = link.selection.nodes;
+  const [previewSelection, setPreviewSelection] = useState(null);
+  const selectedNodes = previewSelection?.nodes ?? link.selection.nodes;
 
   // The scope's entities and the links among them (theme lines left out,
   // as the Graph window's measures).
@@ -208,15 +218,15 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
   useEffect(() => {
     const next = readTheme(rootRef.current);
     setTheme((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
-    resultCache.set(windowId, { ...resultCache.get(windowId), theme: next });
-  }, [graphWindow, windowId]);
+    if (!previewId) resultCache.set(windowId, { ...resultCache.get(windowId), theme: next });
+  }, [graphWindow, previewId, windowId]);
   // The graph's selection in its own colours (a link: its colour, else the
   // selection colour).
   // Kept apart per kind and by content (analyst report 2026-11-18: every
   // chart rebuilt for any selection): a node selection leaves the link
   // charts as they are and the other way round, and the same selection
   // published again changes nothing.
-  const selectedEdges = link.selection.edges;
+  const selectedEdges = previewSelection?.edges ?? link.selection.edges;
   const nodeSelectionKey = selectedNodes.join('\u0001');
   const edgeSelectionKey = selectedEdges.join('\u0001');
   const fallbackColour = theme.selected || '#2563eb';
@@ -316,14 +326,16 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
   // Kept for the next mount: the finished results only (a request still
   // running when the window unmounts is asked again).
   useEffect(() => {
+    if (previewId) return;
     const ready = Object.fromEntries(Object.entries(results).filter(([, entry]) => entry.status === 'ready'));
     resultCache.set(windowId, { ...resultCache.get(windowId), key: resultsKeyRef.current, results: ready });
-  }, [results, windowId]);
+  }, [previewId, results, windowId]);
   // Closed Chart windows: their kept results go.
   useEffect(() => {
+    if (previewId) return;
     const open = new Set(windows.filter((item) => item.type === WORKSPACE_WINDOW_TYPES.CHART).map((item) => item.id));
     [...resultCache.keys()].forEach((id) => { if (!open.has(id)) resultCache.delete(id); });
-  }, [windows]);
+  }, [previewId, windows]);
 
   // The board comes back where it was scrolled to.
   const gridRef = useRef(null);
@@ -372,11 +384,11 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
   // Charts; the Global-level ones unless chosen otherwise) come up by
   // themselves (once per graph: charts closed afterwards stay closed).
   useEffect(() => {
-    if (!graphWindow || state.mode !== 'auto' || state.seeded === graphId) return;
+    if (previewId || !graphWindow || state.mode !== 'auto' || state.seeded === graphId) return;
     setState({ seeded: graphId, ...withNewCards(missing(defaults.autoMetrics)) });
     // Only on linking, or on turning Automatic on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graphWindow, graphId, state.mode, state.seeded]);
+  }, [graphWindow, graphId, previewId, state.mode, state.seeded]);
   // Switching to Automatic fills the board at once (the global charts
   // missing); to Manual, the board is left as it is.
   const setMode = (mode) => setState({ mode, seeded: mode === 'auto' ? '' : state.seeded });
@@ -471,7 +483,8 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
     };
     const nodes = kind === 'node' ? (adding ? toggle(selectedNodes) : ids) : (adding ? selectedNodes : []);
     const edges = kind === 'edge' ? (adding ? toggle(selectedEdges) : ids) : (adding ? selectedEdges : []);
-    requestGraphAction(graphId, { type: 'select', nodes, edges });
+    if (previewId) setPreviewSelection({ nodes, edges });
+    else requestGraphAction(graphId, { type: 'select', nodes, edges });
   };
   const focus = (target, kind = 'node') => {
     const ids = Array.isArray(target) ? target : [target];
@@ -615,7 +628,33 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
     setState({ cards: [] });
   };
 
+  // Nothing drawn yet: the Graph window may still be fetching, or have failed.
+  const graphStatus = (store && !snapshot.nodes && snapshot.status) || {};
+  const graphLoading = (graphStatus.state === 'loading' || graphStatus.state === 'queued')
+    && !(previewId && graphStatus.refreshing);
+  const graphError = graphStatus.state === 'error' ? graphStatus.message || '' : '';
+  let empty = '';
+  if (graphLoading) empty = 'Loading the graph…';
+  else if (graphStatus.state === 'error') empty = 'The linked graph could not be loaded.';
+  else if (!store || !snapshot.nodes) empty = 'The linked graph has no data yet.';
+  else if (!link.live && state.scope !== 'all') empty = 'Waiting for the Graph window…';
+
+  const [previewHasCard, setPreviewHasCard] = useState(false);
+  const markPreviewCardReady = useCallback(() => setPreviewHasCard(true), []);
+  const previewLoading = Boolean(graphWindow && (graphLoading || (!empty && !previewHasCard && state.cards.some((card) => metricById(card.metric)))));
+  useLayoutEffect(() => {
+    onPreviewLoadingChange?.(previewLoading);
+  }, [onPreviewLoadingChange, previewLoading]);
+
   /* ── Not linked, or the graph went ── */
+  if (previewId && !graphWindow) {
+    return (
+      <>
+        <p className="presentation_empty" role="status">This chart has no linked Graph window.</p>
+        {previewFooterDetails ? <footer className="chart_footer">{previewFooterDetails}</footer> : null}
+      </>
+    );
+  }
   if (!graphWindow) {
     return (
       <div className="workspace_window_body chart_window_body">
@@ -662,22 +701,12 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
     );
   }
 
-  // Nothing drawn yet: the Graph window may still be fetching, or have failed.
-  const graphStatus = (store && !snapshot.nodes && snapshot.status) || {};
-  const graphLoading = graphStatus.state === 'loading' || graphStatus.state === 'queued';
-  const graphError = graphStatus.state === 'error' ? graphStatus.message || '' : '';
-  let empty = '';
-  if (graphLoading) empty = 'Loading the graph…';
-  else if (graphStatus.state === 'error') empty = 'The linked graph could not be loaded.';
-  else if (!store || !snapshot.nodes) empty = 'The linked graph has no data yet.';
-  else if (!link.live && state.scope !== 'all') empty = 'Waiting for the Graph window…';
-
   return (
     <div className="workspace_window_body chart_window_body">
       <div ref={rootRef} className="chart_window">
         {/* The Graph window's toolbar (analyst decision 2026-11-18): every
             top option in one bar, the global colour control included. */}
-        <div className="graph_window_toolbar chart_toolbar">
+        {!previewId && <div className="graph_window_toolbar chart_toolbar">
           <p className="graph_window_counts" aria-live="polite">
             <strong>{input.nodeIds.length.toLocaleString()}</strong> {input.nodeIds.length === 1 ? 'entity' : 'entities'} · <strong>{input.edges.length.toLocaleString()}</strong> {input.edges.length === 1 ? 'link' : 'links'} in scope
           </p>
@@ -814,16 +843,16 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
               <StrokeIcon d={TOOL_ICONS.reset} />
             </button>
           </div>
-        </div>
+        </div>}
         {graphLoading ? (
-          <WindowLoadScreen className="is-block" label="Loading the graph…" />
+          previewId ? null : <WindowLoadScreen className="is-block" label="Loading the graph…" />
         ) : empty ? (
           <div className="chart_state" role="status"><p>{empty}</p>{graphError ? <p>{graphError}</p> : null}</div>
         ) : state.cards.length ? (
           <div
             ref={gridRef}
             className="chart_grid"
-            onScroll={(event) => { resultCache.set(windowId, { ...resultCache.get(windowId), scrollTop: event.currentTarget.scrollTop }); }}
+            onScroll={previewId ? undefined : (event) => { resultCache.set(windowId, { ...resultCache.get(windowId), scrollTop: event.currentTarget.scrollTop }); }}
           >
             {state.cards.map((card) => {
               const metric = metricById(card.metric);
@@ -836,6 +865,8 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
                 <ChartCard
                   key={card.id}
                   card={card}
+                  preview={Boolean(previewId)}
+                  workKey={previewId ? `${previewId}:${card.id}` : card.id}
                   metric={metric}
                   state={results[card.metric]}
                   names={names}
@@ -850,8 +881,9 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
                   onClose={onCardClose}
                   onFull={setFullCard}
                   onSelect={onCardSelect}
-                  onFocus={onCardFocus}
+                  onFocus={previewId ? undefined : onCardFocus}
                   onReady={onReady}
+                  onPreviewReady={previewId && !previewHasCard ? markPreviewCardReady : undefined}
                 />
               );
             })}
@@ -860,9 +892,9 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
           <>
             <div className="chart_state" role="status">
               <h4>No charts yet</h4>
-              <p>Each chart measures the linked graph in its scope; selecting on a chart selects on the graph.</p>
+              {previewId ? null : <p>Each chart measures the linked graph in its scope; selecting on a chart selects on the graph.</p>}
             </div>
-            <p className="chart_state_tip is-above-footer"><strong>Tip:</strong> To create a chart, choose <strong>New chart</strong> in the toolbar.</p>
+            {previewId ? null : <p className="chart_state_tip is-above-footer"><strong>Tip:</strong> To create a chart, choose <strong>New chart</strong> in the toolbar.</p>}
           </>
         )}
         {exportPopup ? (
@@ -877,8 +909,9 @@ export default function ChartWindowBody({ windowItem, hidden = false }) {
           />
         ) : null}
         <footer className="chart_footer">
-          <span>{state.cards.length.toLocaleString()} {state.cards.length === 1 ? 'chart' : 'charts'}{selectedNodes.length + selectedEdges.length ? ` · ${(selectedNodes.length + selectedEdges.length).toLocaleString()} selected on the graph` : ''}</span>
-          <span className="chart_footer_hint">Click a bar to select it on the graph · Ctrl / Shift + click adds · double-click focuses it · a pin marks what is selected: click it to zoom</span>
+          {previewId ? previewFooterDetails : null}
+          <span className={previewId ? 'presentation_footer_counts' : undefined}>{state.cards.length.toLocaleString()} {state.cards.length === 1 ? 'chart' : 'charts'}{selectedNodes.length + selectedEdges.length ? ` · ${(selectedNodes.length + selectedEdges.length).toLocaleString()} selected${previewId ? '' : ' on the graph'}` : ''}</span>
+          {previewId ? null : <span className="chart_footer_hint">Click a bar to select it on the graph · Ctrl / Shift + click adds · double-click focuses it · a pin marks what is selected: click it to zoom</span>}
         </footer>
       </div>
     </div>

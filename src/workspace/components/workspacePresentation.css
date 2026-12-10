@@ -1,0 +1,874 @@
+.workspace_presentation {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--panel-bg);
+  color: var(--text-primary);
+  color-scheme: inherit;
+  font-size: 13px;
+}
+
+.presentation_fullscreen_host {
+  width: 100%;
+  height: 100%;
+}
+
+.presentation_surface {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--panel-bg);
+  color: var(--text-primary);
+}
+
+.presentation_surface > .presentation_toolbar {
+  display: block;
+  flex: none;
+}
+
+.presentation_main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.presentation_notice {
+  display: flex;
+  align-items: center;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+  padding: 7px 10px;
+  background: color-mix(in srgb, var(--primary-action-bg) 6%, var(--panel-bg));
+  box-shadow: 0 3px 8px var(--panel-shadow);
+  color: var(--app-text);
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.presentation_notice_board,
+.presentation_notice_monitoring {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.presentation_notice_monitoring {
+  position: relative;
+  z-index: 13;
+  justify-content: flex-end;
+  margin-inline-start: auto;
+}
+
+.presentation_alert_menu {
+  position: relative;
+}
+
+.presentation_alert_menu summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.presentation_alert_menu summary span {
+  font-variant-numeric: tabular-nums;
+}
+
+.presentation_alert_popover {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 4px);
+  translate: -50% 0;
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  width: min(300px, 65vw);
+  max-height: min(320px, 50dvh);
+  overflow: hidden;
+}
+
+.presentation_alert_popover[data-positioned] {
+  position: fixed;
+  translate: none;
+}
+
+.presentation_alert_heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 6px 8px;
+  padding: 8px 12px;
+  color: var(--graph-text);
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.presentation_alert_close {
+  margin-inline-start: auto;
+}
+
+.presentation_alert_popover .graph_card_list {
+  min-height: 0;
+  overflow: auto;
+}
+
+.presentation_alert_list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.presentation_alert_list .graph_card_row {
+  width: 100%;
+}
+
+.presentation_alert_list > li:not(:last-child) > .graph_card_row,
+.presentation_alert_members > li:not(:last-child) > .graph_card_row {
+  border-bottom: 1px solid color-mix(in srgb, var(--graph-border) 45%, transparent);
+}
+
+.presentation_alert_list .graph_card_row_actions {
+  padding-inline-end: 8px;
+}
+
+.presentation_alert_members {
+  border-inline-start-color: color-mix(in srgb, var(--card-accent) 35%, transparent);
+}
+
+.presentation_alert_members_hint {
+  padding: 4px 10px;
+  color: var(--graph-muted-text);
+}
+
+.presentation_alert_list .graph_card_row:disabled {
+  background: transparent;
+  cursor: default;
+}
+
+.presentation_alert_list .graph_card_row:disabled::before {
+  content: none;
+}
+
+.presentation_board_menu {
+  position: relative;
+  z-index: 14;
+}
+
+.presentation_board_menu summary {
+  padding: 4px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.presentation_notice .presentation_display_lock {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-text, var(--app-text));
+  cursor: pointer;
+}
+
+.presentation_notice .presentation_display_lock[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.presentation_surface[data-display-locked] :is(.presentation_board_menu, .presentation_options, .presentation_picker_trigger) {
+  opacity: 0.55;
+}
+
+.presentation_surface[data-display-locked] .presentation_resize_handle {
+  pointer-events: none;
+}
+
+.presentation_board_popover {
+  position: absolute;
+  inset-inline-start: 0;
+  top: calc(100% + 4px);
+  display: grid;
+  gap: 8px;
+  width: min(240px, 58vw);
+  padding: 10px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px var(--panel-shadow);
+}
+
+.presentation_board_popover form,
+.presentation_board_popover label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.presentation_board_popover input {
+  min-width: 0;
+  padding: 5px 6px;
+  border: 1px solid var(--input-border);
+  border-radius: 4px;
+  background: var(--input-bg);
+  color: var(--app-text);
+  font: inherit;
+}
+
+.presentation_board_name_label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.presentation_board_name_label svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.presentation_board_popover p {
+  margin: 0;
+}
+
+.presentation_notice_info {
+  position: relative;
+  z-index: 13;
+  flex: none;
+}
+
+.presentation_notice_icons {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+
+.presentation_notice_icons::before {
+  content: '';
+  width: 1px;
+  height: 14px;
+  margin-inline-end: 3px;
+  background: var(--panel-border);
+}
+
+.presentation_notice_info summary {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.presentation_notice_icons svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.presentation_notice_icons .presentation_display_lock svg {
+  fill: currentColor;
+  stroke: none;
+}
+
+.presentation_display_lock .presentation_lock_shackle {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+}
+
+.presentation_notice_info p {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 100%;
+  width: min(280px, 66vw);
+  margin: 4px 0 0;
+  padding: 10px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  box-shadow: 0 4px 12px var(--panel-shadow);
+}
+
+.presentation_notice_title {
+  max-width: min(28vw, 240px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presentation_notice .presentation_refresh_sources {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.presentation_auto_refresh,
+.presentation_auto_refresh label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.presentation_auto_refresh .graph_window_button {
+  min-height: 24px;
+  padding: 2px 6px;
+  font-size: inherit;
+}
+
+.presentation_auto_refresh time {
+  color: var(--muted-text, var(--app-text));
+  font-variant-numeric: tabular-nums;
+}
+
+.presentation_status_summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  color: var(--muted-text, var(--app-text));
+}
+
+.presentation_footer_details {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: 8px;
+  min-width: 0;
+  margin-inline: 0;
+  white-space: nowrap;
+}
+
+.presentation_footer_metadata {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.presentation_footer_counts {
+  flex: 0 0 auto;
+  max-width: 55%;
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+}
+
+.presentation_status_label {
+  color: var(--app-text);
+  font-weight: 600;
+}
+
+.presentation_status_label[data-tone="warning"] {
+  color: var(--graph-warning-text);
+}
+
+.presentation_status_label[data-tone="error"] {
+  color: var(--status-error-text);
+}
+
+.presentation_toolbar .workspace_launcher {
+  box-sizing: border-box;
+}
+
+.presentation_toolbar .presentation_brand {
+  cursor: default;
+}
+
+.presentation_presets {
+  display: grid;
+  gap: 10px;
+}
+
+.presentation_presets .presentation_preset {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  justify-items: initial;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  width: 34px;
+  height: 43px;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.presentation_preset_grid {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 12px;
+  gap: 1px;
+}
+
+.presentation_preset_grid i {
+  width: 2.5px;
+  height: 2.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.presentation_preset_label {
+  color: inherit;
+}
+
+.presentation_presets .presentation_preset[aria-pressed="true"] {
+  border-color: var(--launcher-active-border);
+  background: var(--launcher-active-bg);
+  color: var(--launcher-active-text);
+}
+
+@media (max-height: 415px) {
+  .presentation_toolbar .workspace_launcher {
+    padding-block-start: 8px;
+  }
+
+  .presentation_toolbar .presentation_brand {
+    margin-block-end: 0;
+  }
+
+  .presentation_presets {
+    gap: 4px;
+  }
+}
+
+.presentation_grid {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.presentation_pane {
+  --presentation-pane-bg: var(--panel-bg);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--presentation-pane-bg);
+}
+
+.presentation_pane[data-has-window] {
+  --presentation-pane-bg: var(--graph-canvas-bg);
+  color: var(--graph-text);
+}
+
+.presentation_pane:focus {
+  outline: 2px solid var(--launcher-focus-ring, var(--accent));
+  outline-offset: -2px;
+}
+
+.presentation_pane[data-column-divider] {
+  border-inline-end: 1px dotted var(--primary-action-bg);
+}
+
+.presentation_pane[data-row-divider] {
+  border-block-end: 1px dotted var(--primary-action-bg);
+}
+
+.presentation_grid[data-pane-focused] .presentation_pane[data-focused] {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  border: 0;
+}
+
+.presentation_grid[data-pane-focused] .presentation_pane[data-outside-focus] {
+  visibility: hidden;
+}
+
+.presentation_grid[data-pane-focused] :is(.presentation_resize_handle, .presentation_resize_center) {
+  display: none;
+}
+
+.presentation_grid .workspace_window_resize_handle.presentation_resize_handle {
+  --presentation-grip-color: var(--primary-action-bg, currentColor);
+  --window-resize-corner: var(--presentation-grip-color);
+  bottom: -1px;
+  z-index: 7;
+  opacity: 1;
+}
+
+.presentation_grid .presentation_resize_handle:hover {
+  --window-resize-corner: color-mix(in srgb, var(--presentation-grip-color) 75%, var(--app-text));
+  z-index: 8;
+}
+
+.presentation_grid .presentation_resize_handle:active {
+  --window-resize-corner: color-mix(in srgb, var(--presentation-grip-color) 50%, var(--app-text));
+  z-index: 9;
+}
+
+.presentation_grid .presentation_resize_handle.is-bottom-left {
+  left: -1px;
+}
+
+.presentation_grid .presentation_resize_handle.is-bottom-right {
+  right: -1px;
+}
+
+.presentation_grid .presentation_resize_handle.is-top-corner {
+  top: -1px;
+  bottom: auto;
+  transform: scaleY(-1);
+}
+
+.presentation_resize_handle.is-top-corner.is-bottom-left {
+  cursor: nw-resize;
+}
+
+.presentation_resize_handle.is-top-corner.is-bottom-right {
+  cursor: ne-resize;
+}
+
+.presentation_grid .presentation_resize_handle.is-column-divider {
+  top: 50%;
+  right: -9px;
+  bottom: auto;
+  width: 16px;
+  height: 24px;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.presentation_grid .workspace_window_resize_handle.presentation_resize_handle::before {
+  bottom: 0;
+  border-width: 1px;
+  opacity: 1;
+}
+
+.presentation_grid .workspace_window_resize_handle.presentation_resize_handle.is-column-divider::before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 7px;
+  border-left: 2px solid var(--window-resize-corner);
+  pointer-events: none;
+}
+
+.presentation_grid .presentation_resize_handle.is-bottom-left::before {
+  left: 0;
+}
+
+.presentation_grid .presentation_resize_handle.is-bottom-right::before {
+  right: 0;
+}
+
+.presentation_grid .workspace_window_resize_handle.presentation_resize_handle::after {
+  content: none;
+}
+
+.presentation_resize_center {
+  position: absolute;
+  z-index: 11;
+  width: 4.5px;
+  height: 4.5px;
+  opacity: 0.5;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--primary-action-bg);
+  pointer-events: none;
+}
+
+.presentation_resize_handle:focus-visible {
+  outline: 1px solid var(--launcher-focus-ring);
+  outline-offset: -1px;
+}
+
+.presentation_picker {
+  position: static;
+  order: 2;
+  flex: none;
+  min-width: 0;
+}
+
+.presentation_picker_current {
+  display: flex;
+  align-items: center;
+  order: 0;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 9px;
+  color: var(--graph-text);
+  font-size: 13px;
+}
+
+.presentation_pane_header {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  background: var(--presentation-pane-bg);
+}
+
+.presentation_pane_header .presentation_picker_trigger {
+  margin-inline-end: 7px;
+}
+
+.presentation_options {
+  order: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: none;
+  gap: 2px;
+  padding: 0 4px;
+  color: var(--graph-text);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.presentation_focus_button {
+  order: 1;
+  flex: none;
+}
+
+.presentation_pane[data-has-window] .presentation_pane_header {
+  border-block-end: 1px solid color-mix(in srgb, var(--panel-border) 34%, transparent);
+}
+
+.presentation_pane_header:has(.presentation_picker [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--presentation-pane-bg) 96%, var(--primary-action-bg));
+}
+
+.presentation_interactivity {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 4px;
+  color: var(--graph-text);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.presentation_options .graph_overlay_menu {
+  z-index: 2;
+}
+
+.presentation_pane_header:has(.graph_layout_picker) {
+  z-index: 5;
+}
+
+.presentation_pane_header:has(.presentation_picker [aria-expanded="true"]) {
+  z-index: 6;
+}
+
+.presentation_option_select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.presentation_option_select select {
+  max-width: 105px;
+  height: 26px;
+  padding: 2px 5px;
+  color: var(--graph-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.presentation_option_select select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.presentation_option_select select:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.presentation_option_select select:focus-visible {
+  outline: 2px solid var(--graph-accent);
+  outline-offset: 1px;
+}
+
+.presentation_picker:has([aria-expanded="true"]) {
+  --presentation-picker-open-bg: color-mix(in srgb, var(--presentation-pane-bg) 96%, var(--primary-action-bg));
+  z-index: 5;
+}
+
+.presentation_picker_trigger {
+  margin-inline-start: auto;
+  margin-inline-end: 4px;
+}
+
+.presentation_picker_trigger:focus-visible {
+  outline-offset: -2px;
+}
+
+.presentation_picker_title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presentation_picker_icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.presentation_picker .presentation_picker_menu {
+  top: calc(100% + 2px);
+  right: 0;
+  left: 0;
+  width: auto;
+  min-width: 0;
+  border-top: 0;
+  border-radius: 0;
+  background: var(--presentation-picker-open-bg);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--panel-shadow) 75%, transparent);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.presentation_picker .presentation_picker_menu.is-above {
+  top: auto;
+  bottom: calc(100% + 2px);
+}
+
+.presentation_picker_menu .graph_overlay_menu_check {
+  flex: none;
+}
+
+.presentation_content {
+  position: relative;
+  z-index: 0;
+  container-type: size;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.presentation_content[data-interactive="false"],
+.presentation_content[data-interactive="false"] * {
+  pointer-events: none !important;
+  user-select: none;
+}
+
+.presentation_content > .presentation_loadscreen {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  min-height: 0;
+  background: var(--presentation-pane-bg);
+}
+
+.presentation_content:has(> .presentation_loadscreen) > :not(.presentation_loadscreen) {
+  visibility: hidden;
+}
+
+.presentation_content > .workspace_window_body,
+.presentation_content > .presentation_graph,
+.presentation_content .chart_window,
+.presentation_content .table_window {
+  background: transparent;
+}
+
+.presentation_content > .workspace_window_body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+
+.presentation_content > .presentation_graph {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.presentation_content .chart_grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+}
+
+.presentation_content .chart_card_box,
+.presentation_content .chart_card_status {
+  height: clamp(90px, calc(100cqh - 108px), 200px);
+  min-height: 0;
+}
+
+.presentation_content .table_cell.is-head > span {
+  display: block;
+  padding: 0 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.presentation_empty {
+  margin: auto;
+  padding: 8px;
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.presentation_empty.is-placeholder {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.presentation_content:has(> footer) {
+  flex-direction: column;
+}
+
+.presentation_content :is(.chart_footer, .table_footer) {
+  flex: none;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-inline: 6px;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.presentation_content > .presentation_graph_footer {
+  background: var(--graph-toolbar-bg);
+}

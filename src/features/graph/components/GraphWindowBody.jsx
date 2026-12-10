@@ -166,7 +166,7 @@ const sourceOf = (metadata = {}) => {
 };
 
 
-export default function GraphWindowBody({ windowItem }) {
+export default function GraphWindowBody({ windowItem, presentationSource = false }) {
   const windowId = windowItem.id;
   // View only (useViewOnly: no graph:create, the Viewer role): the graph is
   // seen and looked around, nothing is changed or taken out
@@ -343,7 +343,7 @@ export default function GraphWindowBody({ windowItem }) {
   // on a capable device suggests GPU rendering (Libraries → Graph rendering).
   const { openWindow } = workspace;
   useEffect(() => {
-    if (renderer !== RENDERERS.CANVAS || view.nodeIds.length <= GRAPH_LIMITS.WARNING) return;
+    if (presentationSource || renderer !== RENDERERS.CANVAS || view.nodeIds.length <= GRAPH_LIMITS.WARNING) return;
     if (!shouldSuggestGpu(configuration)) return;
     markGpuSuggested();
     notify({
@@ -359,12 +359,12 @@ export default function GraphWindowBody({ windowItem }) {
         }),
       },
     });
-  }, [configuration, notify, openWindow, renderer, view.nodeIds.length, windowItem.title]);
+  }, [configuration, notify, openWindow, presentationSource, renderer, view.nodeIds.length, windowItem.title]);
 
   // Once per device: GPU drawing was on before benchmarks existed, so its
   // limit is a temporary one.
   useEffect(() => {
-    if (renderer !== RENDERERS.WEBGL || gpuLimits.measured || !shouldPromptBenchmark()) return;
+    if (presentationSource || renderer !== RENDERERS.WEBGL || gpuLimits.measured || !shouldPromptBenchmark()) return;
     notify({
       title: 'GPU benchmark needed',
       message: `GPU graphs show at most ${formatCount(gpuLimits.cap)} nodes until a short benchmark sets this computer’s own limit.`,
@@ -378,18 +378,18 @@ export default function GraphWindowBody({ windowItem }) {
         }),
       },
     });
-  }, [gpuLimits, notify, openWindow, renderer, windowItem.title]);
+  }, [gpuLimits, notify, openWindow, presentationSource, renderer, windowItem.title]);
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   // How the window gets its graph, and the link / unlink form (useGraphLoading.js).
   const {
     remark, runTask, handleUnlink, retry, linking, emptySession, fetchRelationship,
-    handleLink, candidates,
+    handleLink, candidates, canRefreshSource, refreshBlock, refreshPresentationGraph,
   } = useGraphLoading({
     settingsRef, updateWindowMetadata, windowId, notify, windowItem, closeWindow, metadata, store,
     snapshot, workspace, openWindow, source, apiFetch, tasks, sessionId, metadataRef,
-    session, linkTarget, setLinkTarget,
+    session, linkTarget, setLinkTarget, presentationSource,
   });
 
   /* ── Pinned evidence (G2.4b; production GA:5017-5195) ────────────────── */
@@ -1693,6 +1693,18 @@ export default function GraphWindowBody({ windowItem }) {
   });
   /* ── Table / Chart window link (G3.5 i2 #5, G5; analyst decisions
      2026-11-17, 2026-11-18) ── */
+  const runStale = snapshot.status.state === 'ready' && Boolean(snapshot.status.midRun) && Boolean(sessionId);
+  const runLive = runStale && Boolean(runTask) && isTaskActive(runTask);
+  const monitoring = useMemo(() => ({
+    status: snapshot.status,
+    runStale,
+    runLive,
+    nodes: snapshot.nodes,
+    alertReport: snapshot.alertReport,
+    refresh: canRefreshSource ? refreshPresentationGraph : null,
+    refreshBlock,
+  }), [snapshot.status, snapshot.nodes, snapshot.alertReport, runStale, runLive, canRefreshSource, refreshPresentationGraph, refreshBlock]);
+
   // What this window draws and what is selected, for its Table and Chart
   // windows (lib/graphLinkBus.js); their row / bar clicks select / focus here.
   useEffect(() => {
@@ -1707,8 +1719,10 @@ export default function GraphWindowBody({ windowItem }) {
       timeKey: timeline.key || '', timeSlice: timeline.slice || 'auto',
       // Which data this is (a docked-away window publishes nothing new).
       dataVersion: snapshot.dataVersion,
+      monitoring,
+      presentation: { view, settings: canvasSettings, isCdr, timelineChart, expandedLinks, overlays, profiles },
     });
-  }, [edgeSelection, snapshot.dataVersion, snapshot.selection, view, windowId, windowItem.title, settings.linkAggregation?.totalKey, timeline.key, timeline.slice]);
+  }, [edgeSelection, profiles, snapshot.dataVersion, snapshot.selection, view, windowId, windowItem.title, settings.linkAggregation?.totalKey, timeline.key, timeline.slice, canvasSettings, isCdr, timelineChart, expandedLinks, overlays, monitoring]);
   const tableActionRef = useRef(null);
   tableActionRef.current = (action) => {
     const graph = store.graph();
@@ -1721,7 +1735,9 @@ export default function GraphWindowBody({ windowItem }) {
       if (action.type === 'focus' && ends.length) canvasRef.current?.focusOn?.(ends, { maxZoom: 1.5 });
     });
   };
-  useEffect(() => handleGraphActions(windowId, (action) => tableActionRef.current(action)), [windowId]);
+  useEffect(() => (
+    presentationSource ? undefined : handleGraphActions(windowId, (action) => tableActionRef.current(action))
+  ), [presentationSource, windowId]);
   // Toolbar ▸ Open as table, right-click ▸ Open as ▸ Table: this graph's
   // Table window (focused when one is open), else a new one.
   const openTable = useCallback(() => {
@@ -2137,12 +2153,14 @@ export default function GraphWindowBody({ windowItem }) {
   const alertText = alertsEnabled ? alertSummary(alerts, { drawn: view.nodeIds.length, total: snapshot.nodes, scanned: alertsScanned, rules: alertRules }) : 'Alert rules are off.';
   const alertsKnown = hasData && status.state !== 'loading' && status.state !== 'queued' && (!alertsAwaitScan || !alertsScanned || !alertsEnabled);
   useEffect(() => {
+    if (status.refreshing) return;
     store.setAlertReport(alertsKnown ? {
       summary: alertText,
       total: describedAlerts.length,
       high: describedAlerts.filter((item) => item.severity === 'high').length,
+      findings: describedAlerts,
     } : null);
-  }, [alertText, alertsKnown, describedAlerts, store]);
+  }, [alertText, alertsKnown, describedAlerts, status.refreshing, store]);
   const shown = view.nodeIds.length;
   const warnAt = warnAtFor(renderer, gpuLimits);
   const busy = status.state === 'loading' || status.state === 'queued';
@@ -2199,9 +2217,6 @@ export default function GraphWindowBody({ windowItem }) {
   }
 
 
-  // Loaded while its run is still going (the toolbar's live signal).
-  const runStale = status.state === 'ready' && Boolean(status.midRun) && Boolean(sessionId);
-  const runLive = runStale && Boolean(runTask) && isTaskActive(runTask);
   const shownText = formatCount(shown);
   const totalText = formatCount(snapshot.nodes);
   const countPrefix = view.searched ? 'Search: ' : 'Showing ';
@@ -2215,6 +2230,8 @@ export default function GraphWindowBody({ windowItem }) {
     isLayingOut || isLayingOutSelection ? 'arranging…' : '',
   ].filter(Boolean).map((message) => ` · ${message}`).join('');
   const countSummary = (hasData ? `${countPrefix}${shownText}${nodeCountSuffix}${detailCounts}` : emptyCountText) + countStatus;
+
+  if (presentationSource) return null;
 
   return (
     <div className="workspace_window_body graph_window_body">

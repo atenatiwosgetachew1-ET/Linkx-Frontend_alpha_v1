@@ -192,6 +192,14 @@ export const alertFocusNode = (graph, alert) => {
 // (the cards' "Show only these", owner 2026-12-04).
 export const alertNodeIds = (graph, alert) => (alert?.nodeId != null ? [String(alert.nodeId)] : edgeEnds(graph, alert?.edgeId));
 
+const compactAlertValue = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+
+export function graphAlertMetric(alert) {
+  if (alert?.type === 'high_degree' && Number.isFinite(Number(alert.degree))) return { value: compactAlertValue.format(Number(alert.degree)), unit: 'links' };
+  if (alert?.type === 'heavy_edge' && Number.isFinite(Number(alert.value))) return { value: compactAlertValue.format(Number(alert.value)), unit: 'weight' };
+  return null;
+}
+
 // GA:4653 collectAlertPropertyKeys: every key seen on the alerted nodes.
 export const alertPropertyKeys = (graph, alerts = []) => {
   const ordered = [];

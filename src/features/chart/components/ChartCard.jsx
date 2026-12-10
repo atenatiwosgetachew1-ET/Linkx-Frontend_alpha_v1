@@ -1,5 +1,5 @@
 import { formatFigure } from '../../../shared/numbers/values.js';
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { SCHEMA_NAMES } from '../lib/chartColors.js';
 import { buildChartOption } from '../lib/chartOption.js';
@@ -81,7 +81,7 @@ const FORM_LABEL = { bar: 'Bars', line: 'Line', scatter: 'Scatter', dualbar: 'Se
 // tone: the card's colour (from the active schema, a different one per
 // card), washing its header from the top-left corner.
 function ChartCard({
-  card, metric, state, names, selectedColors, theme, full, follow = false, histogramOptions, tone, readOnly = false, onChange, onClose, onFull, onSelect, onFocus, onReady,
+  card, workKey = card.id, preview = false, metric, state, names, selectedColors, theme, full, follow = false, histogramOptions, tone, readOnly = false, onChange, onClose, onFull, onSelect, onFocus, onReady, onPreviewReady,
 }) {
   // A wheel over the chart without Ctrl scrolls the board; a hint says
   // how to zoom (subtle, fading). ECharts' zoom controller cancels every
@@ -182,7 +182,7 @@ function ChartCard({
     // resizes every card at once.
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
       if (!boxRef.current?.offsetWidth) return;
-      scheduleChartWork(`${card.id}:resize`, () => { if (!chart.isDisposed?.() && boxRef.current?.offsetWidth) chart.resize(); });
+      scheduleChartWork(`${workKey}:resize`, () => { if (!chart.isDisposed?.() && boxRef.current?.offsetWidth) chart.resize(); });
     });
     observer?.observe(boxRef.current);
     return () => {
@@ -211,16 +211,16 @@ function ChartCard({
     if (!chartRef.current || !built) return undefined;
     // Drawn in the next frames with the other cards' updates, within a
     // frame budget (lib/chartScheduler.js); a newer update replaces it.
-    scheduleChartWork(card.id, () => draw(built));
+    scheduleChartWork(workKey, () => draw(built));
     return undefined;
     // The selection's colours are part of `built`; Follow acts on the next
     // selection after it is turned on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [built, engine]);
+  }, [built, engine, workKey]);
   useEffect(() => () => {
-    cancelChartWork(card.id);
-    cancelChartWork(`${card.id}:resize`);
-  }, [card.id]);
+    cancelChartWork(workKey);
+    cancelChartWork(`${workKey}:resize`);
+  }, [workKey]);
   const draw = (next) => {
     const chart = chartRef.current;
     if (!chart || chart.isDisposed?.()) return;
@@ -244,6 +244,7 @@ function ChartCard({
     // a dense chart is for its first drawing only).
     const merged = () => ({ ...built.option, animationDurationUpdate: 0, ...(Array.isArray(built.option.dataZoom) ? { dataZoom: built.option.dataZoom.map(withoutWindow) } : {}) });
     chart.setOption(restoring ? { ...built.option, animation: false } : sameData ? merged() : built.option, !sameData);
+    onPreviewReady?.();
     // The zoom put back only if the update moved it.
     const after = zoom ? zoomOf(chart) : null;
     if (zoom && (!after || after.start !== zoom.start || after.end !== zoom.end)) chart.dispatchAction({ type: 'dataZoom', start: zoom.start, end: zoom.end });
@@ -273,6 +274,10 @@ function ChartCard({
   else if (!ready) status = COMPUTING;
   else if (built?.empty) status = 'Nothing to chart in this scope.';
 
+  useLayoutEffect(() => {
+    if (isFigures || (status && status !== COMPUTING)) onPreviewReady?.();
+  }, [isFigures, onPreviewReady, status]);
+
   // With what is selected on the graph first (its value, rank, name).
   const stats = useMemo(() => (ready ? cardStats(state.result, names[kind] || {}, Object.keys(selectedColors || {})) : []), [kind, names, ready, selectedColors, state]);
   const footnote = (ready && state.result.note) || metric.hint || '';
@@ -287,7 +292,7 @@ function ChartCard({
           </span>
           <h3 title={metric.hint || ''}>{metric.label}</h3>
         </div>
-        <div className="chart_card_controls">
+        {!preview && <div className="chart_card_controls">
           {histogramOptions ? (
             <select
               className="chart_select chart_card_param"
@@ -334,7 +339,7 @@ function ChartCard({
               </>
             )}
           </div>
-        </div>
+        </div>}
       </header>
       {stats.length ? (
         <dl className="chart_card_stats" aria-label={`${metric.label} key figures`}>
@@ -362,7 +367,7 @@ function ChartCard({
         ) : null}
         <div ref={boxRef} className="chart_card_box" hidden={Boolean(status) || isFigures} />
         {zoomHint && !status ? <span className="chart_card_zoom_hint" role="status">Hold Ctrl and scroll to zoom · Ctrl + drag to slide</span> : null}
-        {status === COMPUTING ? <WindowLoadScreen className="is-block chart_card_loader" label={COMPUTING} />
+        {status === COMPUTING ? (onPreviewReady ? null : <WindowLoadScreen className="is-block chart_card_loader" label={COMPUTING} />)
           : status ? <p className={`chart_card_status${state?.status === 'error' || engineError ? ' is-error' : ''}`} role="status">{status}</p> : null}
       </div>
       {footnote ? <footer className="chart_card_footer" title={footnote}>{footnote}</footer> : null}

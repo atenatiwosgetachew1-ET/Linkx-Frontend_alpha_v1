@@ -3585,11 +3585,15 @@
    sinks back into it; a soft red wash, the node small beside the title,
    severity counts, "Name by" and Rescan on one line, alerts as rows marked
    like their nodes. */
-.graph_overlay_panel.is-node-card {
+.graph_overlay_panel.is-node-card,
+.graph_alert_palette {
 	/* The card's colour: its node's (alerts red, pinned amber). */
 	--card-accent: var(--graph-alert-card);
 	--alerts-red: var(--graph-alert-card);
 	--alerts-amber: var(--graph-alert-medium);
+}
+
+.graph_overlay_panel.is-node-card {
 	/* The bubble's centre: bottom-right in the stack, top-left once moved
 	   (16px space + half the 44px node). */
 	--arise-x: calc(100% - 38px);
@@ -3604,6 +3608,10 @@
 	height: auto;
 	min-width: 240px;
 	min-height: 0;
+}
+
+.graph_overlay_panel.is-node-card:not(.is-bubble),
+.graph_alert_surface {
 	border: 1px solid color-mix(in srgb, var(--card-accent) 22%, var(--graph-border));
 	border-radius: 3px;
 	background:

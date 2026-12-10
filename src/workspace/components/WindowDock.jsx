@@ -25,7 +25,7 @@ function WindowTabIcon({ type }) {
   );
 }
 
-export default function WindowDock({ workspace }) {
+export default function WindowDock({ workspace, presentationGraphIds }) {
   const [isOverviewOpen, setIsOverviewOpen] = useState(false);
   const [draggedWindowId, setDraggedWindowId] = useState(null);
   const [dropTargetWindowId, setDropTargetWindowId] = useState(null);
@@ -88,7 +88,11 @@ export default function WindowDock({ workspace }) {
   }, [activeIsChart, activeWindowId, keptCharts]);
 
   if (!activeWindow) return null;
-  const bodies = workspace.windows.filter((windowItem) => windowItem.id === activeWindow.id || (windowItem.type === WORKSPACE_WINDOW_TYPES.CHART && keptCharts.has(windowItem.id)));
+  const presentationSource = (item) => item.type === WORKSPACE_WINDOW_TYPES.GRAPH
+    && item.id !== activeWindowId && presentationGraphIds?.includes(item.id);
+  const bodies = workspace.windows.filter((item) => item.id === activeWindowId
+    || (item.type === WORKSPACE_WINDOW_TYPES.CHART && keptCharts.has(item.id))
+    || presentationSource(item));
 
   const handleTabDragStart = (windowId) => {
     setDraggedWindowId(windowId);
@@ -236,7 +240,7 @@ export default function WindowDock({ workspace }) {
             dormant: it follows nothing until shown again. */}
         {bodies.map((windowItem) => (
           <div key={windowItem.id} className="workspace_window_dock_body" style={{ display: windowItem.id === activeWindow.id ? 'contents' : 'none' }}>
-            <WorkspaceWindowBody windowItem={windowItem} hidden={windowItem.id !== activeWindow.id} />
+            <WorkspaceWindowBody windowItem={windowItem} hidden={windowItem.id !== activeWindow.id} presentationSource={presentationSource(windowItem)} />
           </div>
         ))}
       </article>
