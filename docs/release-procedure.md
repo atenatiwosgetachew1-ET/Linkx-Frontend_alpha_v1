@@ -32,7 +32,7 @@ scripts/release.sh 1.2.0      # the new version: see "Versions" below
 
 `MAJOR.MINOR.PATCH`, in `package.json`, tagged `vMAJOR.MINOR.PATCH`. A fix uses PATCH (1.0.1). A new feature uses MINOR (1.1.0). A large change, such as single sign-on, uses MAJOR (2.0.0). The workspace footer shows the version, and its tooltip shows the short release summary and build commit when available. Each release's `RELEASE` file records its version.
 
-For a release with an in-app announcement, add its summary and sections to `src/workspace/lib/releaseNotes.js` under the same version passed to the release script. Set `announce` for the once-per-version popup. To review the upcoming notes in dev, open `/?demo=analyst&release-preview=1`. Preview acknowledgements use their own storage keys.
+The in-app announcement uses the active version’s section in `CHANGELOG.md` when there is no custom announcement for that version. Keep the first bullet short enough to work as the footer summary. To provide a custom summary and sections, add the version to `src/workspace/lib/releaseNotes.js`. To review the custom preview in dev, open `/?demo=analyst&release-preview=1`. Preview acknowledgements use their own storage keys.
 
 ## What the script does
 

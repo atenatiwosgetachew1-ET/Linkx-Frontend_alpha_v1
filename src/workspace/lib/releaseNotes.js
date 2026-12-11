@@ -1,3 +1,6 @@
+/* global __LINKX_RELEASE_NOTES__ */
+import { APP_VERSION } from '../../shared/appVersion.js';
+
 export const NEXT_RELEASE_VERSION = '1.2.0';
 
 export const RELEASE_NOTES = {
@@ -43,7 +46,13 @@ export const RELEASE_NOTES = {
   },
 };
 
-export const releaseNotesFor = (version) => Object.hasOwn(RELEASE_NOTES, version) ? RELEASE_NOTES[version] : null;
+const buildNotes = typeof __LINKX_RELEASE_NOTES__ === 'undefined' ? null : __LINKX_RELEASE_NOTES__;
+const unavailableNotes = { summary: 'Release details are unavailable for this build.', sections: [] };
+
+export function releaseNotesFor(version) {
+  if (Object.hasOwn(RELEASE_NOTES, version)) return RELEASE_NOTES[version];
+  return (version === APP_VERSION ? buildNotes : null) ?? unavailableNotes;
+}
 
 // Keep one flag per announced version and account. A rollback leaves the flag
 // for the newer version intact, so returning to it does not show it again.

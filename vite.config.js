@@ -1,10 +1,12 @@
 import { defineConfig, loadEnv } from "vite";
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { changelogReleaseNotes } from "./src/workspace/lib/changelogReleaseNotes.js";
 
 // The release this build is (package.json) and the commit it was made from,
 // shown in the workspace footer and written to the release's RELEASE file.
 const appVersion = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
+const appReleaseNotes = changelogReleaseNotes(readFileSync(new URL("./CHANGELOG.md", import.meta.url), "utf8"), appVersion);
 const appCommit = (() => {
   try {
     return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
@@ -56,6 +58,7 @@ export default defineConfig(({ mode }) => {
     define: {
       __LINKX_VERSION__: JSON.stringify(appVersion),
       __LINKX_COMMIT__: JSON.stringify(appCommit),
+      __LINKX_RELEASE_NOTES__: JSON.stringify(appReleaseNotes),
     },
     // Unit tests (Vitest): pure model/service modules, Node environment.
     test: {

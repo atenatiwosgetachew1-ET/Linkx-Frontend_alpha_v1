@@ -148,12 +148,12 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
   const previewRelease = import.meta.env.DEV && new URLSearchParams(window.location.search).get('release-preview') === '1';
   const releaseVersion = previewRelease ? NEXT_RELEASE_VERSION : APP_VERSION;
   const notes = releaseNotesFor(releaseVersion);
-  const activeReleaseSummary = releaseNotesFor(APP_VERSION)?.summary;
+  const activeReleaseSummary = releaseNotesFor(APP_VERSION).summary;
   const releaseTooltip = [appVersionLabel(), activeReleaseSummary, APP_COMMIT && `Build ${APP_COMMIT}`].filter(Boolean).join(' · ');
   const releaseMarker = previewRelease ? `preview:${releaseVersion}` : releaseVersion;
   const releaseButtonRef = useRef(null);
   useEffect(() => {
-    if (!signedIn || !releaseOwner || !releaseReady || !notes?.announce || footerDocument || tour) return;
+    if (!signedIn || !releaseOwner || !releaseReady || !notes.announce || footerDocument || tour) return;
     if (!globalThis.__LINKX_NO_TOUR__ && !hasSeenWalkthrough(releaseOwner)) return;
     if (hasSeenRelease(releaseMarker, releaseOwner)) return;
     markReleaseSeen(releaseMarker, releaseOwner);
@@ -860,22 +860,20 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
               : <img key={partner.id} className={`workspace_home_footer_partner is-${partner.id}`} src={logo.src} alt={partner.name} title={partner.name} />;
           })}
           <span>{COPYRIGHT}</span>
-          {notes ? (
-            <button
-              ref={releaseButtonRef}
-              type="button"
-              className="linkx_tooltip_anchor"
-              aria-haspopup="dialog"
-              data-tooltip={releaseTooltip}
-              data-tooltip-placement="top"
-              onClick={() => {
-                if (releaseOwner) markReleaseSeen(releaseMarker, releaseOwner);
-                setFooterDocument('release');
-              }}
-            >
-              {appVersionLabel()}
-            </button>
-          ) : <span className="linkx_tooltip_anchor" tabIndex={0} data-tooltip={releaseTooltip} data-tooltip-placement="top">{appVersionLabel()}</span>}
+          <button
+            ref={releaseButtonRef}
+            type="button"
+            className="linkx_tooltip_anchor"
+            aria-haspopup="dialog"
+            data-tooltip={releaseTooltip}
+            data-tooltip-placement="top"
+            onClick={() => {
+              if (releaseOwner) markReleaseSeen(releaseMarker, releaseOwner);
+              setFooterDocument('release');
+            }}
+          >
+            {appVersionLabel()}
+          </button>
         </p>
         <button
           type="button"
@@ -897,7 +895,7 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
           id={footerDocument}
           helpTopic={helpTopic}
           helpSection={helpSection}
-          release={footerDocument === 'release' && notes ? {
+          release={footerDocument === 'release' ? {
             title: previewRelease ? `What’s new in Linkx v${releaseVersion} (preview)` : `What’s new in Linkx v${releaseVersion}`,
             subtitle: notes.summary,
             sections: notes.sections || [],
