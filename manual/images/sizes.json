@@ -107,6 +107,10 @@
     1440,
     900
   ],
+  "graph-geo-location.png": [
+    1440,
+    900
+  ],
   "graph-overlay-menu.png": [
     1440,
     900
@@ -120,6 +124,10 @@
     781
   ],
   "graph-report-dialog.png": [
+    1440,
+    900
+  ],
+  "graph-timeline-layout.png": [
     1440,
     900
   ],
@@ -390,6 +398,10 @@
   "workspace-launcher.png": [
     200,
     884
+  ],
+  "workspace-presentation.png": [
+    1440,
+    900
   ],
   "workspace-privacy.png": [
     980,

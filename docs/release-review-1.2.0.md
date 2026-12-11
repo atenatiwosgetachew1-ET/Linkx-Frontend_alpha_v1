@@ -29,3 +29,16 @@ The live deployment was v1.1.3 on 2026-12-10. The matching tag and `main` both p
 - Pane interaction now reuses monitoring summaries while the sources and assignments stay the same. Graph selection reports through one stable callback. Shared graphs continue to use one refresh request per board.
 - The dense-link renderer already defers settled line widths and temporarily simplifies drawing while moving the canvas. Compare Standard and GPU on a workstation using **A year of transfers (timeline)**, and repeat with Geo halos active. The nine-pane demo smoke test verifies behavior on resize and refresh, with workstation timing and memory measurements still open.
 - Dev preview is available at `/?demo=analyst&release-preview=1`. Use the version in the footer to reopen it. The version and package bump are performed by the normal [release procedure](release-procedure.md).
+
+## Manual coverage after release
+
+The follow-up compares the nine commits from `v1.1.3` to the published `v1.2.0` tag (`2239e888)). The in-app Help, HTML manual, and PDF use the same chapters and images.
+
+| Released area | Manual coverage |
+| --- | --- |
+| Workspace and Presentation | [The Workspace](../manual/chapters/02-workspace.md) covers the version tooltip and release popup. [Windows and tabs](../manual/chapters/02-windows.md) covers grids, resize, pane controls, focus, fullscreen and Escape, saved boards, shared alerts and source refresh. |
+| Graph toolbar, drawing and editing | [The Graph Window](../manual/chapters/08-graph.md) covers warning and count indicators, graph layouts and routing, grid and ruler, snapping, selection, link controls, labels, shapes, images and event frames. [Shortcuts](../manual/chapters/03-shortcuts.md) covers copy, paste, delete and fit. |
+| Graph Timeline, Geo location and entity details | The Graph Window explains the Timeline layout and player, map halos and span, the Info overview and editing or importing properties. [Libraries](../manual/chapters/18-libraries.md) covers Geo defaults and the GPU benchmark’s map workload. |
+| Group frames, alerts and saving | [Graph cards](../manual/chapters/09-graph-cards.md) covers group frames and alert highlights. [Reports and evidence](../manual/chapters/12-reports-and-evidence.md) covers saving a loaded snapshot while an analysis runs. |
+| Themes and polish | [Preferences](../manual/chapters/05-preferences.md) covers NBE Daylight and Darknight and picking Quick analysis styling in Theme Studio. The refreshed Graph and workspace images show the updated interface. |
+| Internal work | Renderer picking fixes, Graph code extraction, shared monitoring summary caching, and Source cleanup logging are recorded in the changelog. Those changes require no added operating steps. |

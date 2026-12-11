@@ -4,6 +4,12 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 **Unreleased** is kept as the work goes, in two lists: **New and changed** (what users will see) and **Improvements** (how Linkx works: steadier, faster, safer to build on). At the release it becomes that release's notes.
 
+## Unreleased
+
+### Improvements
+
+- Help now documents the Geo location map, Timeline layout, grid ruler and snapping, entity property import, and graph annotations. Updated Graph, Presentation, and Theme Studio screenshots show the current interface.
+
 ## v1.2.0 (2026-12-11)
 
 ### New and changed

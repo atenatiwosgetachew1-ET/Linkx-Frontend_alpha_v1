@@ -58,6 +58,8 @@ To turn on GPU drawing:
 
 The result is kept in this browser. Run the **Benchmark** again whenever you like (**Run benchmark**, then **Run again**). If the browser cannot use the GPU now, Linkx falls back to standard drawing and says what you can try, such as turning on graphics acceleration in the browser or updating the graphics driver; **Check again** tests it once more.
 
+The benchmark includes graphs with Geo location halos. Run it again if your estimate was measured before map halos were added to the benchmark.
+
 ## Graph defaults
 
 How a new Graph window starts. A Graph window follows these until it has settings of its own; windows already set up keep what they have.
@@ -67,6 +69,7 @@ How a new Graph window starts. A Graph window follows these until it has setting
 | **First view** | **Nodes shown first** (1 to 2,000; 25 by default; above 300 the Graph window warns that it may slow down), **Order of the nodes** (**First to last** or **Last to first**), **Layout**, and for a hierarchical layout its **Direction** (**Top to bottom** or **Left to right**) and **Order levels by** (**Edge direction** or **Hub size**) |
 | **Drawing** | **Performance mode** (labels, titles, link weights and physics stay off), **Show labels**, **Show titles**, **Show link weights**, **Physics** (off anyway from 300 shown nodes) |
 | **Helpers** | **Alert rules**, **Actor profile card**, **Domain formatting rules**, **Edge bundling** with its **Smallest bundle** (2 to 50) |
+| **Geo location** | **Show the location** and **Map shown (km across)**. See [The Graph Window](#graph) for how to use the map. |
 | **On-graph components** | The cards and marks drawn over a graph; these apply at once to every Graph window on this device, open ones too |
 
 **Reset to built-in** puts every graph setting on the page back as it was built in; the on-graph components are not changed.

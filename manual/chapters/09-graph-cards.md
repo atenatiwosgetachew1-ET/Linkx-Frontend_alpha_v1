@@ -44,6 +44,8 @@ The alerts come from what is drawn now. Entities and links that are not drawn, b
 
 **Graph Alerts** scans what is drawn against the alert rules and lists what it finds, **High** first, then **Medium**. The card follows the graph: change what is drawn and it scans again.
 
+Alerts also mark the affected item on the canvas. A flagged label changes text colour. A flagged note, event frame, shape, or image is highlighted along its outline.
+
 The summary line says what was found, for example "2 alerts · 1 high · 1 medium · 25 of 26 entities checked". It also reads "No alerts in this graph.", "No alert rule is on." or "Not scanned: too many items are drawn. Press Rescan."
 
 | Control | What it does |

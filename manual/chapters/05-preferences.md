@@ -91,6 +91,8 @@ Under **Start from a theme**, choose one of the themes:
 
 The theme applies to the whole workspace at once. Your colour changes are kept per theme, so you can tune each theme on its own and switch between them freely.
 
+NBE Daylight’s default notices have an opaque background and a soft shadow. NBE Darknight uses dark surfaces, including the Quick analysis panel, with the same navy and gold accents.
+
 ### Changing colours
 
 Under **Change what you like**, find the part of the workspace you want to change in one of three ways:
@@ -104,6 +106,8 @@ To change a colour:
 1. Find the setting by one of the ways above.
 2. Change its value: pick a colour and its transparency (**α**), move its slider, or type a value, as the setting offers. The workspace changes at once.
 3. To undo one setting, choose its reset button (**Back to the theme's value**), shown once the setting is changed. To undo a whole part, choose **Reset this part**.
+
+For the Quick analysis panel, use **Pick on screen** to find the colours and shadows of its cards, the active page dot, the footer’s partner name, and the focus ring on its status buttons.
 
 **Your changes** lists everything you changed in the current theme, wherever it is. Its number counts them; the header of the studio shows the same count, or **No changes yet**.
 

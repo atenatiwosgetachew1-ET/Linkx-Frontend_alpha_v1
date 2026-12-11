@@ -65,6 +65,8 @@ To stop following the session, choose **Unlink** in the toolbar.
 | **View only** | Your account can look but not change. |
 | Run settings flag | The warning triangle shows **Run settings: not recorded** briefly every 30 seconds while the Graph window is in front. Hover over the triangle to see it at any time. Change the symbol and outline colors in **Theme Studio** under **Graph Window**. When the run used the analyst's own settings, the toolbar shows a text flag. |
 
+On a narrow toolbar the node count can show **N/M**, the number drawn out of the total. Point to it to read the full counts.
+
 ## Relationship tabs
 
 The tabs above the graph list its relationships, with **All** first. Hover a tab to see how many links it holds. Choose a tab to see only that relationship: its links and the entities they join. Your own notes and labels stay.
@@ -169,6 +171,8 @@ Your choice is kept on this computer and applies to every Graph window.
 
 **Grid lines** are off until you tick them. **All** leaves them as they are. The grid moves and scales with the graph as you pan and zoom; zoomed far out, lines that would crowd are left out. It is a guide on screen only: snaps, prints and the graph report do not show it. Its colours and thickness can be changed in Settings ▸ Theme Studio (Graph Window ▸ Grid Lines).
 
+With the grid on, open **On-graph components ▸ Ruler unit** to choose **Graph units**, **Centimetres**, or **Inches**. The ruler above the canvas marks distance from the graph origin. Faint subdivisions appear when there is room. Print units use the scale of a print at 100%. Turn on **Snap to grid** to move a dragged entity onto the nearest fine-grid crossing.
+
 ## Selecting
 
 - Click a node to select it. Its **Actor profile** card opens beside it, when profiles are on in **Settings**.
@@ -188,6 +192,10 @@ Your choice is kept on this computer and applies to every Graph window.
 2. **Customize link** opens with the cursor in **Link label**. Type a label, add **Link sub text** if you wish, and adjust the link's appearance.
 3. Choose **Apply** to save your edits. **Cancel** closes the popup and keeps the new link as it was drawn.
 
+Drag a selected entity to move it. Hold [[Ctrl]] or [[Cmd]] to move an unselected entity directly. To link a selection from **Edit ▸ Link Nodes**, choose **From the First Selected**, **To the First Selected**, or **Both Ways**.
+
+Link sub text defaults to the date and time when available. Use **Settings ▸ Edges ▸ Link sub text** to choose another property or turn it off. Double-click an individual link to edit its label and sub text in place. In **Customize**, use **Label plate** to change or remove the background behind the label.
+
 ## Right-click tools
 
 Right-click a node, a selection, a link or the background to see what you can do there. Items your account may not use are greyed, with the reason as their tooltip.
@@ -199,7 +207,7 @@ Right-click a node, a selection, a link or the background to see what you can do
 | Group | Items |
 | --- | --- |
 | (top) | **Paste**, when something was copied |
-| **Add** | **Add Node**, **Label**, **Comment Box**, **Text Block**, **Event Frame**, **Theme Line** (two or more nodes selected), **OLE Object** |
+| **Add** | **Add Node**, **Label**, **Comment Box**, **Text Block**, **Event Frame**, **Shape…**, **Image…**, **Theme Line** (two or more nodes selected), **OLE Object** |
 | **Select** | **Select All**, **Invert Selection**, **Select by Type…**, **Select by Property…**, **Select Link Ends**, **Show Hidden Nodes** |
 | **Analyze** | **Visualize by Degree**, **Visualize by Betweenness** (3 or more nodes), **Visualize by Closeness**, **Visualize by Eigenvector** (2 or more nodes), **Conditional Formatting…**, **Visualize by Property**, **Filter Elements**, **Detect Communities**, **Link Traversal (5 degrees)** (something selected), **Cut Points**, **Reset Node Styles** |
 | **Open as** | **Table**, **Chart**, **New Table**, **New Chart** |
@@ -208,6 +216,12 @@ Right-click a node, a selection, a link or the background to see what you can do
 | **Alert Rules** | **Enable Alert Rules** (or **Disable**), **Configure Alert Rules**, **Run Alert Scan** |
 | **Pinned Evidence** | **Show Pinned Evidence**, **Clear Pinned Evidence** |
 | (bottom) | **Clear Path Highlight**, after a path search |
+
+To annotate an area, use **Add ▸ Shape…** to draw an outline or **Add ▸ Image…** to place a picture. Select the item and drag a corner to resize it. Right-click it for **Customize and Resize…**, **Bring to Front**, or **Send to Back**.
+
+Images can be PNG, JPEG, WebP, GIF, or SVG, up to 12 MB. New shapes and images start behind the graph. Use [[Esc]] to cancel a resize in progress. Layout changes leave these annotations in place.
+
+Choose **Add Node** or double-click an empty spot to open the node form. Enter a label, choose an entity type, and pick or search for an icon. A plain entity has a dot by default. Double-click a label, comment box, or text block to edit its text in place. Press [[Enter]] to save or [[Esc]] to cancel.
 
 ### On one node
 
@@ -226,6 +240,7 @@ Right-click a node, a selection, a link or the background to see what you can do
 | **Select** | **Select Linked**, **Select Same Type**, **Hide Selected Nodes** |
 | **Edit** | **Copy Nodes/Edges**, **Link Nodes** (or **Unlink Nodes** when all are linked), **Group Nodes**, **Create Group Frame…**, **Merge Nodes**, **Theme Line** |
 | **Paths** | **Find Shortest Path** and **Find All Paths** (exactly two nodes) |
+| **Alignment** and **Spacing** | Align two or more entities by a shared axis, edge, or grid crossing. Space three or more entities evenly across or down. Undo restores the previous positions. |
 | **Evidence** | **Pin Evidence**, **Unpin Evidence** |
 | **Analyze** | **Link Traversal (5 degrees)**, **Cut Points** |
 
@@ -238,6 +253,14 @@ Right-clicking a link shows its **Edge Information**: **Semantic**, **Financial 
 1. Click the first node, then [[Ctrl]]-click the second.
 2. Right-click one of them and choose **Paths ▸ Find Shortest Path**.
 3. The path is highlighted. To clear it, right-click and choose **Clear Path Highlight**.
+
+## Inspecting and editing entity properties
+
+Select an entity and open **Info** in the right panel. Its **Overview** shows the entity with its most connected neighbours. Select a neighbour in the card to select it on the graph.
+
+For an entity you added by hand, use **Node properties** to edit its values or choose **Add property**. In **Add properties**, enter a name and choose a value type, or select **Import from file…** to read a CSV, tab-separated file, or Excel workbook. Review the values before choosing **Add**. Properties that came from the source data are read-only.
+
+To label people and accounts differently, open **Settings ▸ Labels and cards**, choose an **Entity identity**, then set **Label by** for that identity.
 
 ## Searching and filtering
 
@@ -289,6 +312,16 @@ To make links easier to follow in a crowded graph:
 - **Physics** stays off with 300 or more drawn nodes.
 - **Performance mode** (**Settings ▸ Drawing**) turns labels, titles, edge weights and physics off for speed.
 
+### To arrange the graph by date
+
+Choose **Timeline** from the **Layout** menu. Each entity gets a horizontal line and dated links connect those lines at the time they occurred. Dated event frames appear above the lines. Use the timeline player’s date field to choose which dates drive the layout.
+
+![Timeline layout in a Graph window](images/graph-timeline-layout.png "Entity rows, dated links, and event frames on a time scale")
+
+In **Settings ▸ Layout**, use **Links along the chart** to choose time-based or even spacing. **Hide entities with no link on the chart** removes unlinked rows from the view. Drag a selected entity vertically to reorder its line, or choose **Order lines by date again** to restore the date order.
+
+Point to a dated link to read its date on the scale. Turn on **Show every date** to include other link dates and the dates recorded on entities. To record a dated event, choose **Event Frame** from the canvas **Add** menu. Give it a date and an event type. The event can also hold involved entities and an attachment.
+
 ## The timeline
 
 ![The timeline](images/graph-timeline.png "Choose the date field and the slicing, then play through it")
@@ -314,6 +347,18 @@ The timeline at the foot of the window shows when things happened. It reads the 
 1. Expand the timeline.
 2. Drag across the bars, or click one bar. Only that period stays drawn, and its dates show above the canvas.
 3. Choose **Reset** to show every date again.
+
+## Geo location
+
+Geo location shows a circular map, called a halo, behind an entity whose properties contain coordinates. For example, the graph can read latitude and longitude fields, a location value, or a supported Plus Code. The map is centered on those coordinates. You can still move and arrange the graph normally.
+
+![Geo location on a Graph window](images/graph-geo-location.png "An entity with a map halo and the Geo location controls")
+
+1. With the Graph window active, open **Settings** in the right panel and expand **Geo location**.
+2. Under **Show the location**, choose **Follow pointer** to see the map for the entity you point at, or **Selected entities** to keep halos visible for up to eight selected entities. Choose **Off** to hide them.
+3. Adjust **Map shown**, the width in kilometres across a halo. A smaller width zooms in on the map within the halo. The usual starting width is 1,500 km. You can choose 1 to 20,000 km.
+
+To set how new Graph windows start, use **Libraries ▸ Graph defaults ▸ Geo location**. Linkx loads map files from its own server. The detailed map shows roads, rivers and place names where it is installed in Ethiopia. Elsewhere, wider views show coasts and country borders. Map data © OpenStreetMap contributors.
 
 ## The legend
 
@@ -364,9 +409,11 @@ Closing such a window with unsaved changes asks **Close without saving?** first.
 | Symptom | Cause | What to do |
 | --- | --- | --- |
 | **Drawing limit reached** | The view is at the most this computer may draw. | Narrow the view, use a relationship tab, or turn on GPU drawing in **Libraries ▸ Graph rendering**. |
+| Some link labels disappear briefly while panning or zooming | Standard drawing simplifies the view on graphs with more than 1,000 drawn links. | Pause movement to see the labels again. |
 | **Incomplete** in the toolbar | The Service delivered only part of the graph. | Load it again before relying on it. |
 | **No graph data**: "This run has no relationships to draw." | The run's rows matched no rule. | Check the run's rules and data in the Source window. |
 | **Waiting for the linked session** | The linked Source window has not reported relationships yet. | Wait, or check that its run is going. |
+| No map halo around an entity | The entity has no readable coordinates, or **Show the location** is off. | Check the entity’s properties in **Info** and the mode in **Settings ▸ Geo location**. |
 | Buttons greyed with "Your account can view this graph, not change or export it." | A view-only account. | Ask an administrator if you need to change graphs. |
 | **Customize: select a node or a link first** | Nothing is selected. | Select a node or link, then choose **Customize**. |
 | "… cannot be saved: … more than the … a version may hold" | The evidence graph is too large for a version. | Remove some of it, or save it as a file (**Export JSON**). |

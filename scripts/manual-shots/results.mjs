@@ -36,6 +36,12 @@ const myGraphs = async (page) => {
   await settle(page, 1500);
 };
 
+const openNamedGraph = async (page, name) => {
+  await myGraphs(page);
+  await frontWindow(page).getByRole('row', { name }).click();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+};
+
 export default [
   {
     file: 'alerts-list',
@@ -139,6 +145,62 @@ export default [
   },
   // The Graph window.
   {
+    file: 'workspace-presentation',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Open as table', exact: true }).click();
+      await page.getByRole('tablist', { name: 'Open windows' }).getByRole('tab', { name: /^Graph/ }).click();
+      await frontWindow(page).getByRole('button', { name: 'Open as chart', exact: true }).click();
+      await launch(page, 'Presentation');
+      const presentation = page.getByRole('dialog', { name: 'Presentation', exact: true });
+      await presentation.locator('.presentation_pane[data-has-window]').nth(2).waitFor();
+      await settle(page, 1200);
+    },
+  },
+  {
+    file: 'graph-timeline-layout',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await openNamedGraph(page, /A year of transfers/);
+      await frontWindow(page).getByRole('button', { name: 'Layout', exact: true }).click({ button: 'right' });
+      await page.getByRole('dialog', { name: 'Graph layout' }).getByRole('button', { name: /^Timeline/ }).click();
+      await away(page);
+      await settle(page, 2000);
+    },
+  },
+  {
+    file: 'graph-geo-location',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await openNamedGraph(page, /Located parties \(geo location\)/);
+      await page.getByRole('tab', { name: 'Analysis settings', exact: true }).click();
+      await page.getByRole('checkbox', { name: 'Show actor profile on node click' }).uncheck();
+      const mode = page.getByRole('combobox', { name: 'Show the location' });
+      if (!await mode.isVisible()) await page.getByRole('button', { name: 'Geo location', exact: true }).click();
+      await mode.selectOption('selected');
+      const span = page.getByRole('spinbutton', { name: 'Map shown, kilometres across' });
+      await span.fill('12');
+      await span.press('Enter');
+      const canvas = frontWindow(page).locator('.graph_canvas');
+      await page.waitForFunction(() => document.querySelector('.graph_canvas')?._cyreg?.cy?.nodes('[geo]').length);
+      const entity = await canvas.evaluate((element) => {
+        const cy = element._cyreg.cy;
+        const node = cy.nodes('[geo]').min((entry) => {
+          const { x, y } = entry.renderedPosition();
+          return Math.hypot(x - cy.width() / 2, y - cy.height() / 2);
+        }).ele;
+        const { x, y } = node.renderedPosition();
+        const bounds = element.getBoundingClientRect();
+        return { x: bounds.left + x, y: bounds.top + y };
+      });
+      await page.mouse.click(entity.x, entity.y);
+      await span.evaluate((input) => input.scrollIntoView({ block: 'center' }));
+      await away(page);
+      await settle(page, 1500);
+    },
+  },
+  {
     file: 'graph-context-menu',
     url: '?demo=analyst',
     setup: async (page) => {
@@ -165,6 +227,10 @@ export default [
       await settle(page, 2500);
       await openEvidenceGraph(page);
       await frontWindow(page).getByRole('button', { name: 'On-graph components' }).click();
+      const menu = page.getByRole('menu', { name: 'On-graph components', exact: true });
+      await menu.getByRole('menuitemcheckbox', { name: 'Grid lines' }).click();
+      await menu.getByRole('menuitemradio', { name: 'Graph units', exact: false }).waitFor();
+      await page.mouse.move(600, 880);
       await settle(page, 800);
     },
   },

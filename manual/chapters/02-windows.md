@@ -70,6 +70,8 @@ When you close the tab you are looking at, Linkx shows the window you looked at 
 
 ## Presentation
 
+![A fullscreen Presentation board](images/workspace-presentation.png "Graph, Chart, and Table panes in a Presentation grid")
+
 Choose **Presentation** on the launcher, just below **Dock** or **Float**. Open Graph, Chart, and Table windows automatically fill available panes. Presentation chooses a grid that fits them until you pick **2 × 1**, **2 × 2**, **3 × 2**, or **3 × 3** (columns × rows) from the sidebar. Use the window menu at the top of each pane to change its assignment or clear it. A dot marks the current choice. You can show the same window in several panes for independent views.
 
 Drag a grip at an inward-facing corner to resize adjacent panes. Where four panes meet, each pane has a grip that resizes both rows and columns. In the **2 × 1** layout, drag the vertical grip halfway down the shared divider. With a grip focused, you can also use the arrow keys. Choose **Reset pane sizes** below the grid presets to restore equal pane sizes for the current grid. Graph previews reuse the Graph window's saved entity positions and fit that arrangement when first opened. Resizing a pane keeps its current zoom and the point at the centre of the view. Use **Fit graph** to fit it again after panning or zooming. Drag the graph background to pan, drag entities or group frames within the preview, and use the wheel to zoom. You can select graph elements, chart points and table rows in their own panes. Charts support their usual zoom gestures and tables scroll in both directions. In large graphs, the pane shows up to 2,000 of the drawn nodes and displays the preview count.
