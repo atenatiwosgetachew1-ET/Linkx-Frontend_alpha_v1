@@ -17,7 +17,9 @@ import SystemDashboard from './SystemDashboard.jsx';
 import FooterDocumentPopup from './FooterDocumentPopup.jsx';
 import { subscribeHelpRequests } from '../state/helpRequests.js';
 import { COPYRIGHT, PARTNERS, partnerLogo } from '../../shared/brand/partners.js';
-import { APP_COMMIT, appVersionLabel } from '../../shared/appVersion.js';
+import { APP_COMMIT, APP_VERSION, appVersionLabel } from '../../shared/appVersion.js';
+import { NEXT_RELEASE_VERSION, hasSeenRelease, markReleaseSeen, releaseNotesFor } from '../lib/releaseNotes.js';
+import { hasSeenWalkthrough, useWalkthrough } from '../lib/walkthrough.js';
 
 // The quick analysis panel (B-35; analyst decision 2026-11-24): a real, short
 // run on the formal pipeline with the Service's limits (quick/lib/quickRun.js);
@@ -138,10 +140,25 @@ function useQuickLog(task) {
   return task?.frozenLog || lines;
 }
 
-function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, onOpenTask, unseenTasks = 0, unseenReports = 0, nextSourceWindowNumber = 1, apiFetch, signedIn = false, sessionsFull = '', sessionUsage = null }) {
+function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, onOpenTask, unseenTasks = 0, unseenReports = 0, nextSourceWindowNumber = 1, apiFetch, signedIn = false, releaseOwner = '', releaseReady = false, sessionsFull = '', sessionUsage = null }) {
   const [isDragOver, setIsDragOver] = useState(false);
   // The footer link's document open in a popup ('' when none).
   const [footerDocument, setFooterDocument] = useState('');
+  const tour = useWalkthrough();
+  const previewRelease = import.meta.env.DEV && new URLSearchParams(window.location.search).get('release-preview') === '1';
+  const releaseVersion = previewRelease ? NEXT_RELEASE_VERSION : APP_VERSION;
+  const notes = releaseNotesFor(releaseVersion);
+  const activeReleaseSummary = releaseNotesFor(APP_VERSION)?.summary;
+  const releaseTooltip = [appVersionLabel(), activeReleaseSummary, APP_COMMIT && `Build ${APP_COMMIT}`].filter(Boolean).join(' · ');
+  const releaseMarker = previewRelease ? `preview:${releaseVersion}` : releaseVersion;
+  const releaseButtonRef = useRef(null);
+  useEffect(() => {
+    if (!signedIn || !releaseOwner || !releaseReady || !notes?.announce || footerDocument || tour) return;
+    if (!globalThis.__LINKX_NO_TOUR__ && !hasSeenWalkthrough(releaseOwner)) return;
+    if (hasSeenRelease(releaseMarker, releaseOwner)) return;
+    markReleaseSeen(releaseMarker, releaseOwner);
+    setFooterDocument('release');
+  }, [footerDocument, notes, releaseMarker, releaseOwner, releaseReady, signedIn, tour]);
   // Help asked for at a topic from elsewhere (the co-analyst's Open in Help).
   const [helpTopic, setHelpTopic] = useState('');
   const [helpSection, setHelpSection] = useState('');
@@ -843,7 +860,22 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
               : <img key={partner.id} className={`workspace_home_footer_partner is-${partner.id}`} src={logo.src} alt={partner.name} title={partner.name} />;
           })}
           <span>{COPYRIGHT}</span>
-          <span title={APP_COMMIT ? `Build ${APP_COMMIT}` : undefined}>{appVersionLabel()}</span>
+          {notes ? (
+            <button
+              ref={releaseButtonRef}
+              type="button"
+              className="linkx_tooltip_anchor"
+              aria-haspopup="dialog"
+              data-tooltip={releaseTooltip}
+              data-tooltip-placement="top"
+              onClick={() => {
+                if (releaseOwner) markReleaseSeen(releaseMarker, releaseOwner);
+                setFooterDocument('release');
+              }}
+            >
+              {appVersionLabel()}
+            </button>
+          ) : <span className="linkx_tooltip_anchor" tabIndex={0} data-tooltip={releaseTooltip} data-tooltip-placement="top">{appVersionLabel()}</span>}
         </p>
         <button
           type="button"
@@ -860,7 +892,22 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
           ))}
         </nav>
       </footer>
-      {footerDocument ? <FooterDocumentPopup id={footerDocument} helpTopic={helpTopic} helpSection={helpSection} onClose={() => setFooterDocument('')} /> : null}
+      {footerDocument ? (
+        <FooterDocumentPopup
+          id={footerDocument}
+          helpTopic={helpTopic}
+          helpSection={helpSection}
+          release={footerDocument === 'release' && notes ? {
+            title: previewRelease ? `What’s new in Linkx v${releaseVersion} (preview)` : `What’s new in Linkx v${releaseVersion}`,
+            subtitle: notes.summary,
+            sections: notes.sections || [],
+          } : undefined}
+          onClose={() => {
+            setFooterDocument('');
+            if (footerDocument === 'release') releaseButtonRef.current?.focus();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

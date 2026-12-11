@@ -902,7 +902,7 @@
   margin: auto;
   padding: 8px;
   text-align: center;
-  color: var(--text-secondary);
+  color: var(--graph-muted-text);
 }
 
 .presentation_empty.is-placeholder {

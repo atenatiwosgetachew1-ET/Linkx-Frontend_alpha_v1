@@ -651,8 +651,8 @@
 /* Each as the graph draws it (OverviewFigure.jsx). */
 .right_overview_shape,
 .right_overview_note {
-	fill: var(--overview-fill, var(--right-page-overview-node));
-	stroke: var(--overview-border, var(--right-page-overview-node-border));
+	fill: var(--right-page-overview-node);
+	stroke: var(--right-page-overview-node-border);
 	stroke-width: 1.5;
 }
 
@@ -685,13 +685,13 @@
 }
 
 .right_overview_area {
-	fill: var(--overview-fill, var(--graph-area-fill));
+	fill: var(--right-page-overview-node);
 	stroke: none;
 }
 
 .right_overview_area_edge {
 	fill: none;
-	stroke: var(--overview-border, var(--graph-area-border));
+	stroke: var(--right-page-overview-node-border);
 	stroke-width: 1.5;
 }
 
@@ -1095,6 +1095,30 @@
 
 .right_range_track input:disabled::-moz-range-thumb {
 	cursor: not-allowed;
+}
+
+.right_geo_span {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.right_geo_span .right_range_track {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.right_geo_span .right_range_track input {
+	pointer-events: auto;
+}
+
+.right_geo_span input[type='number'] {
+	flex: 0 0 var(--right-page-geo-span-field-width);
+	width: var(--right-page-geo-span-field-width);
+}
+
+.right_geo_span:has(input:disabled) .right_range_track {
+	opacity: 0.45;
 }
 
 .right_search_submit {

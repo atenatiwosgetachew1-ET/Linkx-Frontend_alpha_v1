@@ -293,7 +293,7 @@ To make links easier to follow in a crowded graph:
 
 ![The timeline](images/graph-timeline.png "Choose the date field and the slicing, then play through it")
 
-The timeline at the foot of the window shows when things happened. It reads the dates on the drawn nodes and links and draws them as bars.
+The timeline at the foot of the window shows when things happened. It reads the dates on the drawn nodes and links and draws them as bars. When expanded, a faint line separates the player header from the options and bars below it.
 
 | Control | What it does |
 | --- | --- |

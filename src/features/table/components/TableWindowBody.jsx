@@ -557,11 +557,15 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
         )}
         <footer className="table_footer">
           {preview ? previewFooterDetails : null}
-          <span className={preview ? 'presentation_footer_counts' : undefined}>
-            <span>{rows.length.toLocaleString()}</span> {rows.length === 1 ? 'row' : 'rows'}
-            {filter ? <> (of <span>{allRows.length.toLocaleString()}</span>)</> : null}
-            {selectedHere ? <> · <span>{selectedHere.toLocaleString()}</span> selected</> : null}
-          </span>
+          {preview ? (
+            <span className="presentation_footer_counts">
+              <span>{rows.length.toLocaleString()}</span> {rows.length === 1 ? 'row' : 'rows'}
+              {filter ? <> (of <span>{allRows.length.toLocaleString()}</span>)</> : null}
+              {selectedHere ? <> · <span>{selectedHere.toLocaleString()}</span> selected</> : null}
+            </span>
+          ) : (
+            <span>{rows.length.toLocaleString()} {rows.length === 1 ? 'row' : 'rows'}{filter ? ` (of ${allRows.length.toLocaleString()})` : ''}{selectedHere ? ` · ${selectedHere.toLocaleString()} selected` : ''}</span>
+          )}
           {preview ? null : <span className="table_footer_hint">Click a row to select it on the graph · Ctrl / Shift + click adds · double-click or Enter focuses it</span>}
         </footer>
         {printOpen ? (

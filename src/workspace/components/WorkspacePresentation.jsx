@@ -514,7 +514,7 @@ function GraphPreview({ id, previewId, onLoadingChange, options, graphApiRefs, o
     [configuration, domainKey],
   );
   const store = useMemo(() => source && createPreviewStore(source, setSelection), [source]);
-  useEffect(() => onSelectionChange(selection), [onSelectionChange, selection]);
+  useEffect(() => onSelectionChange(previewId, selection), [onSelectionChange, previewId, selection]);
   const previewSettings = useMemo(() => settings && { ...settings, physics: false }, [settings]);
   const previewGraphSettings = useMemo(() => previewSettings && ({
     ...previewSettings,
@@ -793,15 +793,15 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
   const graphSources = useMemo(() => new Map(previews.filter((item) => item.type === GRAPH).map((item) => [String(item.id), item])), [previews]);
   const graphIds = useMemo(() => active ? [...new Set(paneItems.map(graphSourceId).filter(Boolean))] : [], [active, paneItems]);
   const monitoringSources = useMonitoringSources(graphIds);
-  const paneStatuses = paneItems.map((item) => {
+  const paneStatuses = useMemo(() => paneItems.map((item) => {
     if (!item) return null;
     const sourceId = graphSourceId(item);
     const source = graphSources.get(sourceId);
     const monitoring = monitoringSources.get(sourceId);
     return { source, monitoring, freshness: paneFreshness(source, monitoring) };
-  });
+  }), [graphSources, monitoringSources, paneItems]);
   const occupiedPanes = paneStatuses.filter(Boolean).length;
-  const { issues, findings } = collectMonitoringAlerts(paneItems, paneStatuses, activeBoard?.slots);
+  const { issues, findings } = useMemo(() => collectMonitoringAlerts(paneItems, paneStatuses, activeBoard?.slots), [activeBoard, paneItems, paneStatuses]);
   const pendingPanes = paneStatuses.filter((pane) => pane?.freshness.tone === 'pending').length;
   const refreshSources = graphIds.flatMap((id) => {
     const monitoring = graphSources.has(id) ? monitoringSources.get(id) : null;
@@ -812,6 +812,14 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
   const hasRefreshFailure = graphIds.some((id) => monitoringSources.get(id)?.status.refreshError);
   const automaticRefresh = usePresentationRefresh({ active, refreshSources, refreshing, hasRefreshFailure });
   const blockedSources = graphIds.filter((id) => monitoringSources.get(id)?.refreshBlock).length;
+  const updateGraphSelection = useCallback((previewId, ids) => {
+    setGraphSelections((current) => {
+      const previous = current[previewId] || [];
+      return previous.length === ids.length && previous.every((id, index) => id === ids[index])
+        ? current
+        : { ...current, [previewId]: ids };
+    });
+  }, []);
 
   const saveBoard = (event) => {
     event.preventDefault();
@@ -1391,12 +1399,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                     hasWindows={previews.length > 0}
                     options={options}
                     graphApiRefs={graphApiRefs}
-                    onSelectionChange={(ids) => setGraphSelections((current) => {
-                      const previous = current[previewId] || [];
-                      return previous.length === ids.length && previous.every((id, index) => id === ids[index])
-                        ? current
-                        : { ...current, [previewId]: ids };
-                    })}
+                    onSelectionChange={updateGraphSelection}
                   />
                   {paneGrips(column, row, columns, rows).map(({ x, y, label, className }) => {
                     const columnDivider = x < 0 ? column - 1 : column;

@@ -172,6 +172,12 @@ The footer at the bottom of the central panel carries the logos of the National 
 
 Each document opens in a popup over the central panel. Close it with **Close**, ×, [[Escape]] or a click outside it. Parts marked **To be completed** are for your organisation to fill in, such as its name and contact details.
 
+### What’s new
+
+After an announced update, **What’s new** opens on your first workspace visit for that version in this browser. If Linkx offers to restore your workspace or starts the guided tour, the announcement waits. Point to the version number in the footer to read a short summary. Click the version to reopen the full announcement.
+
+![What’s new](images/workspace-whats-new.png "The release announcement in the central workspace")
+
 ### Help
 
 ![Help](images/workspace-help.png "Help: topics by part on the left, the chapter on the right")

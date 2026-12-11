@@ -488,30 +488,6 @@
 	color: var(--graph-muted-text);
 }
 
-/* Geo location, how much map a halo shows: the slider and its exact figure
-   side by side (GraphPanels.jsx GeoSpanField). */
-.graph_geo_span {
-	--customize-accent: var(--graph-accent);
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.graph_geo_span input[type='range'] {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-.graph_geo_span input[type='number'] {
-	flex: 0 0 var(--graph-geo-span-field-width);
-	width: var(--graph-geo-span-field-width);
-}
-
-.graph_geo_span input:disabled {
-	cursor: default;
-	opacity: 0.5;
-}
-
 .graph_area_keep {
 	color: var(--graph-text);
 	font-size: 11px;

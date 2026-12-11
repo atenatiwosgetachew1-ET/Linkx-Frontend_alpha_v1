@@ -1134,6 +1134,8 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
               nextSourceWindowNumber={workspace.nextSourceWindowId}
               apiFetch={latestApiFetch}
               signedIn={Boolean(token && mainSessionId)}
+              releaseOwner={presentationOwner}
+              releaseReady={lastWorkspaceSettled && !lastWorkspace && !restoring && !locked && !presenting}
               sessionsFull={sessionUsage.available <= 0 ? sessionLimitMessage(sessionUsage) : ''}
               sessionUsage={sessionUsage}
             />

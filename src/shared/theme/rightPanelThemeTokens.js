@@ -93,6 +93,7 @@ export const RIGHT_PANEL_THEME_TOKENS = [
   { key: '--right-page-input-focus-ring', label: "Input — focus ring", type: 'color', default: 'var(--right-chat-input-focus-ring)', group: "Form cards (Filter, Settings)" },
   { key: '--right-page-input-disabled-bg', label: "Input — disabled fill", type: 'color', default: 'color-mix(in srgb, var(--right-value-color) 5%, transparent)', group: "Form cards (Filter, Settings)" },
   { key: '--right-page-input-disabled-text', label: "Input — disabled text", type: 'color', default: 'var(--right-empty-text-color)', group: "Form cards (Filter, Settings)" },
+  { key: '--right-page-geo-span-field-width', label: "Geo location — map span field width", type: 'text', default: '84px', group: "Form cards (Filter, Settings)" },
   { key: '--right-page-switch-label', label: "Switch — label", type: 'color', default: 'var(--right-form-input-text)', group: "Form cards (Filter, Settings)" },
   { key: '--right-page-switch-bg', label: "Switch — off", type: 'color', default: 'color-mix(in srgb, var(--right-value-color) 14%, transparent)', group: "Form cards (Filter, Settings)" },
   { key: '--right-page-switch-border', label: "Switch — edge", type: 'color', default: 'var(--right-filter-input-border)', group: "Form cards (Filter, Settings)" },

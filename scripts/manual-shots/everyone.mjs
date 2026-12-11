@@ -96,6 +96,16 @@ export default [
     clip: { selector: '.settings_popup' },
   },
   {
+    file: 'workspace-whats-new',
+    url: '?demo=analyst&release-preview=1',
+    setup: async (page) => {
+      await page.getByRole('dialog', { name: /What’s new in Linkx/ }).waitFor();
+      await away(page);
+      await settle(page, 400);
+    },
+    clip: { selector: '.settings_popup' },
+  },
+  {
     // Settings ▸ Profile, permissions opened.
     file: 'profile',
     url: '?demo=analyst',

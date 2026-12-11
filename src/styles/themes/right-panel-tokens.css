@@ -101,6 +101,7 @@
   --right-page-input-focus-ring: var(--right-chat-input-focus-ring);
   --right-page-input-disabled-bg: color-mix(in srgb, var(--right-value-color) 5%, transparent);
   --right-page-input-disabled-text: var(--right-empty-text-color);
+  --right-page-geo-span-field-width: 84px;
   --right-page-switch-label: var(--right-form-input-text);
   --right-page-switch-bg: color-mix(in srgb, var(--right-value-color) 14%, transparent);
   --right-page-switch-border: var(--right-filter-input-border);

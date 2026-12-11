@@ -162,7 +162,6 @@
   --graph-geo-halo-radius: 170;
   --graph-geo-halo-opacity: 0.45;
   --graph-geo-halo-fade: 260;
-  --graph-geo-span-field-width: 84px;
   --graph-link-subtext: var(--graph-label);
   --graph-link-subtext-size: 8;
   /* Between a link's label (its plate) and its sub text, graph units. */

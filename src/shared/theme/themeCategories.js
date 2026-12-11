@@ -1614,7 +1614,6 @@ export const THEME_COMPONENT_CATEGORIES = [
       { key: '--graph-geo-halo-radius', label: 'Geo Halo — Radius (graph units)', type: 'text', default: '170' },
       { key: '--graph-geo-halo-opacity', label: 'Geo Halo — Strength Until Hovered (0-1)', type: 'text', default: '0.45' },
       { key: '--graph-geo-halo-fade', label: 'Geo Halo — Fade In and Out (ms, nothing to full)', type: 'text', default: '260' },
-      { key: '--graph-geo-span-field-width', label: 'Geo Halo — Map Shown Field Width', type: 'text', default: '84px' },
       { key: '--graph-link-subtext', label: 'Link Sub Text — Colour', type: 'color', default: '#131E2A' },
       { key: '--graph-link-subtext-size', label: 'Link Sub Text — Size (link label is 10)', type: 'text', default: '8' },
       { key: '--graph-link-subtext-gap', label: 'Link Sub Text — Gap Under the Label', type: 'text', default: '5' },

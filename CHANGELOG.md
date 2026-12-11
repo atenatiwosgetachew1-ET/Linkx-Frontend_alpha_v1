@@ -8,6 +8,10 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 ### New and changed
 
+- Workspace: **What’s new** opens once per announced release after the workspace is ready. Hover over the footer version for a short release summary, or click it to reopen the full notes.
+- Presentation: Save and restore a named board, schedule source refreshes, lock the display, focus individual panes, and jump from an analysis finding to its entity. Shared sources are counted and refreshed once per board.
+- Graph window: **Save to My graphs** explains when a running analysis is saved as a snapshot. Its dialog opens over the graph and identifies incomplete loads before saving. The timeline player has a lightly tinted surface, a full border and a divider below its expanded header.
+
 - Workspace: The launcher’s **Presentation** button shows open Graph, Chart, and Table windows in a full-screen grid. Graph previews reuse saved entity positions and fit them to each pane; Chart previews preserve saved card order, scroll position and colours unless changed in the pane. Every pane has an **Interactivity** switch; Graph panes reuse the toolbar's **Layout** and **Fit graph** controls and retain display pixel density in fast drawing mode.
 
 - Graph window: a warning triangle shows the unrecorded run-settings notice on hover. When the full node count does not fit, the toolbar shows drawn and total nodes as **N/M** with the full counts in a tooltip.
@@ -44,6 +48,7 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 ### Improvements
 
+- Presentation: Resizing, selecting graph items and opening controls reuse the board’s alert summary while source data is unchanged.
 - **Graph: alert flags fit what they flag.** A flagged label no longer gets an entity's thick ring and round glow: its words turn the flag's colour. A flagged note or event frame gets a thin ring and a glow that follow its box or pill, and a flagged shape or image glows along its own outline (not a rectangle round it). Which items are flagged is unchanged.
 - **Graph: a modern attached-document icon.** An attached document (OLE object) is now a rounded page with a soft tint, a filled folded corner and three lines of text, in the same colour as before for each theme. Documents saved with the old outline icon show the new one too; nothing in the saved graph changes.
 - **Graph: link labels on a plate.** A link's label now sits on a small rounded plate of the canvas's colour with a faint ring, so it reads clearly over lines and entities, is easy to tell apart, and a click on it picks the link (a double-click edits it). A selected link's label is ringed in the selection colour, and its sub text sits a little further below, clear of the plate. The plate, ring and gap are theme values, and Customize ▸ Link ▸ Label plate sets a link's own: the theme's, Custom (a plate and a ring colour, each with its own swatches: soft fills for the plate, matching hues for the ring; shown in the preview), or none. Customize ▸ Link also gives the label and the sub text colours of their own (beside each field, with a way back to the theme's), and is laid out with Text, Paint and Line beside the preview and Label plate under them across the popup.

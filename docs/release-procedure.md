@@ -30,7 +30,9 @@ scripts/release.sh 1.2.0      # the new version: see "Versions" below
 
 ## Versions
 
-`MAJOR.MINOR.PATCH`, in `package.json`, tagged `vMAJOR.MINOR.PATCH`. A fix: PATCH (1.0.1). A new feature: MINOR (1.1.0). A large change, such as single sign-on: MAJOR (2.0.0). The version is shown in the workspace footer ("Linkx v1.0.0", the commit in its tooltip) and written to each release's `RELEASE` file.
+`MAJOR.MINOR.PATCH`, in `package.json`, tagged `vMAJOR.MINOR.PATCH`. A fix uses PATCH (1.0.1). A new feature uses MINOR (1.1.0). A large change, such as single sign-on, uses MAJOR (2.0.0). The workspace footer shows the version, and its tooltip shows the short release summary and build commit when available. Each release's `RELEASE` file records its version.
+
+For a release with an in-app announcement, add its summary and sections to `src/workspace/lib/releaseNotes.js` under the same version passed to the release script. Set `announce` for the once-per-version popup. To review the upcoming notes in dev, open `/?demo=analyst&release-preview=1`. Preview acknowledgements use their own storage keys.
 
 ## What the script does
 
@@ -54,7 +56,7 @@ This folder is also where the live site sits (`linkx`, `linkx-releases/`, `linkx
 
 ## Part 4. Check after release
 
-1. Open Linkx from the parent app: the workspace appears without a sign-in page, and the footer shows the new version.
+1. Open Linkx from the parent app. Check that the workspace appears without a sign-in page and the footer shows the new version. For announced releases, check that the popup appears on the first visit and stays dismissed after a reload. Hover over the footer version to check the summary, then click it to reopen the notes.
 2. Open a Graph window and a Reports list; download one list PDF.
 3. Lock and unlock.
 4. The browser console shows no error.

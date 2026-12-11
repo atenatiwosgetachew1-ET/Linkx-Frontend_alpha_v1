@@ -3349,6 +3349,10 @@ body{
 	margin-left: 2px;
 }
 
+.workspace_home_footer_credit :is([data-tooltip], button) {
+	white-space: nowrap;
+}
+
 .workspace_home_footer nav {
 	display: flex;
 	align-items: center;

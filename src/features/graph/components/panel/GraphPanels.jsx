@@ -490,18 +490,19 @@ function GeoSpanField({ span, disabled, onCommit }) {
   const slide = spanToSlide(span);
   return (
     <PanelField label={`Map shown · ${span.toLocaleString()} km across`}>
-      <div className="graph_customize_range graph_geo_span">
-        <input
-          type="range"
-          aria-label="Map shown"
-          min={0}
-          max={GEO_SPAN.SLIDE}
-          step={1}
-          value={slide}
-          disabled={disabled}
-          style={{ '--fill': `${(slide / GEO_SPAN.SLIDE) * 100}%` }}
-          onChange={(event) => onCommit(slideToSpan(event.target.value))}
-        />
+      <div className="right_geo_span">
+        <div className="right_range_track" style={{ '--range-from': 0, '--range-to': slide / GEO_SPAN.SLIDE }}>
+          <input
+            type="range"
+            aria-label="Map shown"
+            min={0}
+            max={GEO_SPAN.SLIDE}
+            step={1}
+            value={slide}
+            disabled={disabled}
+            onChange={(event) => onCommit(slideToSpan(event.target.value))}
+          />
+        </div>
         <input
           className="settings_input"
           type="number"

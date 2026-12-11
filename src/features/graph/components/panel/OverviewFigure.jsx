@@ -32,7 +32,7 @@ function Outline({ shape, x, y, w, h, className, style }) {
   return <rect className={className} style={style} x={x} y={y} width={w} height={h} rx={entry.value === 'square' ? 0 : Math.min(w, h) * 0.12} />;
 }
 
-const paint = (look) => ({ '--overview-fill': look.fill || undefined, '--overview-border': look.border || undefined });
+const paint = (look) => ({ fill: look.fill || undefined, stroke: look.border || undefined });
 
 export default function OverviewFigure({ look, x, y, small = false, clipId }) {
   const size = SIZES[small ? 'small' : 'centre'];
@@ -94,8 +94,8 @@ export default function OverviewFigure({ look, x, y, small = false, clipId }) {
     }
     return (
       <g>
-        <Outline className="right_overview_area" style={{ ...paint(look), fillOpacity: look.areaOpacity ?? 0 }} shape={look.areaShape} x={x - w / 2} y={y - h / 2} w={w} h={h} />
-        <Outline className="right_overview_area_edge" style={paint(look)} shape={look.areaShape} x={x - w / 2} y={y - h / 2} w={w} h={h} />
+        <Outline className="right_overview_area" style={{ fill: look.fill || undefined, fillOpacity: look.areaOpacity ?? 0 }} shape={look.areaShape} x={x - w / 2} y={y - h / 2} w={w} h={h} />
+        <Outline className="right_overview_area_edge" style={{ stroke: look.border || undefined }} shape={look.areaShape} x={x - w / 2} y={y - h / 2} w={w} h={h} />
         {words ? <text className="right_overview_words" style={{ fill: look.fontColor || undefined, fontSize: size.text * 0.9 }} x={x} y={y - h / 2 + size.text + 2} textAnchor="middle">{words}</text> : null}
       </g>
     );
@@ -117,8 +117,8 @@ export default function OverviewFigure({ look, x, y, small = false, clipId }) {
   if (look.boxed) {
     const w = Math.min(size.box, Math.max(size.boxHeight * 2, words.length * size.text * 0.6 + 18));
     return (
-      <g style={paint(look)}>
-        <rect className="right_overview_shape" x={x - w / 2} y={y - size.boxHeight / 2} width={w} height={size.boxHeight} rx={4} />
+      <g>
+        <rect className="right_overview_shape" style={paint(look)} x={x - w / 2} y={y - size.boxHeight / 2} width={w} height={size.boxHeight} rx={4} />
         <text className="right_overview_words" style={{ fill: look.fontColor || undefined, fontSize: size.text * 0.9 }} x={x} y={y} textAnchor="middle" dominantBaseline="middle">{words}</text>
       </g>
     );
@@ -127,8 +127,8 @@ export default function OverviewFigure({ look, x, y, small = false, clipId }) {
   const outline = ENTITY_OUTLINES[look.shape] || 'ellipse';
   const box = { x: x - r, y: y - r, w: r * 2, h: r * 2 };
   return (
-    <g className={look.plain ? 'is-plain' : undefined} style={paint(look)}>
-      <Outline className="right_overview_shape" shape={outline} {...box} />
+    <g className={look.plain ? 'is-plain' : undefined}>
+      <Outline className="right_overview_shape" style={paint(look)} shape={outline} {...box} />
       {look.image ? (
         <>
           <clipPath id={clipId}><Outline shape={outline} {...box} /></clipPath>

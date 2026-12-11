@@ -11,19 +11,19 @@ const HelpPopup = lazy(() => import('./HelpPopup.jsx'));
 // A footer link's document (Privacy Policy, …) in the popup the windows use,
 // over the central panel (owner, 2026-12-01). Esc, × or the backdrop close it.
 // helpTopic: the Help chapter to open at (the co-analyst's Open in Help).
-export default function FooterDocumentPopup({ id, helpTopic = '', helpSection = '', onClose }) {
+export default function FooterDocumentPopup({ id, helpTopic = '', helpSection = '', release, onClose }) {
   // Help is the manual's chapters, with topics and a search (HelpPopup).
   if (id === 'help') return <Suspense fallback={null}><HelpPopup key={`${helpTopic}|${helpSection}`} startId={helpTopic} startSection={helpSection} onClose={onClose} /></Suspense>;
-  const document = FOOTER_DOCUMENTS[id];
+  const document = id === 'release' ? release : FOOTER_DOCUMENTS[id];
   if (!document) return null;
   return (
     <SettingsPopup
       wide
       title={document.title}
       subtitle={document.subtitle}
-      icon={FOOTER_ICONS[id] ? <StrokeIcon d={FOOTER_ICONS[id]} /> : null}
-      hint={`Last updated ${document.updated}`}
-      hostSelector=".workspace_home"
+      icon={id === 'release' ? <StrokeIcon d="M8 3H5v18h14V8l-5-5H8Zm6 0v5h5M8 12h8m-8 4h8" /> : FOOTER_ICONS[id] ? <StrokeIcon d={FOOTER_ICONS[id]} /> : null}
+      hint={document.updated ? `Last updated ${document.updated}` : undefined}
+      hostSelector={id === 'release' ? '.workspace_canvas' : '.workspace_home'}
       backdropClassName="footer_document_backdrop"
       onClose={onClose}
       footer={<button type="button" className="graph_customize_button is-primary" onClick={onClose}>Close</button>}
