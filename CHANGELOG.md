@@ -4,7 +4,7 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 **Unreleased** is kept as the work goes, in two lists: **New and changed** (what users will see) and **Improvements** (how Linkx works: steadier, faster, safer to build on). At the release it becomes that release's notes.
 
-## Unreleased
+## v1.2.0 (2026-12-11)
 
 ### New and changed
 
