@@ -11,9 +11,10 @@ const HelpPopup = lazy(() => import('./HelpPopup.jsx'));
 // A footer link's document (Privacy Policy, …) in the popup the windows use,
 // over the central panel (owner, 2026-12-01). Esc, × or the backdrop close it.
 // helpTopic: the Help chapter to open at (the co-analyst's Open in Help).
-export default function FooterDocumentPopup({ id, helpTopic = '', helpSection = '', release, onClose }) {
+// helpOverWindows: Help asked for from a window, shown over the windows.
+export default function FooterDocumentPopup({ id, helpTopic = '', helpSection = '', helpOverWindows = false, release, onClose }) {
   // Help is the manual's chapters, with topics and a search (HelpPopup).
-  if (id === 'help') return <Suspense fallback={null}><HelpPopup key={`${helpTopic}|${helpSection}`} startId={helpTopic} startSection={helpSection} onClose={onClose} /></Suspense>;
+  if (id === 'help') return <Suspense fallback={null}><HelpPopup key={`${helpTopic}|${helpSection}|${helpOverWindows}`} startId={helpTopic} startSection={helpSection} overWindows={helpOverWindows} onClose={onClose} /></Suspense>;
   const document = id === 'release' ? release : FOOTER_DOCUMENTS[id];
   if (!document) return null;
   return (

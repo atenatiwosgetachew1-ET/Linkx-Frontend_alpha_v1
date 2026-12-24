@@ -4,6 +4,8 @@ title: The co-analyst
 part: Analysts
 order: 23
 summary: The Linkx AI Co-analyst in the right panel: what it is for, how to ask, and its limits.
+windows: right/assistant
+requires: graph:create, graph:read, reports:read, reports:read_system, reports:read_evidence
 ---
 
 The **Linkx AI Co-analyst** is an assistant in the right panel, beside your Graph, Table and Chart windows. You ask it about the graph you are working on: which alerts to look at first, where the critical entities and clusters are, and how to go about the analysis.

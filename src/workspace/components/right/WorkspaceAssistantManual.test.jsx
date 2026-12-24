@@ -4,8 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
+// The co-analyst answers only from the sections the account may read
+// (2026-12-24): it asks sectionsFor with its permission check.
+const sectionCalls = vi.hoisted(() => []);
 vi.mock('../../lib/helpSearch.js', () => ({
-  answerFromManual: (question) => (/restart/i.test(question)
+  sectionsFor: (can) => { sectionCalls.push(typeof can); return ['allowed sections']; },
+  answerFromManual: (question, sections) => (/restart/i.test(question) && sections?.[0] === 'allowed sections'
     ? { chapterId: 'source-window', chapterTitle: 'The Source window', heading: 'Step 4: run it', text: 'Restart: Runs a terminated stream again.', more: [{ chapterId: 'tasks', chapterTitle: 'Tasks', heading: 'A task' }] }
     : null),
 }));
@@ -49,6 +53,7 @@ describe('the co-analyst and the manual (owner, 2026-12-01)', () => {
       expect(within(source).queryByRole('button', { name: 'Open in Help' })).not.toBeInTheDocument();
       fireEvent.click(within(source).getByRole('button', { name: 'Tasks ▸ A task' }));
       expect(asked).toEqual([['source-window', 'Step 4: run it'], ['tasks', 'A task']]);
+      expect(sectionCalls).toContain('function');
       off();
     } finally {
       vi.useRealTimers();

@@ -8,7 +8,7 @@ This file is for every session that works on the frontend (the repository root).
 
 | What | Where |
 | --- | --- |
-| Chapters (one source for Help, the web manual and the PDF) | `manual/chapters/*.md` (front matter: id, title, part, order, summary) |
+| Chapters (one source for Help, the web manual and the PDF) | `manual/chapters/*.md` (front matter: id, title, part, order, summary, windows, requires) |
 | Screenshots | `manual/images/*.png` |
 | The reader (Markdown → blocks) | `src/shared/markdown/markdown.js` |
 | In-app Help | `src/workspace/components/HelpPopup.jsx`, `src/workspace/lib/helpChapters.js` |
@@ -17,6 +17,7 @@ This file is for every session that works on the frontend (the repository root).
 | Screenshots script | `scripts/manual-shots.mjs` + `scripts/manual-shots/{helpers,everyone,analysis,results,admin}.mjs` |
 | Demo data for screenshots | `src/dev/demo/` (development only; invented data) |
 | The co-analyst's manual search | `src/workspace/lib/helpSearch.js` (answers from the same chapters) |
+| What the manual must cover (windows and tabs from the code) | `src/shared/manual/manualCoverage.js`, checked by `npm run manual:check` |
 
 ## When a change reaches the screen: the checklist
 
@@ -31,9 +32,12 @@ This file is for every session that works on the frontend (the repository root).
 3. **Retake the screenshots it changes** (the dev server on port 7153 must be running: `npm run dev`):
    `npm run manual:shots -- <name> <name>`
    Look at every image you take before keeping it.
+   - A **new window or tab**: name it in its chapter's front matter, `windows: window/<type>`, `settings/<tab>`, `configuration/<tab>` or `right/<tab>` (the coverage check fails until one does).
+   - A section that only some accounts may read: give its heading a stable id and the permissions, any one of them is enough: `## Create a user {#create-user requires=users:manage}`. A whole chapter: `requires: users:manage` in its front matter. Any one listed term is enough; `a+b` needs both. Help, the co-analyst's manual answers and **Download manual** leave out what the account may not read (`src/shared/manual/manualAccess.js`; owner, 2026-12-24: strict, as a security measure, no "show all"). Give every new chapter or section about something not everyone can use its `requires`, the same permissions the screen checks. The static `npm run manual:build` output is the full owner copy: never serve it to users.
 4. **A new screen or state needs a picture?** Add a shot to the right file in `scripts/manual-shots/` (shape: `{ file, url: '?demo=<role>', setup(page), clip?, floating?, tour? }`; docked by default, 1440×900).
    If the demo cannot show it, **do not skip the content**: reference the image in the chapter anyway. A missing file shows as a named "Image to place" template in Help, the web manual and the PDF, and the build lists it. The owner places those by hand; never add them to a shot list (a retake would overwrite the owner's file). An image placed by hand at double density (a screenshot from a high-resolution screen) also needs its display size in `manual/images/sizes.json`, half its pixel size (a right-panel capture: 350 wide, like `workspace-right-overview.png`); without it, it shows at double size.
 5. **Rebuild and check:**
+   `npm run manual:check` — coverage must pass; read the label list for anything you renamed.
    `npm run manual:build` — must succeed; it prints the images still to place.
    `npx vitest run` and `npx eslint src scripts`.
 6. **Tell the owner** what changed in the manual, in the same report as the code change.
@@ -55,16 +59,13 @@ Changes the manual must take when the work they depend on is done. Make them in 
 | --- | --- |
 | *(none at the moment)* | |
 
-## Planned: `npm run manual:check` (not built yet)
+## `npm run manual:check`
 
-Agreed with the owner on 2026-12-02 as the way to catch changes before they are forgotten. When built, run it before each release and after any round of UI changes.
+Agreed with the owner on 2026-12-02; the coverage and label parts built on 2026-12-24. It also runs in `npm run check`, and so in the automatic check on GitHub. Run it before each release and after any round of UI changes.
 
-1. **Screenshot comparison.** Retake every shot into a scratch folder (never over `manual/images/`), compare each with the manual's image pixel by pixel, ignoring tiny differences (clock times in the demo data), and report which images changed, by how much, and which chapter and section shows each. Write a side-by-side page: the manual's image, the new one, and the changed areas marked.
-2. **Label check.** Collect the bold labels in the chapters (`**Take the tour**`, `**Restart**`, …) and look for each in `src/`. A label the code no longer contains usually means a renamed or removed button: report the chapter and line.
-3. **Report:** nothing listed = the manual is current. Otherwise accept new screenshots with `npm run manual:shots -- <names>`, fix the text, rebuild.
-4. Later, the same command can run in CI on every change to `src/`, so a reviewer sees which manual images and labels changed before merging.
-
-About half a day of work, frontend only: the pieces exist (the shots script; image comparison in the headless browser's canvas, as used for the PDF's JPEG copies).
+1. **Coverage (fails the check).** Every window type, every Settings and Configuration tab and every right-panel tab, read from the code (`src/shared/manual/manualCoverage.js`), must be named by a chapter's `windows:` line. A new window or tab with no chapter fails the check, and so does a name that no longer exists, a `requires` permission that does not exist, or a section id used twice in a chapter. Surfaces that still need a section are listed in `MANUAL_KNOWN_GAPS`; remove an entry when its chapter is written (the check fails on an entry that is no longer a gap). The same rules run as a test (`manualCoverage.test.js`).
+2. **Labels (reported only).** It collects the bold labels in the chapters (`**Take the tour**`, …) and looks for each in `src/` (without tests and `src/dev/`). A label the code no longer contains usually means a renamed or removed button. Bold also marks emphasis, templates ("**Showing N of M nodes**") and values the Service sends, so the list is checked by hand. `-- --strict-labels` makes it fail on any.
+3. **Still planned: screenshot comparison.** Retake every shot into a scratch folder (never over `manual/images/`), compare each with the manual's image pixel by pixel, ignoring tiny differences (clock times in the demo data), and report which images changed, by how much, and which chapter shows each, with a side-by-side page. The pieces exist: the shots script, and image comparison in the headless browser's canvas.
 
 ## Also planned, after the sale
 

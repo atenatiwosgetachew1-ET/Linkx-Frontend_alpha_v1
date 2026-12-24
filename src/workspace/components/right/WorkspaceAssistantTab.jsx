@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Masthead, PageHero, Pill } from '../../../features/settings/components/SettingsPage.jsx';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { requestHelpTopic } from '../../state/helpRequests.js';
+import { useCan } from '../../../auth/useCan.js';
 
 const defaultMessages = [
   {
@@ -122,6 +123,8 @@ function ChevronDownIcon() {
 }
 
 export default function WorkspaceAssistantTab({ displayName, logoSrc, initialMessage = '' }) {
+  // Manual answers come only from what this account may read (2026-12-24).
+  const can = useCan();
   const [message, setMessage] = useState(initialMessage);
   const [chatMessages, setChatMessages] = useState(defaultMessages);
   const [isAssistantResponding, setIsAssistantResponding] = useState(false);
@@ -357,7 +360,7 @@ export default function WorkspaceAssistantTab({ displayName, logoSrc, initialMes
     // says so (owner, 2026-12-01); anything else as before.
     // The manual is loaded when the first question is asked (F-018); if it
     // cannot be, the answer is the plain one.
-    const manualAnswer = import('../../lib/helpSearch.js').then(({ answerFromManual }) => answerFromManual(userMsgText)).catch(() => null);
+    const manualAnswer = import('../../lib/helpSearch.js').then(({ answerFromManual, sectionsFor }) => answerFromManual(userMsgText, sectionsFor(can))).catch(() => null);
     responseTimerRef.current = setTimeout(async () => {
       const fromManual = await manualAnswer;
       const aiMsg = {

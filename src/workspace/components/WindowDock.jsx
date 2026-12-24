@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import WorkspaceWindowBody from './WorkspaceWindowBody.jsx';
+import WindowHelpButton from './WindowHelpButton.jsx';
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
 import { CHART_ICON, TABLE_ICON } from '../../shared/icons/windowIcons.js';
 import { isTypingTarget, windowDetail } from '../lib/windowSwitcher.js';
@@ -190,6 +191,8 @@ export default function WindowDock({ workspace, presentationGraphIds }) {
           );
           })}
         </div>
+        {/* Help for the window in front, or the tab it shows (owner, 2026-12-24). */}
+        <WindowHelpButton windowItem={activeWindow} getRoot={() => document.querySelector('[data-window-body-id="' + activeWindow.id + '"]')} className="workspace_window_dock_help" />
         <div className="workspace_window_overview_slot">
           <button
             className="workspace_window_overview_button linkx_tooltip_anchor"
@@ -239,7 +242,7 @@ export default function WindowDock({ workspace, presentationGraphIds }) {
             the others mount with their tab as before. A hidden one is
             dormant: it follows nothing until shown again. */}
         {bodies.map((windowItem) => (
-          <div key={windowItem.id} className="workspace_window_dock_body" style={{ display: windowItem.id === activeWindow.id ? 'contents' : 'none' }}>
+          <div key={windowItem.id} className="workspace_window_dock_body" data-window-body-id={windowItem.id} style={{ display: windowItem.id === activeWindow.id ? 'contents' : 'none' }}>
             <WorkspaceWindowBody windowItem={windowItem} hidden={windowItem.id !== activeWindow.id} presentationSource={presentationSource(windowItem)} />
           </div>
         ))}

@@ -4,6 +4,8 @@ title: Service accounts
 part: Administrators
 order: 2
 summary: Accounts for other services that send data to Linkx or read its results: secrets, permissions and storage targets.
+windows: settings/service_accounts
+requires: users:manage
 ---
 
 Other services reach Linkx with a service account instead of a person's account: for example an ingest service that sends data, or the parent case system that forwards alerts and opens Linkx for its users. Each service account has a client ID, a secret made by the Service, the permissions it may use and, per domain, where its data is stored.

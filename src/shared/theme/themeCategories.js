@@ -758,6 +758,19 @@ export const THEME_COMPONENT_CATEGORIES = [
       { key: '--window-active-maximize-hover-bg', label: 'Active Window Maximize BG (Hover)', type: 'color', default: 'rgba(174, 135, 79, 0.12)', group: 'Close Button' },
       { key: '--window-active-maximize-hover-border', label: 'Active Window Maximize Border (Hover)', type: 'color', default: '#AE874F', group: 'Close Button' },
       { key: '--window-active-maximize-hover-icon', label: 'Active Window Maximize Icon (Hover)', type: 'color', default: '#131E2A', group: 'Close Button' },
+      // Help button — like Maximize unless set (2026-12-24)
+      { key: '--window-help-bg', label: 'Inactive Window Help BG', type: 'color', default: 'transparent', group: 'Help Button' },
+      { key: '--window-help-border', label: 'Inactive Window Help Border', type: 'color', default: '#D5DEE8', group: 'Help Button' },
+      { key: '--window-help-icon', label: 'Inactive Window Help Icon', type: 'color', default: '#7A7A7A', group: 'Help Button' },
+      { key: '--window-help-hover-bg', label: 'Inactive Window Help BG (Hover)', type: 'color', default: 'rgba(174, 135, 79, 0.12)', group: 'Help Button' },
+      { key: '--window-help-hover-border', label: 'Inactive Window Help Border (Hover)', type: 'color', default: '#AE874F', group: 'Help Button' },
+      { key: '--window-help-hover-icon', label: 'Inactive Window Help Icon (Hover)', type: 'color', default: '#131E2A', group: 'Help Button' },
+      { key: '--window-active-help-bg', label: 'Active Window Help BG', type: 'color', default: 'transparent', group: 'Help Button' },
+      { key: '--window-active-help-border', label: 'Active Window Help Border', type: 'color', default: '#D5DEE8', group: 'Help Button' },
+      { key: '--window-active-help-icon', label: 'Active Window Help Icon', type: 'color', default: '#AE874F', group: 'Help Button' },
+      { key: '--window-active-help-hover-bg', label: 'Active Window Help BG (Hover)', type: 'color', default: 'rgba(174, 135, 79, 0.12)', group: 'Help Button' },
+      { key: '--window-active-help-hover-border', label: 'Active Window Help Border (Hover)', type: 'color', default: '#AE874F', group: 'Help Button' },
+      { key: '--window-active-help-hover-icon', label: 'Active Window Help Icon (Hover)', type: 'color', default: '#131E2A', group: 'Help Button' },
       // Close button — inactive windows
       { key: '--window-close-bg', label: 'Inactive Window Close BG', type: 'color', default: 'rgba(185, 28, 28, 0.15)', group: 'Close Button' },
       { key: '--window-close-border', label: 'Inactive Window Close Border', type: 'color', default: 'rgba(239, 68, 68, 0.35)', group: 'Close Button' },
@@ -1056,6 +1069,11 @@ export const THEME_COMPONENT_CATEGORIES = [
       { key: '--dock-overview-btn-hover-icon', label: 'Show-All Button Icon (Hover)', type: 'color', default: '#131e2a', group: 'Show-All Button' },
       { key: '--dock-overview-btn-open-bg', label: 'Show-All Button BG (List Open)', type: 'color', default: 'rgba(174, 135, 79, 0.12)', group: 'Show-All Button' },
       { key: '--dock-overview-btn-open-icon', label: 'Show-All Button Icon (List Open)', type: 'color', default: '#131e2a', group: 'Show-All Button' },
+      // Help button for the window in front (2026-12-24): like Show all unless set
+      { key: '--dock-help-btn-bg', label: 'Help Button BG', type: 'color', default: '#324052', group: 'Help Button' },
+      { key: '--dock-help-btn-icon', label: 'Help Button Icon', type: 'color', default: '#7f5523', group: 'Help Button' },
+      { key: '--dock-help-btn-hover-bg', label: 'Help Button BG (Hover)', type: 'color', default: 'rgba(174, 135, 79, 0.12)', group: 'Help Button' },
+      { key: '--dock-help-btn-hover-icon', label: 'Help Button Icon (Hover)', type: 'color', default: '#131e2a', group: 'Help Button' },
       // Windows list (shell)
       { key: '--dock-menu-bg', label: 'Windows List — Shell BG', type: 'color', default: '#F4F7FA', group: 'Windows List' },
       { key: '--dock-menu-border', label: 'Windows List — Shell Border', type: 'color', default: 'rgba(174, 135, 79, 0.45)', group: 'Windows List' },
@@ -1728,6 +1746,12 @@ export const THEME_COMPONENT_CATEGORIES = [
     description: 'The message boxes (.linkx_message_*) and confirm dialogs (.linkx_confirm_*) over everything: card, accent bar per level, close and footer buttons, glass border and backdrop.',
     tokens: [
       { key: '--notice-card-bg', label: 'Message Box — Background', type: 'color', default: '#FFFFFF', group: 'Message Box' },
+      // Help: pins and each topic's sections in the list (2026-12-24)
+      { key: '--help-expand-icon', label: 'Help — Show Sections Chevron', type: 'color', default: '#8896a6', group: 'Help' },
+      { key: '--help-sections-line', label: 'Help — Sections List Line', type: 'color', default: '#E8EFF7', group: 'Help' },
+      { key: '--help-sections-text', label: 'Help — Sections List Text', type: 'color', default: '#8896a6', group: 'Help' },
+      { key: '--help-pin-icon', label: 'Help — Pin Icon', type: 'color', default: '#8896a6', group: 'Help' },
+      { key: '--help-pin-active-icon', label: 'Help — Pin Icon (Pinned)', type: 'color', default: '#AE874F', group: 'Help' },
       { key: '--notice-card-border', label: 'Message Box — Button Borders', type: 'color', default: '#E8EFF7', group: 'Message Box' },
       { key: '--notice-separator', label: 'Message Box — Top Hairline', type: 'color', default: 'rgba(174, 135, 79, 0.3)', group: 'Message Box' },
       { key: '--notice-text', label: 'Message Box — Title & Button Text', type: 'color', default: '#131E2A', group: 'Message Box' },

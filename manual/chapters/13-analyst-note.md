@@ -4,6 +4,7 @@ title: Your analyst note
 part: Analysts
 order: 26
 summary: A private sticky note that follows you to any computer: saving, limits, the 30-day rule and changes made in two places.
+requires: graph:create
 ---
 
 The **Analyst note** is a sticky note for your own quick reminders. It floats over your windows, follows your account to any computer and comes back every time you sign in.

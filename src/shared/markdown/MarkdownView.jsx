@@ -30,7 +30,7 @@ export default function MarkdownView({ blocks, imageSrc = () => '', imageSize = 
         const key = `${block.type}-${index}`;
         if (block.type === 'heading') {
           const Tag = `h${Math.min(6, block.level + 2)}`;
-          return <Tag key={key}><Spans spans={block.spans} onLink={onLink} /></Tag>;
+          return <Tag key={key} data-section={block.id || undefined}><Spans spans={block.spans} onLink={onLink} /></Tag>;
         }
         if (block.type === 'paragraph') return <p key={key}><Spans spans={block.spans} onLink={onLink} /></p>;
         if (block.type === 'list') {

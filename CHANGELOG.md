@@ -4,6 +4,19 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 **Unreleased** is kept as the work goes, in two lists: **New and changed** (what users will see) and **Improvements** (how Linkx works: steadier, faster, safer to build on). At the release it becomes that release's notes.
 
+## Unreleased
+
+### New and changed
+
+- Help shows only the chapters and sections for what your account can use. **Download manual** prints only those, and the co-analyst answers only from them.
+- Help: each topic opens its sections in the list from the arrow at its right end, and topics can be pinned to the top. Pins are kept in this browser.
+- Every window has a **Help** (?) button that opens its own chapter over the windows, at the tab you are on in Settings and Configuration.
+- Help's topic list marks the section you are reading, and Help's scrollbars take the theme's panel scrollbar colours wherever it opens.
+
+### Improvements
+
+- The user manual is now checked against the app: `npm run manual:check` (also part of the automatic check) fails when a window or tab has no chapter, and lists button labels the manual names but the app no longer shows.
+
 ## v1.2.2 (2026-12-11)
 
 ### Improvements

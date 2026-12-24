@@ -4,6 +4,7 @@ title: Your profile
 part: General
 order: 6
 summary: The Settings window, and Settings ▸ Profile, where you check who you are signed in as and what your account may do.
+windows: window/settings, settings/profile
 ---
 
 Settings ▸ **Profile** shows the account you are signed in with: your name, your access level, the domain you work in, and every permission your account holds or does not hold. Use it whenever a window or a button you expect is missing: the profile shows whether your account includes it.

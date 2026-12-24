@@ -33,6 +33,7 @@ With floating windows, windows float over the workspace. The window you click co
 | Title bar | Top of the window | Drag it to move the window |
 | Title | Left of the title bar | The kind of window and its number |
 | **Add a label** | Under the title | Your own label for the window, up to 120 characters |
+| **Help** (?) | Right of the title bar | Opens Help over your windows, at this window's chapter. In Settings and Configuration, it opens at the tab you are on. Shown only when your account can read that chapter |
 | **Maximize** / **Restore** | Right of the title bar; Graph, Chart and Table windows only | Fills the centre and the right panel's area; again puts the window back where it was |
 | × | Far right of the title bar | Closes the window, after asking if something would be lost |
 | Edges | Left, right and bottom edges and the two bottom corners | Drag to resize |
@@ -64,6 +65,7 @@ The switch **Dock windows as tabs** in Settings ▸ **Preferences** makes the sa
 | **Add a label** | In each tab: your label for that window |
 | × on a tab | Closes that window |
 | Dragging a tab | Drop it on another tab to reorder them |
+| **Help** (?) | Left of **Show all windows**: opens Help at the chapter of the window shown, or of the Settings or Configuration tab you are on |
 | **Show all windows** | The button at the right end of the tab bar: lists every open window; choose one to show it |
 
 When you close the tab you are looking at, Linkx shows the window you looked at before it, not simply the next tab.

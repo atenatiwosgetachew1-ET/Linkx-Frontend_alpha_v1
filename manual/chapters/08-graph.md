@@ -4,6 +4,8 @@ title: The Graph window
 part: Analysts
 order: 20
 summary: Reading a graph, its relationships, the drawing limit, the toolbar, right-click tools, search, layouts, the timeline and saving.
+windows: window/graph, right/info, right/filter, right/settings
+requires: graph:create, graph:read, reports:read, reports:read_system, reports:read_evidence
 ---
 
 The **Graph** window draws entities (people, companies, accounts) as nodes and the links between them as edges. It is where most link analysis happens: you read the network, look for hubs, chains and circles, mark what matters and keep it as evidence or a report.

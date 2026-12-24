@@ -10,6 +10,22 @@ const chapters = readChapters([
 ]);
 const sections = buildHelpSections(chapters);
 
+describe('the co-analyst reads only what the account may (2026-12-24)', () => {
+  it('builds its sections from the allowed chapters only, and answers nothing without them', async () => {
+    const { sectionsFor, answerFromManual: answer } = await import('./helpSearch.js');
+    const viewer = (key) => ['graph:read', 'reports:read_system', 'reports:read_evidence', 'config:read'].includes(key);
+    const admin = () => true;
+    const chaptersOf = (sections) => new Set(sections.map((section) => section.chapterId));
+    expect(chaptersOf(sectionsFor(viewer)).has('users')).toBe(false);
+    expect(chaptersOf(sectionsFor(viewer)).has('source-window')).toBe(false);
+    expect(chaptersOf(sectionsFor(viewer)).has('graph')).toBe(true);
+    expect(chaptersOf(sectionsFor(admin)).has('users')).toBe(true);
+    expect(sectionsFor(viewer).some((section) => section.chapterId === 'configuration' && section.heading.startsWith('Tools'))).toBe(false);
+    expect(answer('How do I create a user account?', [])).toBeNull();
+    expect(sectionsFor(undefined)).toEqual([]);
+  });
+});
+
 describe('the co-analyst answers from the manual (owner, 2026-12-01)', () => {
   it('reads words as the manual does: no filler, one spelling, a rough stem', () => {
     expect(wordsOf('How do I restart the streams?')).toEqual(['restart', 'stream']);

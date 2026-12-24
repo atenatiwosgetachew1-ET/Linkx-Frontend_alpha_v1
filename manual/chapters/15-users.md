@@ -4,6 +4,8 @@ title: Users and privileges
 part: Administrators
 order: 1
 summary: Accounts, access levels, privileges added or taken away by hand, domains, and what only a superuser can do.
+windows: settings/users
+requires: users:manage
 ---
 
 Administrators manage the people who sign in to Linkx in **Settings ▸ Users**. This chapter covers creating and changing accounts, access levels, privileges added or taken away by hand, domain access, and the limits that protect your own account.

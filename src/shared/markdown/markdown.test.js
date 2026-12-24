@@ -28,6 +28,17 @@ describe('the manual’s Markdown (2026-12-01)', () => {
     expect(blocks[6]).toEqual({ type: 'image', alt: 'Alt', src: 'images/x.png', caption: 'Caption' });
   });
 
+  it('reads heading anchors, section permissions and the windows and requires lists (2026-12-24)', () => {
+    const [chapter] = readChapters(['---\nid: users\ntitle: Users\nwindows: settings/users, window/settings\nrequires: users:manage\n---\n## Create a user {#create requires=users:manage,config:write}\n\n## Plain']);
+    expect(chapter.windows).toEqual(['settings/users', 'window/settings']);
+    expect(chapter.requires).toEqual(['users:manage']);
+    const [create, plain] = chapter.blocks;
+    expect(create).toMatchObject({ id: 'create', requires: ['users:manage', 'config:write'] });
+    expect(create.spans).toEqual([{ type: 'text', text: 'Create a user' }]);
+    expect(plain.id).toBeUndefined();
+    expect(blocksToHtml([create])).toBe('<h3 data-section="create">Create a user</h3>');
+  });
+
   it('orders chapters by part, then order, and escapes HTML', () => {
     const chapters = readChapters([
       '---\nid: users\ntitle: Users\npart: Administrators\norder: 1\n---\nx',

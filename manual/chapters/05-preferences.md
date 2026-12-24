@@ -4,6 +4,7 @@ title: Your preferences
 part: General
 order: 7
 summary: Workspace behaviour, your own inactivity times, and the theme and colours of the workspace.
+windows: settings/preferences
 ---
 
 Settings ▸ **Preferences** holds the choices that are yours alone: how the workspace behaves, when it warns, locks and signs you out while you are away, and how it looks. Preferences are kept **in this browser**, so another computer or another browser starts with the defaults; your inactivity times are the exception, saved with your account (below).

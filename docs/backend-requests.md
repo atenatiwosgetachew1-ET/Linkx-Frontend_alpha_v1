@@ -1043,4 +1043,15 @@ Written 2026-12-07 (owner's decision the same day). **Not asked of the Service y
 - **Frontend when it is there:** the halo draws those tiles in place of the outline map at the closer settings; the detection, the halo and the settings stay as they are; the demo Service is taught the route.
 - **Verify:** with the tiles installed, a selected entity with coordinates shows streets around its place; with the network's outside access closed, it still does.
 
-Next free number: **B-72**.
+## B-72. The user manual served by permission (frontend, 2026-12-24)
+
+- **Today:** the manual's chapters (`manual/chapters/*.md`) are built into the app's code. Since 2026-12-24, Help, the co-analyst's manual answers and Help ▸ Download manual show only the chapters and sections the account may read: `requires:` in a chapter's front matter, `{#id requires=...}` on a heading, checked against `/auth/me` privileges (`src/shared/manual/manualAccess.js`). The owner made this strict, as a security measure. But anyone signed in can still read every chapter in the app's JavaScript files, so the text itself is not protected.
+- **Request:** the Service serves the manual by permission.
+  - `GET /manual/chapters` returns `[{ id, title, part, order, summary, windows, requires }]` for the chapters the caller may read.
+  - `GET /manual/chapters/<id>` returns the chapter's Markdown with the sections the caller may not read already removed (the same rule: any one listed term; `a+b` needs both). It answers `404 not_found` for a chapter the caller may not read, so nobody can tell it exists.
+  - Images go through the same check, `GET /manual/images/<file>`.
+  - The chapters and images are delivered to the Service with each frontend release (for example, a folder the release script copies).
+- **Verify:** as a viewer, `GET /manual/chapters` does not list `users`, and `GET /manual/chapters/users` answers 404. As an analyst, `configuration` comes without the **Tools** section.
+- **Frontend once done:** `helpChapters.js` loads from the Service instead of the bundle. `manualAccess.js` stays as a second layer. The chapters leave the production build.
+
+Next free number: **B-73**.

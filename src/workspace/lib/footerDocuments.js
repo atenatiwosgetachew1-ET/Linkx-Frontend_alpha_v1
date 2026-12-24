@@ -44,7 +44,7 @@ export const FOOTER_DOCUMENTS = {
       {
         heading: 'What stays in your browser',
         items: [
-          'Your preferences: theme, layout choices and your own inactivity times.',
+          'Your preferences: theme, layout choices, Help’s pinned topics, and your own inactivity times.',
           'Your last workspace (which windows, where, and their plain settings) for up to 7 days, so it can be offered back after a reload. Never passwords, files, searches, filters or graph contents. Turn it off in Settings ▸ Preferences ▸ Remember window layout.',
           'An identifier of this browser, so a reload continues the same session instead of starting a new one.',
         ],

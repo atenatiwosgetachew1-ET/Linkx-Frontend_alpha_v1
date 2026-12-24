@@ -146,7 +146,94 @@ describe('Help (2026-12-01)', () => {
       </AuthContext.Provider>,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Download manual' }));
-    expect(downloads).toEqual([{ who: 'Ana Demo' }]);
+    // The chapters this account may read go with it (2026-12-24).
+    expect(downloads).toEqual([{ who: 'Ana Demo', chapters: expect.any(Array) }]);
+    expect(downloads[0].chapters.map((chapter) => chapter.id)).toEqual(['welcome', 'shortcuts', 'users']);
+  });
+
+  it('shows, searches and downloads only what the account may read: strict, no show-all (owner, 2026-12-24)', async () => {
+    downloads.length = 0;
+    const gated = readChapters([
+      '---\nid: welcome\ntitle: Welcome\npart: General\norder: 1\n---\nSee [the users](#users).\n\n## Everyone {#everyone}\n\nOpen text.\n\n## Rotate keys {#rotate requires=users:manage}\n\nHidden steps.',
+      '---\nid: users\ntitle: Users\npart: Administrators\norder: 1\nrequires: users:manage\n---\nCreate accounts.',
+    ]);
+    render(
+      <AuthContext.Provider value={{ user: { username: 'ana', display_name: 'Ana Demo' }, hasPermission: (key) => key === 'graph:create', hasRole: () => false }}>
+        <NotificationProvider><div className="workspace_home"><HelpPopup onClose={vi.fn()} chapters={gated} startId="users" /></div></NotificationProvider>
+      </AuthContext.Provider>,
+    );
+    const topics = screen.getByRole('navigation', { name: 'Help topics' });
+    expect(within(topics).queryByRole('region', { name: 'Administrators' })).not.toBeInTheDocument();
+    // Asked for a hidden chapter: the first allowed one opens instead.
+    const article = screen.getByRole('article', { name: 'Welcome' });
+    expect(article).toHaveTextContent('Open text.');
+    expect(article).not.toHaveTextContent('Hidden steps.');
+    expect(article).not.toHaveTextContent('Rotate keys');
+    expect(within(article).queryByRole('button', { name: 'the users' })).not.toBeInTheDocument();
+    expect(article).toHaveTextContent('See the users.');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search the help' }), 'hidden');
+    expect(within(topics).queryByRole('button', { name: 'Welcome' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Download manual' }));
+    expect(downloads[0].chapters.map((chapter) => chapter.id)).toEqual(['welcome']);
+    expect(downloads[0].chapters[0].text).not.toContain('Hidden steps.');
+  });
+
+  it('a topic opens its sections in the list from the chevron at its right end; a section opens the topic there; pins stay for the user (owner, 2026-12-24)', async () => {
+    localStorage.clear();
+    const many = readChapters([
+      '---\nid: welcome\ntitle: Welcome\npart: General\norder: 1\n---\nHello.',
+      '---\nid: graph\ntitle: The Graph window\npart: Analysts\norder: 20\n---\nNodes.\n\n## The toolbar {#toolbar}\n\nButtons.\n\n## Layouts\n\nShapes.',
+    ]);
+    const auth = { user: { username: 'ana', display_name: 'Ana Demo' }, hasPermission: () => true, hasRole: () => false };
+    const show = () => render(
+      <AuthContext.Provider value={auth}>
+        <NotificationProvider><div className="workspace_home"><HelpPopup onClose={vi.fn()} chapters={many} /></div></NotificationProvider>
+      </AuthContext.Provider>,
+    );
+    show();
+    const topics = screen.getByRole('navigation', { name: 'Help topics' });
+    // No filters any more: the search, the parts and their topics.
+    expect(within(topics).queryByRole('combobox')).not.toBeInTheDocument();
+    expect(within(topics).queryByRole('button', { name: 'Show the sections of Welcome' })).not.toBeInTheDocument();
+    const chevron = within(topics).getByRole('button', { name: 'Show the sections of The Graph window' });
+    expect(chevron).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(chevron);
+    const sections = within(topics).getByRole('list', { name: 'Sections of The Graph window' });
+    expect(sections).toHaveTextContent('The toolbarLayouts');
+    await userEvent.click(within(sections).getByRole('button', { name: 'Layouts' }));
+    expect(screen.getByRole('article', { name: 'The Graph window' })).toHaveTextContent('Shapes.');
+    // Only the section being read is marked in the list.
+    expect(within(sections).getByRole('button', { name: 'Layouts' })).toHaveAttribute('aria-current', 'location');
+    expect(within(sections).getByRole('button', { name: 'The toolbar' })).not.toHaveAttribute('aria-current');
+    await userEvent.click(within(topics).getByRole('button', { name: 'Hide the sections of The Graph window' }));
+    expect(within(topics).queryByRole('list', { name: 'Sections of The Graph window' })).not.toBeInTheDocument();
+    await userEvent.click(within(topics).getByRole('button', { name: 'Pin The Graph window' }));
+    expect(within(topics).getByRole('region', { name: 'Pinned' })).toHaveTextContent('The Graph window');
+    cleanup();
+    show();
+    const again = screen.getByRole('navigation', { name: 'Help topics' });
+    expect(within(again).getByRole('region', { name: 'Pinned' })).toHaveTextContent('The Graph window');
+    await userEvent.click(within(again).getAllByRole('button', { name: 'Unpin The Graph window' })[0]);
+    expect(within(again).queryByRole('region', { name: 'Pinned' })).not.toBeInTheDocument();
+    localStorage.clear();
+  });
+
+  it('opened from a window, it shows over the windows (owner, 2026-12-24)', () => {
+    render(
+      <NotificationProvider>
+        <section className="workspace_canvas">
+          <div className="workspace_home"><HelpPopup onClose={vi.fn()} chapters={chapters} overWindows /></div>
+        </section>
+      </NotificationProvider>,
+    );
+    const backdrop = document.querySelector('.footer_document_backdrop');
+    expect(backdrop.parentElement).toHaveClass('workspace_canvas');
+  });
+
+  it('opens at a section by its id (a window’s Help button, 2026-12-24)', () => {
+    const withSection = readChapters(['---\nid: configuration\ntitle: Configuration\npart: Administrators\norder: 3\n---\nIntro.\n\n## Tools {#tools}\n\nThe graph tool.']);
+    render(<NotificationProvider><div className="workspace_home"><HelpPopup onClose={vi.fn()} chapters={withSection} startId="configuration" startSection="tools" /></div></NotificationProvider>);
+    expect(screen.getByRole('article', { name: 'Configuration' }).querySelector('[data-section="tools"]')).toHaveTextContent('Tools');
   });
 
   it('reads the manual’s own chapters', () => {

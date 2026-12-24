@@ -285,6 +285,19 @@
   --window-active-maximize-hover-bg: var(--linkx-highlight-bg);
   --window-active-maximize-hover-border: var(--linkx-accent);
   --window-active-maximize-hover-icon: var(--linkx-text-primary);
+  /* A window's Help button (2026-12-24): like Maximize unless set. */
+  --window-help-bg: var(--window-maximize-bg);
+  --window-help-border: var(--window-maximize-border);
+  --window-help-icon: var(--window-maximize-icon);
+  --window-help-hover-bg: var(--window-maximize-hover-bg);
+  --window-help-hover-border: var(--window-maximize-hover-border);
+  --window-help-hover-icon: var(--window-maximize-hover-icon);
+  --window-active-help-bg: var(--window-active-maximize-bg);
+  --window-active-help-border: var(--window-active-maximize-border);
+  --window-active-help-icon: var(--window-active-maximize-icon);
+  --window-active-help-hover-bg: var(--window-active-maximize-hover-bg);
+  --window-active-help-hover-border: var(--window-active-maximize-hover-border);
+  --window-active-help-hover-icon: var(--window-active-maximize-hover-icon);
   --window-text: var(--app-text);
   --window-text-secondary: #4a5568;
   --window-text-muted: #8896a6;
@@ -1332,6 +1345,11 @@
   --dock-overview-btn-hover-icon: var(--linkx-text-primary);
   --dock-overview-btn-open-bg: var(--linkx-highlight-bg);
   --dock-overview-btn-open-icon: var(--linkx-text-primary);
+  /* The dock's Help button (2026-12-24): like Show all unless set. */
+  --dock-help-btn-bg: var(--dock-overview-btn-bg);
+  --dock-help-btn-icon: var(--dock-overview-btn-icon);
+  --dock-help-btn-hover-bg: var(--dock-overview-btn-hover-bg);
+  --dock-help-btn-hover-icon: var(--dock-overview-btn-hover-icon);
   --dock-menu-bg: var(--linkx-shell-bg-solid);
   --dock-menu-border: var(--panel-border);
   --dock-menu-item-text: var(--linkx-text-secondary);
@@ -1521,4 +1539,10 @@
   --analyst-note-focus: rgba(92, 74, 0, 0.45);
   --analyst-note-shadow: 0 6px 14px rgba(0, 0, 0, 0.22);
   --analyst-note-shadow-moving: 0 12px 24px rgba(0, 0, 0, 0.28);
+  /* Help: pins and each topic's sections in the list (2026-12-24). */
+  --help-expand-icon: var(--graph-muted-text, var(--muted-text));
+  --help-sections-line: var(--settings-popup-line, var(--panel-border));
+  --help-sections-text: var(--graph-muted-text, var(--muted-text));
+  --help-pin-icon: var(--graph-muted-text, var(--muted-text));
+  --help-pin-active-icon: var(--settings-popup-accent, var(--accent-strong));
 }

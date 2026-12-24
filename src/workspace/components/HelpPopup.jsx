@@ -12,6 +12,17 @@ import { downloadManual } from '../lib/manualDownload.js';
 import { PARTNERS, partnerLogo } from '../../shared/brand/partners.js';
 import { useNotifications } from '../../shared/notifications/useNotifications.js';
 import { HELP_CHAPTERS, HELP_PULL, helpImageSrc, helpImageSize } from '../lib/helpChapters.js';
+import { useHelpChapters } from '../lib/useHelpChapters.js';
+import { readHelpView, saveHelpView } from '../lib/helpView.js';
+
+// A pin, for the topics kept at the top of the list, and the chevron that
+// opens a topic's sections in the list (owner, 2026-12-24).
+const PIN_ICON = ['M12 17v5', 'M9 3h6l-1 6 3 3H7l3-3z'];
+const CHEVRON_ICON = 'M9 6l6 6-6 6';
+// A topic's sections, for the list: its ## headings.
+const sectionsOf = (chapter) => chapter.blocks
+  .filter((block) => block.type === 'heading' && block.level === 2)
+  .map((block) => ({ id: block.id || '', title: block.spans.map((span) => span.text).join('') }));
 
 // The in-app Help (owner, 2026-12-01): the manual's own chapters, one source
 // for both. Topics by part on the left, with a search; the chosen chapter
@@ -32,8 +43,14 @@ const PART_ICONS = {
 const LINE_PX = 16;
 const wheelPixels = (event) => (event.deltaMode === 1 ? event.deltaY * LINE_PX : event.deltaMode === 2 ? event.deltaY * 400 : event.deltaY);
 
-// startSection: a heading in the start chapter to scroll to (Open in Help).
-export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId = '', startSection = '' }) {
+// startSection: a heading in the start chapter to scroll to (Open in Help),
+// by its text or its id. overWindows: opened from a window's Help button, so
+// it shows over the windows instead of on the central panel behind them
+// (owner, 2026-12-24).
+// Only the chapters and sections this account may read (owner, 2026-12-24:
+// strict, no "show all"), for the list, the search and the download.
+export default function HelpPopup({ onClose, chapters: source = HELP_CHAPTERS, startId = '', startSection = '', overWindows = false }) {
+  const chapters = useHelpChapters(source);
   const [query, setQuery] = useState('');
   // Download manual: built here for the signed-in user (manualDownload.js).
   const auth = useContext(AuthContext);
@@ -42,7 +59,7 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
   const download = async () => {
     setPreparing(true);
     try {
-      await downloadManual({ who: auth?.user?.display_name || auth?.user?.username || '' });
+      await downloadManual({ who: auth?.user?.display_name || auth?.user?.username || '', chapters });
     } catch {
       notify({ title: 'Manual not downloaded', message: 'The manual could not be prepared. Try again.', level: 'error', source: 'Help' });
     } finally {
@@ -54,11 +71,33 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
   // The topic area appears once the popup is placed: listen from then on.
   const [bodyNode, setBodyNode] = useState(null);
   const placeBody = (node) => { bodyRef.current = node; setBodyNode(node); };
+  // Pinned topics on top, kept per user in this browser (helpView.js;
+  // owner, 2026-12-24).
+  const owner = auth?.user?.username || auth?.user?.id || '';
+  const [view, setView] = useState(() => readHelpView(owner));
+  const changeView = (change) => setView((before) => {
+    const next = { ...before, ...change };
+    saveHelpView(owner, next);
+    return next;
+  });
+  const togglePin = (id) => changeView({ pinned: view.pinned.includes(id) ? view.pinned.filter((item) => item !== id) : [...view.pinned, id] });
+  // Topics opened in the list to show their sections (this visit only).
+  const [expanded, setExpanded] = useState(() => new Set());
+  const toggleExpanded = (id) => setExpanded((before) => {
+    const next = new Set(before);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
   const shown = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return chapters;
     return chapters.filter((item) => words.every((word) => `${item.title} ${item.summary} ${item.text}`.toLowerCase().includes(word)));
   }, [chapters, query]);
+  const pinnedShown = view.pinned.map((id) => shown.find((item) => item.id === id)).filter(Boolean);
+  // Each topic's sections, worked out once per manual, not on every render.
+  const sectionsById = useMemo(() => new Map(chapters.map((item) => [item.id, sectionsOf(item)])), [chapters]);
+  const sectionsRef = useRef(sectionsById);
+  sectionsRef.current = sectionsById;
   const current = chapters.find((item) => item.id === currentId) || null;
   // Topics in the order the list shows them (the search narrows it).
   const order = shown.some((item) => item.id === currentId) ? shown : chapters;
@@ -68,10 +107,47 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
   // Where a newly opened topic starts: its top, or its end when reached by
   // scrolling up from the topic after it.
   const landing = useRef('top');
-  const open = (id, { at: where = 'top' } = {}) => {
+  // A section to scroll to once its topic shows: { section, seq }.
+  const [jump, setJump] = useState(() => (startSection ? { section: startSection, seq: 0 } : null));
+  // The section being read in the open topic (id, else heading text): its
+  // line in the list is highlighted (owner, 2026-12-24).
+  const [activeSection, setActiveSection] = useState(startSection);
+  const open = (id, { at: where = 'top', section = '' } = {}) => {
     landing.current = where;
     setCurrentId(id);
+    setActiveSection(section);
+    if (section) setJump((before) => ({ section, seq: (before?.seq || 0) + 1 }));
   };
+  // Follows the reading: the last section heading above the top of the view.
+  useEffect(() => {
+    const body = bodyNode;
+    if (!body) return undefined;
+    let frame = 0;
+    const track = () => {
+      frame = 0;
+      const box = body.getBoundingClientRect();
+      const top = box.top + 24;
+      const atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
+      // The topic's own sections, as the list names them.
+      const refs = new Set((sectionsRef.current.get(currentId) || []).map((section) => section.id || section.title));
+      const refOf = (node) => node.getAttribute('data-section') || node.textContent.trim();
+      let seen = '';
+      const inView = new Set();
+      body.querySelectorAll('h4').forEach((node) => {
+        const ref = refOf(node);
+        if (!refs.has(ref)) return;
+        const at = node.getBoundingClientRect().top;
+        if (at <= top) seen = ref;
+        else if (at < box.bottom) inView.add(ref);
+      });
+      // At the end of a topic, its last sections cannot reach the top: one
+      // chosen there stays marked while its heading is in sight.
+      setActiveSection((before) => (atEnd && inView.has(before) ? before : seen));
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(track); };
+    body.addEventListener('scroll', onScroll, { passive: true });
+    return () => { body.removeEventListener('scroll', onScroll); if (frame) cancelAnimationFrame(frame); };
+  }, [bodyNode, currentId]);
   useLayoutEffect(() => {
     const body = bodyRef.current;
     if (!body) return;
@@ -79,15 +155,18 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
     else body.scrollTop = 0;
     landing.current = 'top';
     // Keep the chosen topic in sight in the list.
-    body.closest('.help_popup')?.querySelector('.help_part button.is-current')?.scrollIntoView?.({ block: 'nearest' });
+    body.closest('.help_popup')?.querySelector('.help_topic.is-current > .help_topic_row')?.scrollIntoView?.({ block: 'nearest' });
   }, [currentId]);
 
-  // Opened at a section (the co-analyst's Open in Help): scroll to its heading.
+  // Opened at a section (Open in Help, a window's Help button, a section in
+  // the list): scroll to it, by its id, else by its heading.
   useEffect(() => {
-    if (!bodyNode || !startSection) return;
-    const target = [...bodyNode.querySelectorAll('h3, h4, h5')].find((node) => node.textContent.trim() === startSection.trim());
+    if (!bodyNode || !jump?.section) return;
+    const wanted = jump.section.trim();
+    const target = [...bodyNode.querySelectorAll('[data-section]')].find((node) => node.getAttribute('data-section') === wanted)
+      || [...bodyNode.querySelectorAll('h3, h4, h5')].find((node) => node.textContent.trim() === wanted);
     if (target) bodyNode.scrollTop = Math.max(0, target.offsetTop - bodyNode.offsetTop - 12);
-  }, [bodyNode, startSection]);
+  }, [bodyNode, jump, currentId]);
 
   // At an edge: { way: 'next' | 'previous', amount 0..1 }; amount 0 says the
   // edge is reached and a second scroll will go on.
@@ -192,6 +271,48 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
     state.distance = 0;
     setPull(null);
   }, [currentId]);
+  // One topic in the list: its title, its pin, and at the right end the
+  // chevron that shows its sections under it (owner, 2026-12-24).
+  const topicRow = (item, place = '') => {
+    const pinned = view.pinned.includes(item.id);
+    const sections = sectionsById.get(item.id) || [];
+    const key = `${place}${item.id}`;
+    const isOpen = expanded.has(key);
+    const isCurrent = item.id === currentId;
+    // The chosen topic's row (with its pin and arrow) is highlighted, and of
+    // its sections only the one being read, without the accent border
+    // (owner, 2026-12-24).
+    return (
+      <li key={item.id} className={`help_topic${isCurrent ? ' is-current' : ''}`}>
+        <div className="help_topic_row">
+          <button type="button" aria-current={isCurrent ? 'page' : undefined} onClick={() => open(item.id)} title={item.summary || item.title}>
+            {item.title}
+          </button>
+          <button type="button" className={`help_pin${pinned ? ' is-pinned' : ''}`} aria-pressed={pinned} aria-label={`${pinned ? 'Unpin' : 'Pin'} ${item.title}`} title={pinned ? 'Unpin this topic' : 'Pin this topic to the top'} onClick={() => togglePin(item.id)}>
+            <StrokeIcon d={PIN_ICON} />
+          </button>
+          {sections.length ? (
+            <button type="button" className="help_expand" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} the sections of ${item.title}`} title={isOpen ? 'Hide its sections' : 'Show its sections'} onClick={() => toggleExpanded(key)}>
+              <StrokeIcon d={CHEVRON_ICON} />
+            </button>
+          ) : null}
+        </div>
+        {isOpen ? (
+          <ul className="help_sections" aria-label={`Sections of ${item.title}`}>
+            {sections.map((section) => {
+              const ref = section.id || section.title;
+              const reading = isCurrent && ref === activeSection;
+              return (
+              <li key={ref}>
+                <button type="button" className={reading ? 'is-reading' : undefined} aria-current={reading ? 'location' : undefined} onClick={() => open(item.id, { section: ref })}>{section.title}</button>
+              </li>
+              );
+            })}
+          </ul>
+        ) : null}
+      </li>
+    );
+  };
   const pullTarget = pull?.way === 'next' ? next : pull?.way === 'previous' ? previous : null;
   const pullHint = pullTarget ? (
     <div className={`help_pull is-${pull.way}`} role="status">
@@ -210,8 +331,8 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
       subtitle={current ? current.title : 'Using Linkx'}
       icon={<StrokeIcon d={FOOTER_ICONS.help} />}
       hint="The same text as the Linkx user manual."
-      hostSelector=".workspace_home"
-      backdropClassName="footer_document_backdrop"
+      hostSelector={overWindows ? '.workspace_canvas' : '.workspace_home'}
+      backdropClassName={overWindows ? 'footer_document_backdrop is-over-windows' : 'footer_document_backdrop'}
       onClose={onClose}
       footer={(
         <>
@@ -234,21 +355,19 @@ export default function HelpPopup({ onClose, chapters = HELP_CHAPTERS, startId =
             onChange={(event) => setQuery(event.target.value)}
           />
           {chapters.length === 0 ? <p className="help_empty">The help is being written.</p> : null}
-          {PARTS.map((part) => {
-            const items = shown.filter((item) => item.part === part);
+          {pinnedShown.length ? (
+            <section className="help_part is-pinned" aria-label="Pinned">
+              <h5><StrokeIcon d={PIN_ICON} className="help_part_icon" />Pinned</h5>
+              <ul>{pinnedShown.map((item) => topicRow(item, 'pinned:'))}</ul>
+            </section>
+          ) : null}
+          {PARTS.map((name) => {
+            const items = shown.filter((item) => item.part === name);
             if (!items.length) return null;
             return (
-              <section key={part} className="help_part" aria-label={part}>
-                <h5>{PART_ICONS[part] ? <StrokeIcon d={PART_ICONS[part]} className="help_part_icon" /> : null}{part}</h5>
-                <ul>
-                  {items.map((item) => (
-                    <li key={item.id}>
-                      <button type="button" aria-current={item.id === currentId ? 'page' : undefined} className={item.id === currentId ? 'is-current' : ''} onClick={() => open(item.id)} title={item.summary || item.title}>
-                        {item.title}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
+              <section key={name} className="help_part" aria-label={name}>
+                <h5>{PART_ICONS[name] ? <StrokeIcon d={PART_ICONS[name]} className="help_part_icon" /> : null}{name}</h5>
+                <ul>{items.map((item) => topicRow(item))}</ul>
               </section>
             );
           })}

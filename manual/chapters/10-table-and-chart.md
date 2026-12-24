@@ -4,6 +4,8 @@ title: Table and Chart windows
 part: Analysts
 order: 22
 summary: The same graph as rows you can sort, filter and export, and as charts of its network measures.
+windows: window/table, window/chart
+requires: graph:create, graph:read, reports:read, reports:read_system, reports:read_evidence
 ---
 
 A graph can also be read as a table and as charts. The **Table** window lists the graph's entities and links as rows. The **Chart** window measures the network: how big it is, who sits at its centre, how money flows and when things happened. Both follow the Graph window they are linked to: select a row or a bar and the same item is selected on the graph.

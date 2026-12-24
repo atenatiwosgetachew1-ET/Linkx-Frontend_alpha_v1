@@ -255,6 +255,19 @@ describe('leaving', () => {
     expect(frame.windows.every((item) => item.minimized)).toBe(true);
   });
 
+  it('a window’s Help button leaves the windows as they are: Help shows over them (owner, 2026-12-24)', async () => {
+    open();
+    await settle(400);
+    act(() => {
+      frame.openWindow('graph', { id: 'graph-b', metadata: {} });
+      frame.openWindow('tasks', {});
+    });
+    act(() => requestHelpTopic('tasks', '', { overWindows: true }));
+    // Not minimized. (Where Help then shows is HelpPopup.test.jsx's: this
+    // file stands the central panel in with nothing.)
+    expect(frame.windows.every((item) => !item.minimized)).toBe(true);
+  });
+
   it('Take the tour (Help): the windows step aside, then the guided tour starts (2026-12-01)', async () => {
     open();
     await settle(400);

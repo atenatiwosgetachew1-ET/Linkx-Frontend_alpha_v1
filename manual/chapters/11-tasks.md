@@ -4,6 +4,8 @@ title: Tasks
 part: Analysts
 order: 12
 summary: Following analyses as they run, reading their verdicts and logs, and keeping their results.
+windows: window/tasks
+requires: graph:create
 ---
 
 Every analysis is a *task*: a run from a Source window, from the quick analysis panel, or started for an STR alert. The **Tasks** window lists them, running and finished, and is where you read a run's verdict, flags, details and log, open its graph and save it as evidence.

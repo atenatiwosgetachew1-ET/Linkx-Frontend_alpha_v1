@@ -4,6 +4,7 @@ title: Libraries
 part: Administrators
 order: 4
 summary: Rule sets, graph rendering, window defaults, icon sets and report templates.
+windows: window/libraries
 ---
 
 The Libraries window keeps what windows and analyses build on: the rule sets of the session, how graphs are drawn on this computer, the settings new Graph, Table and Chart windows start with, node icons, and report templates.

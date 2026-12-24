@@ -4,6 +4,7 @@ title: Quick analysis
 part: Analysts
 order: 11
 summary: A short Link Analysis from the central panel, with the session configuration and fixed limits.
+requires: analysis:run
 ---
 
 The **Quick analysis panel** sits in the middle of the workspace, behind your windows. It runs a short Link Analysis without opening a Source window: one file, the last hour of a Kafka topic or of the storage, or the next 15 minutes of a live source. It uses the session configuration as it is (the domain, the active rule and the saved connections) and stays within limits that keep it quick.

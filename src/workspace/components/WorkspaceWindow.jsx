@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import WorkspaceWindowBody from './WorkspaceWindowBody.jsx';
+import WindowHelpButton from './WindowHelpButton.jsx';
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
 
 // Only canvas-style windows benefit from filling the workspace.
@@ -641,6 +642,8 @@ function WorkspaceWindow({ windowItem, stackIndex = 0, isActive, onFocus, onCust
           />
         </div>
         <div className="workspace_window_controls">
+          {/* Help for this window, or for the tab it shows (owner, 2026-12-24). */}
+          <WindowHelpButton windowItem={windowItem} getRoot={() => windowRef.current} className="workspace_window_help" onPointerDown={stopHeaderControlDrag} />
           {canMaximize && (
           <button
             className={'workspace_window_maximize linkx_tooltip_anchor' + (isMaximized ? ' is-maximized' : '')}

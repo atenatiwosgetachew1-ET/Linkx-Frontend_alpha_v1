@@ -4,6 +4,8 @@ title: Linkx Vigilance
 part: Administrators
 order: 5
 summary: The automatic monitoring engine: its health, its audit runs and findings, pausing it and re-analysing history.
+windows: settings/vigilance
+requires: graph:create
 ---
 
 Linkx Vigilance is the monitoring engine that reads the transaction stream on its own, in time windows, and analyses each window without anyone starting a run. What it finds appears in Reports ▸ **System reports**. **Settings ▸ Linkx Vigilance** shows the engine's health and the record of its runs, and lets an administrator pause it or make it analyse a period again.
@@ -58,7 +60,7 @@ The **Audit log** lists the engine's latest runs, running ones first. It refresh
 
 A failed run with an error shows **View error**. Click it to read the **Engine error trace**.
 
-## Findings
+## Findings {#findings requires=graph:create,reports:read}
 
 To see what the engine found:
 
@@ -77,7 +79,7 @@ Linkx first checks that the window has reports. A run that processed no records 
 
 The PDF is made in the bank's document frame. Its header gives the feed name, the state, the last window end and the total analysed. The runs follow, one per row, with their status. Every page carries **CONFIDENTIAL · For authorised investigation use only**, the watermark and the page number.
 
-## Pause and resume the engine
+## Pause and resume the engine {#pause-resume requires=users:manage}
 
 To pause the engine:
 
@@ -86,7 +88,7 @@ To pause the engine:
 
 To resume it, turn the switch back to **Engine on** (*Engine resumed.*). While paused, no new windows are analysed.
 
-## Re-analyse history
+## Re-analyse history {#re-analyse requires=users:manage}
 
 Re-analysing makes the engine go back to a date and time and analyse everything again from there. Use it after the rules, thresholds or data of a past period have changed.
 

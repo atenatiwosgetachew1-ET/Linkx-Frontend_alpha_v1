@@ -232,7 +232,10 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
   // 2026-12-01). Only to minimize: windows already all minimized stay so.
   const helpWindowsRef = useRef({ windows: workspace.windows, toggleMinimizeAll: workspace.toggleMinimizeAll });
   helpWindowsRef.current = { windows: workspace.windows, toggleMinimizeAll: workspace.toggleMinimizeAll };
-  useEffect(() => subscribeHelpRequests(() => {
+  // From a window's own Help button, Help shows over the windows instead and
+  // they stay as they are (owner, 2026-12-24).
+  useEffect(() => subscribeHelpRequests((chapterId, heading, { overWindows } = {}) => {
+    if (overWindows) return;
     const { windows: open, toggleMinimizeAll } = helpWindowsRef.current;
     if (open.some((windowItem) => !windowItem.minimized)) toggleMinimizeAll?.();
   }), []);

@@ -7,7 +7,7 @@ partners: true
 summary: Who the manual is for, how it is organised, and the conventions it uses.
 ---
 
-This is the user manual for **Linkx**, the link-analysis workspace for anti–money laundering work. It explains every window of the application, step by step, for each kind of user. The same text is available in three forms: the **Help** link at the foot of the workspace, a web manual, and a printable PDF. All three always say the same thing.
+This is the user manual for **Linkx**, the link-analysis workspace for anti–money laundering work. It explains every window of the application, step by step, for each kind of user. The same text is available in three forms: the **Help** link at the foot of the workspace, a web manual, and a printable PDF. All three always say the same thing. Help, and the PDF you download from it, hold only the chapters and sections for what your account can use.
 
 ## Who should read what
 

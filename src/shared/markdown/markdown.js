@@ -11,7 +11,14 @@
 //   part: General            (General | Analysts | Managers | Administrators | Appendix)
 //   order: 3
 //   summary: One line for the list of topics.
+//   windows: window/graph, right/info     (what the chapter is the home of:
+//                            window/<type>, settings/<tab>, configuration/<tab>,
+//                            right/<tab>; checked by manualCoverage.test.js)
+//   requires: users:manage   (permissions, any one is enough; none = everyone;
+//                            a+b needs both: config:write+users:manage)
 //   ---
+//   ## Heading {#anchor requires=users:manage}   a heading with a stable id
+//                            and, optionally, the permissions its section needs
 //   # / ## / ###  headings          - or *  a list item     1.  a numbered item
 //   ![Alt text](images/name.png "Caption")   an image on its own line
 //   > **Note:** text                 a note (Tip:, Warning: work too)
@@ -59,6 +66,20 @@ export const parseInline = (text) => {
 // The text of spans, for search and for outputs without styles.
 export const spansText = (spans) => spans.map((span) => span.text).join('');
 
+// "a, b c" -> ['a', 'b', 'c']: front matter and heading lists.
+export const readList = (value) => String(value || '').split(/[\s,]+/).map((item) => item.trim()).filter(Boolean);
+
+// A heading's trailing {#anchor key=value ...} (owner, 2026-12-24: stable
+// section ids, so a window's Help button and a section's permissions do not
+// depend on the heading's wording). -> { text, id, requires }
+const ANCHOR = /\s*\{#([a-z0-9][a-z0-9-]*)((?:\s+[a-z]+=[^\s}]+)*)\s*\}\s*$/;
+export const readHeading = (text) => {
+  const match = String(text).match(ANCHOR);
+  if (!match) return { text: String(text), id: '', requires: [] };
+  const attrs = Object.fromEntries(match[2].trim().split(/\s+/).filter(Boolean).map((pair) => pair.split('=')));
+  return { text: String(text).slice(0, match.index), id: match[1], requires: readList(attrs.requires) };
+};
+
 const NOTE = /^\*\*(Note|Tip|Warning):\*\*\s*/i;
 const splitRow = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
 
@@ -78,7 +99,12 @@ export const parseBlocks = (body) => {
     const trimmed = line.trim();
     if (!trimmed) { flush(); continue; }
     const heading = trimmed.match(/^(#{1,3})\s+(.*)$/);
-    if (heading) { flush(); blocks.push({ type: 'heading', level: heading[1].length, spans: parseInline(heading[2]) }); continue; }
+    if (heading) {
+      flush();
+      const { text, id, requires } = readHeading(heading[2]);
+      blocks.push({ type: 'heading', level: heading[1].length, spans: parseInline(text), ...(id ? { id } : {}), ...(requires.length ? { requires } : {}) });
+      continue;
+    }
     const image = trimmed.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/);
     if (image) { flush(); blocks.push({ type: 'image', alt: image[1], src: image[2], caption: image[3] || '' }); continue; }
     if (trimmed.startsWith('>')) {
@@ -134,6 +160,9 @@ export const imageFileName = (src) => String(src || '').split('/').pop();
 
 export const PARTS = ['General', 'Analysts', 'Managers', 'Administrators', 'Appendix'];
 
+// The searchable text of a chapter's blocks (Help's search).
+export const chapterText = (blocks) => blocks.map((block) => (block.spans ? spansText(block.spans) : block.items ? block.items.map(spansText).join(' ') : block.alt || '')).join(' ');
+
 // Chapters from their files' texts, in reading order (part, then order).
 // -> [{ id, title, part, order, summary, blocks, text }]
 export const readChapters = (texts) => texts
@@ -148,8 +177,11 @@ export const readChapters = (texts) => texts
       summary: String(meta.summary || '').trim(),
       // `partners: true`: Help shows the institutions' logos above the title.
       partners: String(meta.partners || '').trim() === 'true',
+      // What the chapter is the home of, and who may read it (2026-12-24).
+      windows: readList(meta.windows),
+      requires: readList(meta.requires),
       blocks,
-      text: blocks.map((block) => (block.spans ? spansText(block.spans) : block.items ? block.items.map(spansText).join(' ') : block.alt || '')).join(' '),
+      text: chapterText(blocks),
     };
   })
   .filter((chapter) => chapter.id)
@@ -171,7 +203,7 @@ export const spansToHtml = (spans) => spans.map((span) => {
 
 // imageSrc(src): where an image is served from; '' when it is not there yet.
 export const blocksToHtml = (blocks, { imageSrc = (src) => src, imageSize = () => null } = {}) => blocks.map((block) => {
-  if (block.type === 'heading') return `<h${block.level + 1}>${spansToHtml(block.spans)}</h${block.level + 1}>`;
+  if (block.type === 'heading') return `<h${block.level + 1}${block.id ? ` data-section="${escape(block.id)}"` : ''}>${spansToHtml(block.spans)}</h${block.level + 1}>`;
   if (block.type === 'paragraph') return `<p>${spansToHtml(block.spans)}</p>`;
   if (block.type === 'list') {
     const tag = block.ordered ? 'ol' : 'ul';

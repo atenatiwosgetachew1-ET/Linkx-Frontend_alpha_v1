@@ -4,6 +4,8 @@ title: Configuration
 part: Administrators
 order: 3
 summary: The domain, connections, tools, rules and each domain's thresholds, sensitivity, score lineage, columns and mapping.
+windows: window/configuration, configuration/system, configuration/connections, configuration/tools, configuration/rules, configuration/domains, configuration/profiles, configuration/activity
+requires: config:read
 ---
 
 The Configuration window holds the shared settings that Source windows, quick analyses and alert analyses start from: the active domain, the connections, the graph tool, the analysis rules, and each domain's detection settings. Administrators change them; other accounts see only what they may read or change for themselves.
@@ -55,7 +57,7 @@ If a storage or tool address changed, the Service drops the password saved for t
 
 To start again from the defaults, click **Reset** and confirm. It replaces the current settings for every Source window of the session, and discards unsaved changes.
 
-## Export and import
+## Export and import {#export-import requires=config:write+users:manage}
 
 An exported configuration is an encrypted `.lxac` file. Use it as a backup, or to move a configuration to another session.
 
@@ -79,7 +81,7 @@ To import a configuration:
 
 Column lists in the file that differ from the domain's become your own columns (Connections ▸ **Own columns**, where they can be restored).
 
-## System
+## System {#system}
 
 ![Configuration: System](images/configuration-system.png "The active domain, the timeout policy and the services")
 
@@ -87,7 +89,7 @@ The top of the System tab shows the **Domain pillar (session)**: the active doma
 
 **Switch domain pillar** lists the domains your account may work in, each marked **Ready** or **Unconfigured**. Click one to switch the session to it. Switching takes effect at once for the session and every Source window; the Service re-projects the database catalogs, ports, storage paths and column mappings. If there are unsaved changes, Linkx asks first, because switching discards them.
 
-### Session timeout policy
+### Session timeout policy {#session-timeout-policy requires=config:write+users:manage}
 
 The organisation's limits for idle sessions. Each person may choose shorter times for themselves in [Preferences](#preferences).
 
@@ -99,7 +101,7 @@ The organisation's limits for idle sessions. Each person may choose shorter time
 
 The Service says which of these may be changed; the others are shown but disabled.
 
-### Services
+### Services {#services requires=config:write+users:manage}
 
 | Switch | Who sees it | Means |
 |---|---|---|
@@ -108,7 +110,7 @@ The Service says which of these may be changed; the others are shown but disable
 
 With **Auto fill fields** on (the default), a new Source window starts with its fields filled from this configuration: the broker, storage tables, source and target columns and search endpoints. With it off, the fields start empty and the window says "Auto fill is off, so saved values are not filled in for you." The change applies to Source windows opened after you save.
 
-### External access
+### External access {#external-access requires=config:write+users:manage}
 
 ![Configuration: the Services block](images/configuration-external-access.png "Auto fill fields and the External access switch")
 
@@ -147,7 +149,7 @@ Accounts holding `users:manage` or `config:write` also see a line at the top of 
 
 > **Note:** while the shared automatic sign-in is in use, anyone who reaches Linkx signs in as the shared administrator and could turn external access back on; the audit then names that account, not a person. This ends when the parent's single sign-on replaces the automatic sign-in.
 
-## Connections
+## Connections {#connections requires=config:write+users:manage,columns:override+analysis:run}
 
 ![Configuration: Connections](images/configuration-connections.png "Broker, storage and search endpoints offered to Source windows")
 
@@ -170,7 +172,7 @@ At the foot of Connections (or alone, as **Your columns**, for an analyst), **Ow
 
 It needs `columns:override`. What you make from a search under your own columns (runs, evidence, reports, snaps, prints and exports) says so. **Restore** puts one list back to the domain's; **Restore all** puts them all back.
 
-## Tools
+## Tools {#tools requires=config:write+users:manage}
 
 ![Configuration: Tools](images/configuration-tools.png "The graph tool's address, sign-in and data")
 
@@ -182,7 +184,7 @@ The graph tool (Neo4j) defaults used when Source windows connect a tool.
 | **Sign-in** | **Username** and **Password**. A saved password shows *saved*; type to replace it, leave empty to keep it, or click **Clear** to remove it on save |
 | **Data** | The **Database** and **Tables** (comma separated) the tool works on |
 
-## Rules
+## Rules {#rules requires=config:write+users:manage}
 
 ![Configuration: Rules](images/configuration-rules.png "The active rule, the column mapping, classified entities and more")
 
@@ -200,7 +202,7 @@ Each row has an **Entity name**, a **Key**, a **Value**, a **Category** and a **
 
 > **Note:** Passwords, and the trusted and risk lists, can only be changed by an administrator.
 
-## Domains
+## Domains {#domains}
 
 ![Configuration: Domains](images/configuration-domains.png "A domain's thresholds, sensitivity, score lineage, columns and mapping")
 
@@ -242,7 +244,7 @@ The search and fetch columns everyone in the domain starts from. A user's own co
 
 Which source column is which field of the domain: the account, the amount, the date and the others the rules need. Each row shows where it comes from (**Profile**, **Admin**, **Service account** or **Own**). Change a row's field, **Remove** a row, or add one with **Add row**. **Back to profile** undoes one adjustment; **Reset to profile** drops them all. The confirmation warns if a field the rules need would no longer be mapped. A new mapping applies to dataframes made from then on: one made before must be made again.
 
-## Domain profiles (superuser)
+## Domain profiles (superuser) {#profiles requires=domains:manage}
 
 Shown only to an account with `domains:manage`. It changes what a domain is: its **About** (Display name, Description, Rule set), its **Graph** (Source column, Target column, Relationship name, Node label, Date column) and its **Storage** (databases, tables, path). Every change is a new version and applies to new runs only.
 
@@ -256,7 +258,7 @@ To create a domain:
 
 To deactivate or activate a domain, use the **Active** switch on its profile and give a reason of at most 500 characters. An inactive domain takes no new searches, dataframes or runs; its runs, evidence and reports stay readable.
 
-## Activity log
+## Activity log {#activity requires=users:manage}
 
 ![Activity log](images/configuration-activity.png "Manual clean-up, and the record of what was cleaned")
 

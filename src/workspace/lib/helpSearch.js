@@ -6,6 +6,7 @@
 // Plain text only: nothing here is invented, it is the manual's own words.
 import { spansText } from '../../shared/markdown/markdown.js';
 import { HELP_CHAPTERS } from './helpChapters.js';
+import { visibleManual } from '../../shared/manual/manualAccess.js';
 
 // Words that say nothing about the subject.
 const STOP_WORDS = new Set(`a an and are as at be by can could do does for from how i if in into is it its me my of on or
@@ -97,10 +98,14 @@ export const buildHelpSections = (chapters = HELP_CHAPTERS) => chapters.filter((
   });
 });
 
-let cached = null;
-const allSections = () => {
-  if (!cached) cached = buildHelpSections();
-  return cached;
+// The sections an account may read (owner, 2026-12-24, strict): the
+// co-analyst answers only from what Help shows that account. Kept per
+// permission check (useCan's, stable while the sign-in lasts).
+const sectionsByCan = new WeakMap();
+export const sectionsFor = (can) => {
+  if (typeof can !== 'function') return [];
+  if (!sectionsByCan.has(can)) sectionsByCan.set(can, buildHelpSections(visibleManual(HELP_CHAPTERS, can)));
+  return sectionsByCan.get(can);
 };
 
 // How well a section answers: a word in its title, heading or a term its
@@ -144,9 +149,10 @@ const ANSWER_WORDS = 90;
 
 // The manual's answer to a question, or null when it has none good enough.
 // -> { chapterId, chapterTitle, heading, text, more: [{ chapterId, chapterTitle, heading }] }
-export const answerFromManual = (question, sections = allSections()) => {
+// sections: those the asker may read (sectionsFor); none, no answer.
+export const answerFromManual = (question, sections) => {
   const words = [...new Set(wordsOf(question))];
-  if (!words.length) return null;
+  if (!words.length || !sections?.length) return null;
   // "How do I…" or a plain request ("send the feedback") asks for steps;
   // "how long / how many / what is" asks for a fact.
   const howMuch = /\bhow (long|many|much|big|often)\b|\b(limit|maximum|max|at most|size)\b/i.test(question);

@@ -4,6 +4,7 @@ title: Following your team's work
 part: Managers
 order: 1
 summary: What a manager's account adds: everyone's tasks, every alert and the team's figures.
+requires: tasks:read_all, alerts:read_all
 ---
 
 A manager does everything an analyst does, and can also follow the work of the whole team. This chapter explains what a manager's account adds, where to find it, and what it does not include.
@@ -21,7 +22,7 @@ An administrator can also give one of these privileges to a single analyst by ha
 
 > **Note:** Changing the shared configuration and managing accounts are not part of the manager level. They need an administrator.
 
-## Everyone's tasks
+## Everyone's tasks {#everyones-tasks requires=tasks:read_all}
 
 In the Tasks window, the **Scope** list appears only for an account that holds `tasks:read_all`. It switches between **My tasks** and **All tasks**.
 
@@ -37,7 +38,7 @@ To see the team's tasks:
 
 With **All tasks**, each task shows who ran it. You can read the result, flags and log of any task in the list.
 
-## Every alert
+## Every alert {#every-alert requires=alerts:read_all}
 
 STR alerts come from the parent case system and are assigned to one analyst. In Reports ▸ **Alert reports**, the **Assigned** list appears for an account that holds `alerts:read_all`. It switches between **Assigned to me** and **All alerts**.
 

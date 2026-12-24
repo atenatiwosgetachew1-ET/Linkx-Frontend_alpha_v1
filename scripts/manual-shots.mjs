@@ -329,6 +329,14 @@ for (const shot of chosen) {
   // Every shot is a fresh browser, so a first arrival: the guided tour would
   // cover it. Kept away, unless a shot shows the tour itself.
   if (!shot.tour) await page.addInitScript(() => { window.__LINKX_NO_TOUR__ = true; });
+  // The release announcement (What's new, since v1.2.0) would cover it too:
+  // every release reads as seen, except in the shot of the announcement.
+  if (!/release-preview/.test(shot.url)) {
+    await page.addInitScript(() => {
+      const read = Storage.prototype.getItem;
+      Storage.prototype.getItem = function getItem(key) { return String(key).startsWith('linkx_release_seen:') ? '1' : read.call(this, key); };
+    });
+  }
   // A shot that needs time to pass (the idle lock) runs on a clock it moves.
   if (shot.clock) await page.clock.install();
   const unanswered = new Set();

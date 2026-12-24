@@ -4,6 +4,7 @@ title: The workspace
 part: General
 order: 2
 summary: A tour of the launcher, the central panel and its system panel, the right panel, notices and the footer.
+windows: right/overview
 ---
 
 The workspace is the screen you see after signing in. Everything in Linkx happens in it: windows open over its centre, the launcher on the left opens them, and the right panel follows the window in front. This chapter describes each area. Windows themselves are covered in [Windows and tabs](#windows).
@@ -182,14 +183,20 @@ After an announced update, **What’s new** opens on your first workspace visit 
 
 ![Help](images/workspace-help.png "Help: topics by part on the left, the chapter on the right")
 
+Help shows only the chapters and sections for what your account can use, so a colleague with other access sees a different list. A mention of a chapter you cannot read shows as plain text, not a link.
+
 To find a topic in Help:
 
 1. Choose **Help** in the footer.
 2. Type a word in **Search the help**. The list keeps only the chapters that contain every word you typed.
-3. Choose a chapter in the list. It opens on the right; links in it open other chapters in the same popup.
+3. Choose a chapter in the list. It opens on the right; links in it open other chapters in the same popup. To go straight to part of a chapter, choose the arrow at the right end of its name (**Show its sections**), then a section.
 4. Choose **Close** when you are done. **Take the tour**, after it, closes Help and starts the [guided tour](#welcome).
 
-**Download manual** saves this whole manual as a PDF, with its pictures, prepared for you: every page carries your name and the date, under a CONFIDENTIAL watermark. It is for your own use; do not pass it outside your organisation.
+To keep a topic at the top of the list, point to it and choose its pin (**Pin this topic to the top**). Pinned topics show under **Pinned**; choose the pin again to unpin. Help remembers your pins in this browser, for your account.
+
+To get help for a window, choose **Help** (?) in its title bar, or on the tab bar when windows are docked. Help then opens over your windows, which stay as they are. See [Windows and tabs](#windows).
+
+**Download manual** saves the chapters Help shows you as a PDF, with their pictures, prepared for you: every page carries your name and the date, under a CONFIDENTIAL watermark. It is for your own use; do not pass it outside your organisation.
 
 To read on to the next topic, just keep scrolling. At the end of a topic, a bar appears, saying **End of this topic. Keep scrolling for** and the next topic's name. Scrolling on fills it; when it is full, the next topic opens at its top. A fast scroll stops at the end for a moment first, so you never skip past a topic by accident. If you stop, the bar drains back.
 

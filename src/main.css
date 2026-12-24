@@ -5047,6 +5047,51 @@ body{
 	color: var(--window-active-maximize-hover-icon);
 }
 
+/* A window's Help button (owner, 2026-12-24): drawn like Maximize. */
+.workspace_window_header .workspace_window_help {
+	display: inline-grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border: 1px solid var(--window-help-border);
+	border-radius: 4px;
+	background: var(--window-help-bg);
+	color: var(--window-help-icon);
+	padding: 0;
+	cursor: pointer;
+	transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.workspace_window_help svg,
+.workspace_window_dock_help svg {
+	width: 14px;
+	height: 14px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	pointer-events: none;
+}
+
+.workspace_window_header .workspace_window_help:hover {
+	border-color: var(--window-help-hover-border);
+	background: var(--window-help-hover-bg);
+	color: var(--window-help-hover-icon);
+}
+
+.workspace_window.is-active > .workspace_window_header .workspace_window_help {
+	border-color: var(--window-active-help-border);
+	background: var(--window-active-help-bg);
+	color: var(--window-active-help-icon);
+}
+
+.workspace_window.is-active > .workspace_window_header .workspace_window_help:hover {
+	border-color: var(--window-active-help-hover-border);
+	background: var(--window-active-help-hover-bg);
+	color: var(--window-active-help-hover-icon);
+}
+
 .workspace_window_header .workspace_window_close {
 	display: inline-grid;
 	place-items: center;
@@ -5262,7 +5307,11 @@ body{
 .workspace_window_dock_header {
 	position: relative;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 42px;
+	/* The tabs, then 42px for each button after them: Help (when the
+	   window in front has a chapter; owner, 2026-12-24) and Show all. */
+	grid-template-columns: minmax(0, 1fr);
+	grid-auto-columns: 42px;
+	grid-auto-flow: column;
 	min-width: 0;
 	background-color: var(--linkx-dock-header-bg);
 }
@@ -5290,6 +5339,22 @@ body{
 	border: 1px solid var(--dock-overview-slot-border);
 	border-bottom: 0;
 	background: var(--linkx-dock-header-bg);
+}
+
+.workspace_window_dock_help {
+	display: grid;
+	place-items: center;
+	border: 1px solid var(--dock-overview-slot-border);
+	border-bottom: 0;
+	border-right: 0;
+	background: var(--dock-help-btn-bg);
+	color: var(--dock-help-btn-icon);
+	cursor: pointer;
+}
+
+.workspace_window_dock_help:hover {
+	background: var(--dock-help-btn-hover-bg);
+	color: var(--dock-help-btn-hover-icon);
 }
 
 .workspace_window_overview_button {
@@ -11853,12 +11918,15 @@ html.is-element-picking *:not(.element_picker_panel *):not(.element_picker_badge
 	stroke: var(--central-findings-drop-btn-hover-icon-color, #b91c1c);
 }
 
-/* Central Workspace & Panel Scrollbar Theme */
+/* Central Workspace & Panel Scrollbar Theme. Help uses it too, also when it
+   opens over the windows, outside the central panel (owner, 2026-12-24). */
 @supports (-moz-appearance: none) {
   .workspace_home_panel,
   .workspace_home_panel *,
   .workspace_home,
-  .workspace_home * {
+  .workspace_home *,
+  .help_popup,
+  .help_popup * {
     scrollbar-width: thin;
     scrollbar-color: var(--central-scrollbar-thumb-bg, rgba(174, 135, 79, 0.4)) var(--central-scrollbar-track-bg, transparent);
   }
@@ -11867,7 +11935,9 @@ html.is-element-picking *:not(.element_picker_panel *):not(.element_picker_badge
 .workspace_home_panel::-webkit-scrollbar,
 .workspace_home_panel *::-webkit-scrollbar,
 .workspace_home::-webkit-scrollbar,
-.workspace_home *::-webkit-scrollbar {
+.workspace_home *::-webkit-scrollbar,
+.help_popup::-webkit-scrollbar,
+.help_popup *::-webkit-scrollbar {
 	width: var(--window-scrollbar-width, 6px);
 	height: var(--window-scrollbar-width, 6px);
 }
@@ -11875,7 +11945,9 @@ html.is-element-picking *:not(.element_picker_panel *):not(.element_picker_badge
 .workspace_home_panel::-webkit-scrollbar-track,
 .workspace_home_panel *::-webkit-scrollbar-track,
 .workspace_home::-webkit-scrollbar-track,
-.workspace_home *::-webkit-scrollbar-track {
+.workspace_home *::-webkit-scrollbar-track,
+.help_popup::-webkit-scrollbar-track,
+.help_popup *::-webkit-scrollbar-track {
 	background: var(--central-scrollbar-track-bg, transparent) !important;
 	border-radius: 4px;
 }
@@ -11883,7 +11955,9 @@ html.is-element-picking *:not(.element_picker_panel *):not(.element_picker_badge
 .workspace_home_panel::-webkit-scrollbar-thumb,
 .workspace_home_panel *::-webkit-scrollbar-thumb,
 .workspace_home::-webkit-scrollbar-thumb,
-.workspace_home *::-webkit-scrollbar-thumb {
+.workspace_home *::-webkit-scrollbar-thumb,
+.help_popup::-webkit-scrollbar-thumb,
+.help_popup *::-webkit-scrollbar-thumb {
 	background: var(--central-scrollbar-thumb-bg, rgba(174, 135, 79, 0.4)) !important;
 	border: 1px solid var(--central-scrollbar-thumb-border, transparent) !important;
 	border-radius: 4px;
@@ -11892,14 +11966,18 @@ html.is-element-picking *:not(.element_picker_panel *):not(.element_picker_badge
 .workspace_home_panel::-webkit-scrollbar-thumb:hover,
 .workspace_home_panel *::-webkit-scrollbar-thumb:hover,
 .workspace_home::-webkit-scrollbar-thumb:hover,
-.workspace_home *::-webkit-scrollbar-thumb:hover {
+.workspace_home *::-webkit-scrollbar-thumb:hover,
+.help_popup::-webkit-scrollbar-thumb:hover,
+.help_popup *::-webkit-scrollbar-thumb:hover {
 	background: var(--central-scrollbar-thumb-hover-bg, rgba(174, 135, 79, 0.65)) !important;
 }
 
 .workspace_home_panel::-webkit-scrollbar-thumb:active,
 .workspace_home_panel *::-webkit-scrollbar-thumb:active,
 .workspace_home::-webkit-scrollbar-thumb:active,
-.workspace_home *::-webkit-scrollbar-thumb:active {
+.workspace_home *::-webkit-scrollbar-thumb:active,
+.help_popup::-webkit-scrollbar-thumb:active,
+.help_popup *::-webkit-scrollbar-thumb:active {
 	background: var(--central-scrollbar-thumb-active-bg, rgba(174, 135, 79, 0.9)) !important;
 }
 
@@ -12771,6 +12849,12 @@ html[data-glass="on"] .linkx_tooltip {
 	z-index: 40;
 }
 
+/* Help from a window's Help button (owner, 2026-12-24): above the windows'
+   layer (.workspace_window_manager, 20), floating or docked. */
+.workspace_canvas > .footer_document_backdrop.is-over-windows {
+	z-index: 30;
+}
+
 /* The mark before a popup's title (SettingsPopup `icon`): the accent's
    stroke alone, no background (owner, 2026-12-01). */
 .settings_popup_title_icon {
@@ -12937,10 +13021,93 @@ html[data-glass="on"] .linkx_tooltip {
 	background: color-mix(in srgb, var(--settings-popup-accent, var(--accent-strong)) 8%, transparent);
 }
 
-.help_part button.is-current {
-	border-left-color: var(--settings-popup-accent, var(--accent-strong));
+/* Pins and each topic's sections in the list (owner, 2026-12-24). The
+   chosen topic's title row is highlighted with its pin and arrow, and of its
+   sections only the one being read, without the accent border. */
+.help_topic.is-current > .help_topic_row,
+.help_part .help_sections button.is-reading {
 	background: color-mix(in srgb, var(--settings-popup-accent, var(--accent-strong)) 12%, transparent);
+}
+
+.help_topic_row {
+	display: flex;
+	align-items: stretch;
+	border-left: 2px solid transparent;
+}
+
+.help_topic.is-current > .help_topic_row {
+	border-left-color: var(--settings-popup-accent, var(--accent-strong));
+}
+
+.help_topic.is-current > .help_topic_row > button:first-child {
 	font-weight: 600;
+}
+
+.help_part .help_topic_row > button:first-child {
+	flex: 1;
+	min-width: 0;
+}
+
+.help_part .help_pin,
+.help_part .help_expand {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 26px;
+	padding: 0;
+	border-left: 0;
+}
+
+.help_part .help_pin {
+	color: var(--help-pin-icon);
+	opacity: 0;
+}
+
+.help_topic_row:hover .help_pin,
+.help_part .help_pin:focus-visible,
+.help_part .help_pin.is-pinned {
+	opacity: 1;
+}
+
+.help_part .help_pin.is-pinned {
+	color: var(--help-pin-active-icon);
+}
+
+.help_part .help_expand {
+	width: 24px;
+	color: var(--help-expand-icon);
+}
+
+.help_pin svg,
+.help_expand svg {
+	width: 13px;
+	height: 13px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.help_expand svg {
+	width: 12px;
+	height: 12px;
+	transition: transform 160ms ease;
+}
+
+.help_expand[aria-expanded="true"] svg {
+	transform: rotate(90deg);
+}
+
+.help_part .help_sections {
+	margin: 0 0 4px 10px;
+	border-left: 1px solid var(--help-sections-line);
+}
+
+.help_part .help_sections button {
+	padding: 4px 8px;
+	color: var(--help-sections-text);
+	font-size: 11px;
 }
 
 .help_empty {

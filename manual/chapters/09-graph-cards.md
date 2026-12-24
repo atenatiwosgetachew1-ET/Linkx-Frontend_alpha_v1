@@ -4,6 +4,7 @@ title: Alerts, pinned evidence and groups
 part: Analysts
 order: 21
 summary: The cards on the graph: Graph Alerts, Pinned Evidence, Merged & Grouped, and the actor profile cards.
+requires: graph:create, graph:read, reports:read, reports:read_system, reports:read_evidence
 ---
 
 Three cards sit on the Graph window's canvas and keep track of what matters in the graph: **Graph Alerts**, **Pinned Evidence** and **Merged & Grouped**. A fourth kind, the **Actor profile** card, opens beside a node when you click it.

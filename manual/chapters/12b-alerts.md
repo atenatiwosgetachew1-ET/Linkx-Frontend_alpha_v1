@@ -4,6 +4,7 @@ title: STR alerts
 part: Analysts
 order: 25
 summary: Answering a suspicious transaction report forwarded by the parent case system: assignment, data, analysis, results, feedback and delivery.
+requires: graph:create
 ---
 
 The parent case system forwards suspicious transaction reports (STR alerts) to Linkx for link analysis. Each alert is assigned to an analyst, who analyses the alert's data, gathers the results (graph, tables, charts and a summary of findings) and sends them back to the case system. This chapter follows one alert from arrival to acknowledgement.

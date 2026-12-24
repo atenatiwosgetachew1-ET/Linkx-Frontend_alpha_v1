@@ -4,7 +4,7 @@
 // images Help shows, made JPEG here; each copy is stamped with whom it was
 // prepared for and when, under the CONFIDENTIAL watermark.
 import { PARTS } from '../../shared/markdown/markdown.js';
-import { HELP_CHAPTERS, helpImageSize, helpImageSrc } from './helpChapters.js';
+import { helpImageSize, helpImageSrc } from './helpChapters.js';
 import { PARTNERS } from '../../shared/brand/partners.js';
 
 const JPEG_QUALITY = 0.85;
@@ -62,14 +62,17 @@ export const manualStamp = (who, now = new Date()) => {
 
 export const manualFileName = (now = new Date()) => `Linkx-User-Manual-${now.toISOString().slice(0, 10)}.pdf`;
 
-// Builds and saves the PDF. who: the signed-in user's name.
-export const downloadManual = async ({ who }) => {
+// Builds and saves the PDF. who: the signed-in user's name; chapters: the
+// ones this account may read (useHelpChapters), never the whole manual
+// (owner, 2026-12-24). Without them nothing is built.
+export const downloadManual = async ({ who, chapters }) => {
+  if (!Array.isArray(chapters) || !chapters.length) throw new Error('No chapters to print.');
   const [{ jsPDF }, { default: autoTable }, { buildManualPdf }] = await Promise.all([
     import('jspdf'), import('jspdf-autotable'), import('../../shared/manual/manualPdf.js'),
   ]);
   const now = new Date();
   const updated = now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const affiliations = await loadAffiliations();
-  const { doc } = await buildManualPdf({ JsPDF: jsPDF, autoTable, chapters: HELP_CHAPTERS, parts: PARTS, updated, loadImage, stamp: manualStamp(who, now), affiliations });
+  const { doc } = await buildManualPdf({ JsPDF: jsPDF, autoTable, chapters, parts: PARTS, updated, loadImage, stamp: manualStamp(who, now), affiliations });
   doc.save(manualFileName(now));
 };

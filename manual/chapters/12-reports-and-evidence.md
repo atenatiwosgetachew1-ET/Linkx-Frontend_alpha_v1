@@ -4,6 +4,8 @@ title: Reports and evidence
 part: Analysts
 order: 24
 summary: The Reports window's three lists, a record's details, run settings, the evidence report PDF and evidence versions.
+windows: window/reports
+requires: graph:create, reports:read, reports:read_system, reports:read_evidence
 ---
 
 The **Reports** window gathers what other services and Linkx itself have found. Open it from the launcher (**Reports**).
@@ -191,7 +193,7 @@ If someone saved a version meanwhile, you are asked to keep yours or take theirs
 
 > **Note:** An original older than 180 days is archived: it cannot be drawn or gone back to. The current version stays available.
 
-## My graphs
+## My graphs {#my-graphs requires=graph:create}
 
 **My graphs** is where you keep graphs of your own: one you built from scratch, or one you reworked. They are kept by the Service for your account only, so they are there on any computer you sign in on.
 

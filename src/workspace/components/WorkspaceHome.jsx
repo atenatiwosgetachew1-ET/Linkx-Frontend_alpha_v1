@@ -162,9 +162,11 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
   // Help asked for at a topic from elsewhere (the co-analyst's Open in Help).
   const [helpTopic, setHelpTopic] = useState('');
   const [helpSection, setHelpSection] = useState('');
-  useEffect(() => subscribeHelpRequests((chapterId, heading) => {
+  const [helpOverWindows, setHelpOverWindows] = useState(false);
+  useEffect(() => subscribeHelpRequests((chapterId, heading, { overWindows } = {}) => {
     setHelpTopic(chapterId);
     setHelpSection(heading);
+    setHelpOverWindows(Boolean(overWindows));
     setFooterDocument('help');
   }), []);
   // Session configuration: folded to one line until opened (owner, 2026-11-30).
@@ -886,7 +888,7 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
         </button>
         <nav aria-label="Footer links">
           {footerLinks.map((link) => (
-            <button type="button" key={link.label} aria-haspopup={link.id ? 'dialog' : undefined} onClick={link.id ? () => { setHelpTopic(''); setHelpSection(''); setFooterDocument(link.id); } : undefined}>{link.label}</button>
+            <button type="button" key={link.label} aria-haspopup={link.id ? 'dialog' : undefined} onClick={link.id ? () => { setHelpTopic(''); setHelpSection(''); setHelpOverWindows(false); setFooterDocument(link.id); } : undefined}>{link.label}</button>
           ))}
         </nav>
       </footer>
@@ -895,6 +897,7 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
           id={footerDocument}
           helpTopic={helpTopic}
           helpSection={helpSection}
+          helpOverWindows={helpOverWindows}
           release={footerDocument === 'release' ? {
             title: previewRelease ? `What’s new in Linkx v${releaseVersion} (preview)` : `What’s new in Linkx v${releaseVersion}`,
             subtitle: notes.summary,

@@ -77,7 +77,12 @@ export default [
     floating: true,
     setup: async (page) => {
       await settle(page, 2500);
-      await page.getByRole('navigation', { name: 'Footer links' }).getByRole('button', { name: 'Help' }).click();
+      // Help loads on first use: wait for it, and ask again if the first
+      // click came before the workspace was listening.
+      const helpLink = page.getByRole('navigation', { name: 'Footer links' }).getByRole('button', { name: 'Help' });
+      await helpLink.click();
+      if (!(await page.locator('.help_popup').waitFor({ timeout: 5000 }).then(() => true, () => false))) await helpLink.click();
+      await page.locator('.help_popup').waitFor();
       await away(page);
       await settle(page, 1200);
     },

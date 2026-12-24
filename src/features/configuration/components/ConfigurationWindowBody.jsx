@@ -582,7 +582,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
 
   return (
     <div className="workspace_window_body settings_window_body configuration_window_body">
-      <div className="settings_window_workspace configuration_theme_scope is-compact-header">
+      <div className="settings_window_workspace configuration_theme_scope is-compact-header" data-help-surface={activeTab ? 'configuration/' + activeTab : undefined}>
         <header className="settings_window_choose_header">
           <svg className="source_window_mode_icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M14.7 6.3a4 4 0 0 0-5 5L4.5 16.5a2.1 2.1 0 0 0 3 3l5.2-5.2a4 4 0 0 0 5-5l-2.6 2.6-3-3z" />

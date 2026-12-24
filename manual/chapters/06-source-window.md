@@ -4,6 +4,8 @@ title: The Source window
 part: Analysts
 order: 10
 summary: Reading data in, preparing it as a dataframe, and running a Store, Mapping or Link Analysis run on it.
+windows: window/source
+requires: source:create
 ---
 
 The Source window is where a full analysis is built. It takes you from your data to a finished run in three steps: where the data is, how it is prepared as a *dataframe*, and the run itself. Use it whenever the [quick analysis panel](#quick-analysis) is too small for the job: more files, a larger file, a search of the storage, a column mapping or filter of your own, or a run that is not Link Analysis.
