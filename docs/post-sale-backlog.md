@@ -1,8 +1,24 @@
 # Post-sale backlog
 
-Work agreed with the owner but deliberately left until after the handover to the buyer. Each item says why it waits, what it takes, and what to do first. Keep this file current: move an item out when it is done, add one when something is deferred.
+Work agreed with the owner but left out of the release in hand. Each item says why it waits, what it takes, and what to do first. Keep this file current: move an item out when it is done, add one when something is deferred.
+
+Since 2026-12-27 the list is in two parts (owner: the release keeps growing):
+- **Can be done now:** frontend only, small, no Service request and no outside decision. Each one is a separate step, released on its own if wanted.
+- **Future:** waits on the Service, the buyer, a real model, the owner, or is too large and risky for the release in hand.
+
+The numbers stay as they were (other documents cite §1 and §8).
 
 ---
+
+# Can be done now
+
+*(none at the moment)*
+
+Done 2026-12-27 and moved out: §2 Window tours (`src/workspace/lib/windowTours.js`, manual `welcome#window-tours`) and §4 the screenshot comparison (`npm run manual:compare`, `docs/manual-maintenance.md`).
+
+---
+
+# Future
 
 ## 1. Export control by the backend (decided 2026-12-02: after the sale)
 
@@ -17,19 +33,9 @@ Work agreed with the owner but deliberately left until after the handover to the
 - **Frontend:** **Download report** and **Download list** fetch the backend's file instead of building it; shown only with `reports:export` (hide what cannot be used). **Copy JSON** for view-only accounts stays hidden, or goes behind the same privilege.
 - **First step:** write a backend request (next free number in `backend-requests.md`), then align to its answer.
 
----
-
-## 2. Window tours
-
-A short guided tour the first time each window opens (Source, Graph, Reports, Tasks, Configuration), like the workspace tour (`src/workspace/lib/walkthrough.js`). Deferred 2026-12-01: more to build and keep accurate than the workspace tour.
-
 ## 3. Manual images replaced from the UI by a superuser
 
 A **Manual images** system library: replace or revert any manual image, stored by the backend, so an administrator can keep screenshots current without a developer. Estimated 4–6 days frontend + 2–3 backend (2026-12-02). Needs a backend request first.
-
-## 4. `npm run manual:check`
-
-Screenshot comparison and bold-label check, to catch manual drift. About half a day, frontend only. Specified in `manual-maintenance.md`.
 
 ## 5. Co-analyst, stage 2
 
@@ -37,7 +43,7 @@ When the real model arrives: give it the manual sections that match a question (
 
 ## 6. Multi-language
 
-The backend is ready (B-51, live 2026-12-02: `preferred_language` on `/auth/me`, `PATCH /api/v1/me`, codes on every refusal). The frontend has English only; the plan and the owner's open decisions are in `multi-language-delivery-plan.md`.
+The backend is ready (B-51, live 2026-12-02: `preferred_language` on `/auth/me`, `PATCH /api/v1/me`, codes on every refusal). The frontend has English only; the plan and the owner's open decisions are in `multi-language-delivery-plan.md`. **On hold** (owner, 2026-12-27): it waits until the owner raises it.
 
 ## 7. Linkx instances working as peers (owner's idea, 2026-12-03)
 

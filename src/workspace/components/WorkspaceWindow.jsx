@@ -622,6 +622,7 @@ function WorkspaceWindow({ windowItem, stackIndex = 0, isActive, onFocus, onCust
   return (
     <article
       ref={windowRef}
+      data-window-root-id={windowItem.id}
       className={'workspace_window' + (isActive ? ' is-active' : '') + (isDragging ? ' is-dragging' : '') + (isResizing ? ' is-resizing' : '') + (isMaximized ? ' is-maximized' : '') + (windowItem.minimized ? ' is-minimized' : '')}
       // Minimized: kept as it is (state, size, graph), only out of sight.
       aria-hidden={windowItem.minimized ? true : undefined}

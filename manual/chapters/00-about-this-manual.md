@@ -129,6 +129,7 @@ Every copy is prepared for you: it carries the line *Prepared for* your name *on
 | --- | --- |
 | **Close** | Closes Help. [[Esc]], × or a click outside it do the same |
 | **Download manual** | Saves the topics you can read as a PDF (above) |
+| **Tour this window** | Only when you opened Help with a window's **Help** (?) button, and that window has a tour: closes Help and starts [that window's tour](#welcome/window-tours). Your windows stay as they are |
 | **Take the tour** | Closes Help, minimizes your windows and starts the [guided tour](#welcome/guided-tour). [[Ctrl]]+[[`]] brings the windows back afterwards |
 
 The topic **About this manual** shows the logos of the institutions behind Linkx above its title; point at a logo to read who it is.
@@ -160,4 +161,5 @@ The screenshots show invented demonstration data: every name, account number and
 - [Welcome to Linkx](#welcome)
 - [The workspace](#workspace)
 - [The guided tour](#welcome/guided-tour)
+- [Window tours](#welcome/window-tours)
 - [Messages](#messages)

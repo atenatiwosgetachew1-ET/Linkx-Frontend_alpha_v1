@@ -175,6 +175,10 @@ export const startWalkthrough = (can) => {
   const steps = walkthroughStepsFor(can);
   if (steps.length) emit({ steps, index: 0 });
 };
+// Another tour's steps, ready to show (a window tour, windowTours.js).
+export const startTourSteps = (steps) => {
+  if (Array.isArray(steps) && steps.length) emit({ steps, index: 0 });
+};
 export const stepWalkthrough = (by) => {
   if (!state) return;
   const index = state.index + by;

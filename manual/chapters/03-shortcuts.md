@@ -124,9 +124,9 @@ While the screen is locked, open dialogs and their keys wait behind the lock scr
 | System panel tabs | [[←]] [[→]] [[Home]] [[End]] | Move between the sections |
 | Settings ▸ Preferences ▸ **Inactivity** | [[Enter]] | Keeps the time you typed |
 | The lock screen's slider | [[→]] or [[↑]], [[←]] or [[↓]], [[Home]], [[End]] | Moves the handle; reaching the end unlocks |
-| The guided tour | [[→]], or [[Enter]] on its card | The next step |
-| The guided tour | [[←]] | The step before |
-| The guided tour | [[Escape]] | Ends the tour. See [Welcome to Linkx](#welcome) |
+| The guided tour, or a window tour | [[→]], or [[Enter]] on its card | The next step |
+| The guided tour, or a window tour | [[←]] | The step before |
+| The guided tour, or a window tour | [[Escape]] | Ends the tour. See [Welcome to Linkx](#welcome) |
 
 ## The Analyst note {#note-keys requires=graph:create}
 

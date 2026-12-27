@@ -86,7 +86,7 @@ export default function Walkthrough() {
   const learnMore = () => {
     const [chapter, heading] = step.help || [];
     endWalkthrough();
-    if (chapter) requestHelpTopic(chapter, heading);
+    if (chapter) requestHelpTopic(chapter, heading, { overWindows: Boolean(step.overWindows) });
   };
 
   return createPortal(

@@ -14,7 +14,9 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const BASE = process.env.MANUAL_BASE_URL || 'http://localhost:7153/';
-const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'manual', 'images');
+// MANUAL_SHOTS_OUT: another folder (the screenshot comparison retakes into
+// manual/.compare/, never over the manual's own images).
+const out = process.env.MANUAL_SHOTS_OUT || join(dirname(fileURLToPath(import.meta.url)), '..', 'manual', 'images');
 const VIEWPORT = { width: 1440, height: 900 };
 const APP_PACKAGE_VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 
@@ -300,6 +302,11 @@ for (const name of readdirSync(groupDir).filter((file) => file.endsWith('.mjs') 
   }
 }
 
+// MANUAL_SHOTS_LIST=1: print the shot names, one per line, and stop.
+if (process.env.MANUAL_SHOTS_LIST) {
+  console.log(SHOTS.map((shot) => shot.file).join('\n'));
+  process.exit(0);
+}
 const only = process.argv.slice(2);
 const chosen = only.length ? SHOTS.filter((shot) => only.includes(shot.file)) : SHOTS;
 if (!chosen.length) {

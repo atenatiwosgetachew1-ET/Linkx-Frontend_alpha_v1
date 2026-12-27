@@ -8,6 +8,7 @@ import MarkdownView from '../../shared/markdown/MarkdownView.jsx';
 import { PARTS, parseManualLink } from '../../shared/markdown/markdown.js';
 import { FOOTER_ICONS } from '../lib/footerDocuments.js';
 import { requestWalkthrough } from '../lib/walkthrough.js';
+import { getTourWindow, requestWindowTour } from '../lib/windowTours.js';
 import { downloadManual } from '../lib/manualDownload.js';
 import { PARTNERS, partnerLogo } from '../../shared/brand/partners.js';
 import { useNotifications } from '../../shared/notifications/useNotifications.js';
@@ -51,6 +52,8 @@ const wheelPixels = (event) => (event.deltaMode === 1 ? event.deltaY * LINE_PX :
 // strict, no "show all"), for the list, the search and the download.
 export default function HelpPopup({ onClose, chapters: source = HELP_CHAPTERS, startId = '', startSection = '', overWindows = false }) {
   const chapters = useHelpChapters(source);
+  // Opened from a window's Help button: that window's tour, when it has one.
+  const [tourWindow] = useState(() => (overWindows ? getTourWindow() : null));
   const [query, setQuery] = useState('');
   // Download manual: built here for the signed-in user (manualDownload.js).
   const auth = useContext(AuthContext);
@@ -387,6 +390,7 @@ export default function HelpPopup({ onClose, chapters: source = HELP_CHAPTERS, s
               then the tour starts with the windows out of its way. */}
           <button type="button" className="graph_customize_button" onClick={onClose}>Close</button>
           <button type="button" className="graph_customize_button" disabled={preparing} onClick={download}>{preparing ? 'Preparing…' : 'Download manual'}</button>
+          {tourWindow ? <button type="button" className="graph_customize_button" onClick={() => { onClose(); requestWindowTour(); }}>Tour this window</button> : null}
           <button type="button" className="graph_customize_button is-primary" onClick={() => { onClose(); requestWalkthrough(); }}>Take the tour</button>
         </>
       )}

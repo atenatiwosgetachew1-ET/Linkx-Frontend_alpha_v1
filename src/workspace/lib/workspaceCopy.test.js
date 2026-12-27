@@ -220,7 +220,8 @@ describe('what is kept of records', () => {
     }]));
     expect(copy.windows[0].metadata.evidence).toEqual({ traceId: 't1', reportId: 7, versioned: true });
     expect(copy.windows[0].metadata.alert).toEqual({ id: 'A-1' });
-    expect(JSON.stringify(copy)).not.toMatch(/EXT-555|STR-555|banking|93|FUND_FLOW/);
+    // The score as a value (":93"), not any 93 in the time it was saved.
+    expect(JSON.stringify(copy)).not.toMatch(/EXT-555|STR-555|banking|:93\b|FUND_FLOW/);
   });
 });
 

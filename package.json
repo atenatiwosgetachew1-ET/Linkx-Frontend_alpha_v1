@@ -17,7 +17,8 @@
     "test:watch": "vitest",
     "manual:build": "node scripts/manual-build.mjs",
     "manual:shots": "node scripts/manual-shots.mjs",
-    "manual:check": "node scripts/manual-check.mjs"
+    "manual:check": "node scripts/manual-check.mjs",
+    "manual:compare": "node scripts/manual-compare.mjs"
   },
   "dependencies": {
     "cytoscape": "3.34.4",

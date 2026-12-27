@@ -94,7 +94,8 @@ import { evidenceCloseWarning, evidenceOpenMetadata, evidenceWindowState, forget
 import { isMyGraphChanged, myGraphOf, resetMyGraphs } from '../../features/reports/lib/myGraphs.js';
 import { flushAnalystNote, isAnalystNoteUnsaved, loadAnalystNote, resetAnalystNote, toggleAnalystNote, useAnalystNote } from '../lib/analystNote.js';
 import { subscribeHelpRequests } from '../state/helpRequests.js';
-import { hasSeenWalkthrough, markWalkthroughSeen, startWalkthrough, subscribeWalkthroughRequests } from '../lib/walkthrough.js';
+import { getWalkthrough, hasSeenWalkthrough, markWalkthroughSeen, startTourSteps, startWalkthrough, subscribeWalkthroughRequests } from '../lib/walkthrough.js';
+import { getTourWindow, hasSeenWindowTour, hasWindowTour, markWindowTourSeen, setTourWindow, subscribeWindowTourRequests, windowRoot, windowTourReady, windowTourSteps } from '../lib/windowTours.js';
 import { readWindowLayout, saveWindowLayout } from '../lib/windowLayout.js';
 
 // Signed out / workspace gone: the next workspace reuses window ids
@@ -827,6 +828,43 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
     markWalkthroughSeen(workspaceOwnerKey(user));
     window.setTimeout(() => startWalkthrough(check), 350);
   }), [user]);
+  // Window tours (2026-12-27): the first time each main window is in front,
+  // once its body has loaded, after the workspace tour has been seen and
+  // while no offer or other tour is up. Help ▸ Tour this window shows it again.
+  const frontWindow = workspace.windows.find((windowItem) => windowItem.id === workspace.activeWindowId) || null;
+  const frontId = frontWindow && !frontWindow.minimized ? frontWindow.id : '';
+  const frontType = frontId ? frontWindow.type : '';
+  useEffect(() => { setTourWindow(frontId ? { id: frontId, type: frontType } : null); }, [frontId, frontType]);
+  useEffect(() => () => setTourWindow(null), []);
+  const showWindowTour = useCallback((id, type, { whenReady = 20000 } = {}) => {
+    let tries = Math.ceil(whenReady / 300);
+    let timer = 0;
+    const attempt = () => {
+      const root = windowRoot(id);
+      if (getWalkthrough()) return;
+      if (!windowTourReady(type, root)) {
+        tries -= 1;
+        if (tries > 0) timer = window.setTimeout(attempt, 300);
+        return;
+      }
+      const steps = windowTourSteps(type, root);
+      if (!steps.length) return;
+      markWindowTourSeen(workspaceOwnerKey(user), type);
+      startTourSteps(steps);
+    };
+    timer = window.setTimeout(attempt, 600);
+    return () => window.clearTimeout(timer);
+  }, [user]);
+  useEffect(() => {
+    const owner = workspaceOwnerKey(user);
+    if (!frontId || !hasWindowTour(frontType) || !owner || !lastWorkspaceSettled || lastWorkspace) return undefined;
+    if (globalThis.__LINKX_NO_TOUR__ || !hasSeenWalkthrough(owner) || hasSeenWindowTour(owner, frontType)) return undefined;
+    return showWindowTour(frontId, frontType);
+  }, [frontId, frontType, user, lastWorkspaceSettled, lastWorkspace, showWindowTour]);
+  useEffect(() => subscribeWindowTourRequests(() => {
+    const target = getTourWindow();
+    if (target) showWindowTour(target.id, target.type, { whenReady: 3000 });
+  }), [showWindowTour]);
   const [restoring, setRestoring] = useState(false);
   // Source windows no page shows any more are closed once the offer is
   // settled (B-54 round 4 §4). Held: this tab's windows, and those of an offer

@@ -130,6 +130,24 @@ If the workspace locks while the tour is running, the tour is held: its card is 
 
 The tour starts by itself only once per user on each computer: Linkx keeps a small mark that you have seen it, in this browser, for the last 20 users who signed in there. Nothing else about it is kept.
 
+## Window tours {#window-tours}
+
+The first time you open each of the main windows (**Source**, **Graph**, **Reports**, **Tasks** and **Configuration**), a short tour of that window starts once it has loaded. It looks and works like the guided tour: the same card, the same buttons and keys (see [Moving through it](#tour-controls)). It waits until you have seen the guided tour, and it does not start while the question about restoring your workspace is open or another tour is running. Your windows stay as they are, and **Learn more** opens Help over them.
+
+Each window tour shows only the parts that are on your screen, so it follows your access, as the guided tour does.
+
+| Window | Its steps |
+| --- | --- |
+| **Source** | **The Source window**, **Input mode**, **Where the data comes from**, **What you need**, **This window’s session**, **Continue** |
+| **Graph** | **The Graph window**, **The toolbar**, **Relationship tabs**, **The drawing**, **On-graph cards**, **The timeline**, **The right panel** |
+| **Reports** | **Reports**, **The tabs**, **Finding a record**, **The list**, **The footer** |
+| **Tasks** | **Analysis tasks**, **Sessions in use**, **Filters**, **The list**, **The task** |
+| **Configuration** | **Configuration**, **The tabs**, **The settings**, **The footer** |
+
+**To take a window's tour again:** in that window, choose **Help** (?) in its title bar, or on the tab bar when windows are docked, then **Tour this window** at the foot of Help.
+
+Each window tour starts by itself once per user and window on each computer. Linkx keeps a small mark for each window whose tour you have seen, in this browser, for the last 20 users who signed in there. Nothing else about it is kept.
+
 ## What’s new {#whats-new}
 
 After Linkx is updated to a version with an announcement, **What’s new** opens by itself on your first visit to the workspace with that version. It waits until nothing else needs you first: the question about restoring your workspace, the guided tour (on your very first visit, the announcement opens once the tour has ended), a footer document or Help that is open, the lock screen and a presentation.

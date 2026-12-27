@@ -8,6 +8,7 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 ### New and changed
 
+- Window tours: the first time you open the Source, Graph, Reports, Tasks or Configuration window, a short tour shows its parts. Take it again from the window's Help with Tour this window.
 - After a reload, a Source window whose analysis is still running takes it up again: live log from now on, Terminate, and Download log for the whole log. Pressing Analyze while the window's run is still going follows that run instead of starting another (B-74).
 - Aligned with the Service's answers of 2026-12-27 (S-1 to S-16, B-74 to B-77):
   - Source window: every path needs the right to make dataframes (`batch:upload`); Storage and Elasticsearch need `batch:query` too. Uploads take up to 25 files and 50 MB in all (no separate per-file size). A search with 100,000 matches or more says the dataframe is made with a Hive fetch.
@@ -111,6 +112,7 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 ### Improvements
 
+- The manual's screenshots can be checked against the app: `npm run manual:compare` retakes them into a scratch folder, compares each with the manual's picture and lists what changed and where it is shown, with a side-by-side page. The manual's own images are not touched.
 - The user manual is now checked against the app: `npm run manual:check` (also part of the automatic check) fails when a window or tab has no chapter, and lists button labels the manual names but the app no longer shows.
 
 ## v1.2.2 (2026-12-11)

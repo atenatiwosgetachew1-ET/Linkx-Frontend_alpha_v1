@@ -7,13 +7,16 @@
 //      A label the code no longer contains usually means a renamed or
 //      removed button. Reported only (bold also marks emphasis and values
 //      the Service sends), unless --strict-labels.
-// Planned next: the screenshot comparison (docs/manual-maintenance.md).
+//   3. Screenshots (only with --shots; needs the dev server): every shot
+//      retaken into manual/.compare/ and compared with the manual's image
+//      (scripts/manual-compare.mjs). Reported only, unless --strict-shots.
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { readChapters } from '../src/shared/markdown/markdown.js';
 import { MANUAL_KNOWN_GAPS, checkManualCoverage } from '../src/shared/manual/manualCoverage.js';
+import { compareShots } from './manual-compare.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const chaptersDir = join(root, 'manual', 'chapters');
@@ -64,6 +67,13 @@ files.forEach((name, index) => {
 console.log(`\nLabels: ${lost.length} bold label(s) not found in src/${lost.length ? ' (check each: renamed, removed, or not a label)' : ''}`);
 lost.forEach(({ file, line, label }) => console.log(`  manual/chapters/${file}:${line}  **${label}**`));
 if (strictLabels && lost.length) failed = true;
+
+/* ── 3. Screenshots ──────────────────────────────────────────────────── */
+if (process.argv.includes('--shots')) {
+  console.log('');
+  const shots = await compareShots([], { strict: process.argv.includes('--strict-shots') });
+  if (shots.failed) failed = true;
+}
 
 console.log(failed ? '\nmanual:check found problems.' : '\nmanual:check passed.');
 process.exit(failed ? 1 : 0);
