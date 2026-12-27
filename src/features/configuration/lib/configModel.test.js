@@ -5,6 +5,7 @@ import {
   applyConfigurationChange,
   buildConfigurationSavePayload,
   checkIsBuiltinRule,
+  getConfigurationErrorMessage,
   normalizeLoadedConfiguration,
   preserveDomainRegistry,
 } from './configModel.js';
@@ -93,5 +94,12 @@ describe('getRegisteredDomains', () => {
 
   it('falls back to the known domains when the Service names none', () => {
     expect(getRegisteredDomains({})).toEqual(['bank', 'microfinance', 'cdr', 'insurance', 'social_media']);
+  });
+});
+
+describe('getConfigurationErrorMessage: Service codes are worded (2026-12-25)', () => {
+  it('never shows a raw code in detail; a sentence the Service wrote is shown', () => {
+    expect(getConfigurationErrorMessage({ status: 400, data: { detail: 'port_out_of_range' } }, 'Could not save configuration. Try again.')).toBe('Could not save configuration. Try again.');
+    expect(getConfigurationErrorMessage({ status: 400, data: { detail: 'The broker port must be a number.' } })).toBe('The broker port must be a number.');
   });
 });

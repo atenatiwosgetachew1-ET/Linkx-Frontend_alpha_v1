@@ -481,7 +481,10 @@ export const getConfigurationErrorMessage = (input, fallback = 'Could not save c
   if (status === 500 && message === 'failed!' && String(payload?.error || '') === 'configuration_load_failed') return 'Could not load configuration. Try again.';
   const refusal = getServiceRefusalMessage(input);
   if (refusal) return refusal;
-  if (detail && !/^(json_object_required|internal_server_error)$/i.test(detail)) return detail;
+  // A Service code (snake_case, no spaces) is never shown as it is: only a
+  // sentence the Service wrote; otherwise the plain fallback.
+  const worded = sanitizeBackendUserMessage(detail, '');
+  if (worded && /\s/.test(worded)) return worded;
   return getSharedApiErrorMessage(input, fallback);
 };
 

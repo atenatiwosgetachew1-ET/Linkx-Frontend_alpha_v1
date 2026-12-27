@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 import { InfoTip } from '../../../shared/components/form/FormFields.jsx';
@@ -13,7 +13,7 @@ import {
   setDomainActive,
   warningText,
 } from '../../../services/domainProfilesApi.js';
-import { loadDomainRegistry, putDomain, useDomainRegistry } from '../../../shared/domains/domainRegistry.js';
+import { getDomainRegistry, loadDomainRegistry, putDomain, subscribeDomainRegistry, useDomainRegistry } from '../../../shared/domains/domainRegistry.js';
 import { asOwnChange, getDomainChangeSeq, subscribeDomainChanges } from '../lib/domainChanges.js';
 import { listChanges } from '../lib/domainFields.js';
 import {
@@ -23,12 +23,16 @@ import {
   PROFILE_FIELDS,
   REASON_MAX,
   changedFields,
+  clearProfileDrafts,
   copyCandidates,
   domainIdProblem,
   fieldInputText,
   fieldLabel,
   fieldProblem,
+  getProfileDraft,
+  hasProfileDraft,
   isListField,
+  keepProfileDraft,
   parseFieldInput,
   valueText,
 } from '../lib/domainProfile.js';
@@ -53,7 +57,17 @@ function ProfileOrigin({ origin, help }) {
   );
 }
 
-const refusal = (error, fallback) => getServiceRefusalMessage(error) || error?.message || fallback;
+// The app's wording of a refusal, else the plain fallback: never the
+// Service's raw message (configuration-C gaps 12-13, 2026-12-25).
+const refusal = (error, fallback) => getServiceRefusalMessage(error) || fallback;
+// The same as part of a sentence: without its closing full stop.
+const reasonOf = (error, fallback) => refusal(error, fallback).replace(/[.\s]+$/, '');
+const NO_REASON = 'the Service gave no reason';
+
+// Unsaved profile edits are kept per domain outside React (domainProfile.js),
+// so leaving the tab drops nothing; the session's end (the domain list is
+// emptied at sign-out) drops them.
+subscribeDomainRegistry(() => { if (getDomainRegistry().status === 'idle') clearProfileDrafts(); });
 const fieldErrors = (error) => Object.fromEntries((Array.isArray(error?.data?.invalid_fields) ? error.data.invalid_fields : [])
   .filter((field) => typeof field === 'string').map((field) => [field, 'The Service refused this value.']));
 
@@ -107,8 +121,10 @@ function FieldInput({ name, meta, value, current, readOnly, ruleSets, onChange, 
 function ProfileEditor({ apiFetch, domain, ruleSets, canManage, notify, requestConfirmation }) {
   const [profile, setProfile] = useState(null);
   const [history, setHistory] = useState([]);
+  // A history that could not be read is said, not shown as none (gap 18).
+  const [historyError, setHistoryError] = useState('');
   const [loadError, setLoadError] = useState('');
-  const [draft, setDraft] = useState({});
+  const [draft, setDraft] = useState(() => getProfileDraft(domain.id) || {});
   const [refused, setRefused] = useState({});
   const [preview, setPreview] = useState(null);
   // The preview's popup: closing it keeps what it said for the save.
@@ -118,17 +134,29 @@ function ProfileEditor({ apiFetch, domain, ruleSets, canManage, notify, requestC
   const [activePopup, setActivePopup] = useState(false);
   const changeSeq = useSyncExternalStore(subscribeDomainChanges, () => getDomainChangeSeq(domain.id, 'profile'));
 
+  const readHistory = useCallback(async () => {
+    try {
+      setHistory(await fetchProfileHistory(apiFetch, domain.id));
+      setHistoryError('');
+    } catch (error) {
+      setHistoryError(`The history could not be read: ${reasonOf(error, NO_REASON)}.`);
+    }
+  }, [apiFetch, domain.id]);
   const load = useCallback(async () => {
     setLoadError('');
     try {
       const next = await fetchDomainProfile(apiFetch, domain.id);
-      if (!next) throw new Error('The Service’s answer was not a domain profile.');
+      if (!next) {
+        setLoadError('The Service’s answer was not a domain profile.');
+        return;
+      }
       setProfile(next);
-      setHistory(await fetchProfileHistory(apiFetch, domain.id).catch(() => []));
     } catch (error) {
       setLoadError(refusal(error, 'The profile could not be loaded.'));
+      return;
     }
-  }, [apiFetch, domain.id]);
+    await readHistory();
+  }, [apiFetch, domain.id, readHistory]);
   useEffect(() => { load(); }, [load]);
   // Someone else changed it: read again; what is typed here stays, marked.
   useEffect(() => {
@@ -142,6 +170,8 @@ function ProfileEditor({ apiFetch, domain, ruleSets, canManage, notify, requestC
   const problems = Object.fromEntries(changedKeys.map((key) => [key, fieldProblem(key, profile.editable[key], changes[key])]).filter(([, text]) => text));
   const dirty = changedKeys.length > 0;
   const canSend = canManage && dirty && !Object.keys(problems).length && !busy;
+  // Kept while changed, so another tab or a reopened page finds it again.
+  useEffect(() => { if (profile) keepProfileDraft(domain.id, dirty ? draft : null); }, [profile, domain.id, dirty, draft]);
 
   if (loadError) {
     return (
@@ -159,6 +189,16 @@ function ProfileEditor({ apiFetch, domain, ruleSets, canManage, notify, requestC
     setDraft((previous) => ({ ...previous, [key]: value }));
   };
   const discard = () => { setDraft({}); setRefused({}); setPreview(null); setStale(false); };
+  // Every change at once: asked first (gap 11).
+  const askDiscard = async () => {
+    const confirmed = await requestConfirmation({
+      title: 'Discard your changes?',
+      icon: 'warning',
+      message: `${changedKeys.length === 1 ? 'One unsaved change' : `${changedKeys.length} unsaved changes`} to the profile of ${domain.displayName || domain.id} will be dropped: ${describe()}.`,
+      confirmText: 'Discard changes',
+    });
+    if (confirmed) discard();
+  };
 
   const handlePreview = async () => {
     if (!canSend) return;
@@ -214,7 +254,7 @@ function ProfileEditor({ apiFetch, domain, ruleSets, canManage, notify, requestC
       discard();
       if (result.profile) setProfile(result.profile);
       else await load();
-      setHistory(await fetchProfileHistory(apiFetch, domain.id).catch(() => history));
+      await readHistory();
       loadDomainRegistry(apiFetch);
       notify({ title: 'Profile saved', message: 'New runs in this domain use it.', level: 'success', source: 'Configuration' });
       result.warnings.forEach((warning) => notify({ title: 'Check the domain’s settings', message: warningText(warning), level: 'warning', source: 'Configuration' }));
@@ -234,7 +274,7 @@ function ProfileEditor({ apiFetch, domain, ruleSets, canManage, notify, requestC
         description={canManage ? 'What the domain is: its rule set, graph shape and storage. Every change is a new version and applies to new runs only.' : 'You need domains:manage to change a domain’s profile.'}
         actions={canManage ? (
           <>
-            {dirty ? <button type="button" className="settings_button is-danger" disabled={Boolean(busy)} onClick={discard}>Discard changes</button> : null}
+            {dirty ? <button type="button" className="settings_button is-danger" disabled={Boolean(busy)} onClick={askDiscard}>Discard changes</button> : null}
             {profile.versioned ? <button type="button" className="settings_button" disabled={!canSend} onClick={handlePreview}>{busy === 'preview' ? 'Checking…' : 'Preview'}</button> : null}
             <button type="button" className="settings_button settings_primary" disabled={!canSend} onClick={handleSave}>{busy === 'save' ? 'Saving…' : dirty ? `Save ${changedKeys.length} changed` : 'Save'}</button>
             <span className="config_profile_actions_rule" aria-hidden="true" />
@@ -306,7 +346,12 @@ function ProfileEditor({ apiFetch, domain, ruleSets, canManage, notify, requestC
         </SettingsPopup>
       ) : null}
       {activePopup ? <ActivePopup apiFetch={apiFetch} domain={domain} notify={notify} onClose={() => setActivePopup(false)} /> : null}
-      {canManage ? <HistoryBlock label="Profile history" description="Every saved version of the profile, newest first." items={history} heading="Changed" describe={historyText} /> : null}
+      {canManage && historyError ? (
+        <Block title="Audit trail" description="Every saved version of the profile, newest first." actions={<button type="button" className="settings_button" onClick={readHistory}>Retry</button>}>
+          <div className="settings_error" role="alert">{historyError}</div>
+        </Block>
+      ) : null}
+      {canManage && !historyError ? <HistoryBlock label="Profile history" description="Every saved version of the profile, newest first." items={history} heading="Changed" describe={historyText} /> : null}
     </>
   );
 }
@@ -416,8 +461,9 @@ const refusedFields = (error) => {
   return Object.fromEntries(fields.map((field) => [field, 'Refused by the Service.']));
 };
 
-function NewDomainPopup({ apiFetch, domains, ruleSets, notify, onCreated, onClose }) {
+function NewDomainPopup({ apiFetch, domains, ruleSets, notify, requestConfirmation, onCreated, onClose }) {
   const formId = useId();
+  const asking = useRef(false);
   const [draft, setDraft] = useState({ domain_id: '', display_name: '', description: '', rule_set: ruleSets[0]?.name || '', copy_from: '' });
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState('');
@@ -448,6 +494,24 @@ function NewDomainPopup({ apiFetch, domains, ruleSets, notify, onCreated, onClos
     setDraft((previous) => ({ ...previous, [key]: key === 'domain_id' ? event.target.value.toLowerCase() : event.target.value }));
   };
   const body = { ...draft, display_name: draft.display_name.trim(), description: draft.description.trim(), copy_from: copyFrom };
+  // Escape, a click outside, × and Cancel ask first once something is typed
+  // (gap 10): what was typed is not kept.
+  const typed = Boolean(draft.domain_id || draft.display_name.trim() || draft.description.trim());
+  const close = async () => {
+    if (busy || asking.current) return;
+    if (typed) {
+      asking.current = true;
+      const confirmed = await requestConfirmation({
+        title: 'Close the new domain form?',
+        icon: 'warning',
+        message: 'What you typed is not kept, and no domain is created.',
+        confirmText: 'Close the form',
+      });
+      asking.current = false;
+      if (!confirmed) return;
+    }
+    onClose();
+  };
 
   const send = async (dryRun) => {
     if (busy) return;
@@ -489,10 +553,10 @@ function NewDomainPopup({ apiFetch, domains, ruleSets, notify, onCreated, onClos
       title="New domain"
       subtitle="On a rule set that exists, as a copy of a domain on it."
       hint={busy === 'preview' ? 'Asking the Service…' : busy === 'create' ? 'Creating the domain…' : 'The id can never be changed afterwards.'}
-      onClose={onClose}
+      onClose={close}
       footer={(
         <>
-          <button type="button" className="graph_customize_button" disabled={Boolean(busy)} onClick={onClose}>Cancel</button>
+          <button type="button" className="graph_customize_button" disabled={Boolean(busy)} onClick={close}>Cancel</button>
           <button type="button" className="graph_customize_button" disabled={Boolean(busy)} onClick={() => send(true)}>{busy === 'preview' ? 'Checking…' : 'Preview'}</button>
           <button type="button" className="graph_customize_button is-primary" disabled={Boolean(busy)} onClick={() => send(false)}>{busy === 'create' ? 'Creating…' : 'Create domain'}</button>
         </>
@@ -546,14 +610,22 @@ function NewDomainPopup({ apiFetch, domains, ruleSets, notify, onCreated, onClos
 
 export default function DomainProfilesPanel({ apiFetch, canManage, activeDomain, notify, requestConfirmation }) {
   const registry = useDomainRegistry();
-  const [ruleSets, setRuleSets] = useState([]);
+  // The rule sets as read: loading, ready or failed, so New domain's greyed
+  // reason is the true one (gap 15).
+  const [ruleSetState, setRuleSetState] = useState({ status: 'loading', list: [], error: '' });
+  const ruleSets = ruleSetState.list;
   const [picked, setPicked] = useState('');
   const [creating, setCreating] = useState(false);
 
   useEffect(() => { loadDomainRegistry(apiFetch); }, [apiFetch]);
   useEffect(() => {
-    if (registry.status !== 'ready' || !canManage) return;
-    fetchRuleSets(apiFetch).then(setRuleSets).catch(() => setRuleSets([]));
+    if (registry.status !== 'ready' || !canManage) return undefined;
+    let cancelled = false;
+    setRuleSetState((current) => ({ ...current, status: 'loading', error: '' }));
+    fetchRuleSets(apiFetch)
+      .then((list) => { if (!cancelled) setRuleSetState({ status: 'ready', list, error: '' }); })
+      .catch((error) => { if (!cancelled) setRuleSetState({ status: 'error', list: [], error: reasonOf(error, NO_REASON) }); });
+    return () => { cancelled = true; };
   }, [apiFetch, canManage, registry.status]);
 
   if (registry.status === 'idle' || (registry.status !== 'ready' && registry.status !== 'missing' && registry.status !== 'error')) {
@@ -576,18 +648,39 @@ export default function DomainProfilesPanel({ apiFetch, canManage, activeDomain,
   const domain = domains.find((item) => item.id === picked) || domains.find((item) => item.id === activeDomain) || domains[0];
   const created = domains.filter((item) => item.origin === 'created').length;
   const inactive = domains.filter((item) => !item.active).length;
+  const newDomainWhy = ruleSetState.status === 'loading'
+    ? 'Rule sets are loading.'
+    : ruleSetState.status === 'error'
+      ? `The rule sets could not be read: ${ruleSetState.error}. Reload to try again.`
+      : ruleSets.length ? undefined : 'The Service sent no rule sets.';
+  // Another domain while the shown one has unsaved changes: asked first
+  // (gap 9); going on drops them.
+  const pick = async (id) => {
+    if (!domain || id === domain.id) return;
+    if (hasProfileDraft(domain.id)) {
+      const confirmed = await requestConfirmation({
+        title: 'Leave the unsaved changes?',
+        icon: 'warning',
+        message: `The profile of ${domain.displayName || domain.id} has changes that are not saved. They are dropped if you show another domain.`,
+        confirmText: 'Drop them',
+      });
+      if (!confirmed) return;
+      keepProfileDraft(domain.id, null);
+    }
+    setPicked(id);
+  };
 
   return (
     <SettingsPage className="config_page config_sensitivity">
       <div className="config_system_domains" role="radiogroup" aria-label="Domain to show">
         {domains.map((item) => (
-          <button key={item.id} type="button" role="radio" aria-checked={item.id === domain?.id} className={`config_system_domain${item.id === domain?.id ? ' is-on' : ''}`} onClick={() => setPicked(item.id)}>
+          <button key={item.id} type="button" role="radio" aria-checked={item.id === domain?.id} className={`config_system_domain${item.id === domain?.id ? ' is-on' : ''}`} onClick={() => pick(item.id)}>
             <i aria-hidden="true" />
             {item.displayName || item.id}
             {item.active ? (item.id === activeDomain ? <small>active</small> : null) : <small>inactive</small>}
           </button>
         ))}
-        {canManage ? <button type="button" className="config_system_domain is-new" disabled={!ruleSets.length} title={ruleSets.length ? undefined : 'The Service sent no rule sets.'} onClick={() => setCreating(true)}><span aria-hidden="true">+</span>New domain</button> : null}
+        {canManage ? <button type="button" className="config_system_domain is-new" disabled={Boolean(newDomainWhy)} title={newDomainWhy} onClick={() => setCreating(true)}><span aria-hidden="true">+</span>New domain</button> : null}
       </div>
       {domain ? (
         <>
@@ -610,7 +703,7 @@ export default function DomainProfilesPanel({ apiFetch, canManage, activeDomain,
             : <Block title="Profile"><p className="settings_hint">A domain’s profile is changed by a superuser (domains:manage). Sign in with that account to change it.</p></Block>}
         </>
       ) : null}
-      {creating ? <NewDomainPopup apiFetch={apiFetch} domains={domains} ruleSets={ruleSets} notify={notify} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setPicked(id); }} /> : null}
+      {creating ? <NewDomainPopup apiFetch={apiFetch} domains={domains} ruleSets={ruleSets} notify={notify} requestConfirmation={requestConfirmation} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setPicked(id); }} /> : null}
     </SettingsPage>
   );
 }

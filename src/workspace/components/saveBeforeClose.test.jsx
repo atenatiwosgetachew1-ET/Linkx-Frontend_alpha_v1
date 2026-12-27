@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
@@ -119,6 +119,36 @@ describe('closing a Source window whose completed run is not saved', () => {
     completed(fields);
     close();
     expect(prompt()).not.toBeInTheDocument();
+    expect(isOpen()).toBe(false);
+  });
+
+  it('without evidence:create: asks before the graph is lost, with no Save (2026-12-24)', async () => {
+    start({ permissions: ['source:create', 'graph:create'] });
+    completed();
+    close();
+    const dialog = screen.getByRole('dialog', { name: 'Close and lose this run’s graph?' });
+    expect(dialog).toHaveTextContent('your account cannot save it as evidence');
+    expect(within(dialog).queryByRole('button', { name: 'Save as evidence' })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(isOpen()).toBe(true);
+    close();
+    await userEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+    expect(isOpen()).toBe(false);
+  });
+
+  it('without evidence:create: Close all (Ctrl+Shift+`) warns about the graph too (2026-12-24)', async () => {
+    start({ permissions: ['source:create', 'graph:create'] });
+    completed();
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`', ctrlKey: true, shiftKey: true })); });
+    const dialog = await screen.findByRole('dialog', { name: /Close all 1 window\?/ });
+    expect(dialog).toHaveTextContent('1 finished run will lose its graph: the Service has not said it keeps it, and your account cannot save evidence');
+  });
+
+  it('without evidence:create: the Service keeps the graph (Show graph in Tasks), so nothing is asked', () => {
+    start({ permissions: ['source:create', 'graph:create'] });
+    completed({ graphSaved: true, graphExpiresAt: Date.now() + 3600000 });
+    close();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(isOpen()).toBe(false);
   });
 

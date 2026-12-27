@@ -18,6 +18,10 @@ import { createDomainStore } from './domainStore.js';
 import { getNodeValue } from './graphModel.js';
 import { parseTimelineDate } from './graphTimeline.js';
 
+// The most rules a graph (or a domain) keeps; the editor stops adding there.
+export const MAX_FORMAT_RULES = 50;
+export const FORMAT_RULES_FULL_HINT = `At most ${MAX_FORMAT_RULES} rules: remove one to add another.`;
+
 export const FORMAT_TARGETS = Object.freeze(['node', 'edge']);
 
 // Operators by the kind of value they compare.
@@ -113,7 +117,7 @@ export const normalizeRule = (input = {}) => {
 
 export const DEFAULT_FORMATTING = Object.freeze({ rules: Object.freeze([]) });
 export const normalizeFormatting = (input = {}) => ({
-  rules: (Array.isArray(input?.rules) ? input.rules : []).slice(0, 50).map(normalizeRule),
+  rules: (Array.isArray(input?.rules) ? input.rules : []).slice(0, MAX_FORMAT_RULES).map(normalizeRule),
 });
 
 /* ── Evaluating ─────────────────────────────────────────────────────── */

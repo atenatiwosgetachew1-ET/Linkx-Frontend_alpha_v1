@@ -1,6 +1,6 @@
 // Part 1 "General": the workspace tour, profile, preferences, shortcuts
 // and sign-out shots. Same shape as the core list in ../manual-shots.mjs.
-import { frontWindow, launch, settingsTab, settle } from './helpers.mjs';
+import { changedEvidenceGraph, frontWindow, launch, settingsTab, settle } from './helpers.mjs';
 
 const away = (page) => page.mouse.move(1300, 880);
 
@@ -158,6 +158,28 @@ export default [
     },
   },
   {
+    // Theme Studio ▸ Import… asks first, saying what it replaces (2026-12-25).
+    file: 'preferences-theme-import-confirm',
+    url: '?demo=analyst',
+    clip: { selector: '[role="dialog"]:has-text("Import this theme configuration?")' },
+    setup: async (page) => {
+      await settle(page, 2500);
+      await settingsTab(page, 'Preferences');
+      const studio = page.getByRole('region', { name: 'Theme Studio' });
+      await studio.scrollIntoViewIfNeeded();
+      await studio.getByRole('searchbox', { name: 'Search all settings' }).or(studio.getByLabel('Search all settings')).first().fill('app-bg');
+      await settle(page, 800);
+      await studio.locator('.theme_studio_token_row input.theme_studio_hex_input').first().fill('#EEF2F6');
+      await settle(page, 600);
+      await studio.getByRole('button', { name: /Import/ }).click();
+      await studio.getByLabel('Theme configuration JSON').fill('{"theme":"dark","customOverrides":{"--app-bg":"#101820","--not-a-token":"red"}}');
+      await studio.getByRole('button', { name: 'Apply', exact: true }).click();
+      await page.getByText('Import this theme configuration?').first().waitFor();
+      await away(page);
+      await settle(page, 600);
+    },
+  },
+  {
     // Ctrl+Shift+` asks before closing every window.
     file: 'shortcuts-close-all',
     url: '?demo=analyst',
@@ -178,7 +200,10 @@ export default [
     clock: true,
     setup: async (page) => {
       await settle(page, 2500);
-      await page.clock.fastForward('12:10');
+      // An unsaved graph, so the warning lists what a sign-out would lose.
+      await changedEvidenceGraph(page);
+      // The demo warns at 13 minutes (2 before the lock).
+      await page.clock.fastForward('13:10');
       await page.getByText('Inactivity warning').first().waitFor();
       await settle(page, 600);
     },

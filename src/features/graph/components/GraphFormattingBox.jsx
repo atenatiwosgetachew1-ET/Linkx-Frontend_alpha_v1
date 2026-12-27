@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef,
 
 import {
   BUILT_IN_KEYS, OPERATORS, describeRule, matchCounts, matchingIds, newRuleId, normalizeRule,
+  FORMAT_RULES_FULL_HINT, MAX_FORMAT_RULES,
 } from '../lib/conditionalFormatting.js';
 import { EDGE_STYLES, EDGE_WIDTH_RANGE, NODE_SHAPES } from '../lib/graphEditing.js';
 import { iconForTheme, resolveIconUrl, themeModeOf } from '../lib/graphIcons.js';
@@ -307,7 +308,11 @@ export default function GraphFormattingBox({
   const selected = rules.find((rule) => rule.id === selectedId) || null;
   const changed = JSON.stringify(rules) !== JSON.stringify(initial) || Boolean(domain && useDomain !== domain.use);
   const replace = (rule) => setRules((current) => current.map((entry) => (entry.id === rule.id ? rule : entry)));
+  // No more than are kept (owner, 2026-12-24: the editor says so instead of
+  // dropping rules on Apply).
+  const full = rules.length >= MAX_FORMAT_RULES;
   const add = (target) => {
+    if (full) return;
     const rule = blankRule(target);
     setRules((current) => [rule, ...current]);
     setSelectedId(rule.id);
@@ -325,6 +330,7 @@ export default function GraphFormattingBox({
     if (selectedId === id) setSelectedId(rules.find((rule) => rule.id !== id)?.id || null);
   };
   const duplicate = (rule) => {
+    if (full) return;
     const copy = normalizeRule({ ...rule, id: newRuleId(), name: rule.name ? `${rule.name} (copy)` : '' });
     setRules((current) => {
       const index = current.findIndex((entry) => entry.id === rule.id);
@@ -335,7 +341,7 @@ export default function GraphFormattingBox({
   // "Colour by…": one rule per value (the 12 most used), palette colours.
   const colourBy = useCallback(() => {
     if (!template?.key) return;
-    const values = valuesOf(template.target, template.key).slice(0, PALETTE.length);
+    const values = valuesOf(template.target, template.key).slice(0, Math.min(PALETTE.length, MAX_FORMAT_RULES - rules.length));
     const made = values.map((value, index) => normalizeRule({
       id: newRuleId(),
       target: template.target,
@@ -347,7 +353,7 @@ export default function GraphFormattingBox({
     setRules((current) => [...made, ...current]);
     setSelectedId(made[0].id);
     setTemplate(null);
-  }, [template, valuesOf]);
+  }, [rules.length, template, valuesOf]);
 
   return (
     <div ref={stageRef} className={`graph_customize_backdrop${configMode ? ' is-screen' : ''}`} onPointerDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -362,8 +368,8 @@ export default function GraphFormattingBox({
         <div className="graph_format_body">
           <aside className="graph_format_list" aria-label="Rules">
             <div className="graph_format_list_actions">
-              <button type="button" className="graph_customize_chip graph_format_add" onClick={() => add('node')}>+ Node rule</button>
-              <button type="button" className="graph_customize_chip graph_format_add" onClick={() => add('edge')}>+ Link rule</button>
+              <button type="button" className="graph_customize_chip graph_format_add" disabled={full} title={full ? FORMAT_RULES_FULL_HINT : undefined} onClick={() => add('node')}>+ Node rule</button>
+              <button type="button" className="graph_customize_chip graph_format_add" disabled={full} title={full ? FORMAT_RULES_FULL_HINT : undefined} onClick={() => add('edge')}>+ Link rule</button>
             </div>
             {configMode ? null : template ? (
               <div className="graph_format_template" role="group" aria-label="Colour by a property">
@@ -374,11 +380,11 @@ export default function GraphFormattingBox({
                 </select>
                 <div className="graph_format_row">
                   <button type="button" className="graph_customize_chip" onClick={() => setTemplate(null)}>Cancel</button>
-                  <button type="button" className="graph_customize_chip is-current" disabled={!template.key} onClick={colourBy}>Make rules</button>
+                  <button type="button" className="graph_customize_chip is-current" disabled={!template.key || full} title={full ? FORMAT_RULES_FULL_HINT : undefined} onClick={colourBy}>Make rules</button>
                 </div>
               </div>
             ) : (
-              <button type="button" className="graph_customize_chip graph_format_template_open" onClick={() => setTemplate({ target: 'node', key: '' })}>Colour by a property…</button>
+              <button type="button" className="graph_customize_chip graph_format_template_open" disabled={full} title={full ? FORMAT_RULES_FULL_HINT : undefined} onClick={() => setTemplate({ target: 'node', key: '' })}>Colour by a property…</button>
             )}
             <ol className="graph_format_rules">
               {rules.map((rule, index) => (
@@ -392,7 +398,7 @@ export default function GraphFormattingBox({
                   <span className="graph_format_rule_tools">
                     <button type="button" aria-label={`Move rule ${index + 1} up`} title="Up (wins over the ones below)" disabled={index === 0} onClick={() => move(rule.id, -1)}>↑</button>
                     <button type="button" aria-label={`Move rule ${index + 1} down`} title="Down" disabled={index === rules.length - 1} onClick={() => move(rule.id, 1)}>↓</button>
-                    <button type="button" aria-label={`Duplicate rule ${index + 1}`} title="Duplicate" onClick={() => duplicate(rule)}>⧉</button>
+                    <button type="button" aria-label={`Duplicate rule ${index + 1}`} title={full ? FORMAT_RULES_FULL_HINT : 'Duplicate'} disabled={full} onClick={() => duplicate(rule)}>⧉</button>
                     <button type="button" aria-label={`Delete rule ${index + 1}`} title="Delete" className="is-danger" onClick={() => remove(rule.id)}>×</button>
                   </span>
                 </li>

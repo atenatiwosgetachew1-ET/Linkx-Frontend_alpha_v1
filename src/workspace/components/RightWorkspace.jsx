@@ -94,7 +94,6 @@ function RightWorkspace({ displayName, workspace, logoSrc, isRightCollapsed = fa
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         onExpand={onToggleCollapse}
-        logoSrc={logoSrc}
         isPanelDisabled={isPanelDisabled}
         disabledTabs={disabledTabs}
       />

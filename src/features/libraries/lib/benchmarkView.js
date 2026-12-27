@@ -8,7 +8,7 @@ export const benchStepVerdict = (step) => {
 };
 
 // Plain text for support (Libraries ▸ Graph rendering ▸ Copy details).
-export const gpuDetails = ({ capability, benchmark, limits, system, preferGpu, active, userAgent = navigator.userAgent, at = new Date() }) => [
+export const gpuDetails = ({ capability, benchmark, limits, preferGpu, active, userAgent = navigator.userAgent, at = new Date() }) => [
   'Linkx graph rendering details',
   `Copied: ${at.toISOString()}`,
   `Browser: ${userAgent}`,
@@ -16,7 +16,6 @@ export const gpuDetails = ({ capability, benchmark, limits, system, preferGpu, a
   `GPU check: ${capability.status || capability.verdict}${capability.checkedAt ? ` (${capability.checkedAt})` : ''}`,
   ...(capability.failedAt ? [`GPU stopped: ${capability.failedAt}`] : []),
   ...[...(capability.reasons || []), ...(capability.cautions || [])].map((line) => `- ${line}`),
-  `System setting: ${system}`,
   `GPU chosen: ${preferGpu ? 'yes' : 'no'}; graphs drawn with: ${active ? 'GPU' : 'standard drawing'}`,
   `GPU limit: ${limits.cap} nodes${limits.measured ? '' : ' (temporary)'}; may be slow above ${limits.warnAt}`,
   ...(benchmark ? [

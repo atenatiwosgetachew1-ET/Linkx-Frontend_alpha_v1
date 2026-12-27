@@ -6,7 +6,10 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
 import { builtinAutoMetrics, forgetChartDefaults, getChartDefaults } from '../../chart/lib/chartDefaults.js';
+import { NotificationProvider } from '../../../shared/notifications/NotificationContext.jsx';
 import ChartDefaultsPanel from './ChartDefaultsPanel.jsx';
+
+const renderIn = (ui) => render(ui, { wrapper: NotificationProvider });
 
 afterEach(() => {
   cleanup();
@@ -16,7 +19,7 @@ afterEach(() => {
 
 describe('Libraries · Charts (Chart window defaults)', () => {
   it('shows the built-in defaults and nothing to reset', () => {
-    render(<ChartDefaultsPanel />);
+    renderIn(<ChartDefaultsPanel />);
     expect(screen.getByRole('heading', { name: 'Chart window defaults' })).toBeInTheDocument();
     expect(screen.getByText('Built-in defaults')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset to built-in' })).toBeDisabled();
@@ -28,7 +31,7 @@ describe('Libraries · Charts (Chart window defaults)', () => {
   });
 
   it('tunes the scope, the starting charts and the colours, then resets', async () => {
-    render(<ChartDefaultsPanel />);
+    renderIn(<ChartDefaultsPanel />);
     await userEvent.click(screen.getByRole('radio', { name: 'All' }));
     await userEvent.click(screen.getByRole('button', { name: 'PageRank' }));
     await userEvent.click(within(screen.getByRole('group', { name: 'Global-Level Charts' })).getByRole('button', { name: 'Reciprocity' }));
@@ -43,17 +46,28 @@ describe('Libraries · Charts (Chart window defaults)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'None' }));
     expect(getChartDefaults().autoMetrics).toEqual([]);
     await userEvent.click(screen.getByRole('button', { name: 'Reset to built-in' }));
+    // Asks first.
+    const ask = await screen.findByRole('dialog', { name: /Reset .* defaults\?/ });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Reset' }));
     expect(getChartDefaults().scope).toBe('drawn');
     expect(getChartDefaults().autoMetrics).toEqual(builtinAutoMetrics());
     expect(screen.getByText('Built-in defaults')).toBeInTheDocument();
   });
 
   it('with Manual generation, no chart comes up by itself', async () => {
-    render(<ChartDefaultsPanel />);
+    renderIn(<ChartDefaultsPanel />);
     await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
     expect(getChartDefaults().mode).toBe('manual');
     expect(screen.getByRole('button', { name: 'PageRank' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Global only' })).toBeDisabled();
     expect(screen.getByLabelText('Chart default figures')).toHaveTextContent('manual generation');
+  });
+
+  it('says why None and Global only are greyed', async () => {
+    renderIn(<ChartDefaultsPanel />);
+    await userEvent.click(screen.getByRole('button', { name: 'None' }));
+    expect(screen.getByRole('button', { name: 'None' })).toHaveAttribute('title', 'No starting charts are chosen.');
+    await userEvent.click(screen.getByRole('radio', { name: 'Manual' }));
+    expect(screen.getByRole('button', { name: 'Global only' })).toHaveAttribute('title', 'Generation is Manual, so no charts come up by themselves.');
   });
 });

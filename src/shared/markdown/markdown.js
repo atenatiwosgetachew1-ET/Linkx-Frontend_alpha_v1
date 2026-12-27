@@ -163,9 +163,43 @@ export const PARTS = ['General', 'Analysts', 'Managers', 'Administrators', 'Appe
 // The searchable text of a chapter's blocks (Help's search).
 export const chapterText = (blocks) => blocks.map((block) => (block.spans ? spansText(block.spans) : block.items ? block.items.map(spansText).join(' ') : block.alt || '')).join(' ');
 
+// Every span of a chapter's blocks (paragraphs, lists, notes, tables, headings).
+export const forEachSpan = (blocks, visit) => blocks.forEach((block) => {
+  if (block.spans) block.spans.forEach(visit);
+  if (block.items) block.items.forEach((item) => item.forEach(visit));
+  if (block.type === 'table') {
+    block.head.forEach((cell) => cell.forEach(visit));
+    block.rows.forEach((row) => row.forEach((cell) => cell.forEach(visit)));
+  }
+});
+
+// Links inside the manual (2026-12-24): [text](#chapter), [text](#section)
+// for a section of the same chapter, or [text](#chapter/section). A chapter
+// id wins over a section of the same name. -> { chapter, section } from an
+// href in its full form ('#chapter' or '#chapter/section', '#' optional).
+export const parseManualLink = (href) => {
+  const [chapter = '', section = ''] = String(href || '').replace(/^#/, '').split('/');
+  return { chapter, section };
+};
+
+// Rewrites each internal link to its full form; one that names no chapter or
+// section keeps its text and is marked broken (manual:check fails on it).
+const resolveLinks = (chapters) => {
+  const sections = new Map(chapters.map((chapter) => [chapter.id, new Set(chapter.blocks.filter((block) => block.type === 'heading' && block.id).map((block) => block.id))]));
+  chapters.forEach((chapter) => forEachSpan(chapter.blocks, (span) => {
+    if (span.type !== 'link' || !String(span.href).startsWith('#')) return;
+    const target = span.href.slice(1);
+    const { chapter: named, section } = target.includes('/') ? parseManualLink(target)
+      : sections.has(target) ? { chapter: target, section: '' } : { chapter: chapter.id, section: target };
+    if (sections.has(named) && (!section || sections.get(named).has(section))) span.href = `#${named}${section ? `/${section}` : ''}`;
+    else span.broken = true;
+  }));
+  return chapters;
+};
+
 // Chapters from their files' texts, in reading order (part, then order).
 // -> [{ id, title, part, order, summary, blocks, text }]
-export const readChapters = (texts) => texts
+export const readChapters = (texts) => resolveLinks(texts
   .map((text) => {
     const { meta, body } = readFrontMatter(text);
     const blocks = parseBlocks(body);
@@ -185,7 +219,7 @@ export const readChapters = (texts) => texts
     };
   })
   .filter((chapter) => chapter.id)
-  .sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part) || a.order - b.order);
+  .sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part) || a.order - b.order));
 
 /* ── HTML (the web manual) ─────────────────────────────────────────────── */
 
@@ -197,13 +231,15 @@ export const spansToHtml = (spans) => spans.map((span) => {
   if (span.type === 'italic') return `<em>${text}</em>`;
   if (span.type === 'code') return `<code>${text}</code>`;
   if (span.type === 'key') return span.text.split('+').map((key) => `<kbd>${escape(key)}</kbd>`).join('+');
-  if (span.type === 'link') return `<a href="${escape(span.href)}">${text}</a>`;
+  // A section's anchor in the web manual is chapter--section.
+  if (span.type === 'link') return `<a href="${escape(String(span.href).startsWith('#') ? String(span.href).replace('/', '--') : span.href)}">${text}</a>`;
   return text;
 }).join('');
 
 // imageSrc(src): where an image is served from; '' when it is not there yet.
-export const blocksToHtml = (blocks, { imageSrc = (src) => src, imageSize = () => null } = {}) => blocks.map((block) => {
-  if (block.type === 'heading') return `<h${block.level + 1}${block.id ? ` data-section="${escape(block.id)}"` : ''}>${spansToHtml(block.spans)}</h${block.level + 1}>`;
+// chapterId: gives each section heading its anchor (chapter--section).
+export const blocksToHtml = (blocks, { imageSrc = (src) => src, imageSize = () => null, chapterId = '' } = {}) => blocks.map((block) => {
+  if (block.type === 'heading') return `<h${block.level + 1}${block.id ? `${chapterId ? ` id="${escape(`${chapterId}--${block.id}`)}"` : ''} data-section="${escape(block.id)}"` : ''}>${spansToHtml(block.spans)}</h${block.level + 1}>`;
   if (block.type === 'paragraph') return `<p>${spansToHtml(block.spans)}</p>`;
   if (block.type === 'list') {
     const tag = block.ordered ? 'ol' : 'ul';

@@ -8,6 +8,16 @@ import LxacDialog from './LxacDialog.jsx';
 
 afterEach(cleanup);
 
+it('a greyed submit says why, and a file being checked shows (2026-12-25)', () => {
+  const { rerender } = render(<LxacDialog mode="import" file={null} onSubmit={vi.fn()} onClose={() => {}} />);
+  expect(screen.getByRole('button', { name: 'Import' })).toHaveAttribute('title', 'Select an encrypted configuration file first.');
+  rerender(<LxacDialog mode="import" file={null} checking onSubmit={vi.fn()} onClose={() => {}} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Checking the file…');
+  cleanup();
+  render(<LxacDialog mode="export" onSubmit={vi.fn()} onClose={() => {}} />);
+  expect(screen.getByRole('button', { name: 'Export' })).toHaveAttribute('title', 'Please enter an encryption password.');
+});
+
 it('the export password follows the Service’s policy, and is sent as typed (B-17)', async () => {
   const onSubmit = vi.fn(async () => {});
   render(<LxacDialog mode="export" onSubmit={onSubmit} onClose={() => {}} />);

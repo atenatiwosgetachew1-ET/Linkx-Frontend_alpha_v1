@@ -8,6 +8,7 @@ import { profileOf as nodeProfileOf } from '../lib/nodeProfile.js';
 import { buildGraphReport, describeReportDomain, draftFindings, reportDateTime, reportFacts, reportTimeline, DEFAULT_MARKING } from './graphReportModel.js';
 import { loadPortrait, rasterizeSvg, renderGraphReportPdf, reportFileName, reportHasEthiopic, svgDataUrl } from './graphReportPdf.js';
 import { loadEthiopicFonts } from './reportFonts.js';
+import { getEvidenceVersionsSnapshot } from '../../reports/lib/evidenceVersions.js';
 import nbeLogoSvg from './nbe_logo.svg?raw';
 
 // Drawing and downloading the graph report, shared by the Graph window
@@ -67,8 +68,14 @@ export const evidenceReportTitle = (evidence = {}) => `Evidence Report · ${evid
 // ({ traceId, reportId, externalReferenceId, domain, domainDistribution,
 // systemRules }); profileSettings: the domain's actor profile settings.
 // evidenceVersion: Service evidence saved as versions (B-53):
-// { version, modified, drawn: 'current' | 'original', history }, or null.
-export const evidenceReportContext = ({ graphData, evidence = {}, profileSettings = null, isCdr = false, formatDomain = (key) => key, evidenceVersion = null }) => {
+// { version, modified, drawn: 'current' | 'original', history }, { unread:
+// true }, or null.
+export const evidenceReportContext = ({ graphData, evidence = {}, profileSettings = null, isCdr = false, formatDomain = (key) => key, evidenceVersion: givenVersion = null }) => {
+  // The evidence's versions list could not be read (an error, not "versions
+  // not offered"): the report says so rather than "nothing was changed"
+  // (2026-12-25).
+  const versionsRead = evidence.reportId != null ? getEvidenceVersionsSnapshot().records[String(evidence.reportId)] : null;
+  const evidenceVersion = givenVersion || (versionsRead?.state === 'error' ? { unread: true } : null);
   const store = createGraphStore();
   store.replace({ nodes: graphData?.nodes || [], edges: graphData?.edges || [] });
   store.setRunSettings(graphData?.runSettings || UNKNOWN_RUN);

@@ -1,9 +1,9 @@
-import React, { useId, useState, useSyncExternalStore } from 'react';
+import React, { useId, useRef, useState, useSyncExternalStore } from 'react';
 
-import { INTAKE, RESPONSE, VERDICTS, analyseBlocker, intakeInfo, responseInfo } from '../lib/alertModel.js';
+import { INTAKE, RESPONSE, VERDICTS, analyseBlocker, feedbackContents, feedbackCuts, intakeInfo, responseInfo } from '../lib/alertModel.js';
 import { getAlertsSnapshot, setAlertDraft, subscribeAlerts } from '../lib/alertStore.js';
 import {
-  alertHasGraph, alertPdfOptions, alertTaskId, downloadAlertFeedbackPdf, openAlertCompanion, saveAlertResults, extractAlertResults, feedbackBlocker, openAlertGraph, runAlertAnalysis, sendAlertFeedback,
+  ASSIGNEE_ONLY, RELEASED_NOTE, alertHasGraph, alertPdfOptions, alertTaskId, downloadAlertFeedbackPdf, openAlertCompanion, saveAlertResults, extractAlertResults, feedbackBlocker, openAlertGraph, runAlertAnalysis, sendAlertFeedback,
 } from '../lib/alertRuntime.js';
 import { useCan } from '../../../auth/useCan.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
@@ -29,6 +29,9 @@ import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.
 // their own popup over the details from the Result button. Buttons and fields are the popup's own (graph_customize).
 //
 // alertId: the alert to show.
+const plural = (count, one, many) => `${Number(count).toLocaleString('en-GB')} ${count === 1 ? one : many}`;
+// Why the results can no longer be changed (alerts-A gap 4, 2026-12-25).
+const SENT_NOTE = 'The feedback was sent; it can no longer be changed.';
 const time = (value) => (value ? new Date(value).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
 // The Extracted results' parts: an icon each.
@@ -93,6 +96,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
   const [pdfOptionsOpen, setPdfOptionsOpen] = useState(false); // Report back ▸ Options
   const [resultsNote, setResultsNote] = useState(''); // why an Open in that popup did not work
   const fieldId = useId();
+  const verdictRefs = useRef([]); // the Verdict radios, for the arrow keys
   const { requestConfirmation } = useNotifications();
   // The windows changed since the last extraction (Save to STR results).
   const { stale } = useAlertResultsStale(alertId);
@@ -100,6 +104,11 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
   if (!alert) return null;
   const draft = state.drafts[alert.id] || null;
   const busy = state.busy[alert.id] || '';
+  // Only the assignee works on the results; anyone else (a supervisor) sees
+  // what exists, read-only (alerts-A gap 5, owner 2026-12-25).
+  const mine = Boolean(alert.mine);
+  const pdfBusy = Boolean(state.pdf?.[alert.id]);
+  const released = Boolean(draft?.released);
   const intake = intakeInfo(alert.intake);
   const response = responseInfo(alert.response);
   const sent = [RESPONSE.SENT, RESPONSE.ACKNOWLEDGED].includes(alert.response);
@@ -119,8 +128,12 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
   const pdfOptions = alertPdfOptions(draft);
   const run = async (action) => {
     setMessage(null);
-    const result = await action();
-    if (result?.message) setMessage({ ok: Boolean(result.ok), text: result.message });
+    try {
+      const result = await action();
+      if (result?.message) setMessage({ ok: Boolean(result.ok), text: result.message });
+    } catch (error) {
+      setMessage({ ok: false, text: error?.message || 'That did not work. Try again.' });
+    }
   };
   const openTask = () => {
     requestTaskFocus(taskId);
@@ -128,7 +141,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
   };
 
   const step1 = analysed ? 'done' : alert.response === RESPONSE.ANALYSING ? 'active' : analyseNote ? 'locked' : 'current';
-  const step2 = sent ? 'done' : draft?.extractedAt ? 'done' : analysed ? 'current' : 'locked';
+  const step2 = sent ? 'done' : draft?.extractedAt ? 'done' : analysed && mine ? 'current' : 'locked';
   const step3 = sent ? 'done' : draft?.extractedAt && alert.mine ? 'current' : 'locked';
   const include = draft?.include || { graph: true, table: true, charts: true };
   // Extracted results popup: a line per part, its figures with it (no
@@ -149,6 +162,33 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
     },
   ] : [];
   const includedCount = includeRows.filter((row) => row.checked).length;
+  // What the feedback leaves out (the limits, pictures), with numbers.
+  const cuts = draft?.extractedAt && !sent ? feedbackCuts(draft) : [];
+  // Send asks first: it leaves for the parent case system for good (owner,
+  // 2026-12-25), naming what goes and what is cut.
+  const send = async () => {
+    const goes = feedbackContents(alert, draft);
+    const ok = await requestConfirmation({
+      title: 'Send the feedback?',
+      message: `It goes to the parent case system and cannot be changed afterwards. It sends the verdict ${goes.verdict}, ${plural(goes.findings, 'finding', 'findings')}, ${plural(goes.tables, 'table', 'tables')}, ${plural(goes.charts, 'chart', 'charts')} and ${goes.picture ? 'the graph picture' : 'no graph picture'}.${cuts.length ? ` ${cuts.join(' ')}` : ''}`,
+      confirmText: 'Send',
+      cancelText: 'Keep editing',
+      icon: 'warning',
+    });
+    if (!ok) return;
+    run(() => sendAlertFeedback(alert.id));
+  };
+  // The Verdict radios: the arrow keys (and Home / End) move the choice, as
+  // native radios do (alerts-A gap 10, 2026-12-25).
+  const verdictKey = (event, index) => {
+    const last = VERDICTS.length - 1;
+    const next = { ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1, Home: 0, End: last }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const target = next > last ? 0 : next < 0 ? last : next;
+    verdictRefs.current[target]?.focus();
+    chooseVerdict(VERDICTS[target]);
+  };
   // Extract again starts over from the alert's graph and the defaults:
   // results saved from the windows (Modified) are dropped, after asking.
   const extract = async () => {
@@ -195,6 +235,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
         {alert.mock ? <span className="reports_alert_chip is-mock">Mock</span> : null}
       </div>
       {alert.reason ? <p className="reports_alert_reason">{alert.reason}</p> : null}
+      {!mine ? <p className="reports_alert_reason" role="note">{ASSIGNEE_ONLY}</p> : null}
 
       <ol className="reports_alert_steps">
       <Step number={1} title="Analyse" state={step1}>
@@ -240,8 +281,8 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
         <div className="reports_alert_actions">
           {/* Once the feedback is sent the alert is locked: nothing to extract
               again, so the button goes (2026-12-01); Result still shows what was sent. */}
-          {sent ? null : (
-            <button type="button" className={`graph_customize_button${step2 === 'current' ? ' is-primary' : ''}`} disabled={analysing || !analysed || busy === 'extracting'} title={waitNote || (!analysed ? 'Run the analysis first' : undefined)} onClick={extract}>
+          {sent || !mine ? null : (
+            <button type="button" className={`graph_customize_button${step2 === 'current' ? ' is-primary' : ''}`} disabled={!mine || analysing || !analysed || busy === 'extracting'} title={waitNote || (!analysed ? 'Run the analysis first' : busy === 'extracting' ? 'The results are being extracted.' : undefined)} onClick={extract}>
               {busy === 'extracting'
                 ? <><ButtonIcon name="again" spin />Extracting…</>
                 : draft?.extractedAt ? <><ButtonIcon name="again" />Extract again</> : <><ButtonIcon name="extract" />Extract results</>}
@@ -266,14 +307,17 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
         </p>
         <div className="reports_alert_actions">
           {!sent ? (
-            <button type="button" className={`graph_customize_button${step3 === 'current' ? ' is-primary' : ''}`} disabled={analysing || Boolean(sendNote) || busy === 'sending'} title={waitNote || sendNote || undefined} onClick={() => run(() => sendAlertFeedback(alert.id))}>
+            <button type="button" className={`graph_customize_button${step3 === 'current' ? ' is-primary' : ''}`} disabled={analysing || Boolean(sendNote) || busy === 'sending'} title={waitNote || sendNote || undefined} onClick={send}>
               {busy === 'sending'
                 ? <><ButtonIcon name="again" spin />Sending…</>
                 : alert.response === RESPONSE.FAILED ? <><ButtonIcon name="again" />Retry sending</> : <><ButtonIcon name="send" />Send feedback</>}
             </button>
           ) : null}
-          <button type="button" className="graph_customize_button reports_alert_pdf_button" disabled={analysing || !draft?.extractedAt} title={waitNote} onClick={() => run(() => downloadAlertFeedbackPdf(alert.id))}><ButtonIcon name="pdf" />Download PDF</button>
-          <button type="button" className="graph_customize_button" disabled={analysing || !draft?.extractedAt} title={waitNote || 'How long the PDF is, and what its entities are named by'} onClick={() => setPdfOptionsOpen(true)}><ButtonIcon name="options" />Options</button>
+          {/* Greyed with the reason (alerts-A gaps 2 and 4, 2026-12-25); one PDF at a time. */}
+          <button type="button" className="graph_customize_button reports_alert_pdf_button" aria-busy={pdfBusy || undefined} disabled={analysing || !draft?.extractedAt || released || pdfBusy} title={waitNote || (!draft?.extractedAt ? 'Extract the results first.' : released ? RELEASED_NOTE : pdfBusy ? 'The PDF is being made.' : undefined)} onClick={() => run(() => downloadAlertFeedbackPdf(alert.id))}>
+            {pdfBusy ? <><ButtonIcon name="again" spin />Making PDF…</> : <><ButtonIcon name="pdf" />Download PDF</>}
+          </button>
+          <button type="button" className="graph_customize_button" disabled={analysing || !draft?.extractedAt || released} title={waitNote || (!draft?.extractedAt ? 'Extract the results first.' : released ? RELEASED_NOTE : 'How long the PDF is, and what its entities are named by')} onClick={() => setPdfOptionsOpen(true)}><ButtonIcon name="options" />Options</button>
         </div>
       </Step>
       </ol>
@@ -287,7 +331,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
           footer={(
             <>
               <button type="button" className="graph_customize_button" onClick={() => setPdfOptionsOpen(false)}>Done</button>
-              <button type="button" className="graph_customize_button is-primary" onClick={() => { setPdfOptionsOpen(false); run(() => downloadAlertFeedbackPdf(alert.id)); }}><ButtonIcon name="pdf" />Download PDF</button>
+              <button type="button" className="graph_customize_button is-primary" disabled={pdfBusy} title={pdfBusy ? 'The PDF is being made.' : undefined} onClick={() => { setPdfOptionsOpen(false); run(() => downloadAlertFeedbackPdf(alert.id)); }}><ButtonIcon name="pdf" />Download PDF</button>
             </>
           )}
         >
@@ -337,7 +381,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
                 These results hold your adjustments, saved from the alert’s Graph window and its linked tables and charts{draft.extractedAt ? ` (${time(draft.extractedAt)})` : ''}.
               </p>
             ) : null}
-            {stale && !sent ? (
+            {stale && !sent && mine ? (
               <div className="reports_alert_stale is-banner" role="status">
                 <i aria-hidden="true" />
                 <span>The alert’s windows changed since these results were extracted.</span>
@@ -345,6 +389,7 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
                   type="button"
                   className="graph_customize_button"
                   disabled={busy === 'extracting'}
+                  title={busy === 'extracting' ? 'The results are being extracted.' : undefined}
                   onClick={async () => { setResultsNote(''); const result = await saveAlertResults(alert.id); if (!result.ok) setResultsNote(result.message); }}
                 >
                   {busy === 'extracting' ? 'Saving…' : 'Save again'}
@@ -388,28 +433,49 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
                         <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
                       </svg>
                     </button>
-                    <span className="settings_switch"><input id={`${fieldId}-${row.id}`} type="checkbox" checked={row.checked} disabled={sent || row.empty} onChange={(event) => setDraft({ include: { ...include, [row.id]: event.target.checked } })} /></span>
+                    <span className="settings_switch" title={!mine ? ASSIGNEE_ONLY : sent ? SENT_NOTE : row.empty ? 'Nothing of this part was extracted.' : undefined}><input id={`${fieldId}-${row.id}`} type="checkbox" checked={row.checked} disabled={!mine || sent || row.empty} onChange={(event) => setDraft({ include: { ...include, [row.id]: event.target.checked } })} /></span>
                   </div>
                 ))}
               </div>
               {resultsNote ? <p className="reports_alert_message" role="alert">{resultsNote}</p> : null}
+              {cuts.length ? (
+                <ul className="reports_alert_cuts" aria-label="Left out of the feedback">
+                  {cuts.map((cut) => <li key={cut} className="graph_customize_hint">{cut}</li>)}
+                </ul>
+              ) : null}
             </section>
 
             <section className="reports_alert_results_part" aria-label="Summary of findings">
               <h5 className="reports_alert_results_head">Summary of findings</h5>
-              <div className="reports_alert_line" role="radiogroup" aria-label="Verdict">
+              {/* Not the assignee: what exists, read-only; the controls are
+                  not shown (and stay disabled in code). */}
+              {!mine ? (
+                <>
+                  <p className="reports_alert_reason">Verdict: {VERDICTS.find((entry) => entry.id === draft.verdict)?.label || 'not chosen'}</p>
+                  <p className="reports_alert_reason">Key findings: {draft.findings ? draft.findings : 'none'}</p>
+                  <p className="reports_alert_reason">Analyst comments: {draft.comments ? draft.comments : 'none'}</p>
+                </>
+              ) : null}
+              {mine ? (<>
+              <div className="reports_alert_line" role="radiogroup" aria-label="Verdict" title={sent ? SENT_NOTE : undefined}>
                 <span>Verdict</span>
                 <div className="graph_customize_segments reports_alert_verdicts">
-                  {VERDICTS.map((entry) => {
+                  {VERDICTS.map((entry, index) => {
                     const auto = draft.systemVerdict === entry.id;
+                    const checked = draft.verdict === entry.id;
+                    // Roving focus: the chosen one (else the first) is the Tab stop.
+                    const tabStop = checked || (!draft.verdict && index === 0);
                     return (
                       <button
                         key={entry.id}
+                        ref={(node) => { verdictRefs.current[index] = node; }}
                         type="button"
                         role="radio"
-                        aria-checked={draft.verdict === entry.id}
+                        aria-checked={checked}
+                        tabIndex={tabStop ? 0 : -1}
                         aria-label={auto ? `${entry.label} (the system's verdict)` : entry.label}
-                        disabled={sent}
+                        disabled={!mine || sent}
+                        onKeyDown={(event) => verdictKey(event, index)}
                         className={`graph_customize_segment is-${entry.id}${draft.verdict === entry.id ? ' is-current' : ''}${auto ? ' is-auto' : ''}`}
                         onClick={() => chooseVerdict(entry)}
                       >
@@ -420,14 +486,15 @@ export default function AlertWorkflow({ alertId, resultsOpen: resultsOpenProp, o
                   })}
                 </div>
               </div>
-              <label className="reports_alert_text">
+              <label className="reports_alert_text" title={sent ? SENT_NOTE : undefined}>
                 <span>Key findings <em>one per line; drafted from the graph</em><small>{(draft.findings || '').length.toLocaleString()} / 6,000</small></span>
-                <textarea className="graph_customize_input" aria-label="Key findings" rows={2} value={draft.findings || ''} maxLength={6000} disabled={sent} onChange={(event) => setDraft({ findings: event.target.value, findingsEdited: true })} />
+                <textarea className="graph_customize_input" aria-label="Key findings" rows={2} value={draft.findings || ''} maxLength={6000} disabled={!mine || sent} onChange={(event) => setDraft({ findings: event.target.value, findingsEdited: true })} />
               </label>
-              <label className="reports_alert_text">
+              <label className="reports_alert_text" title={sent ? SENT_NOTE : undefined}>
                 <span>Analyst comments<small>{(draft.comments || '').length.toLocaleString()} / 4,000</small></span>
-                <textarea className="graph_customize_input" aria-label="Analyst comments" rows={2} value={draft.comments || ''} maxLength={4000} disabled={sent} placeholder="Your assessment for the parent service" onChange={(event) => setDraft({ comments: event.target.value })} />
+                <textarea className="graph_customize_input" aria-label="Analyst comments" rows={2} value={draft.comments || ''} maxLength={4000} disabled={!mine || sent} placeholder="Your assessment for the parent service" onChange={(event) => setDraft({ comments: event.target.value })} />
               </label>
+              </>) : null}
             </section>
           </div>
         </SettingsPopup>

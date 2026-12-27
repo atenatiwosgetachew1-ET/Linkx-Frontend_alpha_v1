@@ -411,9 +411,15 @@
   --dock-tab-close-bg: #1a2837;
   --dock-menu-bg: #f4f7fa;
   --dock-menu-border: #dce4ee;
-  --dock-menu-item-hover-border: #ae874f;
+  /* Sealed 2026-12-26 (owner's Theme Studio export): a softer hover edge,
+     a lighter current row, the launcher's foot line, and the notification
+     list's new rows. */
+  --dock-menu-item-hover-border: color-mix(in srgb, #ae874f 12%, transparent);
   --dock-menu-item-active-border: #f4f7fa;
-  --dock-menu-item-active-bg: #d8dee4;
+  --dock-menu-item-active-bg: #e4e8ec;
+  --launcher-separator: #25303c;
+  --notices-item-new-bg: color-mix(in srgb, #ae874f 12%, transparent);
+  --notices-item-hover-bg: transparent;
   --dock-overview-btn-open-bg: #0f161f;
   --dock-overview-btn-open-icon: #3d4a57;
   --session-chip-bg: #131e2a;

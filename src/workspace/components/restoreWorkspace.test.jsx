@@ -190,8 +190,32 @@ describe('restoring the last workspace', () => {
     act(() => { frame.openWindow('configuration', {}); frame.openWindow('tasks', {}); });
     await settle();
     await reopen(first, { permissions: ['graph:create'] });
+    // The offer says so first, apart, with the reason (workspace B gap 6, 2026-12-26).
+    expect(within(screen.getByRole('list', { name: 'Windows' })).getAllByRole('note').map((pill) => pill.textContent)).toEqual(['Tasks']);
+    const apart = within(screen.getByRole('list', { name: 'Will not open now:' })).getByRole('note');
+    expect(apart).toHaveTextContent('Configuration');
+    expect(apart).toHaveTextContent('Your account cannot open this window now.');
     await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
     await waitFor(() => expect(frame.windows.map((item) => item.type)).toEqual(['tasks']));
+    expect(screen.getByText('Not restored: Configuration (your account cannot open this window now).')).toBeInTheDocument();
+  });
+
+  it('keeps the keyboard inside the offer (workspace B gap 18, 2026-12-26)', async () => {
+    const first = open();
+    await settle(400);
+    act(() => frame.openWindow('tasks', {}));
+    await settle();
+    await reopen(first);
+    const dialog = offer();
+    expect(screen.getByRole('button', { name: 'Restore' })).toHaveFocus();
+    // Restore is the last control: Tab goes round to the first.
+    await userEvent.tab();
+    expect(dialog).toContainElement(document.activeElement);
+    for (let i = 0; i < 4; i += 1) await userEvent.tab();
+    expect(dialog).toContainElement(document.activeElement);
+    // Focus taken by the page behind comes back.
+    act(() => { screen.getByRole('button', { name: 'Sign out' }).focus(); });
+    expect(dialog).toContainElement(document.activeElement);
   });
 
   it('does nothing when the setting is off', async () => {
@@ -423,6 +447,23 @@ describe('a reload keeps its Source windows (B-54 round 4)', () => {
     expect(next.of('/init_source')).toEqual([{ id: 'source_window', session_id: '9', window_id: 1, attach: true }, { id: 'source_window', session_id: '9' }]);
     expect(frame.windows[0].sourceSessionId).toBe('7_9');
     expect(await screen.findByText(/no longer held .*opened as new windows/)).toBeInTheDocument();
+  });
+
+  it('an attach refused for another reason opens new, and says so with the reason (2026-12-24)', async () => {
+    const first = open();
+    await settle(400);
+    await fill();
+    await settle();
+    const refused = (body) => {
+      if (body.attach) throw Object.assign(new Error('refused'), { status: 403, data: { code: 'session_not_owned' } });
+      return attaching()(body);
+    };
+    const next = await reopen(first, { init: refused });
+    await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await waitFor(() => expect(frame.windows).toHaveLength(5));
+    expect(next.of('/init_source')).toHaveLength(2);
+    expect(await screen.findByText('Source window not reattached')).toBeInTheDocument();
+    expect(screen.getByText(/The Service did not reattach .*\(This session belongs to another user\.\): opened as new windows with their setup\./)).toBeInTheDocument();
   });
 
   it('another main session: opened new without asking to attach', async () => {

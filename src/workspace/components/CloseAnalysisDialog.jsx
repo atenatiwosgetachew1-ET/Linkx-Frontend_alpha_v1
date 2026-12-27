@@ -1,12 +1,17 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 import ConfirmTitle from '../../shared/components/ConfirmTitle.jsx';
+import { useDialogFocusTrap } from '../lib/useDialogFocusTrap.js';
+import { useWorkspaceLockState } from '../../shared/session/workspaceLock.js';
 
 // Asked when a Source window with a running analysis is closed: keep the
 // stream running as a background task (default), stop it, or keep the window.
 // Escape / backdrop click cancel (never stop an analysis by accident).
-export default function CloseAnalysisDialog({ windowTitle, taskTitle, onKeep, onStop, onCancel }) {
+function CloseAnalysisDialogShown({ windowTitle, taskTitle, onKeep, onStop, onCancel }) {
+  const dialogRef = useRef(null);
+  // The keyboard stays in the question (workspace B gap 18, 2026-12-26).
+  useDialogFocusTrap(dialogRef);
   useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key !== 'Escape') return;
@@ -29,6 +34,7 @@ export default function CloseAnalysisDialog({ windowTitle, taskTitle, onKeep, on
       }}
     >
       <section
+        ref={dialogRef}
         className="linkx_confirm_box workspace_close_analysis_dialog"
         role="dialog"
         aria-modal="true"
@@ -52,4 +58,11 @@ export default function CloseAnalysisDialog({ windowTitle, taskTitle, onKeep, on
     </div>,
     document.body,
   );
+}
+
+// While the lock screen is up the dialog is held, keys included, and comes
+// back as it was on unlock (owner, 2026-12-26: the lock lets nothing else be used).
+export default function CloseAnalysisDialog(props) {
+  const { locked } = useWorkspaceLockState();
+  return locked ? null : <CloseAnalysisDialogShown {...props} />;
 }

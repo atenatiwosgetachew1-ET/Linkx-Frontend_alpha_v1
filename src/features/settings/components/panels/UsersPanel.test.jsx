@@ -16,17 +16,23 @@ const USERS = [
 ];
 
 const RULES = { roles: { permissions: { viewer: ['graph:read', 'session:read'], analyst: ['graph:read', 'graph:create'] } } };
-const renderUsers = ({ users = USERS, actor = { id: 9, username: 'boss' }, rules = RULES } = {}) => {
+const renderUsers = ({ users = USERS, actor = { id: 9, username: 'boss' }, rules = RULES, confirm = true, fetchOverride = null } = {}) => {
   const apiFetch = vi.fn(async (url, options) => {
+    if (fetchOverride) {
+      const answer = await fetchOverride(url, options);
+      if (answer !== undefined) return answer;
+    }
     if (url === '/auth/admin/user-rules') return rules;
     return options?.method === 'POST' ? { id: 3 } : users;
   });
+  const requestConfirmation = vi.fn(async () => confirm);
+  const onNotice = vi.fn();
   render(
     <div className="settings_window_workspace">
-      <UsersPanel apiFetch={apiFetch} canManageUsers canManageSuperusers={false} currentActor={actor} onNotice={vi.fn()} requestConfirmation={vi.fn()} />
+      <UsersPanel apiFetch={apiFetch} canManageUsers canManageSuperusers={false} currentActor={actor} onNotice={onNotice} requestConfirmation={requestConfirmation} />
     </div>,
   );
-  return { apiFetch };
+  return { apiFetch, requestConfirmation, onNotice };
 };
 
 describe('UsersPanel', () => {
@@ -131,7 +137,33 @@ describe('UsersPanel', () => {
     expect(post[1].body.username).toBe('newbie');
     expect(post[1].body.roles).toEqual(['viewer']);
     expect(post[1].body).not.toHaveProperty('permissions');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // Create user closes and Existing users opens on what was created (2026-12-26).
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create user' })).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: 'Existing users' })).toBeInTheDocument();
+  });
+
+  it('a created account is said even with routine notices off, and shown marked New in Existing users', async () => {
+    let created = false;
+    const { onNotice } = renderUsers({
+      fetchOverride: (url, options) => {
+        if (url !== '/auth/admin/users') return undefined;
+        if (options?.method === 'POST') { created = true; return { id: 3 }; }
+        return created ? [...USERS, { id: 3, username: 'newbie', display_name: '', roles: ['analyst'], permissions: [], is_active: true }] : USERS;
+      },
+    });
+    await userEvent.click(screen.getByRole('button', { name: /Create user/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Create user' });
+    await userEvent.type(within(dialog).getByLabelText(/^Username/), 'newbie');
+    await userEvent.type(within(dialog).getByLabelText(/^Password/), 'Str0ng!Passw0rd#2026');
+    await userEvent.type(within(dialog).getByLabelText(/^Confirm password/), 'Str0ng!Passw0rd#2026');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Create user' }));
+    const existing = await screen.findByRole('dialog', { name: 'Existing users' });
+    expect(onNotice).toHaveBeenCalledWith(expect.objectContaining({ title: 'User created', routine: false }));
+    const card = within(existing).getByText('newbie').closest('li');
+    expect(card).toHaveClass('is-new');
+    expect(within(card).getByText('New')).toBeInTheDocument();
+    expect(within(existing).getByText('ana').closest('li')).not.toHaveClass('is-new');
   });
 
   it('never guesses what a role gives', async () => {
@@ -158,6 +190,7 @@ describe('UsersPanel', () => {
     expect(within(list).queryByRole('switch', { name: 'Deactivate adm' })).not.toBeInTheDocument();
     expect(within(list).getByRole('button', { name: 'Edit nodn' })).toBeEnabled();
     await userEvent.click(within(list).getByRole('switch', { name: 'Deactivate nodn' }));
+    await waitFor(() => expect(apiFetch.mock.calls.some(([, options]) => options?.method === 'PATCH')).toBe(true));
     const patch = apiFetch.mock.calls.find(([, options]) => options?.method === 'PATCH');
     expect(patch[1].body).toEqual({ display_name: '', roles: ['analyst'], is_active: false });
   });
@@ -360,5 +393,198 @@ describe('privileges by hand (B-57)', () => {
     expect(within(ana).getByRole('note')).toHaveAttribute('title', expect.stringContaining('config:write'));
     expect(within(vic).queryByRole('note')).not.toBeInTheDocument();
     expect(within(vic).getByText('+ batch:upload')).toBeInTheDocument();
+  });
+});
+
+describe('code gaps (2026-12-25)', () => {
+  const patches = (apiFetch) => apiFetch.mock.calls.filter(([, options]) => options?.method === 'PATCH');
+  const openList = async () => {
+    await userEvent.click(screen.getByRole('button', { name: /Existing users/ }));
+    return within(screen.getByRole('dialog', { name: 'Existing users' })).findByRole('list', { name: 'Users' });
+  };
+
+  it('switching an account off asks first; switching on does not', async () => {
+    const { apiFetch, requestConfirmation } = renderUsers({ confirm: false });
+    const list = await openList();
+    await userEvent.click(within(list).getByRole('switch', { name: 'Deactivate ana' }));
+    expect(requestConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Switch off ana?',
+      message: expect.stringContaining('They are signed out and cannot sign in until an administrator switches the account on again.'),
+      confirmText: 'Switch off',
+    }));
+    expect(patches(apiFetch)).toHaveLength(0);
+    requestConfirmation.mockClear();
+    await userEvent.click(within(list).getByRole('switch', { name: 'Activate vic' }));
+    expect(requestConfirmation).not.toHaveBeenCalled();
+    await waitFor(() => expect(patches(apiFetch)).toHaveLength(1));
+    expect(patches(apiFetch)[0][1].body.is_active).toBe(true);
+  });
+
+  it('a confirmed switch-off is saved', async () => {
+    const { apiFetch } = renderUsers({ confirm: true });
+    const list = await openList();
+    await userEvent.click(within(list).getByRole('switch', { name: 'Deactivate ana' }));
+    await waitFor(() => expect(patches(apiFetch)).toHaveLength(1));
+    expect(patches(apiFetch)[0][1].body.is_active).toBe(false);
+  });
+
+  it('Modify User with unsaved changes asks before Esc or × drops them; unchanged, it just closes', async () => {
+    const { requestConfirmation } = renderUsers({ confirm: false });
+    let list = await openList();
+    await userEvent.click(within(list).getByRole('button', { name: 'Edit vic' }));
+    // Unchanged: closes at once, without a question.
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Modify User' })).getByRole('button', { name: 'Close' }));
+    expect(requestConfirmation).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Modify User' })).not.toBeInTheDocument();
+    list = within(screen.getByRole('dialog', { name: 'Existing users' })).getByRole('list', { name: 'Users' });
+    await userEvent.click(within(list).getByRole('button', { name: 'Edit vic' }));
+    const modify = screen.getByRole('dialog', { name: 'Modify User' });
+    await userEvent.type(within(modify).getByLabelText(/^Display name/), ' II');
+    await userEvent.keyboard('{Escape}');
+    expect(requestConfirmation).toHaveBeenCalledWith(expect.objectContaining({ title: 'Discard the changes to vic?', confirmText: 'Discard' }));
+    // Declined: the form and its change stay.
+    expect(screen.getByRole('dialog', { name: 'Modify User' })).toBeInTheDocument();
+    expect(within(modify).getByLabelText(/^Display name/)).toHaveValue('Vic Viewer II');
+    requestConfirmation.mockResolvedValueOnce(true);
+    await userEvent.click(within(modify).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Modify User' })).not.toBeInTheDocument());
+  });
+
+  it('Create user with typed input asks before × drops it, and starts empty once discarded', async () => {
+    const { requestConfirmation } = renderUsers({ confirm: true });
+    await userEvent.click(screen.getByRole('button', { name: /Create user/ }));
+    let dialog = screen.getByRole('dialog', { name: 'Create user' });
+    await userEvent.type(within(dialog).getByLabelText(/^Username/), 'newbie');
+    await userEvent.type(within(dialog).getByLabelText(/^Password/), 'Str0ng!Passw0rd');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(requestConfirmation).toHaveBeenCalledWith(expect.objectContaining({ title: 'Discard the new account?' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Create user' })).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: /Create user/ }));
+    dialog = screen.getByRole('dialog', { name: 'Create user' });
+    expect(within(dialog).getByLabelText(/^Username/)).toHaveValue('');
+    expect(within(dialog).getByLabelText(/^Password/)).toHaveValue('');
+  });
+
+  it('a failed list read is worded, never shown raw', async () => {
+    renderUsers({ fetchOverride: (url) => { if (url === '/auth/admin/users') throw new Error('TypeError: boom at x.js:1'); } });
+    expect(await screen.findByText('The users could not be read.')).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
+  });
+
+  it('a failed read of the rules is said, with Retry', async () => {
+    let fail = true;
+    const { apiFetch } = renderUsers({ fetchOverride: (url) => { if (url === '/auth/admin/user-rules' && fail) throw new Error('raw'); } });
+    await userEvent.click(screen.getByRole('button', { name: /Create user/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Create user' });
+    const alert = await within(dialog).findByText(/The role and privilege rules could not be read\./);
+    fail = false;
+    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(within(dialog).queryByText(/could not be read/)).not.toBeInTheDocument());
+    expect(apiFetch.mock.calls.filter(([url]) => url === '/auth/admin/user-rules')).toHaveLength(2);
+  });
+
+  it('the username follows the Service’s rule: the colon is kept, other characters are dropped', async () => {
+    renderUsers();
+    await userEvent.click(screen.getByRole('button', { name: /Create user/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Create user' });
+    await userEvent.type(within(dialog).getByLabelText(/^Username/), 'parent:a b!c');
+    expect(within(dialog).getByLabelText(/^Username/)).toHaveValue('parent:abc');
+    expect(dialog).toHaveTextContent('3 to 120 letters, digits, or . _ @ : -. It cannot be changed later.');
+  });
+
+  it('one’s own Active switch is not shown, on the card or in the form; the level reset says why it is greyed', async () => {
+    const users = [{ id: 9, username: 'boss', roles: ['analyst'], is_active: true }, USERS[0]];
+    renderUsers({ users });
+    const list = await openList();
+    expect(within(list).queryByRole('switch', { name: /boss/ })).not.toBeInTheDocument();
+    expect(within(list).getByRole('switch', { name: 'Deactivate ana' })).toBeInTheDocument();
+    await userEvent.click(within(list).getByRole('button', { name: 'Edit boss' }));
+    const dialog = screen.getByRole('dialog', { name: 'Modify User' });
+    expect(within(dialog).queryByRole('switch')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'You cannot change your own access level.' })).toBeDisabled();
+  });
+
+  it('texts: the Viewer level as the manual says it; the Existing users card promises no removal', async () => {
+    renderUsers();
+    expect(screen.getByRole('button', { name: /Existing users/ })).toHaveTextContent('Review, search and update accounts.');
+    expect(screen.getByRole('button', { name: /Existing users/ })).not.toHaveTextContent(/remove/);
+    await userEvent.click(screen.getByRole('button', { name: /Create user/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Create user' });
+    await userEvent.type(within(dialog).getByLabelText(/^Username/), 'newbie');
+    await userEvent.type(within(dialog).getByLabelText(/^Password/), 'Str0ng!Passw0rd');
+    await userEvent.type(within(dialog).getByLabelText(/^Confirm password/), 'Str0ng!Passw0rd');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Next' }));
+    expect(within(dialog).getByRole('radiogroup', { name: 'Access level' })).toHaveTextContent('Reads System reports, Service evidence and their graphs; changes and exports nothing.');
+  });
+
+  it('domain access: a failed read offers Retry; Save says why it is greyed', async () => {
+    let fail = true;
+    const people = [{ ...USERS[0], domains: ['bank'] }];
+    renderUsers({
+      users: people,
+      fetchOverride: (url) => {
+        if (url === '/domains') throw Object.assign(new Error('nf'), { status: 404 });
+        if (String(url).endsWith('/domains')) {
+          if (fail) throw new Error('raw failure text');
+          return { domains: ['bank'], unrestricted: false, enforced: true };
+        }
+      },
+    });
+    const list = await openList();
+    await userEvent.click(within(list).getByRole('button', { name: 'Domain access of ana' }));
+    const dialog = screen.getByRole('dialog', { name: 'Domain access' });
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent('The domains could not be read.');
+    expect(alert).not.toHaveTextContent('raw failure text');
+    fail = false;
+    await userEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    const save = within(dialog).getByRole('button', { name: 'Save domains' });
+    await within(dialog).findByRole('group', { name: 'Domains' });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('title', 'Nothing changed.');
+  });
+});
+
+describe('privileges by hand: what cannot be changed says why (2026-12-25)', () => {
+  const GRANTS = { enabled: true, grantable: ['batch:upload', 'alerts:feedback'], reason: { min: 5, max: 200 }, history: true };
+  const BOSS = { id: 9, username: 'boss', permissions: ['users:manage', 'batch:upload', 'graph:read'] };
+  const ana = { ...USERS[0], permissions: ['graph:read', 'graph:create', 'alerts:feedback'], grants: { added: [{ permission: 'alerts:feedback', reason: 'Case 12 alerts' }], removed: [] } };
+  const openPopup = async () => {
+    await userEvent.click(screen.getByRole('button', { name: /Existing users/ }));
+    const list = await within(screen.getByRole('dialog', { name: 'Existing users' })).findByRole('list', { name: 'Users' });
+    await userEvent.click(within(list).getByRole('button', { name: 'Edit ana' }));
+    const modify = screen.getByRole('dialog', { name: 'Modify User' });
+    await userEvent.click(within(modify).getByRole('button', { name: 'Next' }));
+    await userEvent.click(within(modify).getByRole('button', { name: /Privileges/ }));
+    return screen.getByRole('dialog', { name: 'Privileges' });
+  };
+
+  it('a recorded row this account may not change names the reason', async () => {
+    renderUsers({ users: [ana], actor: BOSS, rules: { ...RULES, grants: GRANTS }, fetchOverride: (url) => (String(url).endsWith('/grants/history') ? [] : undefined) });
+    const popup = await openPopup();
+    const added = within(popup).getByRole('region', { name: 'Added for this account' });
+    expect(added).toHaveTextContent('Your account does not hold it, so it cannot give or take it.');
+    expect(within(added).queryByRole('button', { name: /Withdraw alerts:feedback/ })).not.toBeInTheDocument();
+    expect(within(added).getByLabelText('Until, alerts:feedback')).toHaveAttribute('title', 'Your account does not hold it, so it cannot give or take it.');
+  });
+
+  it('a failed read of the history is said, with Retry', async () => {
+    let fail = true;
+    const { apiFetch } = renderUsers({
+      users: [ana], actor: BOSS, rules: { ...RULES, grants: GRANTS },
+      fetchOverride: (url) => {
+        if (String(url).endsWith('/grants/history')) {
+          if (fail) throw new Error('raw');
+          return [];
+        }
+      },
+    });
+    const popup = await openPopup();
+    const history = await within(popup).findByRole('alert');
+    expect(history).toHaveTextContent('The privilege history could not be read.');
+    fail = false;
+    await userEvent.click(within(history).getByRole('button', { name: 'Retry' }));
+    expect(await within(popup).findByRole('region', { name: 'Privilege history' })).toHaveTextContent('History');
+    expect(apiFetch.mock.calls.filter(([url]) => String(url).endsWith('/grants/history'))).toHaveLength(2);
   });
 });

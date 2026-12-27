@@ -5,6 +5,7 @@ import { recordExport } from '../../../../services/exportAudit.js';
 import { formatLogTimestamp, formatStreamLog, STREAM_STATUSES } from '../../lib/sourceModel.js';
 import { taskLogHead } from '../../../tasks/lib/taskFormat.js';
 import { getLatestTaskForWindow } from '../../../tasks/lib/taskRegistry.js';
+import { getStreamLogDropped } from '../../lib/streamLogs.js';
 import { StatusPill } from '../sourceUi.jsx';
 import LogLines from '../../../../shared/logs/LogLines.jsx';
 
@@ -55,7 +56,7 @@ export function StreamStep({ state, sessionId, windowId = '', logLines = [], val
             <h3>{title}</h3>
           </span>
           <span className="source_window_stream_header_actions">
-            <StatusPill label="Stream" status={isLive ? 'streaming' : state.streamStatus} />
+            <StatusPill label="Stream" status={isLive ? 'streaming' : state.streamStatus} text={state.streamStatus === STREAM_STATUSES.STOP_UNCONFIRMED ? 'stop not confirmed' : ''} />
             <button
               type="button"
               className="source_window_stream_download linkx_tooltip_anchor"
@@ -89,6 +90,7 @@ export function StreamStep({ state, sessionId, windowId = '', logLines = [], val
             lines={logEntries}
             classPrefix="source_window_stream_log"
             emptyText="Session log will appear here once the analysis starts."
+            dropped={getStreamLogDropped(windowId)}
           />
         </div>
         {keepRunning}

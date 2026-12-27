@@ -6,6 +6,7 @@ import { resetOwnColumns, saveOwnColumns } from '../../../services/configuration
 import { COLUMN_LIST_KEYS, formatDomainPillarLabel } from '../lib/configModel.js';
 import { getDomainDraft, keepDomainDraft } from '../lib/domainDrafts.js';
 import { columnListProblem, readColumnText, sameColumns } from '../lib/domainFields.js';
+import { confirmDiscard, useConfigDirtyFlag } from '../hooks/useDomainSection.js';
 import { OriginBadge } from './DomainHistory.jsx';
 
 const LABELS = {
@@ -47,6 +48,12 @@ export default function OwnColumns({ windowId, apiFetch, sessionId, domain, conf
     setEdits(next);
     keepDomainDraft(draftId, domain, 'columns', Object.keys(next).length ? next : null);
   };
+  useConfigDirtyFlag('own:columns', changed.length > 0);
+  const discard = async () => {
+    if (!(await confirmDiscard(requestConfirmation, `your own columns in ${label}`))) return;
+    setRefused({});
+    keep({});
+  };
   const forget = (keys) => keep(Object.fromEntries(Object.entries(edits).filter(([key]) => !keys.includes(key))));
 
   const run = async (title, send, keys) => {
@@ -62,7 +69,7 @@ export default function OwnColumns({ windowId, apiFetch, sessionId, domain, conf
       notify({ title, message: `${label}: it applies from your next search and dataframe.`, level: 'success', source: 'Configuration' });
       onSaved(result.returned ? result.configuration : null);
     } catch (failure) {
-      const message = getServiceRefusalMessage(failure) || failure?.message || 'The columns could not be saved.';
+      const message = getServiceRefusalMessage(failure) || 'The columns could not be saved.';
       if (failure?.data?.code === 'required_field_removed') setRefused({ fetch_columns: message });
       notify({ title: 'Own columns not saved', message, level: 'error', source: 'Configuration' });
     } finally {
@@ -101,8 +108,8 @@ export default function OwnColumns({ windowId, apiFetch, sessionId, domain, conf
       description={canOverride ? `The search and fetch columns you use in ${label}. The domain’s, for everyone, are in Domains ▸ Columns.` : 'The columns in use. You need columns:override to change them for yourself.'}
       actions={canOverride ? (
         <>
-          {changed.length ? <button type="button" className="settings_button" disabled={busy} onClick={() => { setRefused({}); keep({}); }}>Discard changes</button> : null}
-          <button type="button" className="settings_button" disabled={busy || !own.length} onClick={() => handleRestore(COLUMN_LIST_KEYS)}>Restore all</button>
+          {changed.length ? <button type="button" className="settings_button" disabled={busy} onClick={discard}>Discard changes</button> : null}
+          <button type="button" className="settings_button" disabled={busy || !own.length} title={!own.length ? 'You use the domain’s columns already.' : (busy ? 'Wait for the save to finish.' : undefined)} onClick={() => handleRestore(COLUMN_LIST_KEYS)}>Restore all</button>
           <button type="button" className="settings_button settings_primary" disabled={busy || !changed.length || Object.keys(problems).length > 0} onClick={handleSave}>{busy ? 'Saving…' : 'Save own columns'}</button>
         </>
       ) : null}
@@ -123,7 +130,7 @@ export default function OwnColumns({ windowId, apiFetch, sessionId, domain, conf
                 rows={2}
                 aria-label={`Own ${name}`}
                 value={key in edits ? edits[key] : current(key).join(', ')}
-                readOnly={!canOverride}
+                readOnly={!canOverride || busy}
                 aria-invalid={note ? true : undefined}
                 onChange={(event) => {
                   setRefused({});

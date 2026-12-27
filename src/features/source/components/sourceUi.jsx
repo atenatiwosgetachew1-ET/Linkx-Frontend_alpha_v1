@@ -197,11 +197,12 @@ export function SourceModeIcon({ type }) {
   );
 }
 
-export function StatusPill({ label, status = 'idle' }) {
+// text: the words shown, when they are not the status itself.
+export function StatusPill({ label, status = 'idle', text = '' }) {
   return (
     <span className={'source_window_status_pill is-' + status}>
       <span>{label}</span>
-      <strong>{status.replace('-', ' ')}</strong>
+      <strong>{text || status.replace('-', ' ')}</strong>
     </span>
   );
 }
@@ -283,7 +284,8 @@ export function SessionBadge({ sessionId, onCopySession, graphLink = null }) {
             type="button"
             aria-label="Copy window ID"
             className="source_window_tooltip_anchor"
-            data-tooltip="Copy window ID"
+            // Greyed while the Service has not given the window its id yet.
+            data-tooltip={sessionId ? 'Copy window ID' : 'No window ID yet: the Service is still opening this window\'s session.'}
             disabled={!sessionId}
             onClick={() => onCopySession(sessionId)}
           >

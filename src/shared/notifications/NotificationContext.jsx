@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import ConfirmTitle from '../components/ConfirmTitle.jsx';
 
-import { NotificationContext } from './notificationContext.js';
+import { NoticeHistoryContext, NotificationContext } from './notificationContext.js';
+import { userPreference } from '../session/preferenceOwner.js';
+import { isWorkspaceLocked, useWorkspaceLockState } from '../session/workspaceLock.js';
 
 const NOTICE_LEVELS = new Set(['success', 'warning', 'error', 'info']);
 
@@ -10,17 +12,18 @@ const NOTICE_LEVELS = new Set(['success', 'warning', 'error', 'info']);
 // as routine success/info notices. A caller's explicit durationMs still wins.
 const NOTICE_DURATIONS_MS = { error: 8000, warning: 8000, success: 4000, info: 4000 };
 
+// The notification list (owner, 2026-12-26): the notices and messages shown
+// in this tab, newest first, at most this many. Kept in memory only, never in
+// browser storage (they can hold names and reference numbers); the workspace
+// clears it on sign-out and for another account.
+const NOTICE_HISTORY_LIMIT = 50;
+
 // Settings ▸ Preferences ▸ Enable notifications (the key is settingsModel's
-// enableNotifications). Off hides routine notices (success, info); warnings
-// and errors always show, as they must not be missed (2026-12-01).
-const NOTICES_PREF_KEY = 'linkx_settings_enable_notifications';
-const routineNoticesOff = () => {
-  try {
-    return globalThis.localStorage?.getItem(NOTICES_PREF_KEY) === 'false';
-  } catch {
-    return false;
-  }
-};
+// routineNoticesPreference). Off hides routine notices (success, info);
+// warnings and errors always show, as they must not be missed (2026-12-01).
+// Kept per account since 2026-12-25 (settings-A G5; preferenceOwner.js).
+const routineNotices = userPreference('linkx.notices.routine.v1', 'linkx_settings_enable_notifications');
+const routineNoticesOff = () => routineNotices.read() === 'false';
 
 const NOTICE_ICONS = {
   success: <polyline points="5 12.5 10 17 19 7" />,
@@ -169,6 +172,7 @@ function MessageDialog({ item, onResolve }) {
 }
 
 function ConfirmationDialog({ item, onResolve }) {
+  const boxRef = useRef(null);
   useEffect(() => {
     if (!item) return undefined;
     const handleKeyDown = (event) => {
@@ -179,6 +183,14 @@ function ConfirmationDialog({ item, onResolve }) {
       }
       if (event.key === 'Enter') {
         event.preventDefault();
+        // Enter presses the focused button (Cancel stays Cancel, owner
+        // 2026-12-26); with the focus on no button of the dialog, it
+        // confirms, as before.
+        const focused = event.target;
+        if (focused instanceof HTMLElement && focused.tagName === 'BUTTON' && boxRef.current?.contains(focused)) {
+          focused.click();
+          return;
+        }
         onResolve(item.id, true);
       }
     };
@@ -199,6 +211,7 @@ function ConfirmationDialog({ item, onResolve }) {
       }}
     >
       <section
+        ref={boxRef}
         className="linkx_confirm_box"
         role="dialog"
         aria-modal="true"
@@ -247,12 +260,24 @@ export function NotificationProvider({ children }) {
   const [notices, setNotices] = useState([]);
   const [messages, setMessages] = useState([]);
   const [confirmations, setConfirmations] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  // While the lock screen is up, notices, messages and confirmations are
+  // held: not shown, their time not running, and back on unlock (owner,
+  // 2026-12-26: the lock screen lets nothing else be used).
+  const { locked } = useWorkspaceLockState();
   const noticeSeqRef = useRef(1);
   const messageSeqRef = useRef(1);
   const confirmSeqRef = useRef(1);
   const noticeTimersRef = useRef({});
   const nativeAlertRef = useRef(null);
+  const [history, setHistory] = useState([]);
+  const [seenSeq, setSeenSeq] = useState(0);
+  const historySeqRef = useRef(0);
+
+  const remember = useCallback((entry) => {
+    historySeqRef.current += 1;
+    const seq = historySeqRef.current;
+    setHistory((current) => [{ ...entry, seq, at: Date.now() }, ...current].slice(0, NOTICE_HISTORY_LIMIT));
+  }, []);
 
   const clearNoticeTimer = useCallback((id) => {
     const timer = noticeTimersRef.current[id];
@@ -281,7 +306,9 @@ export function NotificationProvider({ children }) {
     const rawMessage = payload.message ?? payload.text ?? payload.detail ?? '';
     const message = sanitizeNoticeText(stringifyNoticeValue(rawMessage), { maxLength: 500 });
     if (!message) return null;
-    if ((level === 'success' || level === 'info') && routineNoticesOff()) return null;
+    // routine: false marks a success the user must see (an account created,
+    // 2026-12-26): it shows even with routine notices off.
+    if ((level === 'success' || level === 'info') && payload.routine !== false && routineNoticesOff()) return null;
 
     const id = 'notice_' + Date.now() + '_' + noticeSeqRef.current++;
     const fallbackTitle = level === 'error' ? 'Error' : level === 'warning' ? 'Warning' : level === 'success' ? 'Success' : 'Notice';
@@ -295,16 +322,20 @@ export function NotificationProvider({ children }) {
       ? { label: actionLabel, onClick: payload.action.onClick }
       : null;
 
+    remember({ id, kind: 'notice', title, message, source, level });
     setNotices((current) => {
       const next = [...current, { id, title, message, source, level, durationMs, action }];
       // Max 5 on screen; drop the oldest (and its timer).
       next.slice(0, Math.max(0, next.length - 5)).forEach((item) => clearNoticeTimer(item.id));
       return next.slice(-5);
     });
-    setUnreadCount((current) => current + 1);
-    if (durationMs > 0) startNoticeTimer(id, durationMs);
+    if (durationMs > 0) {
+      // Sent while locked: its time starts once the lock screen has gone.
+      if (isWorkspaceLocked()) noticeTimersRef.current[id] = { remaining: durationMs, startedAt: Date.now(), pausedRemaining: durationMs, handle: null };
+      else startNoticeTimer(id, durationMs);
+    }
     return id;
-  }, [clearNoticeTimer, startNoticeTimer]);
+  }, [clearNoticeTimer, remember, startNoticeTimer]);
 
   // Hover/focus pauses the countdown (and its progress bar, via CSS); leaving
   // resumes it with the time that was left.
@@ -332,10 +363,10 @@ export function NotificationProvider({ children }) {
     const title = sanitizeNoticeText(payload.title || '', { maxLength: 80 }) || fallbackTitle;
     const source = sanitizeNoticeText(payload.source || 'Linkx', { maxLength: 80 }) || 'Linkx';
     const confirmText = sanitizeNoticeText(payload.confirmText || 'OK', { maxLength: 24 }) || 'OK';
+    remember({ id, kind: 'message', title, message, source, level });
     setMessages((current) => [...current, { id, title, message, source, level, confirmText }].slice(-3));
-    setUnreadCount((current) => current + 1);
     return id;
-  }, []);
+  }, [remember]);
 
   const dismissMessage = useCallback((id) => {
     setMessages((current) => current.filter((item) => item.id !== id));
@@ -384,20 +415,43 @@ export function NotificationProvider({ children }) {
     };
   }, [showMessage]);
 
-  const markAllRead = useCallback(() => setUnreadCount(0), []);
+  // The lock comes: every notice's time stops. It goes: they run on.
+  useEffect(() => {
+    const ids = Object.keys(noticeTimersRef.current);
+    ids.forEach((id) => (locked ? pauseNotice(id) : resumeNotice(id)));
+  }, [locked, pauseNotice, resumeNotice]);
+
+  // The notification list: what was shown, what is new since it was last
+  // opened, and taking entries out.
+  const markSeen = useCallback(() => setSeenSeq(historySeqRef.current), []);
+  const removeFromHistory = useCallback((id) => setHistory((current) => current.filter((entry) => entry.id !== id)), []);
+  const clearHistory = useCallback(() => {
+    setHistory([]);
+    setSeenSeq(historySeqRef.current);
+  }, []);
+  const historyValue = useMemo(() => ({
+    entries: history,
+    unseen: history.filter((entry) => entry.seq > seenSeq).length,
+    seenSeq,
+    markSeen,
+    remove: removeFromHistory,
+    clear: clearHistory,
+  }), [history, seenSeq, markSeen, removeFromHistory, clearHistory]);
 
   const value = useMemo(
-    () => ({ notify, showMessage, requestConfirmation, dismissNotice, dismissMessage, unreadCount, markAllRead }),
-    [notify, showMessage, requestConfirmation, dismissNotice, dismissMessage, unreadCount, markAllRead]
+    () => ({ notify, showMessage, requestConfirmation, dismissNotice, dismissMessage }),
+    [notify, showMessage, requestConfirmation, dismissNotice, dismissMessage]
   );
 
-  const activeMessage = messages[0] || null;
-  const activeConfirmation = confirmations[0] || null;
+  const activeMessage = locked ? null : messages[0] || null;
+  const activeConfirmation = locked ? null : confirmations[0] || null;
 
   return (
     <NotificationContext.Provider value={value}>
+      <NoticeHistoryContext.Provider value={historyValue}>
       {children}
-      <NoticeStack items={notices} onDismiss={dismissNotice} onPause={pauseNotice} onResume={resumeNotice} />
+      </NoticeHistoryContext.Provider>
+      <NoticeStack items={locked ? [] : notices} onDismiss={dismissNotice} onPause={pauseNotice} onResume={resumeNotice} />
       <MessageDialog item={activeMessage} onResolve={dismissMessage} />
       <ConfirmationDialog item={activeConfirmation} onResolve={resolveConfirmation} />
     </NotificationContext.Provider>

@@ -7,13 +7,13 @@ import {
   BUILTIN_SET,
   BUILTIN_SET_ID,
   ICON_LIMITS,
-  ICON_SETS_KEY,
   addIcons,
   albumSets,
   createIconSet,
   exportIconSet,
   forgetIconSets,
   getIconSets,
+  iconSetsKey,
   importIconSet,
   readIconFile,
   removeIcon,
@@ -65,7 +65,7 @@ describe('icon sets', () => {
     // Kept in this browser.
     forgetIconSets();
     expect(getIconSets().sets[0].icons).toHaveLength(2);
-    expect(JSON.parse(localStorage.getItem(ICON_SETS_KEY)).sets).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem(iconSetsKey())).sets).toHaveLength(1);
     stop();
   });
 
@@ -101,6 +101,30 @@ describe('icon sets', () => {
     expect(importIconSet(JSON.stringify({ kind: 'something-else', icons: [] }))).toMatchObject({ ok: false });
     // Anything that is not an image is dropped.
     expect(importIconSet(JSON.stringify({ kind: 'linkx-icon-set', icons: [{ name: 'x', src: 'https://example.com/a.png' }] }))).toMatchObject({ ok: false, reason: expect.stringMatching(/no usable icons/) });
+  });
+
+  it('cleans imported SVGs as uploads are, with the upload size cap, and says what was left out', () => {
+    const dirty = '<svg xmlns="http://www.w3.org/2000/svg" onload="x()"><script>alert(1)</script><circle r="4"/></svg>';
+    const big = `data:image/png;base64,${'A'.repeat(Math.ceil((ICON_LIMITS.FILE_BYTES + 10) / 3) * 4)}`;
+    const file = JSON.stringify({ kind: 'linkx-icon-set', name: 'Mixed', icons: [
+      { name: 'Dirty', src: `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(dirty)}` },
+      { name: 'Base64', src: `data:image/svg+xml;base64,${btoa(dirty)}` },
+      { name: 'Big', src: big },
+      { name: 'Not svg', src: `data:image/svg+xml,${encodeURIComponent('<p>hi</p>')}` },
+      { name: 'Link', src: 'https://example.com/a.png' },
+      { name: 'Ok', src: PNG },
+    ] });
+    const result = importIconSet(file);
+    expect(result).toMatchObject({ ok: true, added: 3, leftOut: 3 });
+    expect(result.leftOutText).toBe('1 larger than 100 KB, 1 not a valid SVG image, 1 not an SVG, PNG, JPEG or WebP image');
+    const icons = getIconSets().sets[0].icons;
+    expect(icons.map((entry) => entry.name)).toEqual(['Dirty', 'Base64', 'Ok']);
+    icons.slice(0, 2).forEach((entry) => {
+      expect(entry.src).toMatch(/^data:image\/svg\+xml;charset=UTF-8,/);
+      expect(decodeURIComponent(entry.src)).not.toMatch(/script|onload/);
+    });
+    // Nothing usable: says why.
+    expect(importIconSet(JSON.stringify({ kind: 'linkx-icon-set', icons: [{ name: 'Big', src: big }] }))).toMatchObject({ ok: false, reason: 'The file holds no usable icons: 1 larger than 100 KB.' });
   });
 
   it('cleans an uploaded SVG and refuses what is not an image or is too large', async () => {

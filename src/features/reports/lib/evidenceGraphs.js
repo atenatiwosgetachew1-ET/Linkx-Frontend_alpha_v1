@@ -13,3 +13,9 @@ export const cacheEvidenceGraph = (traceId, graph) => {
 };
 
 export const clearEvidenceGraphs = () => cache.clear();
+
+// One graph dropped, e.g. an STR alert's once its feedback is acknowledged
+// (2026-12-25).
+export const forgetEvidenceGraph = (key) => {
+  if (key) cache.delete(String(key));
+};

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { SOURCE_FLOW, SOURCE_FRAME_CLASS } from '../lib/sourceFrame.js';
 import { connectionById } from '../lib/sourceConnections.js';
 import { formatDomainPillarLabel } from '../../configuration/lib/configModel.js';
+import { configurationAccess } from '../../configuration/lib/configAccess.js';
 import { SourceSteps } from './SourceSteps.jsx';
 import { SourceCapacity } from './SourceNeeds.jsx';
 
@@ -10,7 +11,7 @@ import { useCan } from '../../../auth/useCan.js';
 import { SOURCE_PERMISSIONS } from '../../../auth/permissions.js';
 import { isSuccessResponse } from '../../../services/apiClient.js';
 import { cancelJob } from '../../../services/jobs.js';
-import { sanitizeBackendUserMessage } from '../../../services/apiErrors.js';
+import { getServiceRefusalCode, sanitizeBackendUserMessage } from '../../../services/apiErrors.js';
 import { loadSessionConfiguration, switchSessionDomain } from '../../../services/sessionApi.js';
 import {
   buildAddressDataframePayload,
@@ -49,7 +50,7 @@ import {
   validateKafkaTopic,
   sanitizeRelationshipName,
 } from '../../../utils/inputSecurity.js';
-import { useWorkspaceActions } from '../../../workspace/hooks/useWorkspace.js';
+import { useWorkspace, useWorkspaceActions } from '../../../workspace/hooks/useWorkspace.js';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import { buildSourceAutofillPatch, resolveSourceDefaults } from '../lib/sourceConfig.js';
 import {
@@ -106,7 +107,7 @@ import {
   clearStreamLog,
   getStreamLogFile,
   getStreamLogLines,
-  peekStreamLogLines,
+  peekStreamLogDropped, peekStreamLogLines,
   plugStreamLog,
   subscribeStreamLog,
   unplugStreamLog,
@@ -139,7 +140,7 @@ import DataframeFilterDialog from './DataframeFilterDialog.jsx';
 import DataframeMappingDialog from './DataframeMappingDialog.jsx';
 import { MAPPING_PERMISSION, mappingRefusalText, readMappingRefusal } from '../lib/dataframeMapping.js';
 import { fetchDomainSection } from '../../../services/domainConfigApi.js';
-import { describeFilterPayload, filterPayload, filterProblems } from '../lib/dataframeFilter.js';
+import { columnsInUse, describeFilterPayload, filterPayload, filterProblems } from '../lib/dataframeFilter.js';
 import { createLogger } from '../../../shared/logger.js';
 import { t } from '../../../shared/i18n/index.js';
 
@@ -147,12 +148,29 @@ const log = createLogger('source');
 
 // A job sent to the Service: a dataframe being created, a run (queued, running
 // or ending), or a finished run still shown. Back, or a new input, makes the window ready for the next one.
+// A batch window that holds a ready dataframe (on the Dataframe or Stream
+// step) keeps the connection and configuration it was made with: a domain
+// change waits until the analyst goes back to the input step. The Service
+// keeps the dataframe across a switch and runs it only under its own domain
+// (2026-11-25, Q1/Q19; owner 2026-12-24: no reconnect while it is held).
+const holdsDataframe = (key, state) => key === 'batch' && Boolean(state)
+  && state.dataframeStatus === DATAFRAME_STATUSES.READY && ['dataframe', 'stream'].includes(state.step);
 const hasSentJob = (state) => Boolean(state) && (isStreamActive(state) || state.streamStatus === STREAM_STATUSES.TERMINATING || state.dataframeStatus === DATAFRAME_STATUSES.CREATING
   || (state.step === 'stream' && [STREAM_STATUSES.COMPLETED, STREAM_STATUSES.TERMINATED].includes(state.streamStatus)));
 
+// The Service's word that the session holding a dataframe is gone, and the
+// dataframe with it (2026-12-24): only then does a failed remake drop it.
+const DATAFRAME_GONE_CODES = new Set(['source_session_closed', 'session_ended']);
+const dataframeGone = (failure) => DATAFRAME_GONE_CODES.has(getServiceRefusalCode(failure));
+
 export default function SourceWindowBody({ windowItem }) {
   const workspace = useWorkspaceActions();
-  const { notify } = useNotifications();
+  // On top: the window the user is looking at. A connected window behind
+  // others reconnects after a domain switch only once it comes on top
+  // (owner, 2026-12-24), so nothing changes out of sight.
+  const { activeWindowId } = useWorkspace();
+  const isOnTop = activeWindowId === windowItem.id && !windowItem.minimized;
+  const { notify, requestConfirmation } = useNotifications();
   const { apiFetch, configuration, setConfiguration, mainSessionId, socket } = useSession();
   // Live stream log (runtime store, not window state; see streamLogs.js).
   const streamLogLines = useSyncExternalStore(
@@ -163,9 +181,16 @@ export default function SourceWindowBody({ windowItem }) {
   // What this account may do here (lib/sourceAccess.js): the start page offers
   // only paths it can finish; actions it may not take are withheld below.
   const access = sourceAccess(can);
+  // Open configuration / Save in Configuration: offered only to an account
+  // that may open (config:read) / save (configurationAccess canWrite) the
+  // Configuration window, the workspace's own rule (2026-12-24).
+  const configAccess = configurationAccess(can);
   const [validationMessage, setValidationMessage] = useState('');
   // Dataframe ▸ Filter dataframe… open (analyst decision 2026-11-19).
   const [filterOpen, setFilterOpen] = useState(false);
+  // The fields the domain's rules read (its required fields, config:read), as
+  // asked when Filter opens: a Link Analysis run needs them (2026-12-24).
+  const [ruleFields, setRuleFields] = useState({ domain: '', groups: [] });
   // Map columns (B-41): the popup, why the last one was refused, and which
   // fields the domain requires (to mark them).
   const [mappingOpen, setMappingOpen] = useState(false);
@@ -244,19 +269,46 @@ export default function SourceWindowBody({ windowItem }) {
 
   // Closes a backend connection that no longer matches the selected input
   // (e.g. storage -> upload). Runs in the background; the UI is reset first.
+  // Resolves { ok, message, aborted }: a refusal is told, not hidden
+  // (2026-12-24; it used to be dropped and "disconnected" shown anyway).
   const releaseConnection = async (key, previous) => {
     const mode = key === 'realtime' ? SOURCE_MODES.REALTIME : SOURCE_MODES.BATCH;
     const tracked = trackRequest(windowItem.id);
     try {
+      let tool = { ok: true };
+      let source = { ok: true };
       if (previous.toolStatus === TOOL_STATUSES.CONNECTED) {
-        await disconnectTool(apiFetch, buildToolDisconnectPayload(), { signal: tracked.signal }).catch(() => null);
+        tool = await disconnectTool(apiFetch, buildToolDisconnectPayload(), { signal: tracked.signal });
       }
       if (previous.sourceStatus === SOURCE_STATUSES.CONNECTED) {
-        await disconnectSource(apiFetch, buildSourcePayload(previous, sourceDefaults, mode), { signal: tracked.signal }).catch(() => null);
+        source = await disconnectSource(apiFetch, buildSourcePayload(previous, sourceDefaults, mode), { signal: tracked.signal });
       }
+      if (tracked.signal.aborted) return { ok: false, aborted: true, message: '' };
+      const failed = [source, tool].find((result) => !result?.ok);
+      return failed ? { ok: false, message: failed.message || '' } : { ok: true, message: '' };
     } finally {
       tracked.release();
     }
+  };
+
+  // The previous connection's close, told once it is answered.
+  const tellRelease = (result, label, closedMessage) => {
+    if (result.aborted) return;
+    notify(result.ok
+      ? { title: `${label} disconnected`, message: closedMessage, level: 'info', source: windowItem.title }
+      : { title: `${label} disconnect failed`, message: `The previous connection could not be closed on the Service${result.message ? ': ' + result.message : '.'}`, level: 'warning', source: windowItem.title });
+  };
+
+  // Without source:disconnect a live connection is never closed for another
+  // input (2026-12-24): the window keeps it, and the inputs that would need it
+  // closed are greyed on the start page with this reason.
+  const NO_DISCONNECT_INPUT = 'Your account cannot disconnect, so this window keeps its current connection. Open a new Source window to use another input.';
+  const connectionLock = access.canDisconnect ? null : (connectionType) => {
+    const previous = sourceState.batch || {};
+    if (previous.sourceStatus !== SOURCE_STATUSES.CONNECTED || previous.selectedConnectionType === connectionType) return '';
+    const previousKind = previous.connectedKind || connectionKindOf(previous);
+    const nextKind = connectionKindOf({ selectedConnectionType: connectionType, storageKind: previous.storageKind });
+    return previousKind !== nextKind ? NO_DISCONNECT_INPUT : '';
   };
 
   const selectMode = (mode, connectionType = '') => {
@@ -280,6 +332,9 @@ export default function SourceWindowBody({ windowItem }) {
       (hasLiveConnection && previousKind !== nextKind) ||
       (previous.sourceStatus === SOURCE_STATUSES.UPLOADED && nextKind !== 'upload')
     );
+    // Never closed by an account that may not disconnect (the start page
+    // greys such inputs): the connection is kept.
+    if (mustRelease && hasLiveConnection && !access.canDisconnect) return;
     const resetPatch = mustRelease
       ? {
         sourceStatus: SOURCE_STATUSES.IDLE,
@@ -306,13 +361,9 @@ export default function SourceWindowBody({ windowItem }) {
     });
 
     if (mustRelease && hasLiveConnection) {
-      releaseConnection(nextModeKey, previous);
-      notify({
-        title: `${previousKind === 'clickhouse' ? 'ClickHouse' : previousKind === 'storage' ? 'Storage' : 'Broker'} disconnected`,
-        message: 'The previous connection was closed because a different input type was selected.',
-        level: 'info',
-        source: windowItem.title,
-      });
+      const label = previousKind === 'clickhouse' ? 'ClickHouse' : previousKind === 'storage' ? 'Storage' : 'Broker';
+      releaseConnection(nextModeKey, previous)
+        .then((result) => tellRelease(result, label, 'The previous connection was closed because a different input type was selected.'));
     }
   };
 
@@ -326,8 +377,11 @@ export default function SourceWindowBody({ windowItem }) {
     const previous = current.batch || {};
     const previousKind = usesClickHouse(previous) ? STORAGE_KINDS.CLICKHOUSE : STORAGE_KINDS.HDFS;
     if (kind === previousKind || isSourceBusy(previous) || hasSentJob(previous)) return;
-    setValidationMessage('');
     const wasConnected = previous.sourceStatus === SOURCE_STATUSES.CONNECTED;
+    // Not closed by an account that may not disconnect (the choice is greyed
+    // with the reason on the Storage page).
+    if (wasConnected && !access.canDisconnect) return;
+    setValidationMessage('');
     updateSourceState({
       ...current,
       batch: {
@@ -343,14 +397,13 @@ export default function SourceWindowBody({ windowItem }) {
     if (!wasConnected) return;
     const tracked = trackRequest(windowItem.id);
     disconnectSource(apiFetch, buildSourcePayload(previous, sourceDefaults, SOURCE_MODES.BATCH), { signal: tracked.signal })
-      .catch(() => null)
-      .finally(() => tracked.release());
-    notify({
-      title: `${previousKind === STORAGE_KINDS.CLICKHOUSE ? 'ClickHouse' : 'Storage'} disconnected`,
-      message: `The ${previousKind === STORAGE_KINDS.CLICKHOUSE ? 'ClickHouse' : 'HDFS'} connection was closed because ${kind === STORAGE_KINDS.CLICKHOUSE ? 'ClickHouse' : 'HDFS'} was chosen.`,
-      level: 'info',
-      source: windowItem.title,
-    });
+      .then((result) => ({ ok: Boolean(result?.ok), message: result?.message || '', aborted: tracked.signal.aborted }))
+      .finally(() => tracked.release())
+      .then((result) => tellRelease(
+        result,
+        previousKind === STORAGE_KINDS.CLICKHOUSE ? 'ClickHouse' : 'Storage',
+        `The ${previousKind === STORAGE_KINDS.CLICKHOUSE ? 'ClickHouse' : 'HDFS'} connection was closed because ${kind === STORAGE_KINDS.CLICKHOUSE ? 'ClickHouse' : 'HDFS'} was chosen.`,
+      ));
   };
 
   const copySessionId = async (sessionId) => {
@@ -432,11 +485,17 @@ export default function SourceWindowBody({ windowItem }) {
   };
   const runsDataframePipeline = isInputStep(modeState)
     && (modeState.dataframeStatus !== DATAFRAME_STATUSES.READY || Boolean(dataframeNoticeOf(modeState)));
+  // On the Dataframe step the run's action must be complete too: after a
+  // finished run the Stream step stays reachable, so reachability alone left
+  // Analyze enabled and silent (B-D2, 2026-12-24).
   const canContinueWorkflow = runsDataframePipeline
     ? canPrepareDataframe(activeMode, modeState) && !isPreparing
-    : Boolean(nextStep && accessibleSteps.has(nextStep.id));
+    : Boolean(nextStep && accessibleSteps.has(nextStep.id)) && (modeState.step !== 'dataframe' || canStream(modeState));
   const continueBlockers = nextStep && !canContinueWorkflow && !isPreparing ? getContinueBlockers(activeMode, modeState) : [];
   const continueBlockedHint = continueBlockers.length ? 'To continue: ' + continueBlockers.join(' · ') : '';
+  // The footer says when this window still holds a dataframe of the previous
+  // domain (owner, 2026-12-24); the full notice is its tooltip.
+  const keptDomain = ['dataframe', 'stream'].includes(modeState.step) && !isStreamActive(modeState) ? otherDomainOf(modeState) : '';
   const workflowFooterMessage = activeMode === SOURCE_MODES.BATCH && modeState.step === 'upload'
     ? modeState.selectedConnectionType === 'storage'
       ? (usesClickHouse(modeState) ? 'Selected ClickHouse tables will be used to create the dataframe.' : 'Selected storage files will be used to create the dataframe.')
@@ -458,6 +517,7 @@ export default function SourceWindowBody({ windowItem }) {
   const isStreamStep = modeState.step === 'stream';
   const isStreamRunning = isStreamActive(modeState);
   const isStreamTerminating = modeState.streamStatus === STREAM_STATUSES.TERMINATING;
+  const isStopUnconfirmed = modeState.streamStatus === STREAM_STATUSES.STOP_UNCONFIRMED;
   // Once a run exists (live or terminated) the primary button leads to the
   // results; while live the left button becomes Terminate instead of Back.
   const isStreamDone = [STREAM_STATUSES.TERMINATED, STREAM_STATUSES.COMPLETED].includes(modeState.streamStatus);
@@ -468,7 +528,8 @@ export default function SourceWindowBody({ windowItem }) {
   const restartBlockedHint = !isStreamTerminated ? ''
     : !access.canRun ? 'Your account cannot run analyses.'
       : modeState.dataframeStatus !== DATAFRAME_STATUSES.READY ? 'The dataframe is no longer valid: go back to make it again.'
-        : otherDomainOf(modeState) ? dataframeNoticeOf(modeState)
+        // Another domain, or a column mapping changed since it was made.
+        : dataframeNoticeOf(modeState) ? dataframeNoticeOf(modeState)
           : !canStream(modeState) ? 'Go back to choose what the run does.'
             : '';
   const continueButtonLabel = isPreparing
@@ -478,14 +539,29 @@ export default function SourceWindowBody({ windowItem }) {
       : isDataframeStep ? runActionLabel : 'Continue';
   // Also off without the permission the step needs (analysis:run to analyse,
   // batch:query for a dataframe): the start page already keeps such paths out.
+  // Whenever it is off, its tooltip says why (2026-12-24). A dataframe made
+  // under another domain or before the column mapping changed is not run
+  // (the Service would refuse it with configuration_changed).
+  const runBlockedHint = !access.canQuery ? 'Your account cannot prepare dataframes.'
+    : !access.canRun ? 'Your account cannot run analyses.'
+      : modeState.dataframeStatus !== DATAFRAME_STATUSES.READY ? 'The dataframe is no longer valid: go back to make it again.'
+        : dataframeNoticeOf(modeState)
+          || (!canStream(modeState) ? (isStreamStep ? 'Go back to choose what the run does.' : continueBlockedHint || 'Choose what the run does.') : '');
+  const primaryBlockedHint = isPreparing || hasStreamRun ? ''
+    : isStreamStep || isDataframeStep ? runBlockedHint
+      : !access.canQuery ? 'Your account cannot prepare dataframes.'
+        : !canContinueWorkflow ? continueBlockedHint
+          : '';
   const primaryActionDisabled = isPreparing || (isStreamStep
-    ? !hasStreamRun && (!access.canRun || !canStream(modeState) || modeState.dataframeStatus !== DATAFRAME_STATUSES.READY || Boolean(otherDomainOf(modeState)))
-    : !canContinueWorkflow || (isDataframeStep && (!access.canQuery || Boolean(otherDomainOf(modeState)))));
+    ? !hasStreamRun && Boolean(primaryBlockedHint)
+    : !canContinueWorkflow || Boolean(primaryBlockedHint));
   const footerMessage = isStreamStep
     ? modeState.streamStatus === STREAM_STATUSES.STARTING
       ? 'The ingestion job is queued on the Service. The live log appears once it starts.'
       : modeState.streamStatus === STREAM_STATUSES.RUNNING
         ? 'Streaming in progress. Show the results or terminate the ingestion.'
+        : isStopUnconfirmed
+          ? 'Stop not confirmed: the run may still be going. Check it in Tasks.'
         : isStreamTerminating
           ? 'Terminating the stream…'
           : modeState.streamStatus === STREAM_STATUSES.COMPLETED
@@ -495,7 +571,10 @@ export default function SourceWindowBody({ windowItem }) {
             : modeState.streamStatus === STREAM_STATUSES.FAILED
               ? 'The stream could not start. Check the details in the log and try again.'
               : 'Ready to start. Run the analysis to begin streaming.'
-    : workflowFooterMessage;
+    // The Dataframe step names the button it offers (2026-12-24).
+    : isDataframeStep
+      ? `Choose what the run does, then press ${runActionLabel} to start it.`
+      : workflowFooterMessage;
 
   // Broker target: with the flow page, the configured one behind "Use
   // Default" or the typed one; with the earlier page, what its fields hold.
@@ -537,6 +616,9 @@ export default function SourceWindowBody({ windowItem }) {
   // (or the queued ingestion job) names the log file, which is followed over
   // the socket (log_stream_plug / stream_logs). Terminate sends end_session.
   const streamJobRef = windowRef(windowItem.id, 'streamJob'); // { controller, terminateRequested }
+  // The mode ('batch') whose ready dataframe Map columns is making again, ''
+  // otherwise: a cancel then keeps the dataframe (2026-12-24).
+  const dataframeRemakeRef = windowRef(windowItem.id, 'dataframeRemake', '');
   // The Tasks window record of this window's latest run (taskRegistry.js).
   const streamTaskRef = windowRef(windowItem.id, 'streamTaskId');
   const terminateStreamRef = windowRef(windowItem.id, 'terminateStream');
@@ -632,7 +714,8 @@ export default function SourceWindowBody({ windowItem }) {
       setValidationMessage('The dataframe is no longer valid (its input changed). Create it again first.');
       return;
     }
-    if (otherDomainOf(state)) {
+    // Another domain, or the column mapping changed since it was made.
+    if (dataframeNoticeOf(state)) {
       setValidationMessage(dataframeNoticeOf(state));
       return;
     }
@@ -664,7 +747,7 @@ export default function SourceWindowBody({ windowItem }) {
     // The analyst's dataframe filter, checked again against this dataframe
     // and the chosen columns (the Service applies it; B-27).
     const filterIssues = state.dataframeFilter
-      ? filterProblems(state.dataframeFilter, { columns: state.dataframeInfo?.columns || [], used: needsSourceTarget ? [state.sourceColumn, state.targetColumn] : [] })
+      ? filterProblems(state.dataframeFilter, { columns: state.dataframeInfo?.columns || [], ...inUseOf(state) })
       : [];
     if (filterIssues.length) {
       setValidationMessage(`Dataframe filter: ${filterIssues[0]}`);
@@ -685,7 +768,7 @@ export default function SourceWindowBody({ windowItem }) {
     setValidationMessage('');
     unplugStreamLog(windowItem.id);
     // The previous run's task keeps its log once this window's log moves on.
-    freezeWindowTaskLogs(windowItem.id, peekStreamLogLines(windowItem.id));
+    freezeWindowTaskLogs(windowItem.id, peekStreamLogLines(windowItem.id), peekStreamLogDropped(windowItem.id));
     clearStreamLog(windowItem.id);
     appendStreamLog(windowItem.id, `Session ${sourceSessionId}: ${runActionLabel} requested.`);
     appendStreamLog(windowItem.id, 'Input: ' + describeStreamInput());
@@ -831,15 +914,36 @@ export default function SourceWindowBody({ windowItem }) {
     patchModeState({ streamStatus: STREAM_STATUSES.TERMINATING }, key);
     appendStreamLog(windowItem.id, 'Terminating the stream…');
     const result = await endStreamRequest(apiFetch, { sourceSessionId, logFile });
-    patchModeState({ streamStatus: STREAM_STATUSES.TERMINATED, streamLogFile: '' }, key);
-    finishTask(streamTaskRef.current, TASK_STATUSES.TERMINATED, { message: result.ok ? '' : result.message });
     if (result.ok) {
+      patchModeState({ streamStatus: STREAM_STATUSES.TERMINATED, streamLogFile: '' }, key);
+      finishTask(streamTaskRef.current, TASK_STATUSES.TERMINATED);
       appendStreamLog(windowItem.id, 'Streaming terminated by user.');
       notify({ title: 'Stream terminated', message: 'The stream was stopped on the Service.', level: 'info', source: windowItem.title });
-    } else {
-      appendStreamLog(windowItem.id, result.message, 'warn');
-      notify({ title: 'Stream state', message: result.message, level: 'warning', source: windowItem.title });
+      return;
     }
+    // Not confirmed: the run may still be going (2026-12-24). It is not
+    // marked terminated here or in Tasks; the window keeps following it, and
+    // Terminate stays to try again. The Service's task says how it ends.
+    markStreamActive(windowItem.id, { sourceSessionId, logFile });
+    if (logFile) plugStreamLog(windowItem.id, { socket, sessionId: sourceSessionId, filename: logFile });
+    patchModeState({ streamStatus: STREAM_STATUSES.STOP_UNCONFIRMED }, key);
+    appendStreamLog(windowItem.id, result.message, 'warn');
+    notify({ title: 'Stop not confirmed', message: `${result.message} The run may still be going. Check it in Tasks.`, level: 'warning', source: windowItem.title });
+  };
+
+  // Terminate asks first (owner, 2026-12-24); the Tasks window asks the same.
+  // A live run has no start to go back to, so its text leaves Restart out.
+  const confirmTerminate = async () => {
+    const ok = await requestConfirmation({
+      title: 'Terminate this run?',
+      message: activeMode === SOURCE_MODES.REALTIME
+        ? 'The Service stops the run now. It cannot be resumed.'
+        : 'The Service stops the run now. It cannot be resumed; Restart runs it again from the start.',
+      confirmText: 'Terminate',
+      cancelText: 'Keep running',
+      icon: 'warning',
+    });
+    if (ok) terminateStream();
   };
 
   terminateStreamRef.current = terminateStream;
@@ -1170,6 +1274,24 @@ export default function SourceWindowBody({ windowItem }) {
 
   // A column mapping for this dataframe: only for its own domain, not live, and
   // not once a run of it is on its way.
+  // Columns the run needs: In use in Filter, and not strippable (2026-12-24).
+  const inUseOf = (state) => columnsInUse({
+    columns: state.dataframeInfo?.columns || [],
+    action: state.dataframeAction,
+    sourceColumn: state.sourceColumn,
+    targetColumn: state.targetColumn,
+    ownMapping: state.dataframeInfo?.ownMapping || {},
+    ruleFields: ruleFields.domain && ruleFields.domain === (state.dataframeDomain || sourceDefaults.domain) ? ruleFields.groups : [],
+  });
+  const openFilter = () => {
+    setFilterOpen(true);
+    const domain = modeState.dataframeDomain || sourceDefaults.domain;
+    if (!can('config:read') || !domain || ruleFields.domain === domain) return;
+    fetchDomainSection(apiFetch, domain, 'mapping')
+      .then((section) => setRuleFields({ domain, groups: section?.requiredFields || [] }))
+      .catch(() => null);
+  };
+
   const canMapColumns = can(MAPPING_PERMISSION) && modeKey !== 'realtime' && !isStreamActive(modeState) && !dataframeNoticeOf(modeState)
     && modeState.dataframeStatus === DATAFRAME_STATUSES.READY && Boolean(modeState.dataframeInfo?.sourceColumns);
   const openMapping = () => {
@@ -1207,7 +1329,16 @@ export default function SourceWindowBody({ windowItem }) {
       setMappingOpen(true);
       return true;
     };
-    const failDataframe = (message) => {
+    // Map columns ▸ Make it again over a ready dataframe (2026-12-24): when it
+    // fails, the dataframe there was is kept, with its step, and the notice
+    // says why; it goes only when the Service says the session holding it is.
+    const remaking = Boolean(ownMapping) && before.dataframeStatus === DATAFRAME_STATUSES.READY;
+    const failDataframe = (message, { gone = false } = {}) => {
+      if (remaking && !gone) {
+        patch({ dataframeStatus: DATAFRAME_STATUSES.READY, dataframeMessage: '', preparing: '' });
+        notify({ title: 'Dataframe not made again', message: `${message} The dataframe you had is kept.`, level: 'error', source: windowItem.title });
+        return;
+      }
       // Made again from the Dataframe step: there is none now, back to the input.
       patch({ dataframeStatus: DATAFRAME_STATUSES.FAILED, dataframeMessage: message, preparing: '', ...(read().step === 'dataframe' ? { step: key === 'realtime' ? 'connect' : 'upload' } : {}) });
       notify({ title: 'Dataframe not created', message, level: 'error', source: windowItem.title });
@@ -1299,6 +1430,7 @@ export default function SourceWindowBody({ windowItem }) {
 
       if (ownMapping && Object.keys(ownMapping).length && key !== 'realtime') payload = { ...payload, dataframe_mapping: ownMapping };
       patch({ dataframeStatus: DATAFRAME_STATUSES.CREATING, dataframeMessage: '', preparing: 'Creating dataframe…' });
+      if (remaking) dataframeRemakeRef.current = key;
       const result = await createDataframe(apiFetch, payload, {
         signal: request.signal,
         onQueued: ({ jobId }) => setActiveJob(windowItem.id, 'dataframe', jobId),
@@ -1306,14 +1438,15 @@ export default function SourceWindowBody({ windowItem }) {
       if (request.signal.aborted) return;
       if (!result.ok) {
         if (mappingRefused({ data: result.data })) return;
-        failDataframe(formatDataframeFailureMessage(result.data, 'The dataframe could not be created from this source. Please check it and try again.'));
+        failDataframe(formatDataframeFailureMessage(result.data, 'The dataframe could not be created from this source. Please check it and try again.'), { gone: dataframeGone({ data: result.data }) });
         return;
       }
 
       // Made under another domain. The job itself was right (it ran with what it
       // was sent with), but a run sent now would put the new domain's rules on it.
       if (lastDefaultsRef.current?.domain !== domainAtStart) {
-        failDataframe(`The dataframe was made under ${formatDomainLabel(domainAtStart)}, and the domain is now ${formatDomainLabel(lastDefaultsRef.current?.domain)}. Create it again to analyse it under the new one.`);
+        // The new one replaced it on the Service.
+        failDataframe(`The dataframe was made under ${formatDomainLabel(domainAtStart)}, and the domain is now ${formatDomainLabel(lastDefaultsRef.current?.domain)}. Create it again to analyse it under the new one.`, { gone: true });
         return;
       }
 
@@ -1368,8 +1501,9 @@ export default function SourceWindowBody({ windowItem }) {
       if (read().uploadStatus === UPLOAD_STATUSES.UPLOADING) {
         patch({ uploadStatus: UPLOAD_STATUSES.FAILED, preparing: '' });
       }
-      failDataframe(formatDataframeFailureMessage(error, 'The dataframe could not be created right now. Please try again in a moment.'));
+      failDataframe(formatDataframeFailureMessage(error, 'The dataframe could not be created right now. Please try again in a moment.'), { gone: dataframeGone(error) });
     } finally {
+      if (dataframeRemakeRef.current === key) dataframeRemakeRef.current = '';
       request.release();
       setActiveJob(windowItem.id, 'dataframe', null);
     }
@@ -1748,7 +1882,7 @@ export default function SourceWindowBody({ windowItem }) {
   // its connection or its result on screen; it waits here and applies once the
   // window is ready for the next job. Per mode: the defaults last applied.
   const waitingDefaultsRef = windowRef(windowItem.id, 'waitingDefaults', { batch: null, realtime: null });
-  const sentJobs = ['batch', 'realtime'].map((key) => hasSentJob(sourceState[key])).join();
+  const sentJobs = ['batch', 'realtime'].map((key) => hasSentJob(sourceState[key]) || holdsDataframe(key, sourceState[key])).join();
   useEffect(() => {
     const last = lastDefaultsRef.current;
     lastDefaultsRef.current = sourceDefaults;
@@ -1756,18 +1890,24 @@ export default function SourceWindowBody({ windowItem }) {
     ['batch', 'realtime'].forEach((key) => {
       const from = waitingDefaultsRef.current[key] || last;
       if (from === sourceDefaults) return;
-      if (hasSentJob(sourceStateRef.current[key])) {
+      if (hasSentJob(sourceStateRef.current[key]) || holdsDataframe(key, sourceStateRef.current[key])) {
         waitingDefaultsRef.current[key] = from;
         if (last !== sourceDefaults && last.domain && last.domain !== sourceDefaults.domain && isStreamActive(sourceStateRef.current[key])) {
           appendStreamLog(windowItem.id, `Domain changed to ${formatDomainLabel(sourceDefaults.domain)}. This run keeps the configuration it was sent with; the change applies to the next one.`);
         }
         return;
       }
+      const pendingReconnect = sourceStateRef.current[key]?.sourceStatus === SOURCE_STATUSES.CONNECTED
+        && from.domain && from.domain !== sourceDefaults.domain;
+      if (pendingReconnect && !isOnTop) {
+        waitingDefaultsRef.current[key] = from;
+        return;
+      }
       waitingDefaultsRef.current[key] = null;
       applyDefaults(key, from);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceDefaults, sentJobs]);
+  }, [sourceDefaults, sentJobs, isOnTop]);
   const applyDefaults = (key, previous) => {
     const hasTypedPassword = (key) => Boolean(getSecret(windowItem.id, key)) || Boolean(sourceStateRef.current[key]?.toolPasswordTyped);
     const state = sourceStateRef.current[key];
@@ -1872,6 +2012,8 @@ export default function SourceWindowBody({ windowItem }) {
   // flight for this window, ask the Service to stop the queued search or
   // dataframe job (B-7), and roll the busy statuses back.
   const cancelBusyAction = () => {
+    const remade = dataframeRemakeRef.current;
+    dataframeRemakeRef.current = '';
     ['search', 'dataframe'].forEach((kind) => {
       const jobId = getActiveJob(windowItem.id, kind);
       if (jobId) cancelJob(apiFetch, jobId);
@@ -1902,10 +2044,15 @@ export default function SourceWindowBody({ windowItem }) {
         ...(state.storageSearchStatus === 'loading_more' ? { storageSearchStatus: 'done' } : {}),
         ...(state.elasticSearchStatus === 'loading' ? { elasticSearchStatus: 'idle', elasticSearchLast: null } : {}),
         ...(state.elasticSearchStatus === 'loading_more' ? { elasticSearchStatus: 'done' } : {}),
-        ...(state.dataframeStatus === DATAFRAME_STATUSES.CREATING ? { dataframeStatus: DATAFRAME_STATUSES.NONE, dataframeMessage: '', ...(state.step === 'dataframe' ? { step: key === 'realtime' ? 'connect' : 'upload' } : {}) } : {}),
+        // A remake from Map columns keeps the dataframe it was replacing.
+        ...(state.dataframeStatus === DATAFRAME_STATUSES.CREATING
+          ? (remade === key
+            ? { dataframeStatus: DATAFRAME_STATUSES.READY, dataframeMessage: '' }
+            : { dataframeStatus: DATAFRAME_STATUSES.NONE, dataframeMessage: '', ...(state.step === 'dataframe' ? { step: key === 'realtime' ? 'connect' : 'upload' } : {}) })
+          : {}),
       }, key);
     });
-    notify({ title: 'Cancelled', message: 'The running action was stopped.', level: 'info', source: windowItem.title });
+    notify({ title: 'Cancelled', message: remade ? 'The dataframe was not made again; the one you had is kept.' : 'The running action was stopped.', level: 'info', source: windowItem.title });
   };
 
   if (isChoosing) {
@@ -1916,8 +2063,9 @@ export default function SourceWindowBody({ windowItem }) {
           initialMode={sourceState.lastMode}
           initialConnectionType={sourceState.lastMode === SOURCE_MODES.REALTIME ? 'broker' : sourceState.batch.selectedConnectionType}
           onSelectMode={selectMode}
-          onOpenConfiguration={openConfigurationWindow}
-          onSetUpConnection={openConnectionSettings}
+          onOpenConfiguration={configAccess.canRead ? openConfigurationWindow : null}
+          onSetUpConnection={configAccess.canWrite ? openConnectionSettings : null}
+          connectionLock={connectionLock}
           defaults={sourceDefaults}
           capacity={<SourceCapacity />}
           access={access}
@@ -1968,7 +2116,9 @@ export default function SourceWindowBody({ windowItem }) {
           windowId={windowItem.id}
           validationMessage={validationMessage}
           toolValidationMessage={toolValidationMessage}
-          toolOptions={sourceDefaults.tool.options}
+          // The connection uses the session's active_tool: shown first, as
+          // the one in use (2026-12-24).
+          toolOptions={[sourceDefaults.tool.name || 'neo4j', ...sourceDefaults.tool.options.filter((tool) => tool !== (sourceDefaults.tool.name || 'neo4j'))]}
           defaults={sourceDefaults}
           // A connect / disconnect the account may not do is withheld: its
           // button is not shown (and disabled where it is).
@@ -1983,11 +2133,12 @@ export default function SourceWindowBody({ windowItem }) {
           sessionId={normalizeWindowSessionId(windowItem)}
           streamLogLines={streamLogLines}
           dataframeNotice={dataframeNoticeOf(modeState)}
-          keepRunning={<UnattendedSwitch taskId={streamTaskRef.current || ''} className="is-source" />}
+          // Only a batch run can keep going without its user: not shown on live runs (2026-12-24).
+          keepRunning={activeMode === SOURCE_MODES.REALTIME ? null : <UnattendedSwitch taskId={streamTaskRef.current || ''} className="is-source" />}
           onPatchModeState={patchModeState}
-          onOpenConfiguration={openConfigurationWindow}
-          onOpenLibrary={openLibrariesWindow}
-          onOpenFilter={() => setFilterOpen(true)}
+          onOpenConfiguration={configAccess.canRead ? openConfigurationWindow : null}
+          onOpenLibrary={configAccess.canRead ? openLibrariesWindow : null}
+          onOpenFilter={openFilter}
           onOpenMapping={canMapColumns ? openMapping : null}
         />
         </div>
@@ -1995,7 +2146,7 @@ export default function SourceWindowBody({ windowItem }) {
           <DataframeFilterDialog
             columns={modeState.dataframeInfo.columns || []}
             totalRows={modeState.dataframeInfo.totalRows}
-            used={modeState.dataframeAction === 'Source / Target Mapping' ? [modeState.sourceColumn, modeState.targetColumn].filter(Boolean) : []}
+            {...inUseOf(modeState)}
             initial={modeState.dataframeFilter}
             onPreview={(dataframeFilter) => previewDataframeFilter(apiFetch, {
               sourceSessionId: normalizeWindowSessionId(windowItem),
@@ -2041,6 +2192,13 @@ export default function SourceWindowBody({ windowItem }) {
             {footerMessage}
           </span>
           <div>
+            {keptDomain ? (
+              <span className="source_window_continue_blockers linkx_tooltip_anchor" role="status" aria-live="polite" data-tooltip={dataframeNoticeOf(modeState)}>
+                <span className="source_window_required_badge_dot" aria-hidden="true" />
+                <span className="source_window_continue_blockers_label">Window domain</span>
+                <b>{formatDomainLabel(keptDomain) + ' · session on ' + formatDomainLabel(sourceDefaults.domain)}</b>
+              </span>
+            ) : null}
             {continueBlockers.length > 0 && (
               <span className="source_window_continue_blockers" role="status" aria-live="polite">
                 <span className="source_window_required_badge_dot" aria-hidden="true" />
@@ -2048,11 +2206,13 @@ export default function SourceWindowBody({ windowItem }) {
                 {continueBlockers.map((blocker) => <b key={blocker}>{blocker}</b>)}
               </span>
             )}
-            {isStreamStep && (isStreamRunning || isStreamTerminating) ? (
-              <button type="button" className="source_window_terminate_btn" disabled={isStreamTerminating || !access.canRun} onClick={terminateStream}>
+            {/* Terminate is not shown to an account without analysis:run
+                (2026-12-24), and Back does not take its place while the run goes. */}
+            {isStreamStep && (isStreamRunning || isStreamTerminating) ? (access.canRun ? (
+              <button type="button" className="source_window_terminate_btn" disabled={isStreamTerminating || !access.canRun} onClick={confirmTerminate}>
                 {isStreamTerminating ? 'Terminating…' : 'Terminate'}
               </button>
-            ) : (
+            ) : null) : (
               <button type="button" disabled={isPreparing} onClick={goBackInWorkflow}>Back</button>
             )}
             {isStreamTerminated ? (
@@ -2066,8 +2226,8 @@ export default function SourceWindowBody({ windowItem }) {
               </span>
             ) : null}
             <span
-              className={continueBlockedHint ? 'source_window_continue_wrap linkx_tooltip_anchor' : 'source_window_continue_wrap'}
-              data-tooltip={continueBlockedHint || undefined}
+              className={primaryActionDisabled && primaryBlockedHint ? 'source_window_continue_wrap linkx_tooltip_anchor' : 'source_window_continue_wrap'}
+              data-tooltip={primaryActionDisabled && primaryBlockedHint ? primaryBlockedHint : undefined}
             >
               <button
                 type="button"

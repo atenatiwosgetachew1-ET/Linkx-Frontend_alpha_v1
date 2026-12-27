@@ -4,9 +4,10 @@
 import React, { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { fetchTaskSummary } from '../../services/tasksApi.js';
+import { getServiceRefusalMessage } from '../../services/apiErrors.js';
 
 import { useCan } from '../../auth/useCan.js';
-import { SOURCE_PERMISSIONS } from '../../auth/permissions.js';
+import { useViewOnly } from '../../auth/useViewOnly.js';
 import { useSession } from '../../shared/session/useSession.js';
 import { useDomainRegistry } from '../../shared/domains/domainRegistry.js';
 import { formatDomainPillarLabel, getActiveDomainKey } from '../../features/configuration/lib/configModel.js';
@@ -21,6 +22,7 @@ import { getGpuBenchmark, getGpuLimits, subscribeGpuBenchmark } from '../../feat
 import { RENDERERS, resolveRenderer, subscribeRenderer } from '../../features/graph/lib/rendererPreference.js';
 import { visibleCapFor } from '../../features/graph/lib/graphSettings.js';
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
+import { canStartAnalysis, canUse, getVisibleLauncherItems, launcherItems } from './launcherItems.js';
 import { countAlerts, countTasks, countUsers, dashboardLevelOf, ownTasks, readFeedHealth, summaryByDay, tasksByDay, teamTasks, weekMayBeShort } from '../lib/dashboardModel.js';
 import { Line, Lollipops, RadialBars, Ring, SeatMap, SlotRing, Trend } from './DashboardCharts.jsx';
 import { USABLE_FPS } from '../../features/graph/lib/gpuBenchmark.js';
@@ -203,17 +205,20 @@ function CardTrack({ label, note, aside, onHeight, onPast, startAtEnd = false, c
     track.scrollBy({ left: direction * Math.max(track.clientWidth, 240), behavior: 'smooth' });
   };
   const allInView = ends.start && ends.end;
+  // Greyed arrows say why (2026-12-26).
+  const earlierWhy = allInView ? 'All cards are in view' : ends.start ? 'These are the first cards' : undefined;
+  const laterWhy = allInView ? 'All cards are in view' : ends.end ? 'These are the last cards' : undefined;
   return (
     <>
       {/* Dimmed and out of use while every card is in view (two or fewer). */}
       <div className={`workspace_dash_section_head${allInView ? ' is-idle' : ''}`} aria-disabled={allInView || undefined}>
         <p className="workspace_dash_section_note">{note}</p>
         {aside}
-        <div className="workspace_dash_pager">
-          <button type="button" className="workspace_dash_arrow" aria-label="Earlier cards" disabled={allInView || ends.start} onClick={() => step(-1)}>
+        <div className="workspace_dash_pager" title={allInView ? 'All cards are in view' : undefined}>
+          <button type="button" className="workspace_dash_arrow" aria-label="Earlier cards" title={earlierWhy} disabled={allInView || ends.start} onClick={() => step(-1)}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m15 18-6-6 6-6" /></svg>
           </button>
-          <button type="button" className="workspace_dash_arrow" aria-label="Later cards" disabled={allInView || ends.end} onClick={() => step(1)}>
+          <button type="button" className="workspace_dash_arrow" aria-label="Later cards" title={laterWhy} disabled={allInView || ends.end} onClick={() => step(1)}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 18 6-6-6-6" /></svg>
           </button>
         </div>
@@ -234,9 +239,23 @@ const seatText = (seats) => ({
 
 // `visible`: the page is on screen (the Service is asked only then);
 // `refreshKey`: changes when the header's refresh button is pressed.
+// A read that failed: refused by the Service (its reason, in the app's
+// refusal wording, with the permission it names), or not answered.
+const readFailure = (error) => {
+  const status = Number(error?.status);
+  const refused = getServiceRefusalMessage(error) || ([401, 403].includes(status) ? 'The Service refused this read.' : '');
+  return refused ? { error: true, refused } : { error: true };
+};
+
 export default function SystemDashboard({ visible = false, refreshKey = 0, apiFetch, sessionUsage, openWindowsCount = 0, onOpenWindow, onOpenTask }) {
   const can = useCan();
+  const viewOnly = useViewOnly();
   const level = dashboardLevelOf(can);
+  // The launcher's own rules (hide what cannot be used, 2026-12-26): a card
+  // opens only the windows the launcher offers, and the session and seat
+  // cards are only for an account that can start a run.
+  const launcherTypes = new Set(getVisibleLauncherItems(can, viewOnly).map((item) => item.windowType));
+  const canRun = canStartAnalysis(can, viewOnly);
   const { configuration, isSocketConnected, mainSessionId } = useSession();
   const domains = useDomainRegistry();
   const { tasks } = useSyncExternalStore(subscribeTasks, getTasksSnapshot);
@@ -252,9 +271,10 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
   const gpuLimits = getGpuLimits();
   const [users, setUsers] = useState(null);
   const [feed, setFeed] = useState(null);
-  // The days' counts from the Service (B-50): { mine, all }, each a summary or
-  // null (not answered: the chart counts what the app holds, with its note).
-  const [summary, setSummary] = useState({ mine: null, all: null });
+  // The days' counts from the Service (B-50): { mine, all }, each a summary,
+  // null (not answered: the chart counts what the app holds and says so) or
+  // undefined (not read yet).
+  const [summary, setSummary] = useState({ mine: undefined, all: undefined });
   const [tab, setTab] = useState('work');
   const [readAt, setReadAt] = useState(null);
   // The Your work cards' height: every other section's cards take it, so the
@@ -266,26 +286,37 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
   useEffect(() => {
     if (!visible || !apiFetch) return undefined;
     let cancelled = false;
-    setReadAt(Date.now());
-    loadSeats(apiFetch);
+    // "Service figures as of" moves only when a read succeeded (2026-12-26).
+    const answered = () => { if (!cancelled) setReadAt(Date.now()); };
+    if (canRun) loadSeats(apiFetch).then(() => { if (getSeats().state === SEAT_STATES.READY) answered(); });
     fetchTaskSummary(apiFetch, { scope: 'mine' })
-      .then((answer) => { if (!cancelled) setSummary((current) => ({ ...current, mine: answer })); })
+      .then((answer) => { if (!cancelled) { setSummary((current) => ({ ...current, mine: answer })); answered(); } })
       .catch(() => { if (!cancelled) setSummary((current) => ({ ...current, mine: null })); });
     if (can('tasks:read_all')) {
       fetchTaskSummary(apiFetch, { scope: 'all' })
-        .then((answer) => { if (!cancelled) setSummary((current) => ({ ...current, all: answer })); })
+        .then((answer) => { if (!cancelled) { setSummary((current) => ({ ...current, all: answer })); answered(); } })
         .catch(() => { if (!cancelled) setSummary((current) => ({ ...current, all: null })); });
     }
     if (level.admin) {
       Promise.resolve(apiFetch('/auth/admin/users', { method: 'GET', suppressForbiddenHandler: true }))
-        .then((data) => { if (!cancelled) setUsers(countUsers(data) || { error: true }); })
-        .catch(() => { if (!cancelled) setUsers({ error: true }); });
+        .then((data) => {
+          if (cancelled) return;
+          const read = countUsers(data);
+          setUsers(read || { error: true });
+          if (read) answered();
+        })
+        .catch((error) => { if (!cancelled) setUsers(readFailure(error)); });
       Promise.resolve(apiFetch('/api/v1/reports/xvigilance/health?limit=50', { suppressForbiddenHandler: true }))
-        .then((data) => { if (!cancelled) setFeed(readFeedHealth(data) || { error: true }); })
-        .catch(() => { if (!cancelled) setFeed({ error: true }); });
+        .then((data) => {
+          if (cancelled) return;
+          const read = readFeedHealth(data);
+          setFeed(read || { error: true });
+          if (read) answered();
+        })
+        .catch((error) => { if (!cancelled) setFeed(readFailure(error)); });
     }
     return () => { cancelled = true; };
-  }, [visible, refreshKey, apiFetch, level.admin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [visible, refreshKey, apiFetch, level.admin, canRun]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mine = countTasks(ownTasks(tasks));
   const team = countTasks(teamTasks(tasks));
@@ -294,16 +325,27 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
   const allAlerts = countAlerts(alertState.alerts);
   const unattended = getUnattendedTask(tasks);
   const usage = sessionUsage || { used: 0, limit: 3, openWindows: 0, background: 0, quick: 0, held: 0 };
-  const open = (type) => onOpenWindow?.(type);
+  const open = (type, options) => onOpenWindow?.(type, options);
+  // Settings at the card's own tab (2026-12-26); asked again each time.
+  const openSettingsAt = (tab) => open(WORKSPACE_WINDOW_TYPES.SETTINGS, { metadata: { settingsTabRequest: { tab, at: Date.now() } } });
   const domainCount = domains.status === 'ready' ? domains.domains.filter((domain) => domain.active !== false).length : null;
   const domainTotal = domains.status === 'ready' ? domains.domains.length : null;
   const gpu = renderer === RENDERERS.WEBGL;
 
-  const openTasks = { label: 'Open Tasks', onClick: () => onOpenTask?.(null) };
-  const openReports = { label: 'Open Reports', onClick: () => open(WORKSPACE_WINDOW_TYPES.REPORTS) };
+  const canOpenTasks = launcherTypes.has(WORKSPACE_WINDOW_TYPES.TASKS);
+  const openTasks = canOpenTasks ? { label: 'Open Tasks', onClick: () => onOpenTask?.(null) } : undefined;
+  // Only for an account the launcher shows Reports to (hide what cannot be
+  // used, 2026-12-25).
+  const openReports = canUse(can, launcherItems.find((item) => item.windowType === WORKSPACE_WINDOW_TYPES.REPORTS)?.permission)
+    ? { label: 'Open Reports', onClick: () => open(WORKSPACE_WINDOW_TYPES.REPORTS) }
+    : undefined;
   const usersRead = users && !users.error;
   const feedRead = feed && !feed.error;
   const shortNote = 'The app holds its last 50 tasks: earlier ones in these days are not counted.';
+  // The Service's day counts could not be read: said whenever it happens,
+  // not only past 50 tasks (manual 02w:115, 2026-12-26).
+  const unreadNote = 'The Service’s day counts could not be read: these are counted from the tasks the app holds.';
+  const chartCaption = (read, short) => [read === null ? unreadNote : '', short ? shortNote : ''].filter(Boolean).join(' ');
   // The Service's counts when it gave them; otherwise what the app holds.
   const mineDays = summary.mine ? summaryByDay(summary.mine) : tasksByDay(ownTasks(tasks));
   const teamDays = summary.all ? summaryByDay(summary.all) : tasksByDay(teamTasks(tasks));
@@ -317,7 +359,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
       icon: ICONS.tasks,
       note: 'Your own analyses and the STR alerts assigned to you.',
       cards: [
-        {
+        !canRun ? null : {
           icon: ICONS.sessions,
           title: 'Analysis sessions',
           tone: usage.used >= usage.limit ? 'warning' : undefined,
@@ -348,8 +390,8 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
             ['Suspicious results', count(mine.suspicious)],
           ],
           note: withNote(mine.latest ? `Latest: ${mine.latest.title || 'Task'} · ${taskStatusLabel(mine.latest)}.` : 'No tasks yet.', tasksCut),
-          action: { label: 'Open Tasks', onClick: () => onOpenTask?.(mine.latest?.id || null) },
-          chart: <Trend label="Your tasks ended, last 7 days" days={mineDays.map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={mineShort ? shortNote : ''} />,
+          action: canOpenTasks ? { label: 'Open Tasks', onClick: () => onOpenTask?.(mine.latest?.id || null) } : undefined,
+          chart: <Trend label="Your tasks ended, last 7 days" days={mineDays.map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={chartCaption(summary.mine, mineShort)} />,
         },
         alertsOn ? {
           icon: ICONS.alerts,
@@ -373,7 +415,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
           note: withNote(alertState.mode === 'mock' ? 'Sample alerts: not from the Service.' : '', alertsCut),
           action: openReports,
         } : null,
-        {
+        !canRun ? null : {
           icon: ICONS.seats,
           title: 'Unattended runs',
           value: seatText(seats),
@@ -405,7 +447,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
           ],
           chart: domainTotal ? <Ring label="Domains" total={domainTotal} rest="Turned off" centerValue={count(domainCount)} center={`of ${count(domainTotal)}`} legend={false} segments={[{ label: 'Available', value: domainCount, tone: 1 }]} /> : null,
           note: 'The domain and rule the analyses here run with.',
-          action: can(SOURCE_PERMISSIONS.CONFIG_READ) ? { label: 'Open Configuration', onClick: () => open(WORKSPACE_WINDOW_TYPES.CONFIGURATION) } : undefined,
+          action: launcherTypes.has(WORKSPACE_WINDOW_TYPES.CONFIGURATION) ? { label: 'Open Configuration', onClick: () => open(WORKSPACE_WINDOW_TYPES.CONFIGURATION) } : undefined,
         },
         {
           icon: ICONS.drawing,
@@ -418,7 +460,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
             ['Open windows', count(openWindowsCount)],
           ],
           note: benchmark ? undefined : 'Run the GPU benchmark in Libraries to see how this computer draws.',
-          action: { label: 'Open Libraries', onClick: () => open(WORKSPACE_WINDOW_TYPES.LIBRARIES) },
+          action: launcherTypes.has(WORKSPACE_WINDOW_TYPES.LIBRARIES) ? { label: 'Open Libraries', onClick: () => open(WORKSPACE_WINDOW_TYPES.LIBRARIES) } : undefined,
           chart: (
             <Line
               label="GPU benchmark, frames per second by nodes"
@@ -452,7 +494,7 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
           ],
           note: withNote(team.latest ? `Latest: ${team.latest.title || 'Task'} · ${taskStatusLabel(team.latest)}.` : 'No team tasks yet.', tasksCut),
           action: openTasks,
-          chart: <Trend label="Team tasks ended, last 7 days" days={teamDays.map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={teamShort ? shortNote : ''} />,
+          chart: <Trend label="Team tasks ended, last 7 days" days={teamDays.map((day) => ({ label: day.label, title: day.title, values: [day.finished, day.stopped] }))} series={[{ label: 'Finished', tone: 1 }, { label: 'Stopped or failed', tone: 4 }]} caption={chartCaption(summary.all, teamShort)} />,
         } : { icon: ICONS.team, title: 'Team tasks', value: 'Not loaded', valueNote: 'yet', note: 'Shown once All tasks is opened in the Tasks window.', action: openTasks },
         !(can('alerts:read_all') && alertsOn) ? null : getAlertScope() === 'all' ? {
           icon: ICONS.alerts,
@@ -488,24 +530,26 @@ export default function SystemDashboard({ visible = false, refreshKey = 0, apiFe
           icon: ICONS.users,
           title: 'Users',
           tone: users?.error ? 'danger' : undefined,
-          value: usersRead ? count(users.total) : users?.error ? 'Could not be read' : 'Reading…',
+          value: usersRead ? count(users.total) : users?.refused ? 'Refused' : users?.error ? 'Could not be read' : 'Reading…',
           valueNote: usersRead ? 'accounts' : undefined,
+          note: users?.refused || undefined,
           rows: usersRead ? [['Active', count(users.active), 1], ['Turned off', count(users.total - users.active), 'rest']] : [],
           chart: usersRead ? <Ring half label="Users" total={users.total} rest="Turned off" centerValue={users.total ? `${Math.round((users.active / users.total) * 100)}%` : '–'} center="active" legend={false} segments={[{ label: 'Active', value: users.active, tone: 1 }]} /> : null,
-          action: { label: 'Open Settings', onClick: () => open(WORKSPACE_WINDOW_TYPES.SETTINGS) },
+          action: { label: 'Open Settings', onClick: () => openSettingsAt('users') },
         },
         {
           icon: ICONS.feed,
           title: 'xVigilance feed',
           tone: feed?.error ? 'danger' : feedRead && (feed.paused || feed.failedRuns) ? 'warning' : undefined,
-          value: feedRead ? (feed.paused ? 'Paused' : feed.status || 'Running') : feed?.error ? 'Could not be read' : 'Reading…',
+          value: feedRead ? (feed.paused ? 'Paused' : feed.status || 'Running') : feed?.refused ? 'Refused' : feed?.error ? 'Could not be read' : 'Reading…',
+          note: feed?.refused || undefined,
           rows: feedRead ? [
             ['Graphs analysed', feed.analysed === null ? '–' : count(feed.analysed)],
             ['Last window end', feed.lastWindowEnd ? formatDateTime(new Date(feed.lastWindowEnd).getTime()) : '–'],
             ['Last run', feed.lastRun ? `${feed.lastRun.status || '–'}${feed.lastRun.durationMs ? ` · ${formatDuration(feed.lastRun.durationMs)}` : ''}` : '–'],
             ['Failed of recent runs', `${count(feed.failedRuns)} of ${count(feed.runs)}`, feed.failedRuns ? 4 : 1],
           ] : [],
-          action: { label: 'Open Settings', onClick: () => open(WORKSPACE_WINDOW_TYPES.SETTINGS) },
+          action: { label: 'Open Settings', onClick: () => openSettingsAt('vigilance') },
           chart: feedRead ? <Lollipops label="Recent feed runs, time taken" items={feed.recent.map((run, index) => ({ label: `Run ${index + 1}`, value: run.durationMs, text: `${run.status || 'run'}, ${formatDuration(run.durationMs)}`, tone: run.failed ? 4 : 1 }))} legend={feed.failedRuns ? [{ label: 'Completed', tone: 1 }, { label: 'Failed', tone: 4 }] : []} /> : null,
         },
       ],

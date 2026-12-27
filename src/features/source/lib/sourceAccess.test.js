@@ -19,13 +19,14 @@ describe('Source window paths by permission (2026-11-29)', () => {
     expect(access.connections.storage).toBe(true);
   });
 
-  it('no batch:query: live only', () => {
+  it('no batch:query: no path at all, live included (the live path makes a dataframe too)', () => {
     const access = sourceAccess(holds(...ANALYST.filter((key) => key !== 'batch:query')));
-    expect(access.modes).toEqual({ batch: false, realtime: true });
+    expect(access.modes).toEqual({ batch: false, realtime: false });
+    expect(access.usable).toBe(false);
   });
 
-  it('no analysis:run or no source:connect: no path, so no Source window in the launcher', () => {
-    ['analysis:run', 'source:connect'].forEach((missing) => {
+  it('no analysis:run, no source:connect or no batch:query: no path, so no Source window in the launcher', () => {
+    ['analysis:run', 'source:connect', 'batch:query'].forEach((missing) => {
       const can = holds(...ANALYST.filter((key) => key !== missing));
       expect(sourceAccess(can).usable).toBe(false);
       expect(canUseSourceWindow(can)).toBe(false);

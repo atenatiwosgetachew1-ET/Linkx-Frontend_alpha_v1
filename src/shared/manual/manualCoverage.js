@@ -8,6 +8,7 @@ import { WORKSPACE_CONTEXT_TABS, WORKSPACE_WINDOW_TYPES } from '../../workspace/
 import { settingsTabs } from '../../features/settings/lib/settingsModel.js';
 import { CONFIGURATION_TAB_IDS } from '../../features/configuration/lib/configAccess.js';
 import { ALL_PERMISSIONS } from '../../auth/permissions.js';
+import { forEachSpan } from '../markdown/markdown.js';
 
 // Keys the Service grants that the UI's catalog does not list (they come
 // with the Service's own list): valid in a chapter's requires too.
@@ -18,14 +19,15 @@ export const MANUAL_SURFACES = Object.freeze([
   ...settingsTabs.map((tab) => `settings/${tab.id}`),
   ...CONFIGURATION_TAB_IDS.map((id) => `configuration/${id}`),
   ...Object.values(WORKSPACE_CONTEXT_TABS).map((id) => `right/${id}`),
+  // The Libraries window's sections (LibrariesWindowBody SECTIONS `help`,
+  // data-help-surface "libraries/<id>", 2026-12-25).
+  ...['rules', 'graph-rendering', 'graph-defaults', 'table-defaults', 'chart-defaults', 'icon-sets', 'report-templates'].map((id) => `libraries/${id}`),
 ]);
 
 // Surfaces known to have no section of their own yet, each to be written in
 // its window's detail pass (plan of 2026-12-24). Remove an entry when its
 // chapter names it; the test fails on an entry that is no longer a gap.
-export const MANUAL_KNOWN_GAPS = Object.freeze([
-  'settings/integration',
-]);
+export const MANUAL_KNOWN_GAPS = Object.freeze([]);
 
 // -> { missing: surfaces no chapter names, unknown: names no surface has,
 //      badRequires: [{ chapter, section, permission }], duplicateSections: [...] }
@@ -37,8 +39,11 @@ export const checkManualCoverage = (chapters, { surfaces = MANUAL_SURFACES, perm
   const unknownIn = (requires = []) => requires.flatMap((term) => term.split('+')).filter((key) => !valid.has(key));
   const badRequires = [];
   const duplicateSections = [];
+  // Links that name no chapter or section (readChapters marks them).
+  const brokenLinks = [];
   chapters.forEach((chapter) => {
     unknownIn(chapter.requires).forEach((permission) => badRequires.push({ chapter: chapter.id, section: '', permission }));
+    forEachSpan(chapter.blocks, (span) => { if (span.broken) brokenLinks.push({ chapter: chapter.id, href: span.href, text: span.text }); });
     const seen = new Set();
     chapter.blocks.filter((block) => block.type === 'heading').forEach((block) => {
       unknownIn(block.requires).forEach((permission) => badRequires.push({ chapter: chapter.id, section: block.id || '', permission }));
@@ -52,5 +57,6 @@ export const checkManualCoverage = (chapters, { surfaces = MANUAL_SURFACES, perm
     unknown: [...named].filter((name) => !known.has(name)),
     badRequires,
     duplicateSections,
+    brokenLinks,
   };
 };

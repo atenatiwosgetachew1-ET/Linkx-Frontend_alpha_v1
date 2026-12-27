@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 
 import { getServiceRefusalMessage } from '../../../services/apiErrors.js';
 import { fetchDomainHistory, fetchDomainSection, isFeatureDisabled } from '../../../services/domainConfigApi.js';
+import { setConfigDirty } from '../lib/configDirty.js';
 import { asOwnChange, getDomainChangeSeq, subscribeDomainChanges } from '../lib/domainChanges.js';
 
 // One section of a domain (`sensitivity`, `columns`, `mapping`) and its
@@ -29,7 +30,8 @@ export default function useDomainSection({ apiFetch, domain, section, canManage 
     }).catch((failure) => {
       if (!current()) return;
       setStatus(isFeatureDisabled(failure) || failure?.status === 404 ? 'missing' : 'error');
-      setError(getServiceRefusalMessage(failure) || failure?.message || 'It could not be loaded.');
+      // The app's refusal wording, never the raw error text.
+      setError(getServiceRefusalMessage(failure) || 'It could not be loaded.');
     });
     if (canManage) {
       fetchDomainHistory(apiFetch, domain, section)
@@ -58,3 +60,19 @@ export default function useDomainSection({ apiFetch, domain, section, canManage 
 export const readFieldErrors = (failure) => Object.fromEntries((Array.isArray(failure?.data?.errors) ? failure.data.errors : [])
   .filter((entry) => typeof entry?.field === 'string' && entry.message)
   .map((entry) => [entry.field, String(entry.message).slice(0, 200)]));
+
+// Tells the window that a Domains part ('domains:<section>') has unsaved
+// edits on screen. Not cleared when the part goes: its kept draft
+// (domainDrafts.js) still counts until it is saved or discarded, or the
+// window closes (2026-12-25).
+export function useConfigDirtyFlag(key, dirty) {
+  useEffect(() => { setConfigDirty(key, Boolean(dirty)); }, [key, dirty]);
+}
+
+// The question before unsaved edits of a part are dropped. -> true: drop them.
+export const confirmDiscard = (requestConfirmation, what) => requestConfirmation({
+  title: 'Discard unsaved changes?',
+  icon: 'warning',
+  message: `Your unsaved changes to ${what} are dropped and the saved values are shown again. This cannot be undone.`,
+  confirmText: 'Discard',
+});

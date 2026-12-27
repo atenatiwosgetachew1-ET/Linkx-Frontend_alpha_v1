@@ -158,6 +158,9 @@ describe('evidence versions (B-53)', () => {
     // The original, and one made by going back to it: nothing to restore.
     expect(readVersionDrawing({ results: { version: 0 } })).toBeNull();
     expect(readVersionDrawing({ results: { version: 3, kind: 'reverted', positions: null, view: null } })).toBeNull();
+    // Run settings alone are kept (2026-12-25).
+    const alone = runSettingsBody([{ id: 'run-1', settings: null }]);
+    expect(readVersionDrawing({ results: { version: 1, positions: null, view: null, run_settings: alone } }).runSettings).toEqual(importRunSettings(alone.runs));
     const graph = { data, nodes: [{ id: 'a' }], edges: [], runSettings: [] };
     expect(evidenceOpenMetadata('trace-1', graph)).toEqual({ graphSearch: 'x', graphRestore: 'evidence:trace-1:2' });
     expect(getGraphForRestore('evidence:trace-1:2')).toMatchObject({ nodes: [{ id: 'a' }], positions: [['a', { x: 1, y: 2 }]] });

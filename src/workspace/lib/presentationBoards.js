@@ -9,7 +9,34 @@ const { GRAPH, CHART } = WORKSPACE_WINDOW_TYPES;
 const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const linkField = (type) => type === CHART ? 'chartGraph' : 'tableGraph';
 const stateField = (type) => type === CHART ? 'chartState' : 'tableState';
-const storageKey = (owner, domain) => `linkx.presentation.v1.${encodeURIComponent(owner)}.${encodeURIComponent(domain)}`;
+const BOARD_PREFIX = 'linkx.presentation.v1.';
+const storageKey = (owner, domain) => `${BOARD_PREFIX}${encodeURIComponent(owner)}.${encodeURIComponent(domain)}`;
+
+// One saved board per account and domain, in this browser. Kept: the newest
+// few only (owner, 2026-12-26), as other per-user values are
+// (preferenceOwner.js keeps the newest 20 owners): when one more is saved or
+// opened, the least recently used boards beyond the cap are removed. Nothing
+// is removed at sign-out, like the other preferences. The index holds key
+// names and times only; boards from before the index count as the oldest.
+export const PRESENTATION_BOARDS_INDEX_KEY = 'linkx.presentation.boards.v1';
+export const PRESENTATION_BOARDS_MAX = 20;
+
+function touchBoard(key) {
+  try {
+    const value = JSON.parse(localStorage.getItem(PRESENTATION_BOARDS_INDEX_KEY) || '{}');
+    const index = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    const all = { [key]: Date.now() };
+    for (let position = 0; position < localStorage.length; position += 1) {
+      const stored = localStorage.key(position);
+      if (stored?.startsWith(BOARD_PREFIX) && stored !== key) all[stored] = Number(index[stored]) || 0;
+    }
+    const sorted = Object.entries(all).sort((a, b) => b[1] - a[1]);
+    sorted.slice(PRESENTATION_BOARDS_MAX).forEach(([dropped]) => localStorage.removeItem(dropped));
+    localStorage.setItem(PRESENTATION_BOARDS_INDEX_KEY, JSON.stringify(Object.fromEntries(sorted.slice(0, PRESENTATION_BOARDS_MAX))));
+  } catch {
+    // Storage refused: nothing to keep or remove.
+  }
+}
 
 function cleanTracks(tracks, count) {
   if (!Array.isArray(tracks) || tracks.length !== count || tracks.some((size) => !Number.isFinite(size) || size <= 0 || size > 1)) return null;
@@ -52,7 +79,10 @@ function cleanBoard(input) {
 
 export function readPresentationBoard(owner, domain) {
   try {
-    return cleanBoard(JSON.parse(localStorage.getItem(storageKey(owner, domain)) || 'null'));
+    const key = storageKey(owner, domain);
+    const board = cleanBoard(JSON.parse(localStorage.getItem(key) || 'null'));
+    if (board) touchBoard(key);
+    return board;
   } catch {
     return null;
   }
@@ -62,7 +92,9 @@ export function savePresentationBoard(owner, domain, draft) {
   const board = cleanBoard(draft);
   if (!board) return null;
   try {
-    localStorage.setItem(storageKey(owner, domain), JSON.stringify(board));
+    const key = storageKey(owner, domain);
+    localStorage.setItem(key, JSON.stringify(board));
+    touchBoard(key);
     return board;
   } catch {
     return null;

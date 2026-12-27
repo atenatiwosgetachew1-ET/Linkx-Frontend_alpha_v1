@@ -8,6 +8,10 @@
 // last window end, the total analysed, the state, and the runs, successful
 // and failed (now a choice of rows, and a Status column).
 
+// The engine's state as the page shows it: paused wins over the status.
+// The summary prints the same (settings-C G14, 2026-12-25).
+export const vigilanceStatus = (checkpoint) => (checkpoint?.is_paused ? 'paused' : String(checkpoint?.status || 'inactive'));
+
 export const isSuccessStatus = (status) => ['success', 'succeeded'].includes(String(status || '').toLowerCase());
 
 export const describeFeed = (rawName, isCdr) => {
@@ -63,7 +67,7 @@ export const vigilanceFrame = ({ data, isCdr, rowsMode = 'all', shown = 0, now =
   const mode = VIGILANCE_ROW_MODES.find((entry) => entry.id === rowsMode) || VIGILANCE_ROW_MODES[0];
   return {
     title: 'LINKX · XVIGILANCE HEALTH SUMMARY',
-    source: `Feed: ${describeFeed(checkpoint.feed_name, isCdr)} · State: ${String(checkpoint.status || 'inactive').toUpperCase()} · Last window end: ${checkpoint.last_window_end || 'N/A'}`,
+    source: `Feed: ${describeFeed(checkpoint.feed_name, isCdr)} · State: ${vigilanceStatus(checkpoint).toUpperCase()} · Last window end: ${checkpoint.last_window_end || 'N/A'}`,
     details: `Total ${isCdr ? 'calls / sessions' : 'records'} analysed: ${vigilanceCount(checkpoint.total_graph_analyzed)} · ${mode.label}: ${shown.toLocaleString('en-GB')} · ${now.toLocaleString('en-GB')}`,
   };
 };

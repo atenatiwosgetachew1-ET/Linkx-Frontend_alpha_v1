@@ -43,3 +43,13 @@ describe('GraphReportDialog Range (analyst decision 2026-11-19)', () => {
     expect(onGenerate.mock.calls[0][0].range).toEqual({ preset: 'custom', subjects: 10, profiles: 6, strongest: 10, rows: null });
   });
 });
+
+describe('the evidence report popup names the version drawn (2026-12-25)', () => {
+  it('says which saved version, or the Service’s evidence when none', () => {
+    const { unmount } = render(<GraphReportDialog initial={initial} kind="evidence" evidenceVersion={3} onGenerate={() => {}} onCancel={() => {}} />);
+    expect(screen.getByText(/Evidence Report: version 3 of the evidence, as saved in LinkX\./)).toBeInTheDocument();
+    unmount();
+    render(<GraphReportDialog initial={initial} kind="evidence" onGenerate={() => {}} onCancel={() => {}} />);
+    expect(screen.getByText(/Evidence Report: the evidence as the Service analysed it\./)).toBeInTheDocument();
+  });
+});

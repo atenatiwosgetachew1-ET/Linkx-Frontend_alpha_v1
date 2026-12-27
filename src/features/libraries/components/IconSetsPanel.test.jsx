@@ -5,7 +5,8 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
-import { BUILTIN_CATEGORIES, BUILTIN_SET, createIconSet, forgetIconSets, getIconSets } from '../../graph/lib/iconSets.js';
+import { BUILTIN_CATEGORIES, BUILTIN_SET, ICON_LIMITS, createIconSet, forgetIconSets, getIconSets } from '../../graph/lib/iconSets.js';
+import { NotificationProvider } from '../../../shared/notifications/NotificationContext.jsx';
 import IconSetsPanel from './IconSetsPanel.jsx';
 
 afterEach(() => {
@@ -17,7 +18,7 @@ afterEach(() => {
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 const renderPanel = () => {
   const onNotice = vi.fn();
-  render(<div className="settings_window_workspace"><IconSetsPanel onNotice={onNotice} /></div>);
+  render(<NotificationProvider><div className="settings_window_workspace"><IconSetsPanel onNotice={onNotice} /></div></NotificationProvider>);
   return { onNotice };
 };
 const pngFile = (name) => new File([new Uint8Array([137, 80, 78, 71])], name, { type: 'image/png' });
@@ -53,6 +54,7 @@ describe('Libraries · Icon sets', () => {
     const chosen = await within(popup).findByRole('list', { name: 'Chosen images' });
     expect(within(chosen).getAllByRole('listitem')).toHaveLength(2);
     expect(chosen).toHaveTextContent('Not an SVG, PNG, JPEG or WebP image.');
+    expect(within(popup).getByText('1 image cannot be used and will be left out.')).toBeInTheDocument();
     // A good image can be renamed before it is kept.
     const name = within(chosen).getByLabelText('Name of Tower');
     await userEvent.clear(name);
@@ -78,13 +80,50 @@ describe('Libraries · Icon sets', () => {
     await userEvent.type(within(editor).getByLabelText('Icon name'), ' A{Enter}');
     expect(getIconSets().sets[0].icons[0].name).toBe('Gate A');
     await userEvent.click(within(screen.getByRole('group', { name: 'Icon Gate A' })).getByRole('button', { name: 'Remove icon' }));
-    expect(getIconSets().sets[0].icons.map((icon) => icon.name)).toEqual(['Scanner']);
+    // Asks first.
+    const ask = await screen.findByRole('dialog', { name: 'Remove this icon?' });
+    expect(ask).toHaveTextContent('“Gate A” is removed from “Customs”.');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(getIconSets().sets[0].icons.map((icon) => icon.name)).toEqual(['Scanner']));
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete set' }));
     expect(getIconSets().sets).toHaveLength(1); // armed, not deleted yet
-    await userEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    // Says that it lapses.
+    expect(screen.getByText('Click “Confirm delete” within 6 seconds to delete “Customs” for good.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Confirm delete \(\d s\)$/ }));
     await waitFor(() => expect(getIconSets().sets).toHaveLength(0));
     expect(screen.getByRole('list', { name: 'LinkX Standard icons' })).toBeInTheDocument();
+  });
+
+  it('says why a greyed control cannot be used', async () => {
+    for (let index = 0; index < ICON_LIMITS.SETS; index += 1) createIconSet({ name: `Set ${index + 1}` });
+    renderPanel();
+    expect(screen.getByRole('button', { name: 'New set' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'New set' })).toHaveAttribute('title', 'No more than 20 icon sets.');
+    await userEvent.click(screen.getByRole('button', { name: /^Set 1\b/ }));
+    expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveAttribute('title', 'The set has no icons to export.');
+  });
+
+  it('greys Add icons on a full set, and says why', async () => {
+    createIconSet({ name: 'Full', icons: Array.from({ length: ICON_LIMITS.SET_ICONS }, (_, index) => ({ name: `I${index}`, src: PNG })) });
+    renderPanel();
+    await userEvent.click(screen.getByRole('button', { name: /Full/ }));
+    expect(screen.getByRole('button', { name: 'Add icons' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add icons' })).toHaveAttribute('title', 'A set holds up to 200 icons.');
+  });
+
+  it('imports a set and says how many icons were left out, and why', async () => {
+    const { onNotice } = renderPanel();
+    const file = JSON.stringify({ kind: 'linkx-icon-set', name: 'Shared', icons: [{ name: 'Ok', src: PNG }, { name: 'Link', src: 'https://example.com/a.png' }] });
+    const chosen = new File([file], 'shared.lxicons.json', { type: 'application/json' });
+    chosen.text = async () => file; // jsdom's File has no text()
+    await userEvent.upload(screen.getByLabelText('Icon set file'), chosen);
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Icon set imported',
+      message: '1 icon added as a new set. 1 left out: 1 not an SVG, PNG, JPEG or WebP image.',
+      level: 'warning',
+    })));
   });
 
   it('adds icons to an existing set', async () => {

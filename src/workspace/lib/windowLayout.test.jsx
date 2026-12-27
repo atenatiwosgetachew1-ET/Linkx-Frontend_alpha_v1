@@ -43,6 +43,20 @@ describe('the window layout kept per user', () => {
     expect(Object.keys(JSON.parse(localStorage.getItem('linkx.windowLayout.v1')))).toHaveLength(20);
   });
 
+  it('forgets a layout not used for 90 days, and renews one in use (owner 2026-12-26)', () => {
+    const day = 24 * 60 * 60 * 1000;
+    const now = Date.now();
+    localStorage.setItem('linkx.windowLayout.v1', JSON.stringify({
+      '1|ana': { orientation: 'floating', at: now - 91 * day },
+      '2|ben': { orientation: 'floating', at: now - 89 * day },
+    }));
+    expect(readWindowLayout('1|ana')).toBe('docked');
+    expect(readWindowLayout('2|ben')).toBe('floating');
+    const kept = JSON.parse(localStorage.getItem('linkx.windowLayout.v1'));
+    expect(Object.keys(kept)).toEqual(['2|ben']);
+    expect(kept['2|ben'].at).toBeGreaterThanOrEqual(now);
+  });
+
   it('reads a damaged entry as the default', () => {
     localStorage.setItem('linkx.windowLayout.v1', '{not json');
     expect(readWindowLayout('1|ana')).toBe('docked');

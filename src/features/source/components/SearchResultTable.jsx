@@ -14,6 +14,9 @@ import { t, tn } from '../../../shared/i18n/index.js';
 // rows: [{ key, selected, title, icon?, cells: [primary, second, third, …] }]
 // columnClasses: one class per column (default name, date, number); a row's
 // `icon` is drawn before its name (ClickHouse tables, 2026-12-04).
+// searchBlockedReason: the search button's title while it is greyed (2026-12-24).
+// disabledReason: why the search box, its dates and its button are greyed
+// while nothing can be searched (not connected).
 const DEFAULT_COLUMN_CLASSES = ['is-name', 'is-date', 'is-number'];
 
 export default function SearchResultTable({
@@ -24,6 +27,8 @@ export default function SearchResultTable({
   queryPlaceholder,
   queryDisabled,
   canSearch,
+  searchBlockedReason = '',
+  disabledReason = '',
   onQueryChange,
   onSearch,
   date,
@@ -56,6 +61,7 @@ export default function SearchResultTable({
             aria-label={queryLabel}
             value={query || ''}
             placeholder={queryPlaceholder}
+            title={queryDisabled && disabledReason ? disabledReason : undefined}
             disabled={queryDisabled}
             onChange={(event) => onQueryChange(event.target.value)}
             onKeyDown={(event) => {
@@ -65,7 +71,7 @@ export default function SearchResultTable({
               }
             }}
           />
-          <button type="button" aria-label={t('source.search.run')} title={t('source.search.run')} disabled={!canSearch} onClick={submit}>
+          <button type="button" aria-label={t('source.search.run')} title={!canSearch ? (searchBlockedReason || disabledReason || t('source.search.run')) : t('source.search.run')} disabled={!canSearch} onClick={submit}>
             <SourceModeIcon type="search" />
           </button>
         </div>
@@ -75,7 +81,7 @@ export default function SearchResultTable({
               type="date"
               className="source_window_flow_search_date"
               aria-label={dateRange.fromLabel || t('source.search.startDate')}
-              title={dateRange.fromLabel || t('source.search.startDate')}
+              title={dateRange.disabled && disabledReason ? disabledReason : (dateRange.fromLabel || t('source.search.startDate'))}
               value={dateRange.from || ''}
               max={dateRange.to || undefined}
               disabled={dateRange.disabled}
@@ -86,7 +92,7 @@ export default function SearchResultTable({
               type="date"
               className="source_window_flow_search_date"
               aria-label={dateRange.toLabel || t('source.search.endDate')}
-              title={dateRange.toLabel || t('source.search.endDate')}
+              title={dateRange.disabled && disabledReason ? disabledReason : (dateRange.toLabel || t('source.search.endDate'))}
               value={dateRange.to || ''}
               min={dateRange.from || undefined}
               disabled={dateRange.disabled}
@@ -98,7 +104,7 @@ export default function SearchResultTable({
             type="date"
             className="source_window_flow_search_date"
             aria-label={dateLabel}
-            title={dateTitle}
+            title={dateDisabled && disabledReason ? disabledReason : dateTitle}
             value={date || ''}
             disabled={dateDisabled}
             onChange={(event) => onDateChange(event.target.value)}
@@ -112,7 +118,7 @@ export default function SearchResultTable({
             type="button"
             className="source_window_flow_table_clear"
             aria-label={t('source.search.discardSelection')}
-            title={t('source.search.discardSelection')}
+            title={selectedCount === 0 ? t('source.search.nothingSelected') : t('source.search.discardSelection')}
             disabled={selectedCount === 0}
             onClick={onClearSelection}
           >

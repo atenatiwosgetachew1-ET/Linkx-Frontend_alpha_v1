@@ -72,8 +72,13 @@ const flagsOf = (kind, id, attributes, markers) => {
 // Entities only: the analyst's text notes are not rows. edgeKeys: the links
 // in scope, for the Links column (the whole graph's when not given); theme
 // lines never count.
+// The ids that are rows: entities in the graph (no text notes), and links in
+// the graph that are not theme lines. Also what the counts count.
+export const rowNodeIds = (graph, ids) => ids.filter((id) => graph.hasNode(id) && !isAnnotation(graph.getNodeAttributes(id)));
+export const rowLinkKeys = (graph, keys) => keys.filter((key) => graph.hasEdge(key) && !isThemeLineEdge(graph.getEdgeAttributes(key)));
+
 export const buildNodeRows = (graph, ids, markers, { edgeKeys = null } = {}) => {
-  const present = ids.filter((id) => graph.hasNode(id) && !isAnnotation(graph.getNodeAttributes(id)));
+  const present = rowNodeIds(graph, ids);
   const links = new Map();
   (edgeKeys || graph.edges()).forEach((key) => {
     if (!graph.hasEdge(key) || isThemeLineEdge(graph.getEdgeAttributes(key))) return;
@@ -102,7 +107,7 @@ export const buildNodeRows = (graph, ids, markers, { edgeKeys = null } = {}) => 
 
 export const buildLinkRows = (graph, keys, markers) => {
   // Theme lines are drawing, not links (as the Chart window and reports).
-  const present = keys.filter((key) => graph.hasEdge(key) && !isThemeLineEdge(graph.getEdgeAttributes(key)));
+  const present = rowLinkKeys(graph, keys);
   const attributesList = present.map((key) => graph.getEdgeAttributes(key));
   const columns = [...LINK_BUILT_INS, ...propertyColumns(attributesList, LINK_KEY_HIDDEN)];
   const rows = present.map((key, index) => {

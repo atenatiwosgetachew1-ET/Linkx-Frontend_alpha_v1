@@ -37,3 +37,8 @@ describe('xVigilance summary (NBE frame; owner decision 2026-12-03)', () => {
     expect(text).toContain('(demo-run-2) Tj');
   });
 });
+
+it('prints the state the page shows: paused wins over the status (settings-C G14)', () => {
+  const frame = vigilanceFrame({ data: { checkpoint: { status: 'active', is_paused: true } }, isCdr: false });
+  expect(frame.source).toContain('State: PAUSED');
+});

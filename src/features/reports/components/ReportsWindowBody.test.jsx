@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
@@ -143,10 +143,22 @@ describe('ReportsWindowBody', () => {
   });
 
   it('notes on the STR alerts tab only that they use the domain’s settings', async () => {
+    const { setAlertsMode, upsertAlert, resetAlerts } = await import('../../alerts/lib/alertStore.js');
+    setAlertsMode('mock', { userId: 'u1' });
+    act(() => {
+      upsertAlert({ id: 'm1', alert_id: 'm1', external_reference_id: 'STR-1', title: 'Alert STR-1', report_type: 'STR', source_system: 'core-banking', mock: true, payload: { subject: 'Alert STR-1' }, intake_status: 'complete', response_status: 'awaiting_analysis', assignee_user_id: 'u1', created_at: '2026-11-19T08:00:00Z' });
+    });
     renderReports({ metadata: { reportsTab: 'parent', openSeq: 902 } });
     await screen.findByText('core-banking');
     expect(screen.getByRole('note')).toHaveTextContent('STR alerts use the domain’s settings only.');
     await userEvent.click(screen.getByRole('tab', { name: 'System reports' }));
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    resetAlerts();
+  });
+
+  it('no STR policy note over the plain report list (alert service off; 2026-12-25)', async () => {
+    renderReports({ metadata: { reportsTab: 'parent', openSeq: 904 } });
+    await screen.findByText('core-banking');
     expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 
@@ -425,7 +437,7 @@ describe('ReportsWindowBody', () => {
       upsertAlert(raw('m1', 'STR-1'));
       upsertAlert(raw('m2', 'STR-2', { assignee_user_id: 'u2', assignee_username: 'A. Bekele', response_status: 'acknowledged' }));
     });
-    const { apiFetch } = renderReports({ metadata: { reportsTab: 'parent', reportsSelect: 'm1', openSeq: 5 } });
+    const { apiFetch } = renderReports({ auth: { hasPermission: (key) => ['reports:read', 'alerts:read_all'].includes(key) }, metadata: { reportsTab: 'parent', reportsSelect: 'm1', openSeq: 5 } });
     // Mine by default; the alert from the notice is open with its procedure.
     expect(await screen.findByRole('combobox', { name: 'Assigned' })).toHaveValue('mine');
     expect(screen.getAllByRole('row').filter((row) => row.classList.contains('reports_row'))).toHaveLength(1);
@@ -502,6 +514,190 @@ describe('ReportsWindowBody', () => {
     expect(screen.getByRole('button', { name: /Refresh/ })).toBeEnabled();
     stopAlertService();
     resetAlerts();
+  });
+});
+
+// Reports window code gaps (2026-12-25).
+describe('ReportsWindowBody: alert list, links, texts and the version question', () => {
+  const alertRaw = (id, fields = {}) => ({
+    id, alert_id: id, external_reference_id: `STR-${id}`, title: `Alert ${id}`, report_type: 'STR', source_system: 'Parent service (mock)', mock: true,
+    payload: { subject: `Subject ${id}` }, intake_status: 'complete', response_status: 'awaiting_analysis', assignee_user_id: 'u1', assignee_username: 'Me', created_at: '2026-11-19T08:00:00Z', ...fields,
+  });
+  const reportRows = () => screen.getAllByRole('row').filter((row) => row.classList.contains('reports_row'));
+  const supervisor = { hasPermission: (key) => ['reports:read', 'alerts:read_all'].includes(key) };
+  // The alert store and service are module state: each test starts clean.
+  afterEach(async () => {
+    const { stopAlertService, reloadAlerts } = await import('../../alerts/lib/alertRuntime.js');
+    const { resetAlerts } = await import('../../alerts/lib/alertStore.js');
+    stopAlertService();
+    await reloadAlerts('me');
+    resetAlerts();
+  });
+
+  it('Alert reports: Status offers the alert statuses held, and filters by them', async () => {
+    const { setAlertsMode, upsertAlert, resetAlerts } = await import('../../alerts/lib/alertStore.js');
+    setAlertsMode('mock', { userId: 'u1' });
+    act(() => {
+      upsertAlert(alertRaw('a1'));
+      upsertAlert(alertRaw('a2', { response_status: 'acknowledged' }));
+    });
+    renderReports({ metadata: { reportsTab: 'parent', openSeq: 21 } });
+    const status = await screen.findByRole('combobox', { name: 'Status' });
+    expect([...status.options].map((option) => option.textContent)).toEqual(['All statuses', 'Acknowledged', 'Awaiting analysis']);
+    expect(reportRows()).toHaveLength(2);
+    await userEvent.selectOptions(status, 'Acknowledged');
+    expect(reportRows()).toHaveLength(1);
+    expect(reportRows()[0]).toHaveTextContent('Acknowledged');
+    expect(screen.getByText(/Showing 1 to 1 of 1 \(Filtered\)/)).toBeInTheDocument();
+    resetAlerts();
+  });
+
+  it('Alert reports: paged by 50 here, so the pager and the rows agree', async () => {
+    const { setAlertsMode, upsertAlert, resetAlerts } = await import('../../alerts/lib/alertStore.js');
+    setAlertsMode('mock', { userId: 'u1' });
+    act(() => {
+      for (let index = 0; index < 55; index += 1) upsertAlert(alertRaw(`p${index}`, { created_at: new Date(Date.UTC(2026, 10, 1, 0, index)).toISOString() }));
+    });
+    renderReports({ metadata: { reportsTab: 'parent', openSeq: 22 } });
+    await waitFor(() => expect(reportRows()).toHaveLength(50));
+    expect(screen.getByText('Showing 1 to 50 of 55')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous page' })).toHaveAttribute('data-tooltip', 'Previous page: this is the first page.');
+    await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(reportRows()).toHaveLength(5);
+    expect(screen.getByText('Showing 51 to 55 of 55')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next page' })).toHaveAttribute('data-tooltip', 'Next page: this is the last page.');
+    resetAlerts();
+  });
+
+  it('Alert reports: searched on the subject and the assignee too', async () => {
+    const { setAlertsMode, upsertAlert, resetAlerts } = await import('../../alerts/lib/alertStore.js');
+    setAlertsMode('mock', { userId: 'u1' });
+    act(() => {
+      upsertAlert(alertRaw('s1', { payload: { subject: 'Cash smurfing' } }));
+      upsertAlert(alertRaw('s2', { assignee_user_id: 'u2', assignee_username: 'A. Bekele' }));
+    });
+    renderReports({ auth: supervisor, metadata: { reportsTab: 'parent', openSeq: 23 } });
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Assigned' }), 'all');
+    await waitFor(() => expect(reportRows()).toHaveLength(2));
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search reports' }), 'smurfing');
+    expect(reportRows()).toHaveLength(1);
+    await userEvent.clear(screen.getByRole('searchbox', { name: 'Search reports' }));
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search reports' }), 'bekele');
+    expect(reportRows()).toHaveLength(1);
+    await userEvent.click(reportRows()[0]);
+    expect(screen.getByText('Report #s2')).toBeInTheDocument();
+    resetAlerts();
+  });
+
+  it('Assigned goes back when the Service refuses All alerts', async () => {
+    const { startAlertService, stopAlertService } = await import('../../alerts/lib/alertRuntime.js');
+    const { resetAlerts } = await import('../../alerts/lib/alertStore.js');
+    let calls = 0;
+    const list = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) return [];
+      throw new Error('down');
+    });
+    act(() => startAlertService({ kind: 'live', start: () => () => {}, list }, { mode: 'live', userId: 'u1' }));
+    renderReports({ auth: supervisor, metadata: { reportsTab: 'parent', openSeq: 24 } });
+    const assigned = await screen.findByRole('combobox', { name: 'Assigned' });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+    await userEvent.selectOptions(assigned, 'all');
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(assigned).toHaveValue('mine'));
+    stopAlertService();
+    resetAlerts();
+  });
+
+  it('says so when the record a link asked for is not in the loaded page', async () => {
+    renderReports({ metadata: { reportsTab: 'evidence', reportsSelect: 999, openSeq: 25 } });
+    expect(await screen.findByText(/is not on this page: search for it by its id\./)).toHaveTextContent('The record asked for (999) is not on this page: search for it by its id.');
+    // Another record chosen: nothing more to say.
+    await userEvent.click(screen.getByText('svc-aml'));
+    expect(screen.queryByText(/is not on this page/)).not.toBeInTheDocument();
+  });
+
+  it('the empty text depends on the filters and the tab', async () => {
+    const apiFetch = vi.fn(async () => ({ data: [], count: 0 }));
+    renderReports({ apiFetch, metadata: { reportsTab: 'evidence', openSeq: 26 } });
+    expect(await screen.findByText('There is no service evidence yet.')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Score band' }), 'high');
+    expect(await screen.findByText('Try adjusting your filters or date range.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Alert reports' }));
+    // Its band and dates do not apply here: nothing narrows this tab.
+    expect(await screen.findByText('There are no alert reports yet.')).toBeInTheDocument();
+  });
+
+  it('Download list: greyed with no rows, and says why', async () => {
+    renderReports({ apiFetch: vi.fn(async () => ({ data: [], count: 0 })), metadata: { reportsTab: 'evidence', openSeq: 27 } });
+    await screen.findByText('There is no service evidence yet.');
+    const download = screen.getByRole('button', { name: /Download list/ });
+    expect(download).toBeDisabled();
+    expect(download).toHaveAttribute('data-tooltip', 'No reports listed to download.');
+  });
+
+  it('Copy JSON without a clipboard says it could not copy', async () => {
+    renderReports({ metadata: { reportsTab: 'evidence', openSeq: 28 } });
+    await userEvent.click(await screen.findByText('svc-aml'));
+    await userEvent.click(screen.getByRole('tab', { name: 'Payload' }));
+    const original = Object.getOwnPropertyDescriptor(window.navigator, 'clipboard');
+    Object.defineProperty(window.navigator, 'clipboard', { value: undefined, configurable: true });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy JSON' }));
+      expect(await screen.findByText('The clipboard is not available.')).toBeInTheDocument();
+    } finally {
+      if (original) Object.defineProperty(window.navigator, 'clipboard', original);
+      else delete window.navigator.clipboard;
+    }
+  });
+
+  it('Which version?: Escape, × and Cancel cancel (never the original); the button is guarded against a double press', async () => {
+    let releaseVersions = null;
+    const base = makeApi();
+    const apiFetch = vi.fn((url, options) => {
+      if (/\/evidence\/31\/versions/.test(url)) {
+        const answer = { current_version: 2, versions: [{ version: 0, kind: 'original' }, { version: 1, kind: 'modified' }, { version: 2, kind: 'modified' }] };
+        if (releaseVersions === false) return new Promise((resolve) => { releaseVersions = () => resolve(answer); });
+        return Promise.resolve(answer);
+      }
+      return base(url, options);
+    });
+    renderReports({ apiFetch, metadata: { reportsTab: 'evidence', openSeq: 29 } });
+    await userEvent.click(await screen.findByText('svc-aml'));
+    const download = await screen.findByRole('button', { name: 'Download report' });
+    await waitFor(() => expect(download).toBeEnabled());
+    const versionCalls = () => apiFetch.mock.calls.filter(([url]) => /\/versions$/.test(url)).length;
+    const graphCalls = () => apiFetch.mock.calls.filter(([url]) => url === '/get_graph').length;
+
+    // Escape: cancelled; the details stay open, nothing is drawn.
+    await userEvent.click(download);
+    expect(await screen.findByRole('dialog', { name: 'Which version?' })).toBeInTheDocument();
+    const graphsBefore = graphCalls();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Which version?' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Evidence' })).toBeInTheDocument();
+    // × (Cancel)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Download report' })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Download report' }));
+    const question = await screen.findByRole('dialog', { name: 'Which version?' });
+    await userEvent.click(within(question).getAllByRole('button', { name: 'Cancel' })[0]);
+    expect(screen.queryByRole('dialog', { name: 'Which version?' })).not.toBeInTheDocument();
+    expect(graphCalls()).toBe(graphsBefore);
+    expect(screen.queryByRole('dialog', { name: 'Generate evidence report' })).not.toBeInTheDocument();
+
+    // A double press while the versions load: asked once.
+    releaseVersions = false;
+    const before = versionCalls();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Download report' })).toBeEnabled());
+    const button = screen.getByRole('button', { name: 'Download report' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(versionCalls()).toBe(before + 1);
+    await act(async () => { releaseVersions(); });
+    const again = await screen.findByRole('dialog', { name: 'Which version?' });
+    await userEvent.click(within(again).getByRole('button', { name: 'Version 2' }));
+    expect(await screen.findByRole('dialog', { name: 'Generate evidence report' })).toBeInTheDocument();
   });
 });
 

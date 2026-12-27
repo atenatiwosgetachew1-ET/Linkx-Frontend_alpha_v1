@@ -10,9 +10,16 @@ import { fetchSessionPolicy, patchSessionPolicy } from '../../services/configura
 import { DEFAULT_IDLE_SETTINGS, normalizeIdleSettings, normalizeSessionPolicyResponse } from './idlePolicy.js';
 import { normalizeLoadedConfiguration } from '../../features/configuration/lib/configModel.js';
 import { createLogger } from '../../shared/logger.js';
+import { getServiceRefusalMessage } from '../../services/apiErrors.js';
 import { isTokenEnded, readTokenSubject } from '../../auth/tokenLifetime.js';
 
 const log = createLogger('session');
+
+// The app's words for a failure here, never the Service's raw text or an
+// HTTP status (owner, 2026-12-26): a coded refusal is worded by
+// services/apiErrors.js, anything else by the fallback.
+const SESSION_START_FAILED = 'Your session could not be started. Refresh the page to try again.';
+const failureText = (error, fallback) => getServiceRefusalMessage(error) || fallback;
 
 const ALL_POLICY_FIELDS = ['idle_warning_ms', 'idle_lock_ms', 'max_idle_timeout_ms', 'lock_requires_reauth'];
 
@@ -153,9 +160,12 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
     onForbidden: (data, meta) => {
       // A dead token is answered "forbidden": not a missing permission.
       if (reportEndedToken(false, meta?.sentToken ?? tokenRef.current)) return;
+      // The caller says this refusal itself (suppressForbiddenHandler, or a
+      // refusal with a code): only the dead-token check above.
+      if (meta?.quiet) return;
       handlersRef.current.notify({
         title: 'Not allowed',
-        message: data?.message || 'Your account does not have permission for this action.',
+        message: failureText(data, 'Your account does not have permission for this action.'),
         level: 'warning',
       });
     },
@@ -173,7 +183,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
     onSessionEnded: (data) => sessionEndedRef.current?.(data),
     onSecurityPolicyBlocked: (data) => handlersRef.current.notify({
       title: 'Connection blocked',
-      message: data?.message || 'Connection rejected by security policy.',
+      message: failureText(data, 'Connection rejected by security policy.'),
       level: 'error',
     }),
   }), [apiUrl, reportEndedToken]);
@@ -182,7 +192,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
   // Service would answer it with a new session of its default actor, and that
   // id would replace the real one in this browser.
   const runInit = useCallback(async ({ socketId = null, requestOptions } = {}) => {
-    if (reportEndedToken()) throw new Error('Your sign-in ended. It is being renewed.');
+    if (reportEndedToken()) throw Object.assign(new Error('Your sign-in ended. It is being renewed.'), { said: true });
     const before = confirmedSessionRef.current;
     const result = await initializeMainSession(apiFetch, { socketId, existingSession: before, requestOptions });
     // The Service did not go on with the session asked for, and says why and
@@ -270,14 +280,16 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
           confirmedSubjectRef.current = subject;
         }
         setConfiguration(toSessionConfiguration(nextConfiguration));
-        setSessionError(sessionId ? '' : 'Session initialization returned no session id.');
+        setSessionError(sessionId ? '' : SESSION_START_FAILED);
         setIsSessionReady(Boolean(sessionId));
       })
       .catch((error) => {
         // A locked session (the token was renewed behind the lock screen)
         // is not a failure to show: the lock screen says it, and the
         // unlock binds the session again (owner's live check, 2026-12-03).
-        if (!cancelled && error?.status !== 423) setSessionError(error?.message || 'Session initialization failed.');
+        if (cancelled || error?.status === 423) return;
+        log.warn('Session start failed', { status: error?.status, code: error?.data?.code, message: error?.message });
+        setSessionError(error?.said ? error.message : failureText(error, SESSION_START_FAILED));
       });
 
     return () => {
@@ -438,7 +450,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
     try {
       applyIdlePolicy(await fetchSessionPolicy(apiFetch, mainSessionId));
     } catch (error) {
-      setIdlePolicyMeta((current) => ({ ...current, isLoading: false, error: error?.message || 'Could not refresh the Service session policy.' }));
+      setIdlePolicyMeta((current) => ({ ...current, isLoading: false, error: failureText(error, 'Could not refresh the Service session policy.') }));
     }
   }, [apiFetch, applyIdlePolicy, mainSessionId, token]);
 
@@ -465,7 +477,7 @@ export function SessionProvider({ apiUrl, token, onLogout, onLocked, onSignInEnd
         if (data?.results?.policy) applyIdlePolicy(data);
         else setIdlePolicyMeta((current) => ({ ...current, isSaving: false }));
       } catch (error) {
-        const message = error?.message || 'Could not save the Service session policy.';
+        const message = failureText(error, 'Could not save the Service session policy.');
         setIdlePolicyMeta((current) => ({ ...current, isSaving: false, error: message }));
         handlersRef.current.notify({ title: 'Session policy save failed', message, source: 'Auth', level: 'warning' });
         refreshIdlePolicy();

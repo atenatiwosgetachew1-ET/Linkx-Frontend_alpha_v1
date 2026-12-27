@@ -10,4 +10,6 @@ export const reportGraphHint = (state) => ({
 export const hasReportActions = (graph, download) => download.available || !['unsupported', 'unavailable'].includes(graph.state);
 // An STR alert's details: its graph is built and opened in its own steps, not
 // from the footer (2026-12-01: it said graphs were for evidence reports only).
-export const ALERT_DETAIL_HINT = 'This alert’s graph and results are in its steps above: analyse it to build them.';
+// The steps are on the details' Analysis tab, not above (alerts-A gap 6,
+// 2026-12-25).
+export const ALERT_DETAIL_HINT = 'This alert’s graph and results are on its Analysis tab: analyse it there to build them.';

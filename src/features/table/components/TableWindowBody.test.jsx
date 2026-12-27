@@ -12,7 +12,8 @@ import { NotificationProvider } from '../../../shared/notifications/Notification
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import { clearGraphStores, getGraphStore } from '../../graph/lib/graphStore.js';
 import { forgetGraphState, handleGraphActions, publishGraphState, resetGraphLinkBus } from '../../graph/lib/graphLinkBus.js';
-import TableWindowBody from './TableWindowBody.jsx';
+import TableWindowBody, { LAST_COLUMN_HINT } from './TableWindowBody.jsx';
+import { readSettingsUsed } from '../../../shared/runSettings.js';
 
 afterEach(() => {
   cleanup();
@@ -192,7 +193,10 @@ describe('TableWindowBody', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Export' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Copy rows' }));
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(writeText.mock.calls[0][0].split('\n')).toHaveLength(2);
+    // The marking first (copied text has no file name to carry it), then the
+    // header and the one row.
+    expect(writeText.mock.calls[0][0].split('\n')).toHaveLength(3);
+    expect(writeText.mock.calls[0][0].split('\n')[0]).toBe('CONFIDENTIAL · For authorised investigation use only');
     // Refresh: the same rows, read again.
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(firstCells()).toEqual(['Abebe']);
@@ -332,5 +336,116 @@ describe('TableWindowBody', () => {
     await pickScope('All');
     const classes = bodyRows().map((row) => row.classList.contains('is-alt'));
     expect(classes).toEqual([false, true, false]);
+  });
+});
+
+// table-A code gaps (2026-12-25).
+describe('TableWindowBody: greyed controls say why; counts and exports match the rows', () => {
+  it('Export greyed with nothing to export says why', async () => {
+    setup();
+    await screen.findByRole('grid');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Filter rows' }), 'nobody');
+    const button = screen.getByRole('button', { name: 'Export' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('data-tooltip', 'Export: nothing to export. No rows match the filter.');
+    await userEvent.clear(screen.getByRole('searchbox', { name: 'Filter rows' }));
+    expect(screen.getByRole('button', { name: 'Export' })).toHaveAttribute('data-tooltip', 'Export');
+  });
+
+  it('the last shown column is greyed and says why', async () => {
+    setup();
+    await screen.findByRole('grid');
+    await userEvent.click(screen.getByRole('button', { name: /Columns/ }));
+    const menu = screen.getByRole('dialog', { name: 'Columns' });
+    const boxes = within(menu).getAllByRole('checkbox');
+    for (const box of boxes.slice(1)) await userEvent.click(box);
+    expect(boxes[0]).toBeDisabled();
+    expect(boxes[0].closest('label')).toHaveAttribute('title', LAST_COLUMN_HINT);
+    expect(boxes[1].closest('label')).not.toHaveAttribute('title');
+  });
+
+  it('unlinked: the tip only where New Graph window can be used; the limit said at the limit; nothing for a view-only account', async () => {
+    setup({ tableMetadata: {} });
+    await screen.findByText('Link a Graph window');
+    expect(screen.getByText(/To start a new graph from here, open the context menu\./)).toBeInTheDocument();
+    act(() => {
+      ['graph-2', 'graph-3', 'graph-4'].forEach((id) => workspaceRef.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, { id }));
+    });
+    expect(screen.queryByText(/open the context menu/)).not.toBeInTheDocument();
+    expect(screen.getByText('You can have up to 5 Graph, Chart and Table windows open at a time. Close one to open another.')).toBeInTheDocument();
+  });
+
+  it('unlinked, view only: no tip and no context menu', async () => {
+    setup({ tableMetadata: {}, auth: { hasPermission: (key) => key === 'graph:read' } });
+    await screen.findByText('Link a Graph window');
+    expect(screen.queryByText(/open the context menu/)).not.toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByRole('status'));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('Drawn scope: the counts leave out text notes too (2026-12-25)', async () => {
+    const { store } = setup();
+    await screen.findByRole('grid');
+    act(() => {
+      store.replace({ nodes: [...GRAPH.nodes, { id: 'n1', label: 'A note', annotationType: 'text' }], edges: GRAPH.edges });
+      publishGraphState('graph-1', { nodeIds: ['a', 'b', 'n1'], edgeIds: [], selection: { nodes: [], edges: [] } });
+    });
+    await waitFor(() => expect(document.querySelector('.table_toolbar .graph_window_counts').textContent).toMatch(/^2 nodes/));
+  });
+
+  it('Selected scope: the counts and the Print popup count only what the rows show (no text notes)', async () => {
+    const { store } = setup();
+    await screen.findByRole('grid');
+    act(() => {
+      store.replace({ nodes: [...GRAPH.nodes, { id: 'n1', label: 'A note', annotationType: 'text' }], edges: GRAPH.edges });
+      publishGraphState('graph-1', { nodeIds: ['a', 'b', 'n1'], edgeIds: [], selection: { nodes: ['c', 'n1'], edges: [] } });
+    });
+    await pickScope('Selected');
+    expect(firstCells()).toEqual(['Chala']);
+    expect(document.querySelector('.table_toolbar .graph_window_counts').textContent).toBe('1 node · 0 links · selected');
+    expect(screen.getByRole('tab', { name: /Nodes/ })).toHaveTextContent('Nodes1');
+    const previews = await import('../lib/tablePreview.js');
+    const previewed = vi.spyOn(previews, 'tablePreview').mockResolvedValue('data:image/png;base64,PAGE1');
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Export' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Print table…' }));
+      const dialog = screen.getByRole('dialog', { name: 'Print table' });
+      expect(within(dialog).getByRole('radio', { name: /Selected on the graph/ }).closest('label')).toHaveTextContent('1 ·');
+    } finally {
+      previewed.mockRestore();
+    }
+  });
+
+  it('the PDF carries the run-settings remark also for the domain’s settings', async () => {
+    const { store } = setup();
+    await screen.findByRole('grid');
+    act(() => store.setRunSettings([{ id: 'r1', settings: readSettingsUsed({ domain: 'bank', overridden: false }) }]));
+    const printing = await import('../lib/tablePrint.js');
+    const previews = await import('../lib/tablePreview.js');
+    const built = vi.spyOn(printing, 'buildTablePdf').mockResolvedValue({ output: () => new Blob(['%PDF-1.3']), autoPrint: () => {} });
+    const previewed = vi.spyOn(previews, 'tablePreview').mockResolvedValue('data:image/png;base64,PAGE1');
+    const original = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+    URL.createObjectURL = () => 'blob:x';
+    URL.revokeObjectURL = () => {};
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Export' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Print table…' }));
+      await userEvent.click(within(screen.getByRole('dialog', { name: 'Print table' })).getByRole('button', { name: 'Download PDF' }));
+      await waitFor(() => expect(built).toHaveBeenCalled());
+      expect(built.mock.calls.at(-1)[0].remark).toMatch(/^Run settings: the domain’s/);
+    } finally {
+      URL.createObjectURL = original.create;
+      URL.revokeObjectURL = original.revoke;
+      built.mockRestore();
+      previewed.mockRestore();
+      clicked.mockRestore();
+    }
+  });
+
+  it('the footer says Ctrl/Cmd or Shift + click adds or removes', async () => {
+    setup();
+    await screen.findByRole('grid');
+    expect(screen.getByText(/Ctrl\/Cmd or Shift \+ click adds or removes it/)).toBeInTheDocument();
   });
 });

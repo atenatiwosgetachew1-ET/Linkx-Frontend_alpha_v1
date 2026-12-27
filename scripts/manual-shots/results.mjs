@@ -82,6 +82,47 @@ export default [
       await settle(page, 1500);
     },
   },
+  // STR alerts (2026-12-25): the send question, a feedback not confirmed,
+  // a refused start (demo flags &alerts=lost, too_large).
+  {
+    file: 'alerts-send-confirm',
+    url: '?demo=analyst',
+    clip: { selector: '[role="dialog"]:has-text("Send the feedback?")' },
+    setup: async (page) => {
+      await settle(page, 2500);
+      await alertDetails(page, 1);
+      await page.getByRole('button', { name: 'Extract results' }).click();
+      await settle(page, 5000);
+      await page.getByRole('button', { name: /^Send feedback/ }).click();
+      await page.getByText('Send the feedback?').first().waitFor();
+      await settle(page, 600);
+    },
+  },
+  {
+    file: 'alerts-not-confirmed',
+    url: '?demo=analyst&alerts=lost',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await alertDetails(page, 1);
+      await page.getByRole('button', { name: 'Extract results' }).click();
+      await settle(page, 5000);
+      await page.getByRole('button', { name: /^Send feedback/ }).click();
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await away(page);
+      await settle(page, 2500);
+    },
+  },
+  {
+    file: 'alerts-too-large',
+    url: '?demo=analyst&alerts=too_large',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await alertDetails(page, 0);
+      await page.getByRole('button', { name: /^Run link analysis/ }).click();
+      await away(page);
+      await settle(page, 2000);
+    },
+  },
   {
     file: 'alerts-sent',
     url: '?demo=analyst',
@@ -261,6 +302,71 @@ export default [
       await settle(page, 2500);
     },
   },
+  // The side panel and the styling popups (manual step 3, 2026-12-24).
+  {
+    file: 'graph-info-tab',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await page.mouse.click(HUB.x, HUB.y);
+      // The demo has no profile details: the empty card would cover the graph.
+      await page.keyboard.press('Escape');
+      await page.getByRole('tab', { name: 'Graph info' }).click();
+      await away(page);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'graph-settings-tab',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await page.getByRole('tab', { name: 'Analysis settings' }).click();
+      await away(page);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'graph-customize',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await page.mouse.click(HUB.x, HUB.y);
+      await settle(page, 600);
+      await frontWindow(page).getByRole('button', { name: 'Customize', exact: true }).click();
+      await page.getByRole('dialog').first().waitFor();
+      await away(page);
+      await settle(page, 1200);
+    },
+  },
+  {
+    file: 'graph-formatting',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Conditional formatting', exact: true }).click();
+      await page.getByRole('button', { name: '+ Node rule' }).click();
+      await away(page);
+      await settle(page, 1200);
+    },
+  },
+  {
+    file: 'graph-snap',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Export', exact: true }).click();
+      await page.getByText('Take a snap…').click();
+      await page.getByText('No preview').or(page.locator('.graph_snap_preview img, .graph_snap_dialog img')).first().waitFor({ timeout: 8000 }).catch(() => {});
+      await away(page);
+      await settle(page, 2500);
+    },
+  },
   {
     file: 'graph-pinned',
     url: '?demo=analyst',
@@ -278,7 +384,57 @@ export default [
       await settle(page, 1500);
     },
   },
-  // Table and Chart windows.
+  // Table and Chart windows (2026-12-25: window, print popup, chart reset).
+  {
+    file: 'table-window',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Open as table' }).click();
+      await away(page);
+      await settle(page, 3000);
+    },
+  },
+  {
+    file: 'table-print',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Open as table' }).click();
+      await settle(page, 3000);
+      await frontWindow(page).getByRole('button', { name: 'Export' }).click();
+      await page.getByRole('menuitem', { name: 'Print table…' }).click();
+      await away(page);
+      await settle(page, 2500);
+    },
+  },
+  {
+    file: 'chart-window',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Open as chart' }).click();
+      await away(page);
+      await settle(page, 5000);
+    },
+  },
+  {
+    file: 'chart-reset-confirm',
+    url: '?demo=analyst',
+    clip: { selector: '[role="dialog"]:has-text("Remove every chart?")' },
+    setup: async (page) => {
+      await settle(page, 2500);
+      await openEvidenceGraph(page);
+      await frontWindow(page).getByRole('button', { name: 'Open as chart' }).click();
+      await settle(page, 5000);
+      await frontWindow(page).getByRole('button', { name: /^Reset/ }).click();
+      await page.getByText('Remove every chart?').first().waitFor();
+      await settle(page, 600);
+    },
+  },
   {
     file: 'table-columns',
     url: '?demo=analyst',
@@ -301,6 +457,63 @@ export default [
       await settle(page, 3500);
       await frontWindow(page).getByRole('button', { name: /New chart/ }).click();
       await settle(page, 1000);
+    },
+  },
+  // Reports: the window, a record, the version question, the list download (2026-12-25).
+  {
+    file: 'reports-window',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      await frontWindow(page).getByRole('tab', { name: /Service evidence/ }).first().click();
+      await away(page);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'report-details',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      const reports = frontWindow(page);
+      await reports.getByRole('tab', { name: /Service evidence/ }).first().click();
+      await settle(page, 1200);
+      await reports.locator('table tbody tr').first().click();
+      await away(page);
+      await settle(page, 1500);
+    },
+  },
+  {
+    file: 'report-which-version',
+    url: '?demo=analyst',
+    clip: { selector: '[role="dialog"]:has-text("Which version?")' },
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      const reports = frontWindow(page);
+      await reports.getByRole('tab', { name: /Service evidence/ }).first().click();
+      await settle(page, 1200);
+      await reports.locator('table tbody tr').first().click();
+      await settle(page, 1200);
+      await page.getByRole('button', { name: 'Download report' }).click();
+      await page.getByText('Which version?').first().waitFor();
+      await settle(page, 800);
+    },
+  },
+  {
+    file: 'reports-download-list',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Reports');
+      const reports = frontWindow(page);
+      await reports.getByRole('tab', { name: /Service evidence/ }).first().click();
+      await settle(page, 1500);
+      await reports.getByRole('button', { name: /Download list/ }).click();
+      await away(page);
+      await settle(page, 2500);
     },
   },
   // Reports: the evidence report form.

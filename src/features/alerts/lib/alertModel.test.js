@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  INTAKE, RESPONSE, alertNotice, analyseBlocker, canSendFeedback, feedbackImage, feedbackPayload, feedbackSizeProblem, noticeTypesFor, toAlertRecord,
+  INTAKE, RESPONSE, alertNotice, analyseBlocker, canSendFeedback, feedbackContents, feedbackCuts, feedbackImage, feedbackPayload, feedbackSizeProblem, noticeTypesFor, toAlertRecord,
 } from './alertModel.js';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -52,6 +52,8 @@ describe('STR alert model (analysis-results-plan Phase 4)', () => {
     expect(noticeTypesFor(at({ response_status: 'feedback_sent' }), at({ response_status: 'acknowledged' }))).toEqual(['acknowledged']);
     expect(noticeTypesFor(at({ response_status: 'feedback_sending' }), at({ response_status: 'feedback_failed' }))).toEqual(['feedback_failed']);
     expect(alertNotice('analysis_completed', at({}), { flags: { FUND_FLOW: 2, X: 0 } }).message).toBe('STR-1: 1 rule flagged (FUND_FLOW 2). Extract the results and report them back.');
+    // A refused start is not a failed run (2026-12-25).
+    expect(alertNotice('analysis_refused', at({}), { message: 'The alert has too many records to analyse.' })).toMatchObject({ title: 'STR analysis not started', message: 'STR-1: The alert has too many records to analyse.' });
   });
 
   it('the feedback payload carries only the included fields (H-5, extended)', () => {
@@ -93,9 +95,40 @@ describe('STR alert model (analysis-results-plan Phase 4)', () => {
     expect(toAlertRecord(raw({ assignee_user_id: null, assignee_username: null }), { userId: 'u1' }).mine).toBe(false);
     const legacy = toAlertRecord(raw({ alert_id: null }), { userId: 'u1' });
     expect(legacy.isAlert).toBe(false);
-    expect(analyseBlocker(legacy)).toMatch(/without an alert/);
+    expect(analyseBlocker(legacy)).toBe('No alert.');
     expect(noticeTypesFor(null, legacy)).toEqual([]);
     // A supervisor (alerts:read_all) may analyse an alert that is not theirs (H-4).
     expect(analyseBlocker(toAlertRecord(raw(), { userId: 'u2' }), { supervisor: true })).toBe('');
+  });
+});
+
+describe('what the feedback leaves out (2026-12-25)', () => {
+  const big = `data:image/png;base64,${'A'.repeat(4 * 1024 * 1024 + 8)}`;
+  const draft = (patch = {}) => ({
+    findings: Array.from({ length: 340 }, (_, index) => `line ${index}`).join('\n'),
+    graphImage: 'data:image/png;base64,G',
+    tables: [
+      ...Array.from({ length: 21 }, (_, index) => ({ title: `T${index}`, total: 10, columns: [], rows: Array(10).fill({}) })),
+    ],
+    charts: Array.from({ length: 22 }, (_, index) => ({ title: `C${index}`, image: index === 0 ? big : 'data:image/png;base64,C' })),
+    include: { graph: true, table: true, charts: true },
+    verdict: 'clean',
+    ...patch,
+  });
+  it('says each cut with its numbers', () => {
+    expect(feedbackCuts(draft())).toEqual([
+      'Only the first 200 of 340 findings are sent.',
+      'Only the first 20 of 21 tables are sent.',
+      'Only the first 20 of 22 charts are sent.',
+      '1 chart picture is over 3 MB (or not PNG or JPEG) and left out.',
+    ]);
+    expect(feedbackCuts(draft({ tables: [{ title: 'Entities', total: 5400, rows: Array(2400).fill({}) }], charts: [] }))).toContain('Only the first 2,000 of 5,400 rows of “Entities” are sent.');
+    expect(feedbackCuts(draft({ graphImage: null, findings: 'x', tables: [], charts: [] }))).toEqual(['The graph picture could not be drawn; the feedback goes without it.']);
+    expect(feedbackCuts(draft({ graphImage: big, findings: 'x', tables: [], charts: [] }))).toEqual(['The graph picture is over 3 MB (or not PNG or JPEG) and is left out.']);
+    // Parts left out by choice are not cuts.
+    expect(feedbackCuts(draft({ findings: 'x', graphImage: null, include: { graph: false, table: false, charts: false } }))).toEqual([]);
+  });
+  it('names what goes, after the cuts', () => {
+    expect(feedbackContents({ taskId: 't' }, draft())).toEqual({ verdict: 'Clean', findings: 200, tables: 20, charts: 20, picture: true });
   });
 });

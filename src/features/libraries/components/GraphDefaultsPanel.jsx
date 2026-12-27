@@ -1,8 +1,9 @@
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Block, Masthead, Option, PageHero, Pill, SettingsPage, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
 import { Field, InfoTip } from '../../../shared/components/form/FormFields.jsx';
-import { GRAPH_LIMITS, LAYOUT_TYPES } from '../../graph/lib/graphSettings.js';
+import { GRAPH_LIMITS, LAYOUT_LABELS, LAYOUT_TYPES } from '../../graph/lib/graphSettings.js';
+import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { TIMELINE_SPACINGS, TIMELINE_SPACING_LABELS } from '../../graph/lib/graphTimelineChart.js';
 import { GEO_SHOWS, GEO_SPAN } from '../../graph/lib/graphGeo.js';
 import {
@@ -10,30 +11,33 @@ import {
   getGraphDefaults,
   isBuiltinGraphDefaults,
   resetGraphDefaults,
-  setGraphDefaults,
+  setGraphDefaults as saveGraphDefaults,
   subscribeGraphDefaults,
 } from '../../graph/lib/graphDefaults.js';
-import { OVERLAY_COMPONENTS, getOverlayPrefs, setOverlayPref, subscribeOverlayPrefs } from '../../graph/lib/overlayPrefs.js';
+import { OVERLAY_COMPONENTS, getOverlayPrefs, setOverlayPref as saveOverlayPref, subscribeOverlayPrefs } from '../../graph/lib/overlayPrefs.js';
 
 // Libraries ▸ Graph defaults (analyst request 2026-11-23): how a new Graph
-// window starts. Scope: this device (kept in this browser). A Graph window
-// follows these until it has settings of its own.
+// window starts. Scope: this browser, per user (owner, 2026-12-25). A Graph
+// window follows these until it has settings of its own.
 
-const LAYOUTS = {
-  concentric: ['Concentric', 'Rings around the most connected entities.'],
-  hierarchical: ['Hierarchical', `Levels, top down. Needs fewer than ${GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT} shown nodes; layered is used above that.`],
-  layered: ['Layered', 'Layers by distance from the start, for larger graphs.'],
-  circle: ['Circle', 'Every entity on one circle.'],
-  star: ['Star', 'One hub in the middle, the rest around it.'],
-  radial: ['Radial', 'Rings by distance from the centre.'],
-  grid: ['Grid', 'Rows and columns.'],
-  spiral: ['Spiral', 'One line winding out from the centre.'],
-  peacock: ['Peacock', 'Hubs with their leaves fanned around them.'],
-  grouped: ['Grouped', 'Clusters by node type.'],
-  timeline: ['Timeline', 'Each entity on a line of its own, links placed by their date.'],
+// The layouts by the names the Graph window gives them (LAYOUT_LABELS), each
+// with a one-line hint.
+const LAYOUT_HINTS = {
+  concentric: 'Rings around the most connected entities.',
+  hierarchical: `Levels, top down. Needs fewer than ${GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT} shown nodes; layered is used above that.`,
+  layered: 'Layers by distance from the start, for larger graphs.',
+  circle: 'Every entity on one circle.',
+  star: 'One hub in the middle, the rest around it.',
+  radial: 'Rings by distance from the centre.',
+  grid: 'Rows and columns.',
+  spiral: 'One line winding out from the centre.',
+  peacock: 'Hubs with their leaves fanned around them.',
+  grouped: 'Clusters by node type.',
+  minimize_crossed_links: 'Each connected group on its own ring, ordered to cross as few links as it can. Physics stays off.',
+  timeline: 'Each entity on a line of its own, links placed by their date.',
 };
 const SPACINGS = TIMELINE_SPACINGS.map((id) => ({ id, label: TIMELINE_SPACING_LABELS[id] }));
-const LAYOUT_OPTIONS = LAYOUT_TYPES.map((id) => ({ id, label: LAYOUTS[id]?.[0] || id, hint: LAYOUTS[id]?.[1] || '' }));
+const LAYOUT_OPTIONS = LAYOUT_TYPES.map((id) => ({ id, label: LAYOUT_LABELS[id] || id, hint: LAYOUT_HINTS[id] || '' }));
 const DIRECTIONS = [{ id: 'UD', label: 'Top to bottom' }, { id: 'LR', label: 'Left to right' }];
 const LEVEL_ORDERS = [{ id: 'directed', label: 'Edge direction' }, { id: 'hubsize', label: 'Hub size' }];
 const GEO_HINTS = {
@@ -49,6 +53,9 @@ const ICONS = {
   bundle: 'M3 6c6 0 6 6 9 6s3-6 9-6M3 18c6 0 6-6 9-6s3 6 9 6',
   span: 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4',
 };
+
+const FAST_WHY = 'Performance mode is on: it keeps this off.';
+const UNTOUCHED_WHY = 'Nothing on this page differs from the built-in values.';
 
 // A choice among a few: pills, one filled.
 function Choice({ label, options, value, onChange, disabled = false }) {
@@ -97,6 +104,27 @@ function NumberInput({ value, min, max, onCommit, ...rest }) {
 }
 
 export default function GraphDefaultsPanel() {
+  const { notify, requestConfirmation } = useNotifications();
+  // A choice the browser would not keep (storage full or blocked) is said,
+  // once while the page is open.
+  const warnedRef = useRef(false);
+  const said = (kept) => {
+    if (kept !== false || warnedRef.current) return;
+    warnedRef.current = true;
+    notify({ title: 'Defaults not kept', message: 'This browser would not keep the change (its storage is full or blocked). It applies until the page is reloaded.', level: 'warning', source: 'Libraries' });
+  };
+  const setGraphDefaults = (patch) => said(saveGraphDefaults(patch));
+  const setOverlayPref = (key, on) => said(saveOverlayPref(key, on));
+  const reset = async () => {
+    const ok = await requestConfirmation({
+      title: 'Reset graph defaults?',
+      message: 'Every graph setting on this page goes back to how it was built in. The on-graph components are not changed. This cannot be undone.',
+      confirmText: 'Reset',
+      cancelText: 'Cancel',
+      icon: 'warning',
+    });
+    if (ok) resetGraphDefaults();
+  };
   const defaults = useSyncExternalStore(subscribeGraphDefaults, getGraphDefaults);
   const overlays = useSyncExternalStore(subscribeOverlayPrefs, getOverlayPrefs);
   const untouched = isBuiltinGraphDefaults(defaults);
@@ -121,7 +149,7 @@ export default function GraphDefaultsPanel() {
             </svg>
           )}
         >
-          <button type="button" className="settings_button" disabled={untouched} onClick={resetGraphDefaults} title="Put every graph setting on this page back as it was built in (the on-graph components are not changed)">Reset to built-in</button>
+          <button type="button" className="settings_button" disabled={untouched} onClick={reset} title={untouched ? UNTOUCHED_WHY : 'Put every graph setting on this page back as it was built in (the on-graph components are not changed)'}>Reset to built-in</button>
         </PageHero>
         <Stats label="Graph default figures" columns={4}>
           <Stat lead icon="list" label="Shown first" value={defaults.limit.max.toLocaleString()} note="nodes" />
@@ -174,10 +202,10 @@ export default function GraphDefaultsPanel() {
       <Block title="Drawing" description="What a new graph draws. Performance mode keeps large graphs quick by leaving the rest off.">
         <div className="settings_options">
           <Option icon="motion" title="Performance mode" description="Labels, titles, link weights and physics stay off while it is on." checked={defaults.performance} onChange={(performance) => setGraphDefaults({ performance })} />
-          <Option icon="edit" title="Show labels" description="The name beside each node." checked={!fast && defaults.showLabels} disabled={fast} onChange={(showLabels) => setGraphDefaults({ showLabels })} />
-          <Option icon="layout" title="Show titles" description="The title over each link." checked={!fast && defaults.showTitles} disabled={fast} onChange={(showTitles) => setGraphDefaults({ showTitles })} />
-          <Option icon="link" title="Show link weights" description="Each link's weight, drawn on it." checked={!fast && defaults.edgeWeight === 'default'} disabled={fast} onChange={(on) => setGraphDefaults({ edgeWeight: on ? 'default' : '' })} />
-          <Option icon="glass" title="Physics" description={overPhysics ? `Nodes settle by themselves. Off anyway from ${GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT} shown nodes.` : 'Nodes settle by themselves after a layout.'} checked={!fast && defaults.physics} disabled={fast} onChange={(physics) => setGraphDefaults({ physics })} />
+          <Option icon="edit" title="Show labels" description="The name beside each node." checked={!fast && defaults.showLabels} disabled={fast} reason={FAST_WHY} onChange={(showLabels) => setGraphDefaults({ showLabels })} />
+          <Option icon="layout" title="Show titles" description="The title over each link." checked={!fast && defaults.showTitles} disabled={fast} reason={FAST_WHY} onChange={(showTitles) => setGraphDefaults({ showTitles })} />
+          <Option icon="link" title="Show link weights" description="Each link's weight, drawn on it." checked={!fast && defaults.edgeWeight === 'default'} disabled={fast} reason={FAST_WHY} onChange={(on) => setGraphDefaults({ edgeWeight: on ? 'default' : '' })} />
+          <Option icon="glass" title="Physics" description={overPhysics ? `Nodes settle by themselves. Off anyway from ${GRAPH_LIMITS.PHYSICS_AUTO_OFF_AT} shown nodes.` : 'Nodes settle by themselves after a layout.'} checked={!fast && defaults.physics} disabled={fast} reason={FAST_WHY} onChange={(physics) => setGraphDefaults({ physics })} />
         </div>
       </Block>
 
@@ -216,7 +244,7 @@ export default function GraphDefaultsPanel() {
         </div>
       </Block>
 
-      <Block title="On-graph components" description="The cards and marks drawn over a graph. These apply at once to every Graph window on this device, open ones too.">
+      <Block title="On-graph components" description="The cards and marks drawn over a graph. These apply at once to every Graph window of yours in this browser, open ones too.">
         <div className="settings_options" role="group" aria-label="On-graph components">
           {OVERLAY_COMPONENTS.map((component) => (
             <Option key={component.key} title={component.label} description={`${component.hint}.`} checked={overlays[component.key]} onChange={(on) => setOverlayPref(component.key, on)} />

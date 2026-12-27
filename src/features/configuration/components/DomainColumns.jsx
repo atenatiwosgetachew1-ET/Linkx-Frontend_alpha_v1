@@ -4,7 +4,7 @@ import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 import { Block } from '../../settings/components/SettingsPage.jsx';
 import { getServiceRefusalMessage } from '../../../services/apiErrors.js';
 import { COLUMN_KEYS, resetDomainSection, saveDomainSection } from '../../../services/domainConfigApi.js';
-import useDomainSection, { readFieldErrors } from '../hooks/useDomainSection.js';
+import useDomainSection, { confirmDiscard, readFieldErrors, useConfigDirtyFlag } from '../hooks/useDomainSection.js';
 import { formatDomainPillarLabel } from '../lib/configModel.js';
 import { getDomainDraft, keepDomainDraft } from '../lib/domainDrafts.js';
 import { columnListProblem, listChanges, readColumnText, sameColumns } from '../lib/domainFields.js';
@@ -42,6 +42,7 @@ export default function DomainColumns({ windowId, apiFetch, domain, canManage, n
   const known = status === 'ready';
   useEffect(() => { if (known) keepDomainDraft(windowId, domain, 'columns', dirty ? edits : null); }, [known, windowId, domain, dirty, edits]);
   useEffect(() => { onDirty?.(dirty); }, [onDirty, dirty]);
+  useConfigDirtyFlag('domains:columns', dirty);
 
   if (status === 'loading') return <WindowLoadScreen className="is-block" label="Loading the domain’s columns…" />;
   if (status !== 'ready') return <SectionMissing title="Columns" status={status} error={error} onRetry={reload} />;
@@ -65,7 +66,7 @@ export default function DomainColumns({ windowId, apiFetch, domain, canManage, n
       result.warnings.forEach((message) => notify({ title: 'Check the columns', message, level: 'warning', source: 'Configuration' }));
     } catch (failure) {
       setRefused(readFieldErrors(failure));
-      notify({ title: 'Columns not saved', message: getServiceRefusalMessage(failure) || failure?.message || 'The columns could not be saved.', level: 'error', source: 'Configuration' });
+      notify({ title: 'Columns not saved', message: getServiceRefusalMessage(failure) || 'The columns could not be saved.', level: 'error', source: 'Configuration' });
     } finally {
       setSaving(false);
     }
@@ -96,6 +97,11 @@ export default function DomainColumns({ windowId, apiFetch, domain, canManage, n
   };
 
   const anyAdmin = COLUMN_KEYS.some((key) => state.origins[key] === 'admin');
+  const discard = async () => {
+    if (!(await confirmDiscard(requestConfirmation, `${label} columns`))) return;
+    setRefused({});
+    setEdits({});
+  };
   return (
     <>
       <Block
@@ -103,8 +109,8 @@ export default function DomainColumns({ windowId, apiFetch, domain, canManage, n
         description={canManage ? 'The search and fetch columns everyone in this domain starts from. A user’s own columns come before these, for that user only.' : 'You need users:manage to change a domain’s columns.'}
         actions={canManage ? (
           <>
-            {dirty ? <button type="button" className="settings_button is-danger" disabled={saving} onClick={() => { setRefused({}); setEdits({}); }}>Discard changes</button> : null}
-            <button type="button" className="settings_button" disabled={saving || !anyAdmin} onClick={() => handleReset(COLUMN_KEYS)}>Reset to profile</button>
+            {dirty ? <button type="button" className="settings_button is-danger" disabled={saving} onClick={discard}>Discard changes</button> : null}
+            <button type="button" className="settings_button" disabled={saving || !anyAdmin} title={!anyAdmin ? 'Every list is the profile’s: nothing to reset.' : (saving ? 'Wait for the save to finish.' : undefined)} onClick={() => handleReset(COLUMN_KEYS)}>Reset to profile</button>
             <button type="button" className="settings_button settings_primary" disabled={saving || !dirty || Object.keys(problems).length > 0} onClick={handleSave}>{saving ? 'Saving…' : 'Save columns'}</button>
           </>
         ) : null}
@@ -128,7 +134,7 @@ export default function DomainColumns({ windowId, apiFetch, domain, canManage, n
                   rows={3}
                   aria-label={name}
                   value={edits[key] ? edits[key].text : listOf(key).join(', ')}
-                  readOnly={!canManage}
+                  readOnly={!canManage || saving}
                   aria-invalid={noteOf(key) ? true : undefined}
                   onChange={(event) => {
                     const text = event.target.value;

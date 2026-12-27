@@ -21,6 +21,12 @@ describe('Report details footer hint (2026-12-01)', () => {
     expect(screen.queryByText(/only available for system and service evidence/)).not.toBeInTheDocument();
   });
 
+  it('an account that cannot download is not given the Download report hint (2026-12-25)', () => {
+    show({ graph: { state: 'available' }, download: { hidden: true, available: false, hint: 'The Evidence Report of this evidence, as the Service analysed it (PDF)' } });
+    expect(screen.queryByText(/The Evidence Report of this evidence/)).not.toBeInTheDocument();
+    expect(screen.getAllByText('View the graph in a new Graph window').length).toBeGreaterThan(0);
+  });
+
   it('other reports keep the graph hint', () => {
     show({});
     expect(screen.getByText(/only available for system and service evidence/)).toBeInTheDocument();

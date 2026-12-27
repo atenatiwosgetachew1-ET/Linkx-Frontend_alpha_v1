@@ -96,7 +96,8 @@ export function ProfilePanel({ actor, token, roles = [], permissions = [], activ
           <Stat lead icon="shield" label="Permissions" value={grantedCount.toLocaleString()} note={`of ${totalCount.toLocaleString()} granted`} />
           <Stat icon="users" label="Roles" value={roleList.length.toLocaleString()} note={roleList.length ? roleList.join(', ') : 'none assigned'} />
           <Stat icon="layers" label="Areas" value={(tally('full') + tally('partial')).toLocaleString()} note={`of ${standings.length.toLocaleString()} with access`} />
-          <Stat icon="briefcase" label="Domain pillar" value={formatDomainPillarLabel(activeDomain || actor?.domain || 'bank')} note="active domain" />
+          {/* No domain known yet: said so, not the bank domain (settings-A G13). */}
+          <Stat icon="briefcase" label="Domain pillar" value={activeDomain || actor?.domain ? formatDomainPillarLabel(activeDomain || actor.domain) : 'Not known yet'} note="active domain" />
         </Stats>
       </Masthead>
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createGraphStore } from '../lib/graphStore.js';
 import { layoutRequestOf, normalizeSnapshotOptions, snapshotView, topNodesView } from '../lib/offscreenSnapshot.js';
 import { evidenceReportContext, systemRuleText } from './graphReportExport.js';
+import { loadEvidenceVersions, resetEvidenceVersions } from '../../reports/lib/evidenceVersions.js';
 import { buildGraphReport } from './graphReportModel.js';
 import { renderGraphReportPdf } from './graphReportPdf.js';
 
@@ -36,6 +37,18 @@ describe('evidenceReportContext', () => {
     expect(input.view.edgeIds).toHaveLength(3);
     expect(input.totals).toEqual({ nodes: 4, edges: 3 });
     expect(input.profileOf('a')).toBeNull(); // no profile settings
+  });
+
+  it('an evidence whose versions list could not be read is said so, not "never changed" (2026-12-25)', async () => {
+    await loadEvidenceVersions(async () => { throw Object.assign(new Error('Forbidden'), { status: 403 }); }, 31, { force: true });
+    try {
+      expect(evidenceReportContext({ graphData, evidence: { traceId: 't', reportId: 31 } }).input('').evidenceVersion).toEqual({ unread: true });
+      expect(evidenceReportContext({ graphData, evidence: { traceId: 't', reportId: 32 } }).input('').evidenceVersion).toBeNull();
+      const given = { version: 1, modified: true, drawn: 'current', history: [] };
+      expect(evidenceReportContext({ graphData, evidence: { reportId: 31 }, evidenceVersion: given }).input('').evidenceVersion).toBe(given);
+    } finally {
+      resetEvidenceVersions();
+    }
   });
 
   it('joins the evidence rules and the graph rules once', () => {

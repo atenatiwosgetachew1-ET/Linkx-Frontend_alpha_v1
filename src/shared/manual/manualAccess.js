@@ -7,11 +7,11 @@
 // Any one listed term is enough; a term joined with + needs all its parts
 // (config:write+users:manage). No requires: everyone.
 // What is hidden is left out of the blocks themselves (not just not drawn),
-// and a link to a hidden chapter becomes plain text.
+// and a link to a hidden chapter or section becomes plain text.
 // The Service enforces permissions; the chapters still ship in the app's
 // code, so this is not a way to keep text secret (B-72 asks the Service to
 // serve the manual by permission).
-import { chapterText } from '../markdown/markdown.js';
+import { chapterText, parseManualLink } from '../markdown/markdown.js';
 
 // requires: ['a', 'b+c'] -> can(a) || (can(b) && can(c)).
 export const allowedBy = (requires, can) => !requires?.length
@@ -33,9 +33,11 @@ const dropSections = (blocks, can) => {
   return kept;
 };
 
+// shown: Map chapter id -> the ids of its sections the account may read.
 const unlinkSpans = (spans, shown) => spans.map((span) => {
   if (span.type !== 'link' || !String(span.href).startsWith('#')) return span;
-  return shown.has(String(span.href).slice(1)) ? span : { type: 'text', text: span.text };
+  const { chapter, section } = parseManualLink(span.href);
+  return shown.has(chapter) && (!section || shown.get(chapter).has(section)) ? span : { type: 'text', text: span.text };
 });
 
 const unlinkBlock = (block, shown) => {
@@ -48,10 +50,12 @@ const unlinkBlock = (block, shown) => {
 // -> the chapters this account may read, each with only its allowed
 // sections, links to hidden chapters made plain, and its search text redone.
 export const visibleManual = (chapters, can) => {
-  const allowed = chapters.filter((chapter) => allowedBy(chapter.requires, can));
-  const shown = new Set(allowed.map((chapter) => chapter.id));
-  return allowed.map((chapter) => {
-    const blocks = dropSections(chapter.blocks, can).map((block) => unlinkBlock(block, shown));
+  const allowed = chapters
+    .filter((chapter) => allowedBy(chapter.requires, can))
+    .map((chapter) => ({ chapter, kept: dropSections(chapter.blocks, can) }));
+  const shown = new Map(allowed.map(({ chapter, kept }) => [chapter.id, new Set(kept.filter((block) => block.type === 'heading' && block.id).map((block) => block.id))]));
+  return allowed.map(({ chapter, kept }) => {
+    const blocks = kept.map((block) => unlinkBlock(block, shown));
     return { ...chapter, blocks, text: chapterText(blocks) };
   });
 };

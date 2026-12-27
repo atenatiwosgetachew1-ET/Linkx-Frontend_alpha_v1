@@ -10,7 +10,8 @@ import { getServiceRefusalMessage } from '../../../services/apiErrors.js';
 import {
   MY_GRAPHS_PAGE_SIZE, MY_GRAPH_NAME_MAX, MY_GRAPH_SORTS, cleanMyGraphName, deleteMyGraph, fetchMyGraphVersions, listMyGraphs, myGraphRefusal, renameMyGraph,
 } from '../../../services/myGraphsApi.js';
-import { loadMyGraphWindow, myGraphOf, myGraphVersionsKept, myGraphsUsage, rememberMyGraphLimits } from '../lib/myGraphs.js';
+import { forgetGraphForRestore } from '../../graph/lib/graphRestore.js';
+import { loadMyGraphWindow, myGraphOf, myGraphVersionsKept, myGraphsTabUi, myGraphsUsage, rememberMyGraphLimits } from '../lib/myGraphs.js';
 import { formatReportDate } from '../lib/reportModel.js';
 
 const ICONS = {
@@ -19,6 +20,7 @@ const ICONS = {
   graph: ['M5 6a2 2 0 1 0 0-.01', 'M19 6a2 2 0 1 0 0-.01', 'M12 18a2 2 0 1 0 0-.01', 'M7 6h10', 'M6 8l5 8', 'M18 8l-5 8'],
   empty: ['M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'],
   info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 11v5', 'M12 8h.01'],
+  lock: ['M6 11h12v10H6z', 'M8 11V7a4 4 0 0 1 8 0v4'],
   prev: 'M15 18l-6-6 6-6',
   next: 'm9 18 6-6-6-6',
 };
@@ -31,21 +33,33 @@ function StrokeIcon({ d, className = 'reports_icon' }) {
 }
 const SEARCH_DELAY_MS = 350;
 const count = (value) => (Number.isInteger(value) ? value.toLocaleString('en-GB') : '–');
-const whyNot = (error, fallback) => myGraphRefusal(error) || getServiceRefusalMessage(error) || error?.message || fallback;
+// action: what was asked (myGraphsApi REFUSED_ACTIONS), so a 403 names it.
+const whyNot = (error, fallback, action) => myGraphRefusal(error, action) || getServiceRefusalMessage(error) || error?.message || fallback;
+// Why a control is greyed (reports-C gap 8, 2026-12-25).
+const WAIT_LOADING = 'Wait: the list is loading.';
+const WAIT_BUSY = 'Wait: the last action on this graph is still running.';
 // Reports ▸ My graphs (B-67; owner's decision 2026-12-03): the graphs this
 // account saved from a Graph window. Search and sort are the Service's;
 // open, rename, delete, and the versions of each. Not evidence.
-export default function MyGraphsTab() {
+export default function MyGraphsTab({ windowId = '' } = {}) {
+  const kept = myGraphsTabUi.get(windowId) || {};
   const { apiFetch } = useSession();
   const { notify, requestConfirmation } = useNotifications();
   const workspace = useWorkspace();
-  const [search, setSearch] = useState('');
-  const [applied, setApplied] = useState('');
-  const [sort, setSort] = useState(MY_GRAPH_SORTS[0].id);
-  const [offset, setOffset] = useState(0);
+  const [search, setSearch] = useState(kept.applied || '');
+  const [applied, setApplied] = useState(kept.applied || '');
+  const [sort, setSort] = useState(kept.sort || MY_GRAPH_SORTS[0].id);
+  const [offset, setOffset] = useState(kept.offset || 0);
+  useEffect(() => {
+    if (windowId) myGraphsTabUi.set(windowId, { applied, sort, offset });
+  }, [windowId, applied, sort, offset]);
   const [page, setPage] = useState(null); // { graphs, count, usage, limits }
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(''); // the list's
+  const [denied, setDenied] = useState(false); // the list refused (403)
+  // How many versions the Service keeps of each graph, from its versions
+  // answer (only the newest are kept, so current_version is not the count).
+  const [versionCounts, setVersionCounts] = useState({}); // id -> n
   const [busyId, setBusyId] = useState('');
   const [selectedId, setSelectedId] = useState(''); // the graph shown in the popup
   const [renaming, setRenaming] = useState(null); // { id, name }
@@ -63,6 +77,7 @@ export default function MyGraphsTab() {
     loadRef.current = controller;
     setLoading(true);
     setError('');
+    setDenied(false);
     try {
       const loaded = await listMyGraphs(apiFetch, { q: applied, sort, offset, signal: controller.signal });
       if (!controller.signal.aborted) {
@@ -70,7 +85,10 @@ export default function MyGraphsTab() {
         setPage(loaded);
       }
     } catch (loadError) {
-      if (loadError?.name !== 'AbortError') setError(whyNot(loadError, 'The request failed.'));
+      if (loadError?.name !== 'AbortError') {
+        setDenied(Number(loadError?.status) === 403);
+        setError(whyNot(loadError, 'The request failed.', 'list'));
+      }
     } finally {
       if (loadRef.current === controller) setLoading(false);
     }
@@ -94,10 +112,16 @@ export default function MyGraphsTab() {
         return;
       }
       const older = version !== undefined && version !== entry.currentVersion;
-      workspace.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, {
+      const opened = workspace.openWindow(WORKSPACE_WINDOW_TYPES.GRAPH, {
         ...result.window,
         customTitle: older ? `${entry.name} (version ${version})` : result.window.customTitle,
       });
+      // Not opened (the window limit, said by the workspace): nothing more
+      // is said, and its kept body goes (reports-C gap 6, 2026-12-25).
+      if (opened === false) {
+        forgetGraphForRestore(result.window.metadata.graphRestore);
+        return;
+      }
       if (older) notify({ title: 'An older version', message: `Version ${version} of “${entry.name}” is drawn. Saving it makes it the newest version; the ones after it stay in the history.`, level: 'info', source: 'Reports' });
     } finally {
       setBusyId('');
@@ -119,17 +143,34 @@ export default function MyGraphsTab() {
       setRenaming(null);
       load();
     } catch (renameError) {
-      notify({ title: 'Not renamed', message: whyNot(renameError, 'The graph could not be renamed.'), level: 'error', source: 'Reports' });
+      notify({ title: 'Not renamed', message: whyNot(renameError, 'The graph could not be renamed.', 'rename'), level: 'error', source: 'Reports' });
     } finally {
       setBusyId('');
     }
   };
 
+  // The number of versions kept, from the Service's versions answer. null
+  // when it could not be read.
+  const versionCountOf = async (entry) => {
+    if (Number.isInteger(versionCounts[entry.id])) return versionCounts[entry.id];
+    try {
+      const { versions } = await fetchMyGraphVersions(apiFetch, entry.id);
+      setVersionCounts((current) => ({ ...current, [entry.id]: versions.length }));
+      return versions.length;
+    } catch {
+      return null;
+    }
+  };
+
   const remove = async (entry) => {
+    setBusyId(entry.id);
+    const kept = await versionCountOf(entry);
+    setBusyId('');
+    const versionsSaid = kept === null ? 'all of its versions are' : kept === 1 ? 'its one version is' : `all ${count(kept)} of its versions are`;
     const confirmed = await requestConfirmation({
       title: 'Delete this graph?',
       icon: 'warning',
-      message: `“${entry.name}” and all ${count(entry.currentVersion)} of its versions are removed from My graphs for good. A Graph window showing it stays open, and can be saved again as a new graph.`,
+      message: `“${entry.name}” and ${versionsSaid} removed from My graphs for good. A Graph window showing it stays open, and can be saved again as a new graph.`,
       confirmText: 'Delete',
       cancelText: 'Cancel',
     });
@@ -146,7 +187,7 @@ export default function MyGraphsTab() {
       if (page?.graphs.length === 1 && offset > 0) setOffset(Math.max(0, offset - MY_GRAPHS_PAGE_SIZE));
       else load();
     } catch (deleteError) {
-      notify({ title: 'Not deleted', message: whyNot(deleteError, 'The graph could not be deleted.'), level: 'error', source: 'Reports' });
+      notify({ title: 'Not deleted', message: whyNot(deleteError, 'The graph could not be deleted.', 'delete'), level: 'error', source: 'Reports' });
     } finally {
       setBusyId('');
     }
@@ -161,9 +202,10 @@ export default function MyGraphsTab() {
     try {
       const { versions, limits } = await fetchMyGraphVersions(apiFetch, entry.id);
       rememberMyGraphLimits(limits);
+      setVersionCounts((current) => ({ ...current, [entry.id]: versions.length }));
       setHistory((current) => (current?.id === entry.id ? { id: entry.id, state: 'ready', versions, kept: myGraphVersionsKept(limits) } : current));
     } catch (historyError) {
-      setHistory((current) => (current?.id === entry.id ? { id: entry.id, state: 'error', versions: [], message: whyNot(historyError, 'The versions could not be loaded.') } : current));
+      setHistory((current) => (current?.id === entry.id ? { id: entry.id, state: 'error', versions: [], message: whyNot(historyError, 'The versions could not be loaded.', 'versions') } : current));
     }
   };
 
@@ -175,8 +217,30 @@ export default function MyGraphsTab() {
     if (entry.id !== selectedId) { setRenaming(null); setHistory(null); }
     setSelectedId(entry.id);
   };
+  // The popup's "Versions saved": the real count, asked once per graph
+  // shown (a newer save is counted when the list loads again).
+  useEffect(() => {
+    if (!selectedId || versionCounts[selectedId] !== undefined) return undefined;
+    // null: being asked (not asked again meanwhile); unread stays null ("–").
+    setVersionCounts((current) => ({ ...current, [selectedId]: null }));
+    fetchMyGraphVersions(apiFetch, selectedId)
+      .then(({ versions }) => setVersionCounts((current) => ({ ...current, [selectedId]: versions.length })))
+      .catch(() => {});
+    return undefined;
+  }, [apiFetch, selectedId, versionCounts]);
+  // A new list (a save, a rename, a delete elsewhere) may change the counts.
+  useEffect(() => { setVersionCounts({}); }, [page]);
 
   const renderBody = () => {
+    if (error && denied) {
+      return (
+        <div className="reports_state is-denied" role="alert">
+          <StrokeIcon d={ICONS.lock} className="reports_state_icon" />
+          <h4>Access denied</h4>
+          <p>{error}</p>
+        </div>
+      );
+    }
     if (error) {
       return (
         <div className="reports_state is-error" role="alert">
@@ -244,15 +308,15 @@ export default function MyGraphsTab() {
     const close = () => { setSelectedId(''); setRenaming(null); setHistory(null); };
     const footer = editing ? (
       <>
-        <button type="button" className="graph_customize_button" disabled={busy} onClick={() => setRenaming(null)}>Cancel</button>
-        <button type="submit" form="my-graph-rename" className="graph_customize_button is-primary" disabled={busy || !cleanMyGraphName(renaming.name)}>{busy ? 'Saving…' : 'Save name'}</button>
+        <button type="button" className="graph_customize_button" disabled={busy} title={busy ? WAIT_BUSY : undefined} onClick={() => setRenaming(null)}>Cancel</button>
+        <button type="submit" form="my-graph-rename" className="graph_customize_button is-primary" disabled={busy || !cleanMyGraphName(renaming.name)} title={busy ? WAIT_BUSY : !cleanMyGraphName(renaming.name) ? 'Type a name first.' : undefined}>{busy ? 'Saving…' : 'Save name'}</button>
       </>
     ) : (
       <>
-        <button type="button" className="graph_customize_button" disabled={busy} onClick={() => remove(entry)}>Delete</button>
-        <button type="button" className="graph_customize_button" disabled={busy} onClick={() => setRenaming({ id: entry.id, name: entry.name })}>Rename</button>
-        <button type="button" className="graph_customize_button" aria-expanded={shown} disabled={busy} onClick={() => toggleHistory(entry)}>{shown ? 'Hide versions' : 'Versions'}</button>
-        <button type="button" className="graph_customize_button is-primary" disabled={busy} onClick={() => open(entry)}>{busy ? 'Working…' : 'Open'}</button>
+        <button type="button" className="graph_customize_button" disabled={busy} title={busy ? WAIT_BUSY : undefined} onClick={() => remove(entry)}>Delete</button>
+        <button type="button" className="graph_customize_button" disabled={busy} title={busy ? WAIT_BUSY : undefined} onClick={() => setRenaming({ id: entry.id, name: entry.name })}>Rename</button>
+        <button type="button" className="graph_customize_button" aria-expanded={shown} disabled={busy} title={busy ? WAIT_BUSY : undefined} onClick={() => toggleHistory(entry)}>{shown ? 'Hide versions' : 'Versions'}</button>
+        <button type="button" className="graph_customize_button is-primary" disabled={busy} title={busy ? WAIT_BUSY : undefined} onClick={() => open(entry)}>{busy ? 'Working…' : 'Open'}</button>
       </>
     );
     return (
@@ -283,7 +347,7 @@ export default function MyGraphsTab() {
         <section className="rdx_section" aria-label="Graph">
           <h5 className="rdx_head_label">Graph</h5>
           <dl className="rdx_stats">
-            <div><dd>{count(entry.currentVersion)}</dd><dt>Versions saved</dt></div>
+            <div><dd>{count(versionCounts[entry.id])}</dd><dt>Versions saved</dt></div>
             <div><dd>{count(entry.counts.nodes)}</dd><dt>Entities</dt></div>
             <div><dd>{count(entry.counts.edges)}</dd><dt>Links</dt></div>
           </dl>
@@ -308,7 +372,7 @@ export default function MyGraphsTab() {
                     <span>{item.savedAt ? formatReportDate(item.savedAt) : '–'}</span>
                     <span>{count(item.counts.nodes)} entities, {count(item.counts.edges)} links</span>
                     <span className="reports_mine_note">{item.note || 'No note'}</span>
-                    <button type="button" className="reports_action" disabled={busy} onClick={() => open(entry, item.version)}>
+                    <button type="button" className="reports_action" disabled={busy} title={busy ? WAIT_BUSY : undefined} onClick={() => open(entry, item.version)}>
                       {item.version === entry.currentVersion ? 'Open (newest)' : 'Open this version'}
                     </button>
                   </li>
@@ -349,14 +413,14 @@ export default function MyGraphsTab() {
           {usage ? ` · ${usage}` : ''}
         </span>
         <div className="reports_footer_actions">
-          <button type="button" className="reports_action" onClick={load} disabled={loading}>
+          <button type="button" className="reports_action" onClick={load} disabled={loading} title={loading ? WAIT_LOADING : undefined}>
             <StrokeIcon d={ICONS.refresh} className={`reports_icon${loading ? ' is-spinning' : ''}`} /> Refresh
           </button>
           <span className="reports_pager">
-            <button type="button" className="reports_icon_button linkx_tooltip_anchor" data-tooltip="Previous page" aria-label="Previous page" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - MY_GRAPHS_PAGE_SIZE))}>
+            <button type="button" className="reports_icon_button linkx_tooltip_anchor" data-tooltip={loading ? `Previous page: ${WAIT_LOADING}` : offset === 0 ? 'Previous page: this is the first page.' : 'Previous page'} aria-label="Previous page" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - MY_GRAPHS_PAGE_SIZE))}>
               <StrokeIcon d={ICONS.prev} className="reports_icon" />
             </button>
-            <button type="button" className="reports_icon_button linkx_tooltip_anchor" data-tooltip="Next page" aria-label="Next page" disabled={offset + MY_GRAPHS_PAGE_SIZE >= total || loading} onClick={() => setOffset(offset + MY_GRAPHS_PAGE_SIZE)}>
+            <button type="button" className="reports_icon_button linkx_tooltip_anchor" data-tooltip={loading ? `Next page: ${WAIT_LOADING}` : offset + MY_GRAPHS_PAGE_SIZE >= total ? 'Next page: this is the last page.' : 'Next page'} aria-label="Next page" disabled={offset + MY_GRAPHS_PAGE_SIZE >= total || loading} onClick={() => setOffset(offset + MY_GRAPHS_PAGE_SIZE)}>
               <StrokeIcon d={ICONS.next} className="reports_icon" />
             </button>
           </span>

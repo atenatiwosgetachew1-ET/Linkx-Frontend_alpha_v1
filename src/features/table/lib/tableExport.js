@@ -38,9 +38,12 @@ export const rowsToCsv = (givenRows, givenColumns, run = '') => {
 
 const tsvCell = (value) => safeCell(value).replace(/[\t\r\n]+/g, ' ');
 
-export const rowsToTsv = (givenRows, givenColumns, run = '') => {
+// marking: a first line (Copy rows: copied text has no file name to carry
+// the CONFIDENTIAL marking the CSV's name carries; table-A gap 5, 2026-12-25).
+export const rowsToTsv = (givenRows, givenColumns, run = '', { marking = '' } = {}) => {
   const { rows, columns } = withRun(givenRows, givenColumns, run);
   return [
+    ...(marking ? [tsvCell(marking)] : []),
     columns.map((column) => tsvCell(column.label)).join('\t'),
     ...rows.map((row) => columns.map((column) => tsvCell(row.values[column.key])).join('\t')),
   ].join('\n');

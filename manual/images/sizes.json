@@ -15,6 +15,10 @@
     1440,
     900
   ],
+  "alerts-not-confirmed.png": [
+    1440,
+    900
+  ],
   "alerts-overview.png": [
     1440,
     900
@@ -22,6 +26,10 @@
   "alerts-pdf-options.png": [
     1440,
     900
+  ],
+  "alerts-send-confirm.png": [
+    440,
+    222
   ],
   "alerts-sent.png": [
     1440,
@@ -31,13 +39,29 @@
     1440,
     900
   ],
+  "alerts-too-large.png": [
+    1440,
+    900
+  ],
+  "analyst-note-tab-only.png": [
+    1440,
+    900
+  ],
   "analyst-note.png": [
     1440,
     900
   ],
+  "auth-not-signed-in.png": [
+    320,
+    90
+  ],
   "chart-new-menu.png": [
     1440,
     900
+  ],
+  "chart-reset-confirm.png": [
+    440,
+    202
   ],
   "chart-window.png": [
     1440,
@@ -52,8 +76,8 @@
     900
   ],
   "configuration-column-mapping.png": [
-    1536,
-    781
+    1440,
+    900
   ],
   "configuration-connections.png": [
     1440,
@@ -72,6 +96,14 @@
     145
   ],
   "configuration-lineage.png": [
+    1440,
+    900
+  ],
+  "configuration-new-domain.png": [
+    1440,
+    900
+  ],
+  "configuration-profiles.png": [
     1440,
     900
   ],
@@ -99,6 +131,10 @@
     1440,
     900
   ],
+  "graph-customize.png": [
+    1440,
+    900
+  ],
   "graph-export-menu.png": [
     1440,
     900
@@ -107,7 +143,15 @@
     1440,
     900
   ],
+  "graph-formatting.png": [
+    1440,
+    900
+  ],
   "graph-geo-location.png": [
+    1440,
+    900
+  ],
+  "graph-info-tab.png": [
     1440,
     900
   ],
@@ -127,6 +171,14 @@
     1440,
     900
   ],
+  "graph-settings-tab.png": [
+    1440,
+    900
+  ],
+  "graph-snap.png": [
+    1440,
+    900
+  ],
   "graph-timeline-layout.png": [
     1440,
     900
@@ -139,7 +191,35 @@
     1440,
     900
   ],
+  "help-sections.png": [
+    930,
+    595
+  ],
+  "integration.png": [
+    1440,
+    900
+  ],
+  "libraries-chart-defaults.png": [
+    1440,
+    900
+  ],
+  "libraries-graph-defaults.png": [
+    1440,
+    900
+  ],
+  "libraries-graph-rendering.png": [
+    1440,
+    900
+  ],
   "libraries-icons.png": [
+    1440,
+    900
+  ],
+  "libraries-report-templates.png": [
+    1440,
+    900
+  ],
+  "libraries-rules-confirm.png": [
     1440,
     900
   ],
@@ -147,13 +227,25 @@
     1440,
     900
   ],
+  "libraries-table-defaults.png": [
+    1440,
+    900
+  ],
   "lock-screen.png": [
+    1440,
+    900
+  ],
+  "lock-sign-out-confirm.png": [
+    1440,
+    900
+  ],
+  "lock-unlock-failed.png": [
     1440,
     900
   ],
   "lock-warning.png": [
     320,
-    83
+    114
   ],
   "my-graphs-details.png": [
     1440,
@@ -167,15 +259,27 @@
     1440,
     900
   ],
+  "notifications-list.png": [
+    340,
+    230
+  ],
   "preferences-inactivity.png": [
     738,
     133
+  ],
+  "preferences-theme-import-confirm.png": [
+    440,
+    222
   ],
   "preferences-theme-studio.png": [
     1440,
     900
   ],
   "preferences.png": [
+    1440,
+    900
+  ],
+  "presentation-boards.png": [
     1440,
     900
   ],
@@ -192,16 +296,20 @@
     900
   ],
   "quick-finished.png": [
-    1536,
-    781
+    1440,
+    900
   ],
   "quick-folded-batch.png": [
     922,
-    608
+    624
   ],
   "quick-folded-realtime.png": [
     922,
-    592
+    610
+  ],
+  "quick-not-offered.png": [
+    922,
+    190
   ],
   "quick-panel.png": [
     1440,
@@ -214,6 +322,10 @@
   "quick-running.png": [
     1440,
     900
+  ],
+  "quick-stop-confirm.png": [
+    440,
+    184
   ],
   "report-details.png": [
     1440,
@@ -231,6 +343,14 @@
     1440,
     900
   ],
+  "report-which-version.png": [
+    440,
+    222
+  ],
+  "reports-download-list.png": [
+    1440,
+    900
+  ],
   "reports-window.png": [
     1440,
     900
@@ -241,7 +361,11 @@
   ],
   "service-accounts-existing.png": [
     540,
-    330
+    387
+  ],
+  "service-accounts-secret.png": [
+    750,
+    539
   ],
   "service-accounts.png": [
     1440,
@@ -269,7 +393,7 @@
   ],
   "source-filter.png": [
     540,
-    484
+    464
   ],
   "source-mapping.png": [
     540,
@@ -307,13 +431,25 @@
     1440,
     900
   ],
+  "table-print.png": [
+    1440,
+    900
+  ],
   "table-window.png": [
+    1440,
+    900
+  ],
+  "tasks-clear-confirm.png": [
     1440,
     900
   ],
   "tasks-evidence.png": [
     480,
-    425
+    456
+  ],
+  "tasks-expired.png": [
+    1440,
+    900
   ],
   "tasks-finished.png": [
     1440,
@@ -333,11 +469,15 @@
   ],
   "users-create-level.png": [
     540,
-    343
+    545
   ],
   "users-create.png": [
     540,
     559
+  ],
+  "users-discard.png": [
+    440,
+    184
   ],
   "users-domains.png": [
     1440,
@@ -354,6 +494,18 @@
   "users-privileges.png": [
     1440,
     900
+  ],
+  "users-switch-off.png": [
+    440,
+    222
+  ],
+  "vigilance-pause-confirm.png": [
+    440,
+    202
+  ],
+  "vigilance-rewind.png": [
+    420,
+    273
   ],
   "vigilance.png": [
     1440,
@@ -410,6 +562,10 @@
   "workspace-right-overview.png": [
     350,
     884
+  ],
+  "workspace-right-rail.png": [
+    48,
+    882
   ],
   "workspace-switcher.png": [
     1440,

@@ -1,5 +1,8 @@
 import { canPresentWindow } from '../state/workspaceTypes.js';
 
+// "2 columns × 1 row": singular for one (2026-12-26).
+export const gridSizeLabel = (columns, rows) => `${columns} ${columns === 1 ? 'column' : 'columns'} × ${rows} ${rows === 1 ? 'row' : 'rows'}`;
+
 export function fillPresentationPanes(windows, previous, activeId, dismissed) {
   const eligible = windows.filter(canPresentWindow);
   const openIds = new Set(eligible.map((item) => item.id));

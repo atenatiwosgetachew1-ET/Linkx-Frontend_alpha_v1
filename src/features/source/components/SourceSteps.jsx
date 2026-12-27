@@ -16,6 +16,15 @@ const ICONS = {
 const TICK = 'M6 12.5l4 4 8-9';
 const LOCK = 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3';
 
+// Why a step cannot be opened yet (2026-12-24: locked steps had no reason).
+// While a run may still be going only its own step is open (sourceModel.js
+// getAccessibleSteps); otherwise the dataframe comes first, then the action.
+const lockedReason = (stepId, accessibleSteps) => {
+  if (accessibleSteps.size === 1 && accessibleSteps.has('stream')) return 'Not available while the run is going.';
+  if (stepId === 'stream' && accessibleSteps.has('dataframe')) return 'Choose what the run does on the Dataframe step first.';
+  return 'Make the dataframe first: press Continue on the first step.';
+};
+
 export function SourceSteps({ activeStep, steps, accessibleSteps, connection, domainLabel, capacity = null, onStepChange }) {
   const activeIndex = Math.max(steps.findIndex((step) => step.id === activeStep), 0);
   const number = activeIndex + 1;
@@ -42,6 +51,7 @@ export function SourceSteps({ activeStep, steps, accessibleSteps, connection, do
                 type="button"
                 className={'source_window_flow_need source_window_flow_step' + (active ? ' is-active' : done ? ' is-ok' : locked ? ' is-locked' : '')}
                 disabled={locked}
+                title={locked ? lockedReason(step.id, accessibleSteps) : undefined}
                 aria-current={active ? 'step' : undefined}
                 onClick={() => onStepChange(step.id)}
               >

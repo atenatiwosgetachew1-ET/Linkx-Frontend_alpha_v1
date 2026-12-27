@@ -97,7 +97,7 @@ export default function GraphPinnedPanel({ items, elsewhere, summary, onFocus, o
                       </span>
                     </span>
                   </button>
-                  <button type="button" className="graph_card_row_action" aria-label={`Unpin ${entry.name}`} title="Unpin" onClick={() => onUnpin(entry.item)}>×</button>
+                  {onUnpin ? <button type="button" className="graph_card_row_action" aria-label={`Unpin ${entry.name}`} title="Unpin" onClick={() => onUnpin(entry.item)}>×</button> : null}
                 </div>
               ))}
             </section>

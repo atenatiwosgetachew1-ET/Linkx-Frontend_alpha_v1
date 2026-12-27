@@ -44,9 +44,16 @@ const allowedConnection = (access, mode, id) => (mode === SOURCE_MODES.REALTIME
   ? id === 'broker' && access.modes[SOURCE_MODES.REALTIME]
   : access.connections[id] !== false);
 
-export function ModeChooser({ sourceSessionId, initialMode, initialConnectionType, defaults = null, capacity = null, access = ALL_ALLOWED, onSelectMode, onOpenConfiguration, onSetUpConnection, onCopySession }) {
+// connectionLock(id): why a batch input cannot be chosen now ('' = it can),
+// for an input that would need the live connection closed by an account
+// without source:disconnect (2026-12-24). Shown, greyed, with that reason.
+// onOpenConfiguration / onSetUpConnection: null for an account that cannot
+// open / save the Configuration window; their links are then not shown.
+export function ModeChooser({ sourceSessionId, initialMode, initialConnectionType, defaults = null, capacity = null, access = ALL_ALLOWED, connectionLock = null, onSelectMode, onOpenConfiguration, onSetUpConnection, onCopySession }) {
   const allowedModes = [SOURCE_MODES.BATCH, SOURCE_MODES.REALTIME].filter((mode) => access.modes[mode]);
-  const firstConnection = (mode) => SOURCE_CONNECTIONS.find((option) => !option.disabled && allowedConnection(access, mode, option.id))?.id || '';
+  const lockOf = (mode, id) => (mode === SOURCE_MODES.BATCH && connectionLock ? connectionLock(id) || '' : '');
+  const usableConnection = (mode, id) => allowedConnection(access, mode, id) && !lockOf(mode, id);
+  const firstConnection = (mode) => SOURCE_CONNECTIONS.find((option) => !option.disabled && usableConnection(mode, option.id))?.id || '';
   const [selectedInputMode, setSelectedInputMode] = useState(() => {
     const wanted = initialMode === SOURCE_MODES.REALTIME ? SOURCE_MODES.REALTIME : SOURCE_MODES.BATCH;
     return allowedModes.includes(wanted) ? wanted : (allowedModes[0] || wanted);
@@ -57,7 +64,7 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
       : (allowedModes[0] || SOURCE_MODES.BATCH);
     if (mode === SOURCE_MODES.REALTIME) return 'broker';
     const wanted = CONNECTION_TYPES.includes(initialConnectionType) ? initialConnectionType : 'upload';
-    return allowedConnection(access, mode, wanted) ? wanted : firstConnection(mode);
+    return usableConnection(mode, wanted) ? wanted : firstConnection(mode);
   });
   // An input the account cannot finish is not shown; one that is not built
   // yet (Coming soon) stays shown, disabled.
@@ -65,21 +72,24 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
     .filter((option) => option.disabled || allowedConnection(access, SOURCE_MODES.BATCH, option.id) || (option.id === 'broker' && access.modes[SOURCE_MODES.REALTIME]))
     .map((option) => ({
       ...option,
-      disabled: option.disabled || !allowedConnection(access, selectedInputMode, option.id),
+      disabled: option.disabled || !usableConnection(selectedInputMode, option.id),
+      lockReason: option.disabled ? '' : lockOf(selectedInputMode, option.id),
     }));
-  const canContinue = access.modes[selectedInputMode] && allowedConnection(access, selectedInputMode, selectedConnectionType);
+  const canContinue = access.modes[selectedInputMode] && usableConnection(selectedInputMode, selectedConnectionType);
+  // Continue greyed: the reason in its tooltip (2026-12-24).
+  const continueBlockedHint = canContinue ? '' : 'No input your account can use is chosen. Choose another input.';
 
   const handleInputModeChange = (mode) => {
     if (!access.modes[mode]) return;
     setSelectedInputMode(mode);
     if (mode === SOURCE_MODES.REALTIME) {
       setSelectedConnectionType('broker');
-    } else if (!allowedConnection(access, mode, selectedConnectionType)) {
+    } else if (!usableConnection(mode, selectedConnectionType)) {
       setSelectedConnectionType(firstConnection(mode));
     }
   };
   const selectConnection = (id) => {
-    if (allowedConnection(access, selectedInputMode, id)) setSelectedConnectionType(id);
+    if (usableConnection(selectedInputMode, id)) setSelectedConnectionType(id);
   };
 
   return (
@@ -165,6 +175,7 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
                   className={selectedConnectionType === option.id ? 'is-selected' : ''}
                   aria-pressed={selectedConnectionType === option.id}
                   disabled={option.disabled}
+                  title={option.lockReason || undefined}
                   onClick={() => selectConnection(option.id)}
                 >
                   <SourceModeIcon type={option.icon} />
@@ -183,6 +194,7 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
             <small>Set up your source connection.</small>
           </div>
           <StepOptions icon="configure" title="Configure connection">
+            {onOpenConfiguration ? (
             <button type="button" className="source_window_config_preview" onClick={onOpenConfiguration}>
               <SourceModeIcon type="configure" />
               <span>
@@ -190,6 +202,7 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
                 <small>Optional. Use saved settings to prefill later source and tool connection fields.</small>
               </span>
             </button>
+            ) : null}
           </StepOptions>
         </div>
       </div>
@@ -207,7 +220,12 @@ export function ModeChooser({ sourceSessionId, initialMode, initialConnectionTyp
         </span>
         <div>
           {/* The first page: nothing to go back to. */}
-          <button type="button" disabled={!canContinue} onClick={() => { if (canContinue) onSelectMode(selectedInputMode, selectedConnectionType); }}>Continue</button>
+          <span
+            className={continueBlockedHint ? 'source_window_continue_wrap linkx_tooltip_anchor' : 'source_window_continue_wrap'}
+            data-tooltip={continueBlockedHint || undefined}
+          >
+            <button type="button" disabled={!canContinue} onClick={() => { if (canContinue) onSelectMode(selectedInputMode, selectedConnectionType); }}>Continue</button>
+          </span>
         </div>
       </footer>
     </div>

@@ -15,6 +15,7 @@ import { hasSsoFlow, takeSsoFlow } from "./ssoPkce.js";
 import { forgetTokenDeadline, isTokenEnded, noteTokenDeadline, noteTokenReceived, tokenDeadline } from "./tokenLifetime.js";
 import { askOpenTabs, joinTokenShare, shareSignOut, shareToken } from "./tokenShare.js";
 import { createLogger } from '../shared/logger.js';
+import { ssoFailureText } from './ssoErrors.js';
 
 const log = createLogger('auth');
 
@@ -71,6 +72,20 @@ const TOKEN_RENEW_LEAD_MS = 2 * 60 * 1000;
 // The Service's own "this token is not accepted". Anything else (no answer, a
 // 5xx, a 429) says nothing about the sign-in.
 const isSignInRefused = (error) => [401, 403].includes(Number(error?.status));
+
+// Notices about the sign-in itself, said by AuthNotices.jsx (the notices sit
+// below this provider): { title, message, level, retry }.
+const AUTO_LOGIN_FAILED = Object.freeze({
+  title: "Not signed in",
+  message: "Linkx could not sign in to the Service. Windows that need the Service will not work until it does.",
+  level: "warning",
+  retry: true,
+});
+const SIGN_IN_NOT_RENEWED = Object.freeze({
+  title: "Session expired",
+  message: "Your sign-in ended. Please sign in again.",
+  level: "warning",
+});
 
 const SSO_CODE_PARAM = "sso_code";
 const SSO_STATE_PARAM = "sso_state";
@@ -135,6 +150,14 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [isSsoAuthenticating, setIsSsoAuthenticating] = useState(false);
   const [ssoError, setSsoError] = useState("");
+  // { ...notice, seq } for AuthNotices.jsx; null when there is nothing to say.
+  const [authNotice, setAuthNotice] = useState(null);
+  const noticeSeqRef = useRef(0);
+  const clearAuthNotice = useCallback(() => setAuthNotice(null), []);
+  const sayAuthNotice = useCallback((notice) => {
+    noticeSeqRef.current += 1;
+    setAuthNotice(notice ? { ...notice, seq: noticeSeqRef.current } : null);
+  }, []);
   // The method of the sign-in this tab had before a reload ('' if none).
   // Read once at the start; any sign-in or choice after it clears it.
   const lastMethodRef = useRef(null);
@@ -280,9 +303,8 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
       if (auth.token && auth.user) requestSignIn(false);
       return auth.user;
     } catch (err) {
-      setSsoError(err?.status === 503 && err?.data?.code === "parent_oauth_disabled"
-        ? "Single sign-on is not switched on in the Service yet."
-        : err?.message || "Single sign-on failed.");
+      log.warn('Single sign-on failed', { status: err?.status, code: err?.data?.code });
+      setSsoError(ssoFailureText(err));
       throw err;
     } finally {
       setIsSsoAuthenticating(false);
@@ -359,6 +381,9 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
             if (!cancelled) applyAuth(auth.token, auth.user, "auto");
           } catch (err) {
             log.warn('Auto-login failed', { status: err?.status, message: err?.message });
+            // Said, with Try again; the sign-in page is never forced (owner,
+            // 2026-12-03: auto-login is how it works today).
+            if (!cancelled) sayAuthNotice(AUTO_LOGIN_FAILED);
           }
         }
         if (!cancelled) setIsAuthReady(true);
@@ -403,7 +428,19 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
     return () => {
       cancelled = true;
     };
-  }, [apiUrl, applyAuth, autoLogin, authMethod, exchangeSsoCode, logout, refreshCookie, requestSignIn, signInRequested, token]);
+  }, [apiUrl, applyAuth, autoLogin, authMethod, exchangeSsoCode, logout, refreshCookie, requestSignIn, sayAuthNotice, signInRequested, token]);
+
+  // Try again after a failed auto-login (the notice's button).
+  const retryAutoLogin = useCallback(async () => {
+    if (!autoLogin) return;
+    try {
+      const auth = await fetchAutoLoginAuth(apiUrl, { cookie: refreshCookie });
+      applyAuth(auth.token, auth.user, "auto");
+    } catch (err) {
+      log.warn('Auto-login failed again', { status: err?.status, message: err?.message });
+      sayAuthNotice(AUTO_LOGIN_FAILED);
+    }
+  }, [apiUrl, applyAuth, autoLogin, refreshCookie, sayAuthNotice]);
 
   // Tokens are short-lived (30 minutes). Each is renewed shortly before its
   // time, and again whenever the tab regains focus after it lapsed (timers
@@ -428,6 +465,8 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
           if (cancelled) return;
           log.warn('Cookie renewal failed', { status: err?.status, code: err?.data?.code });
           if (isCookieRefused(err) && !byAutoLogin) {
+            // Said before the sign-out, never silent (coverage D gap 12).
+            sayAuthNotice(SIGN_IN_NOT_RENEWED);
             logout();
             return;
           }
@@ -445,7 +484,10 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
         log.warn(byAutoLogin ? 'Auto-login renewal failed' : 'Sign-in renewal failed', { status: err?.status, code: err?.data?.code, message: err?.message });
         // The Service's own refusal ends a person's sign-in; a Service
         // without the route (404), or no answer, leaves it to run out.
-        if (!cancelled && !byAutoLogin && Number(err?.status) === 401) logout();
+        if (!cancelled && !byAutoLogin && Number(err?.status) === 401) {
+          sayAuthNotice(SIGN_IN_NOT_RENEWED);
+          logout();
+        }
       }
     };
 
@@ -468,7 +510,7 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
       document.removeEventListener('visibilitychange', handleWake);
       window.removeEventListener('focus', handleWake);
     };
-  }, [apiUrl, applyAuth, autoLogin, authMethod, logout, refreshCookie, token]);
+  }, [apiUrl, applyAuth, autoLogin, authMethod, logout, refreshCookie, sayAuthNotice, token]);
 
   useEffect(() => {
     const handleSsoMessage = async (event) => {
@@ -523,10 +565,13 @@ export function AuthProvider({ apiUrl, allowedSsoOrigins = [], autoLogin = false
       logout,
       verifyToken,
       exchangeSsoCode,
+      authNotice,
+      clearAuthNotice,
+      retryAutoLogin,
       hasRole: (role) => roles.includes(role),
       hasPermission: (permission) => permissions.includes(permission),
     };
-  }, [user, token, isAuthReady, isSsoAuthenticating, ssoError, autoLogin, authMethod, signInRequested, continueWithDefault, signInEnded, login, logout, verifyToken, exchangeSsoCode]);
+  }, [user, token, isAuthReady, isSsoAuthenticating, ssoError, autoLogin, authMethod, signInRequested, continueWithDefault, signInEnded, login, logout, verifyToken, exchangeSsoCode, authNotice, clearAuthNotice, retryAutoLogin]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

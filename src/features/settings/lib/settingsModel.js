@@ -35,11 +35,19 @@ export function hexAlphaToOutput(hex, alpha) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+import { userPreference } from '../../../shared/session/preferenceOwner.js';
+
 export const SESSION_STORAGE_KEY = 'session';
 
+// The browser-wide keys kept before the switches were per account.
 export const SETTINGS_STORAGE_KEYS = {
   enableNotifications: 'linkx_settings_enable_notifications',
 };
+
+// Enable notifications, per account (settings-A G5, 2026-12-25;
+// preferenceOwner.js); NotificationContext reads the same key.
+export const NOTICES_PREFERENCE_BASE = 'linkx.notices.routine.v1';
+export const routineNoticesPreference = userPreference(NOTICES_PREFERENCE_BASE, SETTINGS_STORAGE_KEYS.enableNotifications);
 
 // Permission catalog lives in auth/permissions.js (single source).
 export { ALL_PERMISSIONS as allPermissions, USER_PERMISSION_DISPLAY_GROUPS as userPermissionDisplayGroups } from '../../../auth/permissions.js';
@@ -68,7 +76,7 @@ export const settingsTabsFor = (viewOnly = false, can = null) => settingsTabs.fi
 
 export const settingsTabDescriptions = {
   profile: 'Review identity, access, and current session details.',
-  preferences: 'Adjust local workspace behavior and visual motion.',
+  preferences: 'Adjust local workspace behaviour and visual motion.',
   vigilance: 'xVigilance engine health, audit runs and findings.',
   users: 'Manage analyst accounts, roles, and permissions.',
   service_accounts: 'Control service clients and generated secrets.',

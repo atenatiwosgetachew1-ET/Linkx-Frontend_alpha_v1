@@ -43,12 +43,13 @@ export const matchesWindow = (windowItem, query) => {
 };
 
 
-// A key press while the analyst is typing (or inside a modal popup) is
-// theirs, not the switcher's.
+// A key press while the analyst is typing, or while a modal popup is open
+// (wherever the focus is: after a click on the page behind it, too;
+// workspace B gap 3, 2026-12-26), is theirs, not the switcher's.
 const NON_TEXT_INPUTS = new Set(['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image']);
 export const isTypingTarget = (target) => {
+  if (typeof document !== 'undefined' && document.querySelector('[aria-modal="true"]')) return true;
   if (!target || typeof target.closest !== 'function') return false;
-  if (target.closest('[aria-modal="true"]')) return true;
   const field = target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="textbox"], [role="combobox"], [role="searchbox"]');
   if (!field) return false;
   return !(field.tagName === 'INPUT' && NON_TEXT_INPUTS.has(String(field.type).toLowerCase()));

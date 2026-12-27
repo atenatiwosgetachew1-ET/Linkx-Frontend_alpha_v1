@@ -72,6 +72,29 @@ describe('TablePrintDialog: columns on their own layer, and an extra choice', ()
     await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ choice: 'entity_id' })));
   });
 
+  it('Enter does the default action: Download PDF for the Reports list (2026-12-25), Print otherwise', async () => {
+    const { onSubmit } = setup({ defaultAction: 'download', choice: { section: 'Entities', label: 'Identify by', hint: '', options: [{ value: '', label: 'Listed' }, { value: 'x', label: 'X' }], value: '' } });
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toHaveClass('is-primary');
+    expect(screen.getByRole('button', { name: 'Print' })).not.toHaveClass('is-primary');
+    fireEvent.submit(screen.getByRole('combobox', { name: 'Identify by' }).closest('form'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0].action).toBe('download');
+    cleanup();
+    const second = setup();
+    fireEvent.submit(screen.getByRole('dialog', { name: 'Download list' }));
+    await waitFor(() => expect(second.onSubmit).toHaveBeenCalledTimes(1));
+    expect(second.onSubmit.mock.calls[0][0].action).toBe('print');
+  });
+
+  it('greyed Download PDF and Print say why: no column chosen', async () => {
+    setup();
+    await userEvent.click(screen.getAllByRole('checkbox', { name: /All/ })[0]);
+    await userEvent.click(screen.getAllByRole('checkbox', { name: /All/ })[0]);
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toHaveAttribute('data-tooltip', 'Choose a column to print.');
+    expect(screen.getByRole('button', { name: 'Print' })).toHaveAttribute('data-tooltip', 'Choose a column to print.');
+  });
+
   it('one option only: the choice is not shown', () => {
     setup({ choice: { section: 'Entities', label: 'Identify leading entities by', hint: '', options: [{ value: '', label: 'As listed' }], value: '' } });
     expect(screen.queryByLabelText('Identify leading entities by')).not.toBeInTheDocument();

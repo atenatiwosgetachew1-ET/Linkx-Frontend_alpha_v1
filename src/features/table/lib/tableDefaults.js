@@ -1,16 +1,24 @@
 import { BUILTIN_TABLE_START, LINK_BUILT_INS, NODE_BUILT_INS, TABLE_SCOPES, TABLE_TABS } from './tableRows.js';
+import { getPreferenceOwner, subscribePreferenceOwner, userPreference } from '../../../shared/session/preferenceOwner.js';
 
 // How a Table window starts (Libraries ▸ Table defaults; analyst request
 // 2026-11-23): the tab it opens on, its scope, whether it follows the
 // graph's selection, which built-in columns it shows and how its rows are
-// sorted, and how Print table starts. Kept in this browser (localStorage).
+// sorted, and how Print table starts. Kept in this browser (localStorage),
+// per user (owner, 2026-12-25).
 // A Table window reads them until it has a state of its own (its first
 // change); from then on it keeps what it has.
 //
 // Only the built-in columns can be chosen here: the property columns come
 // from each graph's data, and are shown or hidden in the window.
 
-export const TABLE_DEFAULTS_KEY = 'linkx.table.defaults.v1';
+// Per user: `linkx.table.defaults.v2|<owner>`; the browser-wide v1 is adopted
+// once by the first account that reads it (preferenceOwner.js).
+export const TABLE_DEFAULTS_LEGACY_KEY = 'linkx.table.defaults.v1';
+export const TABLE_DEFAULTS_BASE = 'linkx.table.defaults.v2';
+const stored = userPreference(TABLE_DEFAULTS_BASE, TABLE_DEFAULTS_LEGACY_KEY);
+// The key the signed-in user's defaults are kept under.
+export const tableDefaultsKey = () => stored.key();
 export const TABLE_PRINT_ROWS = Object.freeze(['shown', 'all', 'selected']);
 export const TABLE_PRINT_PAGES = Object.freeze(['auto', 'portrait', 'landscape']);
 const BUILT_INS = { nodes: NODE_BUILT_INS, links: LINK_BUILT_INS };
@@ -52,7 +60,7 @@ export const isBuiltinTableDefaults = (defaults) => signature(defaults) === BUIL
 
 const read = () => {
   try {
-    const raw = localStorage.getItem(TABLE_DEFAULTS_KEY);
+    const raw = stored.read();
     return normalizeTableDefaults(raw ? JSON.parse(raw) : null);
   } catch {
     return normalizeTableDefaults(null);
@@ -60,20 +68,28 @@ const read = () => {
 };
 
 // One snapshot object until something changes (useSyncExternalStore).
+// Read again for another user.
 let snapshot = null;
+let snapshotOwner = '';
 const listeners = new Set();
 const publish = (next) => {
   snapshot = next;
+  snapshotOwner = getPreferenceOwner();
   listeners.forEach((listener) => listener());
 };
+subscribePreferenceOwner(() => listeners.forEach((listener) => listener()));
 
 export const getTableDefaults = () => {
-  if (!snapshot) snapshot = read();
+  if (!snapshot || snapshotOwner !== getPreferenceOwner()) {
+    snapshotOwner = getPreferenceOwner();
+    snapshot = read();
+  }
   return snapshot;
 };
 
 // patch: top-level keys; `hidden`, `sort` and `print` are merged into what
-// is there.
+// is there. -> false when the browser would not keep them (full or blocked):
+// they then hold for this visit only, and the caller says so.
 export const setTableDefaults = (patch = {}) => {
   const current = getTableDefaults();
   const next = normalizeTableDefaults({
@@ -83,17 +99,14 @@ export const setTableDefaults = (patch = {}) => {
     sort: { ...current.sort, ...(patch.sort || {}) },
     print: { ...current.print, ...(patch.print || {}) },
   });
-  if (signature(next) === signature(current)) return;
-  try {
-    localStorage.setItem(TABLE_DEFAULTS_KEY, JSON.stringify(next));
-  } catch { /* storage full or blocked: kept for this visit only */ }
+  if (signature(next) === signature(current)) return true;
+  const kept = stored.write(JSON.stringify(next));
   publish(next);
+  return kept;
 };
 
 export const resetTableDefaults = () => {
-  try {
-    localStorage.removeItem(TABLE_DEFAULTS_KEY);
-  } catch { /* nothing to remove */ }
+  stored.remove();
   publish(normalizeTableDefaults(null));
 };
 
@@ -101,7 +114,7 @@ export const subscribeTableDefaults = (listener) => {
   listeners.add(listener);
   // Another tab changed them.
   const onStorage = (event) => {
-    if (event.key === TABLE_DEFAULTS_KEY) publish(read());
+    if (stored.isKey(event.key)) publish(read());
   };
   if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
   return () => {

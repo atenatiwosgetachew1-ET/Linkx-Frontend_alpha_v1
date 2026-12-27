@@ -237,6 +237,11 @@
   --settings-users-level-focus-outline: color-mix(in srgb, var(--settings-popup-accent) 55%, transparent);
   --settings-users-level-current-border: color-mix(in srgb, var(--settings-popup-accent) 65%, transparent);
   --settings-users-level-current-bg: color-mix(in srgb, var(--settings-popup-accent) 14%, transparent);
+  --settings-users-grant-lock-text: color-mix(in srgb, var(--settings-popup-text) 62%, transparent);
+  --settings-users-new-border: color-mix(in srgb, var(--linkx-success-text, #1f7a3a) 55%, transparent);
+  --settings-users-new-bg: color-mix(in srgb, var(--linkx-success-text, #1f7a3a) 7%, transparent);
+  --settings-users-new-badge-bg: color-mix(in srgb, var(--linkx-success-text, #1f7a3a) 16%, transparent);
+  --settings-users-new-badge-text: var(--linkx-success-text, #1f7a3a);
   --settings-users-level-icon-text: var(--settings-popup-muted-text);
   --settings-users-level-icon-current-bg: var(--settings-popup-accent);
   --settings-users-level-icon-current-text: #fff;
@@ -314,6 +319,7 @@
   --settings-users-input-label-text: var(--settings-popup-text);
   --settings-users-input-name-svg-text: var(--settings-popup-accent);
   --settings-users-input-error-text: var(--linkx-danger-text);
+  --settings-inactivity-error-text: var(--linkx-danger-text);
   --settings-users-input-label-bad-text: var(--linkx-danger-text);
   --settings-users-input-state-text: color-mix(in srgb, var(--settings-popup-muted-text) 55%, transparent);
   --settings-users-input-state-ok-text: var(--linkx-success-text);
@@ -422,6 +428,7 @@
   --settings-theme-studio-color-swatch-border: var(--linkx-input-border);
   --settings-theme-studio-reset-btn-bg: var(--linkx-danger-bg);
   --settings-theme-studio-reset-btn-text: var(--linkx-danger-text);
+  --settings-theme-studio-field-error-text: var(--linkx-danger-text);
   --settings-theme-studio-range-slider-bg: var(--linkx-input-border);
   --settings-theme-studio-range-slider-bg-alt2: var(--central-accent, #FCC676);
   --settings-theme-studio-range-slider-border: var(--linkx-input-border);

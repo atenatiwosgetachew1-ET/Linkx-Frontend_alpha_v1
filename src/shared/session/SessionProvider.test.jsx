@@ -186,3 +186,29 @@ describe('aligned to the Service’s answer (B-54)', () => {
     expect(onSignInEnded).not.toHaveBeenCalled();
   });
 });
+
+// Coverage D gaps 6-7 (2026-12-26): the Service's raw text is not shown.
+describe('refusals and failures are said in the app’s own words', () => {
+  it('Not allowed: the Service’s raw message is not shown', async () => {
+    render(element(jwt('a')));
+    await screen.findByText('ready:961376|');
+    globalThis.fetch.mockImplementationOnce(async () => answer({ message: 'forbidden: role analyst lacks x.y' }, 403));
+    await current.apiFetch('/thing', { method: 'POST', body: {} }).catch(() => null);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Not allowed', message: 'Your account does not have permission for this action.' }));
+  });
+
+  it('Not allowed: a coded refusal is worded by the app', async () => {
+    render(element(jwt('a')));
+    await screen.findByText('ready:961376|');
+    globalThis.fetch.mockImplementationOnce(async () => answer({ message: 'forbidden', permission: 'graph:create' }, 403));
+    await current.apiFetch('/thing', { method: 'POST', body: {} }).catch(() => null);
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Not allowed', message: 'Your account lacks the “graph:create” permission.' }));
+  });
+
+  it('a session that could not start says so plainly', async () => {
+    const plain = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, options) => (String(url).endsWith('/init') ? answer({ message: 'KeyError: session_store' }, 500) : plain(url, options)));
+    render(element(jwt('a')));
+    await screen.findByText('waiting|Your session could not be started. Refresh the page to try again.');
+  });
+});

@@ -5,8 +5,12 @@
 //
 // Only what is listed here is kept: which windows, where, their titles and
 // plain settings. Never passwords or their references, files, uploaded data,
-// graph contents, search words, filter values or formatting rules (they can
-// hold names and account numbers). What is read back is cleaned the same way.
+// graph contents, typed search or filter text, or formatting rules (they can
+// hold names and account numbers). Reports keeps its list choices (chosen
+// from a list, never typed), its page and the selected record's id; an
+// evidence graph keeps only the ids it is read again with, no score, cover
+// data or alert text (workspace B gap 15, 2026-12-26). What is read back is
+// cleaned the same way.
 //
 // Since B-54 round 4 (owner, 2026-11-30) a Source window keeps its number and
 // the main session it belongs to, so a reload attaches it to the same Source
@@ -14,10 +18,17 @@
 // (GET /session/<main>/status, `dataframe`): nothing of it is kept here.
 
 import { SOURCE_STATUSES, brokerUsesDefault } from '../../features/source/lib/sourceModel.js';
-import { WORKSPACE_CONTEXT_TABS, WORKSPACE_ORIENTATIONS, WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
+import { WORKSPACE_CONTEXT_TABS, WORKSPACE_ORIENTATIONS, WORKSPACE_WINDOW_LABELS, WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../state/workspaceTypes.js';
+import { getPreferenceOwner } from '../../shared/session/preferenceOwner.js';
 
 const KEY = 'linkx.workspace.last.v1';
+// Remember window layout, per account (settings-A G5, 2026-12-25): under
+// '<base>|<owner>'; the browser-wide key is adopted once by the first account
+// that reads it and removed (as preferenceOwner.js does), and still used
+// with no account.
 export const REMEMBER_KEY = 'linkx_settings_remember_layout';
+export const REMEMBER_PREFERENCE_BASE = 'linkx.workspace.remember.v1';
+const rememberKeyFor = (owner) => (owner ? `${REMEMBER_PREFERENCE_BASE}|${owner}` : REMEMBER_KEY);
 export const COPY_DAYS = 7;
 const COPY_MAX_WINDOWS = 20;
 const COPY_MAX_USERS = 5;
@@ -111,33 +122,52 @@ const only = (value, keys) => (isObject(value)
 export const companionStateOf = (type, state) => (type === TABLE ? only(state, TABLE_STATE) : type === CHART ? only(state, CHART_STATE) : undefined) || {};
 
 const idOf = (value) => (typeof value === 'number' ? value : text(value));
-// The record an evidence graph is loaded from, and what its report's cover says.
+// The record an evidence graph is loaded from: its ids only (2026-12-26).
+// Its external reference, domain, score and system rules (the report
+// cover) are not kept in this browser: the graph is read again by trace id
+// and report id, and the cover data comes back only when the window is
+// opened again from Reports.
 const evidenceOf = (evidence) => (isObject(evidence) && text(evidence.traceId) ? clean({
   traceId: text(evidence.traceId),
   reportId: idOf(evidence.reportId),
-  externalReferenceId: idOf(evidence.externalReferenceId),
   versioned: evidence.versioned === true ? true : undefined, // saved as versions (B-53)
-  domain: text(evidence.domain, 60),
-  domainDistribution: Array.isArray(evidence.domainDistribution) ? plain(evidence.domainDistribution) : undefined,
-  score: isObject(evidence.score) ? plain(evidence.score) : undefined,
-  systemRules: Array.isArray(evidence.systemRules) ? evidence.systemRules.slice(0, 20).map((rule) => text(rule, 120)).filter(Boolean) : undefined,
 }) : undefined);
+
+// Reports' list choices: short ids such as "all", "fatal" or "newest".
+const REPORTS_CHOICES = ['requester', 'status', 'alertStatus', 'band', 'sort'];
+const choice = (value) => (typeof value === 'string' && /^[\w .:-]{1,40}$/.test(value) ? value : '');
 
 const tabOnly = (ui) => (isObject(ui) && text(ui.activeTab, 60) ? { activeTab: text(ui.activeTab, 60) } : undefined);
 
+const pointOf = (point) => (isObject(point) && number(point.x) !== undefined && number(point.y) !== undefined ? { x: number(point.x), y: number(point.y) } : undefined);
+const sizeOf = (size) => (isObject(size) && number(size.width) !== undefined && number(size.height) !== undefined ? { width: number(size.width), height: number(size.height) } : undefined);
 const metadataOf = (type, metadata) => {
-  const point = isObject(metadata.windowPosition) ? metadata.windowPosition : null;
-  const size = isObject(metadata.windowSize) ? metadata.windowSize : null;
   const kept = {
-    windowPosition: point && number(point.x) !== undefined && number(point.y) !== undefined ? { x: number(point.x), y: number(point.y) } : undefined,
-    windowSize: size && number(size.width) !== undefined && number(size.height) !== undefined ? { width: number(size.width), height: number(size.height) } : undefined,
+    windowPosition: pointOf(metadata.windowPosition),
+    windowSize: sizeOf(metadata.windowSize),
   };
+  // A maximized window comes back maximized, and Restore returns it to the
+  // size it had before (workspace B gap 14, 2026-12-26).
+  if (metadata.windowMaximized === true) {
+    kept.windowMaximized = true;
+    const before = isObject(metadata.windowRestoreLayout) ? metadata.windowRestoreLayout : {};
+    const position = pointOf(before.position);
+    const size = sizeOf(before.size);
+    kept.windowRestoreLayout = position && size ? { position, size } : undefined;
+  }
   if (type === GRAPH) {
     kept.evidence = evidenceOf(metadata.evidence);
     // A finished run's graph, kept by the Service (its id only).
     if (!kept.evidence) kept.graphTaskId = text(metadata.graphTaskId, 128) || undefined;
     kept.graphSettings = only(metadata.graphSettings, GRAPH_SETTINGS);
-    kept.alert = kept.evidence && isObject(metadata.alert) ? clean({ id: idOf(metadata.alert.id), reference: text(metadata.alert.reference) }) : undefined;
+    // The STR alert it is bound to, only beside the evidence it reloads from
+    // (alerts-B gap 15, checked 2026-12-25): an alert graph drawn from the
+    // run's session keeps no session id, so it comes back empty ("session
+    // has ended"). Bound to the alert, that empty window would be taken for
+    // the alert's graph (alertGraphWindow): Open graph would focus it and
+    // Save to STR results would save an empty graph. So it comes back unbound.
+    // Its id only: the alert's reference is read again with the alert.
+    kept.alert = kept.evidence && isObject(metadata.alert) ? clean({ id: idOf(metadata.alert.id) }) : undefined;
   } else if (type === TABLE) {
     kept.tableGraph = text(metadata.tableGraph, 60);
     kept.tableState = only(metadata.tableState, TABLE_STATE);
@@ -159,7 +189,9 @@ const metadataOf = (type, metadata) => {
     kept.reportsUi = {
       appliedSeq: 1,
       tabId: text(ui.tabId, 30),
-      filters: clean(Object.fromEntries(['requester', 'status', 'band', 'from', 'to', 'sort'].map((key) => [key, text(filters[key], 40)]))),
+      // Choices from a list only (2026-12-26): never the search words, and
+      // not the From / To dates, which are typed.
+      filters: clean(Object.fromEntries(REPORTS_CHOICES.map((key) => [key, choice(filters[key])]))),
       offset: Math.max(0, Math.floor(number(ui.offset) || 0)),
       selectedId: typeof ui.selectedId === 'number' ? ui.selectedId : text(ui.selectedId, 120) || null,
       highlightRunId: null,
@@ -238,10 +270,68 @@ export const windowOutcome = (windowItem, copy) => {
   return { state: 'full', note: 'Where it was, as it was.' };
 };
 
+// Why a kept window will not open now (workspace B gaps 6 and 7, 2026-12-26).
+export const RESTORE_REFUSALS = Object.freeze({
+  permission: 'Your account cannot open this window now.',
+  sessions: 'All analysis sessions are in use.',
+  limit: (block) => `Over the limit: up to ${block.limit} ${block.label} windows can be open at a time.`,
+});
+
+// Which kept windows will open, and which will not and why, by the same
+// rules as restoring: the account's permissions (canOpen(type)), the free
+// analysis sessions (one per Source window) and the window limits, counted
+// with the windows already open. -> { opens: [item], refused: [{ item, reason }] }.
+// A window that opens may still come back in part (windowOutcome).
+export const planRestore = (copy, { canOpen = () => true, sessionsAvailable = Infinity, openWindows = [] } = {}) => {
+  let sessions = Number.isFinite(sessionsAvailable) ? sessionsAvailable : Infinity;
+  const counted = [...openWindows];
+  const opens = [];
+  const refused = [];
+  (copy?.windows || []).forEach((item) => {
+    if (!canOpen(item.type)) {
+      refused.push({ item, reason: RESTORE_REFUSALS.permission });
+      return;
+    }
+    const block = getWindowLimitBlock(counted, item.type);
+    if (block) {
+      refused.push({ item, reason: RESTORE_REFUSALS.limit(block) });
+      return;
+    }
+    if (item.type === SOURCE) {
+      if (sessions <= 0) {
+        refused.push({ item, reason: RESTORE_REFUSALS.sessions });
+        return;
+      }
+      sessions -= 1;
+    }
+    counted.push({ type: item.type });
+    opens.push(item);
+  });
+  return { opens, refused };
+};
+
+// "Graph, Evidence 7": how a kept window is named in a message.
+export const restoreItemName = (item) => `${WORKSPACE_WINDOW_LABELS[item.type] || 'A window'}${item.customTitle ? `, ${item.customTitle}` : ''}`;
+
 /* ── Storage ─────────────────────────────────────────────────────────── */
 
-export const isRememberingWorkspace = () => {
-  try { return localStorage.getItem(REMEMBER_KEY) !== 'false'; } catch { return false; }
+// `owner`: whose choice (the signed-in account's by default).
+export const isRememberingWorkspace = (owner = getPreferenceOwner()) => {
+  try {
+    const key = rememberKeyFor(owner);
+    let value = localStorage.getItem(key);
+    if (value === null && owner) {
+      const old = localStorage.getItem(REMEMBER_KEY);
+      if (old !== null) {
+        try { localStorage.setItem(key, old); } catch { /* kept for this visit only */ }
+        localStorage.removeItem(REMEMBER_KEY);
+        value = old;
+      }
+    }
+    return value !== 'false';
+  } catch {
+    return false;
+  }
 };
 
 const readAll = () => {
@@ -269,7 +359,7 @@ export const workspaceOwnerKey = (user) => {
 
 // -> the copy, or null (none, too old, empty, or not being remembered).
 export const readWorkspaceCopy = (owner, now = Date.now()) => {
-  if (!isRememberingWorkspace()) return null;
+  if (!isRememberingWorkspace(owner)) return null;
   const stored = readAll()[owner];
   if (!isFresh(stored, now)) return null;
   const copy = { ...buildWorkspaceCopy(stored, { now }), savedAt: stored.savedAt };
@@ -282,7 +372,7 @@ export const writeWorkspaceCopy = (owner, copy, now = Date.now()) => {
     .filter(([key, value]) => key !== owner && isFresh(value, now))
     .sort((a, b) => b[1].savedAt - a[1].savedAt)
     .slice(0, COPY_MAX_USERS - 1);
-  const keep = isRememberingWorkspace() && copy?.windows?.length;
+  const keep = isRememberingWorkspace(owner) && copy?.windows?.length;
   writeAll(Object.fromEntries(keep ? [...others, [owner, copy]] : others));
 };
 
@@ -291,7 +381,7 @@ export const removeWorkspaceCopy = (owner) => writeWorkspaceCopy(owner, null);
 // This tab's own copy (sessionStorage): a reload offers this tab's workspace,
 // whatever other tabs hold. Gone when the tab is closed.
 export const readTabCopy = (owner, now = Date.now()) => {
-  if (!isRememberingWorkspace()) return null;
+  if (!isRememberingWorkspace(owner)) return null;
   try {
     const stored = JSON.parse(sessionStorage.getItem(KEY) || 'null');
     if (!isObject(stored) || stored.owner !== owner || !isFresh(stored.copy, now)) return null;
@@ -303,15 +393,31 @@ export const readTabCopy = (owner, now = Date.now()) => {
 };
 export const writeTabCopy = (owner, copy) => {
   try {
-    if (isRememberingWorkspace() && copy?.windows?.length) sessionStorage.setItem(KEY, JSON.stringify({ owner, copy }));
+    if (isRememberingWorkspace(owner) && copy?.windows?.length) sessionStorage.setItem(KEY, JSON.stringify({ owner, copy }));
     else sessionStorage.removeItem(KEY);
   } catch { /* stores nothing */ }
 };
 
-// Settings ▸ Preferences: off forgets every copy in this browser.
-export const setRememberingWorkspace = (on) => {
-  try { localStorage.setItem(REMEMBER_KEY, String(Boolean(on))); } catch { /* stores nothing */ }
+// Settings ▸ Preferences: off forgets this account's copy (in this browser
+// and in this tab), never another account's (settings-A G6, 2026-12-25).
+// With no account (nothing signed in) it forgets every copy, as before.
+export const setRememberingWorkspace = (on, owner = getPreferenceOwner()) => {
+  try { localStorage.setItem(rememberKeyFor(owner), String(Boolean(on))); } catch { /* stores nothing */ }
   if (on) return;
-  writeAll({});
-  writeTabCopy('', null);
+  if (!owner) {
+    writeAll({});
+    try { sessionStorage.removeItem(KEY); } catch { /* stores nothing */ }
+    return;
+  }
+  const all = readAll();
+  if (owner in all) {
+    delete all[owner];
+    writeAll(all);
+  }
+  try {
+    const tab = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+    if (!isObject(tab) || tab.owner === owner) sessionStorage.removeItem(KEY);
+  } catch {
+    try { sessionStorage.removeItem(KEY); } catch { /* stores nothing */ }
+  }
 };

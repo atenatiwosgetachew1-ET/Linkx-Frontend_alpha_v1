@@ -4,6 +4,7 @@ import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { SCHEMA_NAMES } from '../lib/chartColors.js';
 import { buildChartOption } from '../lib/chartOption.js';
 import { ADVANCED_HINT } from '../lib/chartMetrics.js';
+import { VIEW_ONLY_HINT } from '../../../auth/useViewOnly.js';
 import { cardStats } from '../lib/chartStats.js';
 import { cancelChartWork, scheduleChartWork } from '../lib/chartScheduler.js';
 import StrokeIcon from '../../../shared/icons/StrokeIcon.jsx';
@@ -297,7 +298,7 @@ function ChartCard({
             <select
               className="chart_select chart_card_param"
               aria-label={`${metric.label}: count by`}
-              title="Count by"
+              title={readOnly ? VIEW_ONLY_HINT : 'Count by'}
               disabled={readOnly}
               value={`${card.param?.subject}:${card.param?.key}`}
               onChange={(event) => {
@@ -320,11 +321,12 @@ function ChartCard({
           ) : null}
           {isFigures ? null : (
             <div className="chart_card_colour">
-              <label className="chart_switch linkx_tooltip_anchor" data-tooltip="Colour by the schema (off: grey by value)">
+              {/* View only: greyed, saying why (owner, 2026-12-25). */}
+              <label className="chart_switch linkx_tooltip_anchor" data-tooltip={readOnly ? VIEW_ONLY_HINT : 'Colour by the schema (off: grey by value)'}>
                 <input type="checkbox" aria-label={`Colour ${metric.label}`} disabled={readOnly} checked={card.colorful} onChange={(event) => onChange(card.id, { colorful: event.target.checked })} />
                 <span aria-hidden="true" />
               </label>
-              <select className="chart_select" aria-label={`Colour schema of ${metric.label}`} disabled={readOnly} value={card.schema} onChange={(event) => onChange(card.id, { schema: event.target.value })}>
+              <select className="chart_select" aria-label={`Colour schema of ${metric.label}`} title={readOnly ? VIEW_ONLY_HINT : undefined} disabled={readOnly} value={card.schema} onChange={(event) => onChange(card.id, { schema: event.target.value })}>
                 {SCHEMA_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
             </div>

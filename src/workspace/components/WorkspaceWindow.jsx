@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useLayoutEffect, useRef, useState 
 
 import WorkspaceWindowBody from './WorkspaceWindowBody.jsx';
 import WindowHelpButton from './WindowHelpButton.jsx';
+import WindowTabIcon from './WindowTabIcon.jsx';
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
 
 // Only canvas-style windows benefit from filling the workspace.
@@ -150,6 +151,15 @@ const getInitialWindowSize = (windowItem, parentSize = {}) => {
   };
 };
 
+// The layout a maximized window had before, as kept in its metadata.
+const keptRestoreLayout = (layout) => {
+  const x = Number(layout?.position?.x);
+  const y = Number(layout?.position?.y);
+  const width = Number(layout?.size?.width);
+  const height = Number(layout?.size?.height);
+  return [x, y, width, height].every(Number.isFinite) ? { position: { x, y }, size: { width, height } } : null;
+};
+
 const applyFrameStyle = (element, nextPosition, nextSize) => {
   if (!element) return;
   element.style.transform = 'translate3d(' + nextPosition.x + 'px, ' + nextPosition.y + 'px, 0)';
@@ -166,9 +176,14 @@ function WorkspaceWindow({ windowItem, stackIndex = 0, isActive, onFocus, onCust
   const frameRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
-  const [isMaximized, setIsMaximized] = useState(false);
-  const isMaximizedRef = useRef(false);
-  const restoreLayoutRef = useRef(null);
+  // Maximized is kept in the window's metadata with the layout it had before
+  // (workspace B gap 14, 2026-12-26), so after a reload, a restore or a
+  // Dock / Float switch it comes back maximized and Restore still returns
+  // it to that size.
+  const startsMaximized = MAXIMIZABLE_WINDOW_TYPES.has(windowItem.type) && windowItem.metadata?.windowMaximized === true;
+  const [isMaximized, setIsMaximized] = useState(startsMaximized);
+  const isMaximizedRef = useRef(startsMaximized);
+  const restoreLayoutRef = useRef(startsMaximized ? keptRestoreLayout(windowItem.metadata?.windowRestoreLayout) : null);
   const zIndexRef = useRef(null);
   if (zIndexRef.current === null) zIndexRef.current = nextWindowZ();
   const [position, setPosition] = useState(() => getInitialWindowPosition(windowItem, stackIndex));
@@ -364,6 +379,8 @@ function WorkspaceWindow({ windowItem, stackIndex = 0, isActive, onFocus, onCust
       metadata: {
         windowPosition: nextPosition,
         windowSize: nextSize,
+        windowMaximized: isMaximizedRef.current,
+        windowRestoreLayout: isMaximizedRef.current ? restoreLayoutRef.current : null,
       },
     });
   }, [onWindowLayoutChange, windowItem.id]);
@@ -627,6 +644,8 @@ function WorkspaceWindow({ windowItem, stackIndex = 0, isActive, onFocus, onCust
         onPointerUp={handleDragEnd}
         onPointerCancel={handleDragEnd}
       >
+        {/* Its kind's icon, as on the docked tabs (owner 2026-12-26). */}
+        <WindowTabIcon type={windowItem.type} className="workspace_window_title_icon" />
         <div className="workspace_window_title">
           <span>{windowItem.title}</span>
           <input
@@ -672,12 +691,15 @@ function WorkspaceWindow({ windowItem, stackIndex = 0, isActive, onFocus, onCust
         </div>
       </header>
       <WorkspaceWindowBody windowItem={windowItem} />
+      {/* Mouse only: out of the tab order and hidden from screen readers, as
+          they have no keys (workspace B gap 8, 2026-12-26). */}
       {RESIZE_HANDLES.map((handle) => (
         <button
           key={handle.direction}
           className={'workspace_window_resize_handle ' + handle.className}
           type="button"
-          aria-label="Resize window"
+          tabIndex={-1}
+          aria-hidden="true"
           data-resize-direction={handle.direction}
           onPointerDown={handleResizeStart}
           onPointerMove={handleResizeMove}

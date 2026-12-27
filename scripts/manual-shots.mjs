@@ -16,10 +16,11 @@ import { chromium } from 'playwright';
 const BASE = process.env.MANUAL_BASE_URL || 'http://localhost:7153/';
 const out = join(dirname(fileURLToPath(import.meta.url)), '..', 'manual', 'images');
 const VIEWPORT = { width: 1440, height: 900 };
+const APP_PACKAGE_VERSION = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version;
 
 import { readdirSync } from 'node:fs';
 
-import { existingUsers, frontWindow, homeAtTop, launch, openEvidenceGraph, settingsTab, settle, sourceTo } from './manual-shots/helpers.mjs';
+import { changedEvidenceGraph, existingUsers, frontWindow, homeAtTop, launch, openEvidenceGraph, settingsTab, settle, sourceTo } from './manual-shots/helpers.mjs';
 
 // The shot list. url: the demo's address part (role, sign-in); setup(page):
 // what to click before the picture; clip: a part of the screen ({ selector }).
@@ -93,6 +94,8 @@ const SHOTS = [
     clock: true,
     setup: async (page) => {
       await settle(page, 2500);
+      // An unsaved graph, so the lock screen lists what a sign-out would lose.
+      await changedEvidenceGraph(page);
       // Past the demo's 15 minutes without activity.
       await page.clock.fastForward('16:00');
       await page.getByRole('dialog', { name: 'Workspace locked' }).waitFor();
@@ -332,9 +335,23 @@ for (const shot of chosen) {
   // The release announcement (What's new, since v1.2.0) would cover it too:
   // every release reads as seen, except in the shot of the announcement.
   if (!/release-preview/.test(shot.url)) {
-    await page.addInitScript(() => {
+    // Since 2026-12-26 the seen releases are one list per account
+    // (linkx.release.seen.v1|<owner>); the old per-version keys still read as seen.
+    await page.addInitScript((seen) => {
       const read = Storage.prototype.getItem;
-      Storage.prototype.getItem = function getItem(key) { return String(key).startsWith('linkx_release_seen:') ? '1' : read.call(this, key); };
+      Storage.prototype.getItem = function getItem(key) {
+        if (String(key).startsWith('linkx_release_seen:')) return '1';
+        if (String(key).startsWith('linkx.release.seen.v1|')) return JSON.stringify(seen);
+        return read.call(this, key);
+      };
+    }, [APP_PACKAGE_VERSION, 'dev']);
+  }
+  // Tooltips that show by themselves now and then (the run-settings note,
+  // the run-going signal) would land in a picture by chance: kept out,
+  // unless a shot is about them (shot.announce).
+  if (!shot.announce) {
+    await page.addInitScript(() => {
+      window.addEventListener('linkx:tooltip-announce', (event) => event.stopImmediatePropagation(), { capture: true });
     });
   }
   // A shot that needs time to pass (the idle lock) runs on a clock it moves.

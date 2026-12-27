@@ -71,6 +71,9 @@ export const REQUESTER_FILTERS = Object.freeze([
 
 export const DEFAULT_FILTERS = Object.freeze({
   requester: 'all',
+  // Alert reports with the alert service on: the alert statuses held in the
+  // list (their shown labels), not the report statuses above (2026-12-25).
+  alertStatus: 'all',
   search: '',
   status: 'all',
   band: 'all',
@@ -294,9 +297,55 @@ const matchesBand = (record, band) => {
   return record.scoreBand === band;
 };
 
+// An STR alert is searched on its title / subject, account and assignee too,
+// where it has them (2026-12-25): the other tabs' Service search covers the
+// whole record.
 const matchesSearch = (record, needle) => !needle || [
   record.id, record.externalReferenceId, record.reportType, record.sourceSystem, record.payload.anomaly_type, record.payload.reason,
+  record.payload.subject, record.payload.account_no, record.payload.entity_id, record.raw?.title,
+  record.alert?.title, record.alert?.subject, record.alert?.reference, record.alert?.assigneeName,
 ].some((value) => String(value ?? '').toLowerCase().includes(needle));
+
+// An alert's shown status (its label), matched as it is listed.
+const matchesAlertStatus = (record, status) => !status || status === 'all'
+  || String(record.status || '').toLowerCase() === String(status).toLowerCase();
+
+// The Status choices on Alert reports (alert service on): the statuses the
+// held list has, A to Z, plus the one chosen (so the select can still show
+// it once no alert has it any more).
+export const alertStatusOptions = (records = [], current = 'all') => {
+  const labels = [];
+  records.forEach((record) => {
+    const label = String(record.status || '').trim();
+    if (label && !labels.includes(label)) labels.push(label);
+  });
+  if (current && current !== 'all' && !labels.includes(current)) labels.push(current);
+  labels.sort((a, b) => a.localeCompare(b));
+  return [{ id: 'all', label: 'All statuses' }, ...labels.map((label) => ({ id: label, label }))];
+};
+
+// Whether anything narrows the list (the sort does not): the empty text
+// says so only then (2026-12-25).
+export const hasListFilters = (tabId, filters = DEFAULT_FILTERS, { alertList = false } = {}) => {
+  const tab = getReportTab(tabId);
+  if (String(filters.search || '').trim()) return true;
+  if (alertList) return Boolean(filters.alertStatus) && filters.alertStatus !== 'all';
+  if (filters.status && filters.status !== 'all') return true;
+  if (tab.scored && ((filters.band && filters.band !== 'all') || filters.from || filters.to)) return true;
+  return tab.id === 'evidence' && ['service', 'analyst'].includes(filters.requester);
+};
+
+// What an empty list says under "No reports found": with filters, what to
+// change (no date range on Alert reports); without, that the tab is empty.
+// alertScope: 'mine' | 'all' with the alert service on.
+export const emptyListText = (tabId, { filtered = false, alertList = false, alertScope = 'mine' } = {}) => {
+  const tab = getReportTab(tabId);
+  if (filtered) return tab.scored ? 'Try adjusting your filters or date range.' : 'Try another search or status.';
+  if (alertList) return alertScope === 'all' ? 'There are no STR alerts yet.' : 'No STR alert is assigned to you.';
+  if (tab.id === 'xvigilance') return 'There are no system reports yet.';
+  if (tab.id === 'evidence') return 'There is no service evidence yet.';
+  return 'There are no alert reports yet.';
+};
 
 // A pass over a list held whole in the browser: search, status, band
 // (scored tabs), date range, then the sort. Since B-63 (live 2026-12-03) the
@@ -308,7 +357,8 @@ export const filterAndSortRecords = (records, filters, tabId) => {
   const fromTs = filters.from ? new Date(filters.from).getTime() : null;
   const toTs = filters.to ? new Date(filters.to).getTime() : null;
   const list = records.filter((record) => matchesSearch(record, needle)
-    && matchesStatus(record, filters.status)
+    && matchesStatus(record, filters.status || 'all')
+    && matchesAlertStatus(record, filters.alertStatus)
     && (!tab.scored || matchesBand(record, filters.band))
     && (fromTs === null || record.createdTs >= fromTs)
     && (toTs === null || record.createdTs <= toTs));

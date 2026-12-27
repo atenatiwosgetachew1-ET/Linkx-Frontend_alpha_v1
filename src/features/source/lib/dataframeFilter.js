@@ -96,15 +96,42 @@ export const filterIsActive = (filter) => {
   return Boolean(f.dropColumns.length || f.rows.conditions.length || f.trimWhitespace || f.dropEmptyIn.length || f.dropDuplicates);
 };
 
+// Why a column is In use: its tooltip in Filter, and the words of the problem
+// when it is stripped (2026-12-24).
+export const IN_USE_REASONS = {
+  action: { title: 'Used by the chosen action', problem: 'is used by the chosen action' },
+  mapping: { title: 'Part of your column mapping', problem: 'is part of your column mapping' },
+  rule: { title: 'Read by the domain’s rules', problem: 'is read by the domain’s rules' },
+};
+
+// Columns the run needs, which cannot be stripped (2026-12-24): the Source /
+// Target Mapping columns; the columns an own column mapping maps and the
+// fields it fills; for Link Analysis, the fields the domain's rules read (its
+// required fields, groups of alternatives), when they are known. Names match
+// without regard to case, and only columns of this dataframe count.
+// -> { used: [column], why: { column: 'action' | 'mapping' | 'rule' } }
+export const columnsInUse = ({ columns = [], action = '', sourceColumn = '', targetColumn = '', ownMapping = {}, ruleFields = [] } = {}) => {
+  const byName = new Map(columns.map((column) => [String(column).toUpperCase(), column]));
+  const why = {};
+  const mark = (name, reason) => {
+    const column = byName.get(String(name || '').toUpperCase());
+    if (column && !why[column]) why[column] = reason;
+  };
+  if (action === 'Source / Target Mapping') [sourceColumn, targetColumn].forEach((name) => mark(name, 'action'));
+  Object.entries(ownMapping || {}).forEach(([source, target]) => { mark(source, 'mapping'); mark(target, 'mapping'); });
+  if (action === 'Link Analysis') (ruleFields || []).flat().forEach((name) => mark(name, 'rule'));
+  return { used: Object.keys(why), why };
+};
+
 // Problems that keep the filter from being applied, in plain words.
-// columns: the dataframe's; used: columns the chosen action needs (source /
-// target of a mapping), which cannot be stripped.
-export const filterProblems = (filter, { columns = [], used = [] } = {}) => {
+// columns: the dataframe's; used: columns the run needs (columnsInUse), which
+// cannot be stripped; why: the reason of each (IN_USE_REASONS).
+export const filterProblems = (filter, { columns = [], used = [], why = {} } = {}) => {
   const f = normalizeFilter(filter);
   const problems = [];
   if (columns.length && f.dropColumns.length >= columns.length) problems.push('At least one column must be kept.');
   used.filter(Boolean).forEach((column) => {
-    if (f.dropColumns.includes(column)) problems.push(`"${column}" is used by the chosen action and cannot be stripped.`);
+    if (f.dropColumns.includes(column)) problems.push(`"${column}" ${(IN_USE_REASONS[why[column]] || IN_USE_REASONS.action).problem} and cannot be stripped.`);
   });
   f.rows.conditions.forEach((condition, index) => {
     const n = `Condition ${index + 1}`;

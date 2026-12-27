@@ -125,6 +125,24 @@ export const READ_ONLY_BLOCKED = new Set([
 ]);
 export const READ_ONLY_HINT = 'Your account can view this graph, not change or export it.';
 
+// Why an item is greyed (owner, 2026-12-24: every greyed item says why, as
+// the manual promises). Each disabled item below carries one of these.
+export const MENU_HINTS = Object.freeze({
+  nothingDrawn: 'Nothing is drawn yet.',
+  twoNodes: 'Select at least 2 nodes first.',
+  oneNode: 'Select a node first.',
+  oneLink: 'Select a link first.',
+  exactlyTwo: 'Select exactly 2 nodes.',
+  noneHidden: 'No node is hidden in this view.',
+  measure: (needed) => `Needs at least ${needed} drawn nodes.`,
+  rulesOff: 'Alert rules are off: choose Enable Alert Rules first.',
+  nothingPinned: 'Nothing is pinned on this device.',
+  allPinned: 'Already pinned.',
+  nonePinned: 'Not pinned.',
+  frameTimeline: 'Group frames are not drawn on the Timeline layout.',
+  frameMembers: 'Select at least 2 shown entities (frames do not count).',
+});
+
 // hint: why a disabled item is disabled (its tooltip). readOnly: the
 // account may only view (READ_ONLY_BLOCKED items are unavailable).
 let readOnlyMenu = false;
@@ -284,6 +302,8 @@ const menuItemsFor = ({
   // Shapes and images in a selection of several (Bring to Front / Send to Back).
   selectionAreaCount = 0,
   canCreateGroupFrame = true,
+  // Why a group frame cannot be made ('' when it can).
+  groupFrameHint = '',
 } = {}) => {
   readOnlyMenu = readOnly;
   if (kind === 'edge') {
@@ -304,30 +324,30 @@ const menuItemsFor = ({
       item('add_comment_box', 'Comment Box'),
       item('add_text_block', 'Text Block'),
       item('add_event_frame', 'Event Frame'),
-      item('add_theme_line', 'Theme Line', { disabled: selection.length < 2 }),
+      item('add_theme_line', 'Theme Line', { disabled: selection.length < 2, hint: MENU_HINTS.twoNodes }),
       item('add_ole_object', 'OLE Object'),
       item('add_shape', 'Shape…'),
       item('add_image', 'Image…'),
-      item('select_all', 'Select All', { disabled: drawnCount === 0 }),
-      item('invert_selection', 'Invert Selection', { disabled: drawnCount === 0 }),
-      item('select_by_type', 'Select by Type…', { disabled: drawnCount === 0 }),
-      item('select_by_property', 'Select by Property…', { disabled: drawnCount === 0 }),
-      item('select_link_ends', 'Select Link Ends', { disabled: edgeSelectionCount === 0 }),
-      item('show_hidden', hiddenCount ? `Show Hidden Nodes (${hiddenCount})` : 'Show Hidden Nodes', { disabled: hiddenCount === 0 }),
+      item('select_all', 'Select All', { disabled: drawnCount === 0, hint: MENU_HINTS.nothingDrawn }),
+      item('invert_selection', 'Invert Selection', { disabled: drawnCount === 0, hint: MENU_HINTS.nothingDrawn }),
+      item('select_by_type', 'Select by Type…', { disabled: drawnCount === 0, hint: MENU_HINTS.nothingDrawn }),
+      item('select_by_property', 'Select by Property…', { disabled: drawnCount === 0, hint: MENU_HINTS.nothingDrawn }),
+      item('select_link_ends', 'Select Link Ends', { disabled: edgeSelectionCount === 0, hint: MENU_HINTS.oneLink }),
+      item('show_hidden', hiddenCount ? `Show Hidden Nodes (${hiddenCount})` : 'Show Hidden Nodes', { disabled: hiddenCount === 0, hint: MENU_HINTS.noneHidden }),
       item('visual_degree', 'Visualize by Degree'),
       // Network measures (G3.5 i2 #3; not in production).
-      item('measure_betweenness', 'Visualize by Betweenness', { disabled: drawnCount < 3 }),
-      item('measure_closeness', 'Visualize by Closeness', { disabled: drawnCount < 2 }),
-      item('measure_eigenvector', 'Visualize by Eigenvector', { disabled: drawnCount < 2 }),
+      item('measure_betweenness', 'Visualize by Betweenness', { disabled: drawnCount < 3, hint: MENU_HINTS.measure(3) }),
+      item('measure_closeness', 'Visualize by Closeness', { disabled: drawnCount < 2, hint: MENU_HINTS.measure(2) }),
+      item('measure_eigenvector', 'Visualize by Eigenvector', { disabled: drawnCount < 2, hint: MENU_HINTS.measure(2) }),
       item('conditional_formatting', 'Conditional Formatting…'),
       // The Table and Chart windows (G3.5 i2 #5, G5; not in production).
       // Table / Chart: this graph's window (a new one when there is none);
       // New Table / New Chart: another, always new (analyst decision
       // 2026-11-19). A new window only within the limit.
-      item('show_in_table', 'Table', { disabled: drawnCount === 0 || (!tableOpen && Boolean(windowLimit)), hint: windowLimit }),
-      item('show_in_chart', 'Chart', { disabled: drawnCount === 0 || (!chartOpen && Boolean(windowLimit)), hint: windowLimit }),
-      item('new_table', 'New Table', { disabled: drawnCount === 0 || Boolean(windowLimit), hint: windowLimit }),
-      item('new_chart', 'New Chart', { disabled: drawnCount === 0 || Boolean(windowLimit), hint: windowLimit }),
+      item('show_in_table', 'Table', { disabled: drawnCount === 0 || (!tableOpen && Boolean(windowLimit)), hint: drawnCount === 0 ? MENU_HINTS.nothingDrawn : windowLimit }),
+      item('show_in_chart', 'Chart', { disabled: drawnCount === 0 || (!chartOpen && Boolean(windowLimit)), hint: drawnCount === 0 ? MENU_HINTS.nothingDrawn : windowLimit }),
+      item('new_table', 'New Table', { disabled: drawnCount === 0 || Boolean(windowLimit), hint: drawnCount === 0 ? MENU_HINTS.nothingDrawn : windowLimit }),
+      item('new_chart', 'New Chart', { disabled: drawnCount === 0 || Boolean(windowLimit), hint: drawnCount === 0 ? MENU_HINTS.nothingDrawn : windowLimit }),
       item('visual_property', 'Visualize by Property'),
       item('filter_elements', 'Filter Elements'),
       item('save_view', 'Save View'),
@@ -343,11 +363,11 @@ const menuItemsFor = ({
       item('toggle_alert_rules', `${alertRules ? 'Disable' : 'Enable'} Alert Rules`),
       item('configure_alert_rules', 'Configure Alert Rules'),
       // Nothing to scan while the rules are off (production ran an empty scan).
-      item('run_alert_scan', 'Run Alert Scan', { disabled: !alertRules }),
-      item('show_pinned_evidence', 'Show Pinned Evidence', { disabled: pinnedCount === 0 }),
-      item('clear_pinned_evidence', 'Clear Pinned Evidence', { disabled: pinnedCount === 0 }),
+      item('run_alert_scan', 'Run Alert Scan', { disabled: !alertRules, hint: MENU_HINTS.rulesOff }),
+      item('show_pinned_evidence', 'Show Pinned Evidence', { disabled: pinnedCount === 0, hint: MENU_HINTS.nothingPinned }),
+      item('clear_pinned_evidence', 'Clear Pinned Evidence', { disabled: pinnedCount === 0, hint: MENU_HINTS.nothingPinned }),
       item('apply_community_detection', 'Detect Communities'),
-      item('link_traversal', 'Link Traversal (5 degrees)', { disabled: selection.length === 0 }),
+      item('link_traversal', 'Link Traversal (5 degrees)', { disabled: selection.length === 0, hint: MENU_HINTS.oneNode }),
       item('cut_points', 'Cut Points'),
     );
     // Not in production (it had undo): restores what the visual tools changed.
@@ -370,8 +390,8 @@ const menuItemsFor = ({
       item('expand_neighborhood', 'Expand Neighborhood'),
       item('collapse_neighborhood', 'Collapse Neighborhood'),
       item('bring_to_front', 'Bring to Front'),
-      item('pin_evidence', 'Pin Evidence', { disabled: !canPin }),
-      item('unpin_evidence', 'Unpin Evidence', { disabled: !canUnpin }),
+      item('pin_evidence', 'Pin Evidence', { disabled: !canPin, hint: MENU_HINTS.allPinned }),
+      item('unpin_evidence', 'Unpin Evidence', { disabled: !canUnpin, hint: MENU_HINTS.nonePinned }),
     );
   } else {
     items.push(
@@ -382,7 +402,7 @@ const menuItemsFor = ({
         item('link_both', '↔ Both Ways'),
       ]),
       item('group', 'Group Nodes'),
-      item('add_group_frame', 'Create Group Frame…', { disabled: !canCreateGroupFrame }),
+      item('add_group_frame', 'Create Group Frame…', { disabled: !canCreateGroupFrame, hint: groupFrameHint || MENU_HINTS.frameMembers }),
       item('merge_nodes', 'Merge Nodes'),
       item('add_theme_line', 'Theme Line'),
       // Bring to Front for a selection (owner, 2026-12-08): with shapes or
@@ -400,9 +420,9 @@ const menuItemsFor = ({
     );
     if (selection.length === 2) items.push(item('path_finder', 'Find Shortest Path'));
     items.push(
-      item('find_all_paths', 'Find All Paths', { disabled: selection.length !== 2 }),
-      item('pin_evidence', 'Pin Evidence', { disabled: !canPin }),
-      item('unpin_evidence', 'Unpin Evidence', { disabled: !canUnpin }),
+      item('find_all_paths', 'Find All Paths', { disabled: selection.length !== 2, hint: MENU_HINTS.exactlyTwo }),
+      item('pin_evidence', 'Pin Evidence', { disabled: !canPin, hint: MENU_HINTS.allPinned }),
+      item('unpin_evidence', 'Unpin Evidence', { disabled: !canUnpin, hint: MENU_HINTS.nonePinned }),
     );
   }
   items.push(item('link_traversal', 'Link Traversal (5 degrees)'), item('cut_points', 'Cut Points'));

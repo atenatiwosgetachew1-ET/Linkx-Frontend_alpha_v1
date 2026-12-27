@@ -10,7 +10,7 @@ import {
   MY_GRAPHS_PERMISSION, cleanMyGraphName, createMyGraph, fetchMyGraphVersion, myGraphConflictOf, myGraphRefusal, saveMyGraphVersion,
 } from '../../../services/myGraphsApi.js';
 import { sanitizeItem } from '../../graph/lib/graphFile.js';
-import { keepGraphForRestore } from '../../graph/lib/graphRestore.js';
+import { clearGraphsForRestore, keepGraphForRestore } from '../../graph/lib/graphRestore.js';
 import { getGraphStore, hasGraphStore } from '../../graph/lib/graphStore.js';
 import { companionStateOf } from '../../../workspace/lib/workspaceCopy.js';
 import { WORKSPACE_WINDOW_TYPES, findWindowLimitGroup } from '../../../workspace/state/workspaceTypes.js';
@@ -29,19 +29,36 @@ export const MY_GRAPHS_TAB = Object.freeze({ id: 'mine', label: 'My graphs' });
 const { TABLE, CHART, GRAPH } = WORKSPACE_WINDOW_TYPES;
 export const MAX_COMPANIONS = Math.max(0, (findWindowLimitGroup(GRAPH)?.limit ?? 5) - 1);
 
+// A Table window as saved with the graph: its settings, and also its typed
+// filter and its own title (table-A gap 9, 2026-12-25: kept by the Service
+// with the version, not in this browser; the last workspace still keeps
+// neither the filter nor more than companionStateOf allows).
+// eslint-disable-next-line no-control-regex
+const savedText = (value, max) => (typeof value === 'string' ? value.replace(/[\x00-\x1F\x7F]/g, ' ').slice(0, max) : '');
+const savedTableOf = (state, title) => {
+  const filter = savedText(state?.filter, 200);
+  const own = savedText(title, 120).trim();
+  return { ...companionStateOf(TABLE, state), ...(filter ? { filter } : {}), ...(own ? { title: own } : {}) };
+};
+
 // -> { tables: [state], charts: [state] }, the windows linked to graphId.
 export const companionsOf = (windows = [], graphId) => {
   const linked = windows.filter((item) => (item.type === TABLE && item.metadata?.tableGraph === graphId)
     || (item.type === CHART && item.metadata?.chartGraph === graphId)).slice(0, MAX_COMPANIONS);
   return {
-    tables: linked.filter((item) => item.type === TABLE).map((item) => companionStateOf(TABLE, item.metadata?.tableState)),
+    tables: linked.filter((item) => item.type === TABLE).map((item) => savedTableOf(item.metadata?.tableState, item.customTitle)),
     charts: linked.filter((item) => item.type === CHART).map((item) => companionStateOf(CHART, item.metadata?.chartState)),
   };
 };
 
-// What a saved version brings back: cleaned again, and capped. -> [{ type, state }]
+// What a saved version brings back: cleaned again, and capped.
+// -> [{ type, state, title? }] (title: a Table window's own title)
+const tableFromView = (saved) => {
+  const { title, ...state } = savedTableOf(saved, saved?.title);
+  return { type: TABLE, state, ...(title ? { title } : {}) };
+};
 export const companionsFromView = (view) => [
-  ...(Array.isArray(view?.tables) ? view.tables.map((state) => ({ type: TABLE, state: companionStateOf(TABLE, state) })) : []),
+  ...(Array.isArray(view?.tables) ? view.tables.map(tableFromView) : []),
   ...(Array.isArray(view?.charts) ? view.charts.map((state) => ({ type: CHART, state: companionStateOf(CHART, state) })) : []),
 ].slice(0, MAX_COMPANIONS);
 
@@ -78,7 +95,23 @@ const saveLimits = () => ({
   bytes: positive(knownLimits?.bytes) || DEFAULT_LIMITS.bytes,
 });
 
-const failed = (error, fallback) => ({ ok: false, message: myGraphRefusal(error) || getServiceRefusalMessage(error) || error?.message || fallback });
+const failed = (error, fallback, action) => ({ ok: false, message: myGraphRefusal(error, action) || getServiceRefusalMessage(error) || error?.message || fallback });
+
+// Signed out (reports-C gap 9, 2026-12-25): nothing of one account's My
+// graphs stays in the page for the next: the limits last answered, the
+// "as saved" marks, and the opened graphs' bodies kept to be drawn
+// (graphRestore, which also holds STR alert and evidence graphs; their
+// windows are gone with the workspace too).
+// Where a Reports window left its My graphs tab (search, sort, page), so a
+// tab switch does not lose it; memory only, cleared at sign-out (2026-12-25).
+export const myGraphsTabUi = new Map();
+
+export const resetMyGraphs = () => {
+  myGraphsTabUi.clear();
+  knownLimits = null;
+  baselines.clear();
+  clearGraphsForRestore();
+};
 
 export function myGraphSaveBlock(snapshot) {
   const { status, nodes } = snapshot ?? {};
@@ -116,7 +149,7 @@ export const saveWindowToMyGraphs = async (apiFetch, windowItem, { name = '', no
   } catch (error) {
     const conflict = myGraphConflictOf(error);
     if (conflict) return { ok: false, conflict, message: `“${tied?.name}” was saved elsewhere in the meantime (version ${conflict.currentVersion}).` };
-    return failed(error, 'The graph could not be saved.');
+    return failed(error, 'The graph could not be saved.', 'save');
   }
 };
 
@@ -157,7 +190,7 @@ export const loadMyGraphWindow = async (apiFetch, entry, version = entry.current
       },
     };
   } catch (error) {
-    return failed(error, 'The graph could not be opened.');
+    return failed(error, 'The graph could not be opened.', 'open');
   }
 };
 

@@ -9,12 +9,20 @@ import { EVIDENCE_SUMMARY_MAX, EVIDENCE_TITLE_MAX } from '../../../services/task
 //
 // graphMissing: why the run's graph cannot be kept ('' when it can); the
 // graph is then not asked for.
+// graphFromService: an STR alert's run, whose graph only the Service has
+// (it may have none): the note promises no snapshot (2026-12-25).
 // overScreen: over the whole workspace (its Source window being closed).
 // remark: what the run was made with (shared/runSettings.js), said before saving.
 // initial: { title, summary, includeGraph }; onSave(values, { includeGraph })
 // -> Promise<{ ok, message?, offerWithoutGraph? }> (busy until it settles;
 // closed by the caller on success).
-export default function TaskEvidenceDialog({ initial, taskLabel, onSave, onCancel, graphMissing = '', remark = null, overScreen = false }) {
+// What a field holds of its limit, so a cut is never silent (2026-12-25).
+const counted = (length, max) => (length >= max
+  ? `${max.toLocaleString('en-US')} of ${max.toLocaleString('en-US')} characters: anything longer is cut.`
+  : `${length.toLocaleString('en-US')} of ${max.toLocaleString('en-US')} characters`);
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+
+export default function TaskEvidenceDialog({ initial, taskLabel, onSave, onCancel, graphMissing = '', graphFromService = false, remark = null, overScreen = false }) {
   const [values, setValues] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -27,12 +35,32 @@ export default function TaskEvidenceDialog({ initial, taskLabel, onSave, onCance
   useEffect(() => {
     ref.current?.querySelector('input')?.focus();
   }, []);
+  // Escape is this popup's alone (caught first and stopped, as the Kept
+  // notice does), and Tab stays inside it while it is open (2026-12-25).
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === 'Escape' && !busy) onCancel();
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!busy) onCancel();
+        return;
+      }
+      if (event.key !== 'Tab' || !ref.current) return;
+      const items = [...ref.current.querySelectorAll(FOCUSABLE)];
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = ref.current.contains(document.activeElement);
+      if (event.shiftKey && (!inside || document.activeElement === first)) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [busy, onCancel]);
 
   // Read again at the moment of saving: its Source window may have been
@@ -75,14 +103,18 @@ export default function TaskEvidenceDialog({ initial, taskLabel, onSave, onCance
               <div className="graph_report_row">
                 <label className="graph_customize_field">
                   <span className="graph_customize_field_label">Title</span>
-                  <input className="graph_customize_input" type="text" maxLength={EVIDENCE_TITLE_MAX} value={values.title} onChange={(event) => set('title', event.target.value)} />
+                  <input className="graph_customize_input" type="text" maxLength={EVIDENCE_TITLE_MAX} value={values.title} aria-describedby={`${idBase}-title-hint`} onChange={(event) => set('title', event.target.value)} />
                 </label>
+                <small id={`${idBase}-title-hint`} className="graph_customize_hint graph_report_hint">
+                  {String(values.title || '').trim() ? counted(String(values.title).length, EVIDENCE_TITLE_MAX) : 'Left empty, the Service names it.'}
+                </small>
               </div>
               <div className="graph_report_row">
                 <label className="graph_report_area">
                   <span className="graph_customize_field_label">Summary</span>
-                  <textarea className="graph_customize_input" rows={4} maxLength={EVIDENCE_SUMMARY_MAX} value={values.summary} placeholder="What the run shows (optional)" onChange={(event) => set('summary', event.target.value)} />
+                  <textarea className="graph_customize_input" rows={4} maxLength={EVIDENCE_SUMMARY_MAX} value={values.summary} placeholder="What the run shows (optional)" aria-describedby={`${idBase}-summary-hint`} onChange={(event) => set('summary', event.target.value)} />
                 </label>
+                <small id={`${idBase}-summary-hint`} className="graph_customize_hint graph_report_hint">{counted(String(values.summary || '').length, EVIDENCE_SUMMARY_MAX)}</small>
               </div>
               <div className="graph_report_row">
                 <div className="graph_customize_field">
@@ -92,7 +124,9 @@ export default function TaskEvidenceDialog({ initial, taskLabel, onSave, onCance
                     <span>Keep a snapshot of the graph</span>
                   </label>
                 </div>
-                <small id={`${idBase}-graph`} className={`graph_customize_hint graph_report_hint${graphMissing ? ' tasks_evidence_missing' : ''}`}>{graphMissing || 'Up to 5,000 relationships; it opens from Reports after the run’s session is gone.'}</small>
+                <small id={`${idBase}-graph`} className={`graph_customize_hint graph_report_hint${graphMissing ? ' tasks_evidence_missing' : ''}`}>{graphMissing || (graphFromService
+                  ? 'If the Service has a graph for this alert run, it adds it to the evidence (up to 5,000 relationships).'
+                  : 'Up to 5,000 relationships; it opens from Reports after the run’s session is gone.')}</small>
               </div>
             </fieldset>
             {remark?.marked ? <p className="tasks_evidence_remark" role="note"><strong>{remark.label}.</strong> {remark.text} The evidence says so too.</p> : null}

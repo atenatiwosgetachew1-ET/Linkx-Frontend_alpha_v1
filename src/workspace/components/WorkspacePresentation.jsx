@@ -25,6 +25,7 @@ import { forgetLayoutOwner } from '../../features/graph/lib/layoutClient.js';
 import { RENDERERS } from '../../features/graph/lib/rendererPreference.js';
 import { WORKSPACE_WINDOW_TYPES, canPresentWindow } from '../state/workspaceTypes.js';
 import { capturePresentationWindows, PRESENTATION_GRID_SIZES, readPresentationBoard, savePresentationBoard } from '../lib/presentationBoards.js';
+import { gridSizeLabel } from '../lib/presentationPanes.js';
 import './workspacePresentation.css';
 
 const { GRAPH, CHART, TABLE } = WORKSPACE_WINDOW_TYPES;
@@ -622,11 +623,13 @@ function GraphPreview({ id, previewId, onLoadingChange, options, graphApiRefs, o
   const nodeCount = canvasReady === false ? 0 : (previewView?.nodeIds.length ?? 0);
   const linkCount = canvasReady === false ? 0 : (previewView?.edgeIds.length ?? 0);
   const countText = (shown, total) => total > shown ? `${shown.toLocaleString()} / ${total.toLocaleString()}` : shown.toLocaleString();
+  // "1 node", "2 nodes", "1 / 5 nodes" (2026-12-26).
+  const countNoun = (shown, total, one, many) => (shown === 1 && !(total > shown) ? one : many);
   const footer = (
     <footer className="chart_footer presentation_graph_footer" aria-label="Graph counts and source status">
       {footerDetails}
       <span className="presentation_footer_counts">
-        <span>{countText(nodeCount, graph?.order)}</span> nodes · <span>{countText(linkCount, graph?.size)}</span> links
+        <span>{countText(nodeCount, graph?.order)}</span> {countNoun(nodeCount, graph?.order, 'node', 'nodes')} · <span>{countText(linkCount, graph?.size)}</span> {countNoun(linkCount, graph?.size, 'link', 'links')}
         {canvasReady && selection.length > 0 ? <> · <span>{selection.length.toLocaleString()}</span> selected</> : null}
       </span>
     </footer>
@@ -754,6 +757,10 @@ export default function WorkspacePresentation({ scope, surfaceRef, active, ...pr
   );
 }
 
+// Greyed controls say why (owner, 2026-12-26).
+const LOCKED_HINT = 'Unlock the display to change this.';
+const INTERACTIVITY_HINT = 'Turn Interactivity on to use this.';
+
 function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, windows, iconPaths, assignments, owner, domain, onAssign, onRestoreBoard, onGraphSourcesChange, onExit }) {
   const [pickedPreset, setPickedPreset] = useState(null);
   const [savedTracks, setSavedTracks] = useState({});
@@ -767,6 +774,10 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
   const [activeBoard, setActiveBoard] = useState(null);
   const [boardName, setBoardName] = useState(() => savedBoard?.name || '');
   const [boardMessage, setBoardMessage] = useState('');
+  // Replacing the one saved board asks first (owner, 2026-12-26).
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  const confirmReplaceRef = useRef(false);
+  confirmReplaceRef.current = confirmReplace;
   const boardMenuRef = useRef(null);
   const infoMenuRef = useRef(null);
   const sourceIssuesRef = useRef(null);
@@ -812,6 +823,11 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
   const hasRefreshFailure = graphIds.some((id) => monitoringSources.get(id)?.status.refreshError);
   const automaticRefresh = usePresentationRefresh({ active, refreshSources, refreshing, hasRefreshFailure });
   const blockedSources = graphIds.filter((id) => monitoringSources.get(id)?.refreshBlock).length;
+  // Why Refresh sources is greyed (owner, 2026-12-26).
+  const refreshHint = refreshSources.length ? ''
+    : refreshing ? 'Wait until the refresh ends.'
+      : !graphIds.length ? 'No pane shows a graph.'
+        : 'No pane shows a graph that can be refreshed now: snapshots, graphs changed here and graphs still loading are skipped.';
   const updateGraphSelection = useCallback((previewId, ids) => {
     setGraphSelections((current) => {
       const previous = current[previewId] || [];
@@ -822,8 +838,14 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
   }, []);
 
   const saveBoard = (event) => {
-    event.preventDefault();
+    event?.preventDefault();
     if (displayLocked) return;
+    if (savedBoard && !confirmReplace) {
+      setConfirmReplace(true);
+      setBoardMessage('');
+      return;
+    }
+    setConfirmReplace(false);
     const slots = Array.from({ length: 9 }, (_, slot) => {
       const item = previews.find(({ id }) => id === assignments[slot]);
       return item ? {
@@ -926,7 +948,10 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
     // One Escape can also trigger dialog cancel and fullscreenchange.
     ignoreNativeEscapeUntil.current = now + 500;
     const alertMenu = [analysisAlertsRef.current, sourceIssuesRef.current].find((menu) => menu?.open);
-    if (alertMenu) {
+    if (confirmReplaceRef.current) {
+      // Escape answers the replace question with "Keep it".
+      setConfirmReplace(false);
+    } else if (alertMenu) {
       alertMenu.open = false;
       alertMenu.querySelector('summary')?.focus({ preventScroll: true });
     } else if (focusSlotRef.current !== null) {
@@ -1041,7 +1066,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                       key={index}
                       type="button"
                       className="workspace_launcher_button presentation_preset linkx_tooltip_anchor"
-                      data-tooltip={`${cols} columns × ${lines} rows`}
+                      data-tooltip={displayLocked ? `${gridSizeLabel(cols, lines)} (unlock the display to change this)` : gridSizeLabel(cols, lines)}
                       aria-label={`${cols} × ${lines}`}
                       aria-pressed={index === selectedPreset}
                       disabled={displayLocked}
@@ -1066,7 +1091,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                 <button
                   type="button"
                   className="workspace_launcher_button linkx_tooltip_anchor"
-                  data-tooltip="Reset pane sizes"
+                  data-tooltip={displayLocked ? 'Reset pane sizes (unlock the display first)' : paneFocused ? 'Reset pane sizes (return to the grid first)' : 'Reset pane sizes'}
                   aria-label="Reset pane sizes"
                   disabled={displayLocked || paneFocused}
                   onClick={() => {
@@ -1097,7 +1122,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
           </aside>
           <main className="presentation_main">
             <section className="presentation_notice" aria-label="Presentation status">
-              <div className="presentation_notice_board">
+              <div className="presentation_notice_board" title={displayLocked ? LOCKED_HINT : undefined}>
                 <strong className="presentation_notice_title" title={activeBoard?.name}>
                   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                     <path d="M3 4.5h18v12H3v-12ZM12 16.5V20m-4 0h8M10 8l5 2.5-5 2.5V8Z" />
@@ -1105,9 +1130,23 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                   {activeBoard?.name || 'Presentation'}
                 </strong>
                 <span>{occupiedPanes} / {paneItems.length} panes</span>
-                <details className="presentation_board_menu" ref={boardMenuRef} inert={displayLocked}>
+                <details
+                  className="presentation_board_menu"
+                  ref={boardMenuRef}
+                  inert={displayLocked}
+                  onToggle={(event) => { if (!event.currentTarget.open) setConfirmReplace(false); }}
+                >
                   <summary>Boards</summary>
                   <div className="presentation_board_popover">
+                    {confirmReplace && savedBoard ? (
+                      <div className="presentation_board_confirm" role="alertdialog" aria-labelledby="presentation-board-replace-question">
+                        <p id="presentation-board-replace-question">Replace the saved board “{savedBoard.name}”? Only one board is kept for this domain.</p>
+                        <span className="presentation_board_confirm_actions">
+                          <button type="button" className="graph_window_button" onClick={() => saveBoard()}>Replace</button>
+                          <button type="button" className="graph_window_button" autoFocus onClick={() => setConfirmReplace(false)}>Keep it</button>
+                        </span>
+                      </div>
+                    ) : null}
                     {savedBoard ? (
                       <button type="button" className="graph_window_button" onClick={openBoard}>
                         Open “{savedBoard.name}”
@@ -1122,9 +1161,9 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                           </svg>
                           Board name
                         </span>
-                        <input value={boardName} onChange={(event) => setBoardName(event.target.value)} required maxLength={80} />
+                        <input value={boardName} onChange={(event) => { setBoardName(event.target.value); setConfirmReplace(false); }} required maxLength={80} />
                       </label>
-                      <button type="submit" className="graph_window_button" disabled={!boardName.trim()}>{savedBoard ? 'Replace saved board' : 'Save board'}</button>
+                      <button type="submit" className="graph_window_button" disabled={!boardName.trim() || confirmReplace}>{savedBoard ? 'Replace saved board' : 'Save board'}</button>
                     </form>
                     {boardMessage ? <p role="status">{boardMessage}</p> : null}
                   </div>
@@ -1160,6 +1199,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                 type="button"
                 className="graph_window_button presentation_refresh_sources"
                 disabled={!refreshSources.length}
+                title={refreshHint || undefined}
                 onClick={automaticRefresh.refresh}
               >
                 {refreshing && !refreshSources.length ? 'Refreshing sources…' : 'Refresh sources'}
@@ -1206,6 +1246,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                   onClick={() => {
                     dragRef.current = null;
                     if (boardMenuRef.current) boardMenuRef.current.open = false;
+                    setConfirmReplace(false);
                     setDisplayLocked((current) => !current);
                   }}
                 >
@@ -1265,7 +1306,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                   data-column-divider={hasColumnDivider || undefined}
                   data-row-divider={hasRowDivider || undefined}
                 >
-                  <div className="presentation_pane_header">
+                  <div className="presentation_pane_header" title={displayLocked ? LOCKED_HINT : undefined}>
                     {item?.type === GRAPH ? (
                       <div className="graph_window_tools presentation_options" role="group" aria-label={`Graph options for pane ${slot + 1}`} inert={displayLocked}>
                         <label className="presentation_interactivity" title={`Interactivity ${options.interactivity ? 'on' : 'off'} · node dragging and actor profile cards`}>
@@ -1288,6 +1329,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                           hasActiveSelection={selection.length > 0}
                           fixedCount={selection.filter((id) => (options.fixedIds || []).includes(id)).length}
                           disabled={!item || !options.interactivity}
+                          disabledHint={item && !options.interactivity ? INTERACTIVITY_HINT : ''}
                           onApply={async (type, selectedOnly) => {
                             const graphApi = graphApiRefs.current.get(previewId);
                             if (selectedOnly) {
@@ -1309,7 +1351,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                           aria-label={`Fit graph view in pane ${slot + 1}`}
                           disabled={!options.interactivity}
                           data-tooltip-placement="bottom"
-                          data-tooltip="Fit graph"
+                          data-tooltip={options.interactivity ? 'Fit graph' : 'Fit graph (turn Interactivity on to use this)'}
                           onClick={() => document.querySelector(`[data-preview-id="${previewId}"]`)?.dispatchEvent(new CustomEvent('presentation-fit'))}
                         >
                           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 9V5a1 1 0 0 1 1-1h4" /><path d="M15 4h4a1 1 0 0 1 1 1v4" /><path d="M20 15v4a1 1 0 0 1-1 1h-4" /><path d="M9 20H5a1 1 0 0 1-1-1v-4" /></svg>
@@ -1325,7 +1367,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                           </span>
                           <span>Interactivity</span>
                         </label>
-                        <label className="presentation_option_select">Color schema <select className="graph_window_button is-compact" aria-label={`Chart color schema for pane ${slot + 1}`} disabled={!options.interactivity} value={options.colorSchema} onChange={(event) => setPaneOptions((current) => ({ ...current, [previewId]: { ...options, colorSchema: event.target.value } }))}><option value="">As saved</option>{SCHEMA_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+                        <label className="presentation_option_select">Color schema <select className="graph_window_button is-compact" aria-label={`Chart color schema for pane ${slot + 1}`} disabled={!options.interactivity} title={options.interactivity ? undefined : INTERACTIVITY_HINT} value={options.colorSchema} onChange={(event) => setPaneOptions((current) => ({ ...current, [previewId]: { ...options, colorSchema: event.target.value } }))}><option value="">As saved</option>{SCHEMA_NAMES.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
                       </div>
                     ) : null}
                     {item?.type === TABLE ? (
@@ -1344,7 +1386,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                         type="button"
                         className="graph_window_icon_button presentation_focus_button linkx_tooltip_anchor"
                         aria-label={focusAction}
-                        data-tooltip={focusAction}
+                        data-tooltip={displayLocked ? LOCKED_HINT : focusAction}
                         data-tooltip-placement="bottom"
                         disabled={displayLocked}
                         onClick={() => {
@@ -1368,6 +1410,7 @@ function PresentationBoard({ surfaceRef, dialogRef, exitRef, active, logoSrc, wi
                       item={item}
                       missingTitle={missingTitle}
                       disabled={displayLocked}
+                      disabledHint={displayLocked ? 'unlock the display to change this' : ''}
                       windows={previews}
                       iconPaths={iconPaths}
                       onPick={(id) => {

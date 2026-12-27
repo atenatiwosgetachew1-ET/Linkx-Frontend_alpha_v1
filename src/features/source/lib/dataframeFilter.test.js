@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  EMPTY_FILTER, countFilters, describeFilter, describeFilterPayload, filterIsActive, filterPayload, filterProblems, listValues, normalizeFilter, summarizeFilter,
+  EMPTY_FILTER, columnsInUse, countFilters, describeFilter, describeFilterPayload, filterIsActive, filterPayload, filterProblems, listValues, normalizeFilter, summarizeFilter,
 } from './dataframeFilter.js';
 import { buildStreamPayload } from '../../../services/sourceApi.js';
 
@@ -37,6 +37,7 @@ describe('dataframe filter (analyst decision 2026-11-19)', () => {
     expect(filterProblems(filter, { columns })).toEqual([]);
     expect(filterProblems({ dropColumns: columns }, { columns })).toContain('At least one column must be kept.');
     expect(filterProblems({ dropColumns: ['ACCOUNT'] }, { columns, used: ['ACCOUNT'] })).toEqual(['"ACCOUNT" is used by the chosen action and cannot be stripped.']);
+    expect(filterProblems({ dropColumns: ['ACCOUNT'] }, { columns, used: ['ACCOUNT'], why: { ACCOUNT: 'rule' } })).toEqual(['"ACCOUNT" is read by the domain’s rules and cannot be stripped.']);
     const bad = filterProblems({
       dropColumns: ['NOTE'],
       rows: { conditions: [
@@ -115,5 +116,16 @@ describe('lists, ranges and dates (audit B7)', () => {
   it('describes what was sent as what was asked', () => {
     expect(describeFilterPayload(filterPayload(filter))).toEqual(describeFilter(filter));
     expect(describeFilterPayload(null)).toEqual([]);
+  });
+});
+
+describe('columnsInUse (2026-12-24)', () => {
+  const cols = ['ACCOUNTNO', 'Amount', 'PAYER ACC', 'NOTE'];
+  it('the mapping columns; the own mapping both ways; the rule fields for Link Analysis only, without regard to case', () => {
+    expect(columnsInUse({ columns: cols, action: 'Source / Target Mapping', sourceColumn: 'ACCOUNTNO', targetColumn: 'NOTE' }).why).toEqual({ ACCOUNTNO: 'action', NOTE: 'action' });
+    expect(columnsInUse({ columns: cols, action: 'Store data', ownMapping: { 'PAYER ACC': 'ACCOUNTNO' } }).why).toEqual({ 'PAYER ACC': 'mapping', ACCOUNTNO: 'mapping' });
+    const rule = { columns: cols, ruleFields: [['AMOUNTINBIRR', 'AMOUNT'], ['MISSING']] };
+    expect(columnsInUse({ ...rule, action: 'Link Analysis' })).toEqual({ used: ['Amount'], why: { Amount: 'rule' } });
+    expect(columnsInUse({ ...rule, action: 'Store data' }).used).toEqual([]);
   });
 });

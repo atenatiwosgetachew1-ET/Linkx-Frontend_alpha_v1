@@ -171,12 +171,21 @@ describe('chart metric catalog', () => {
     ]);
     ['katz', 'eccentricity', 'edgeEmbeddedness', 'edgeSimilarity'].forEach((id) => expect(metricById(id)).toBeNull());
   });
+  it('hints are plain: no developer notes, no third-party product names', () => {
+    CHART_METRICS.forEach((metric) => {
+      expect(metric.hint).not.toMatch(/production|\bi2\b/);
+    });
+  });
   it('refuses metrics of later slices and oversized scopes', () => {
     expect(isMetricAvailable(metricById('degree'))).toBe(true);
     expect(CHART_METRICS.every(isMetricAvailable)).toBe(true);
     expect(() => computeChartMetric('nope', { nodeIds: [], edges: [] })).toThrow(/not available yet/);
     const nodeIds = Array.from({ length: 5001 }, (_, index) => `n${index}`);
     expect(() => computeChartMetric('betweenness', { nodeIds, edges: [] })).toThrow(/limited to 5,000 entities; this scope has 5,001/);
+    // The advice names only the scopes not chosen already.
+    expect(() => computeChartMetric('betweenness', { nodeIds, edges: [], scope: 'all' })).toThrow(/\. Draw fewer, or choose Drawn or Selected\.$/);
+    expect(() => computeChartMetric('betweenness', { nodeIds, edges: [], scope: 'drawn' })).toThrow(/\. Draw fewer, or choose Selected\.$/);
+    expect(() => computeChartMetric('closeness', { nodeIds, edges: [], scope: 'selected' })).toThrow(/\. Select fewer on the graph\.$/);
     expect(computeChartMetric('degree', { nodeIds, edges: [] }).series[0].values.n0).toBe(0);
   });
 });

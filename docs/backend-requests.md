@@ -1054,4 +1054,20 @@ Written 2026-12-07 (owner's decision the same day). **Not asked of the Service y
 - **Verify:** as a viewer, `GET /manual/chapters` does not list `users`, and `GET /manual/chapters/users` answers 404. As an analyst, `configuration` comes without the **Tools** section.
 - **Frontend once done:** `helpChapters.js` loads from the Service instead of the bundle. `manualAccess.js` stays as a second layer. The chapters leave the production build.
 
-Next free number: **B-73**.
+## B-73. Which privilege makes a dataframe (frontend, 2026-12-24)
+
+- **Found:** the Service's own audit table (`service-response-b62-b65-audit-2026-12-03.md`, `/live_batch_files` row) says `create_DF` needs `batch:upload` (and `mapping:override` for a mapping). The frontend has always offered the dataframe on `batch:query` (`src/features/source/lib/sourceAccess.js`): Storage, Search and Broker paths need `batch:query`, and only Upload file adds `batch:upload`. The live (real-time) path also makes a dataframe, but was offered without `batch:query`, so an account without it reached a dead end ("You need batch:query to prepare the dataframe.").
+- **Frontend, 2026-12-24:** the live path now needs `batch:query` like the batch paths, so no account is led to a step it cannot pass. Nothing else changed.
+- **Question to the Service:** is `batch:upload` really required for every `create_DF` (storage, search, broker and live too), or only when the input was uploaded? If every one, the frontend will require `batch:upload` on every path (an analyst with `batch:query` only would then lose Storage and Search). If only for uploads, please correct the audit table.
+- **Verify:** an account with `source:create`, `source:connect`, `analysis:run` and `batch:query` but no `batch:upload` makes a dataframe from Storage and runs it, or is refused with the privilege named.
+
+## B-74 to B-77. Source window: reattach a live run, confirm a stop, the whole log, refusal codes (frontend, 2026-12-24)
+
+Asked in `service-request-source-window-2026-12-24.md`, with seven questions (S-1 to S-7, B-73 among them).
+- **B-74:** `/session/<main>/status` lists the caller's Source sessions with their running run (`task_id`, `log_file`, mode, domain), so a reloaded window can show its log and Terminate.
+- **B-75:** what `end_session` answers when a stop is done, pending or failed, and which route confirms it.
+- **B-76:** the whole log of a run by `task_id` (Download log holds only the newest 5,000 lines today).
+- **B-77:** a `code` and `detail` on every refusal of the connect, disconnect, tool and close routes.
+- **Frontend meanwhile (2026-12-24):** a stop the Service does not confirm reads "Stop not confirmed"; the log says when lines were dropped; refusals are shown as the Service words them.
+
+Next free number: **B-78**.

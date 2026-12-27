@@ -85,10 +85,13 @@ export const STREAM_STATUSES = {
   TERMINATED: 'terminated',
   COMPLETED: 'completed', // the ingestion job finished on the backend
   FAILED: 'failed',
+  // Terminate was sent but the Service did not confirm the stop: the run may
+  // still be going, so it counts as active and Terminate stays (2026-12-24).
+  STOP_UNCONFIRMED: 'stop-unconfirmed',
 };
 
 // A stream that the backend may still be running (Terminate applies).
-export const isStreamActive = (state) => [STREAM_STATUSES.STARTING, STREAM_STATUSES.RUNNING].includes(state.streamStatus);
+export const isStreamActive = (state) => [STREAM_STATUSES.STARTING, STREAM_STATUSES.RUNNING, STREAM_STATUSES.STOP_UNCONFIRMED].includes(state.streamStatus);
 
 export const pad2 = (value) => String(value).padStart(2, '0');
 
@@ -537,7 +540,7 @@ export const getWorkflowSteps = (mode, state) => {
 // While a stream may still be running only the stream step is reachable
 // (its footer offers Terminate); a finished run stays reachable only while
 // the dataframe it was built from still exists.
-const STREAM_LOCKING_STATUSES = [STREAM_STATUSES.STARTING, STREAM_STATUSES.RUNNING, STREAM_STATUSES.TERMINATING];
+const STREAM_LOCKING_STATUSES = [STREAM_STATUSES.STARTING, STREAM_STATUSES.RUNNING, STREAM_STATUSES.TERMINATING, STREAM_STATUSES.STOP_UNCONFIRMED];
 const STREAM_DONE_STATUSES = [STREAM_STATUSES.COMPLETED, STREAM_STATUSES.TERMINATED];
 
 export const getAccessibleSteps = (mode, state) => {

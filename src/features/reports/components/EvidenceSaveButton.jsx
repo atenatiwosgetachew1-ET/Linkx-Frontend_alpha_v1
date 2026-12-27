@@ -32,8 +32,11 @@ export default function EvidenceSaveButton({ windowItem }) {
   useEffect(() => {
     if (evidenceId) loadEvidenceVersions(apiFetch, evidenceId);
   }, [apiFetch, evidenceId]);
+  // Only an account that may save evidence ties the window to it: without
+  // evidence:edit nothing can be saved, so no change is "unsaved" and closing
+  // asks nothing (2026-12-25).
   useEffect(() => {
-    if (loaded) settleEvidenceWindow(windowItem);
+    if (loaded && canEdit) settleEvidenceWindow(windowItem);
   });
 
   const current = evidenceWindowState(windowItem, snapshot);
@@ -52,7 +55,11 @@ export default function EvidenceSaveButton({ windowItem }) {
       cancelText: 'No',
     });
     if (keep) {
-      report(await keepMyEvidence(apiFetch, windowItem), 'Evidence saved');
+      // Saved over theirs, or not: a failed Keep mine is said as a failure;
+      // someone saving again in between asks again.
+      const kept = await keepMyEvidence(apiFetch, windowItem);
+      if (kept.conflict) noticeConflict(kept);
+      else report(kept, kept.ok ? 'Evidence saved' : 'Evidence not saved');
       return;
     }
     const take = await requestConfirmation({
@@ -64,26 +71,38 @@ export default function EvidenceSaveButton({ windowItem }) {
     });
     if (take) report(await takeTheirEvidence(apiFetch, windowItem), 'Evidence');
   };
+  // Changed elsewhere: the notice first ("… was saved by … in the
+  // meantime."), then the question what to keep.
+  function noticeConflict(result) {
+    report(result, 'Evidence not saved');
+    resolveConflict(result.conflict);
+  }
   const save = async () => {
     if (current.conflict) {
       resolveConflict(current.conflict);
       return;
     }
     const result = await saveEvidenceWindow(apiFetch, windowItem);
-    if (result.conflict) resolveConflict(result.conflict);
+    if (result.conflict) noticeConflict(result);
     else report(result, result.ok ? 'Evidence saved' : 'Evidence not saved');
   };
 
   const version = current.record.currentVersion;
-  const tooltip = current.saving
-    ? 'Saving to evidence…'
-    : current.conflict
-      ? 'Saved by someone else in the meantime: choose which version to keep'
-      : current.dirty
-        ? current.revertedOnly
-          ? `Back to the original evidence, not saved: save to make it version ${current.baseVersion + 1}`
-          : `Changed since version ${current.baseVersion}: save to evidence as version ${current.baseVersion + 1}`
-        : `Saved: version ${version}${version ? ' (modified)' : ' (the original)'}`;
+  // A version saved back to the original is not "modified" (as the table's
+  // Reverted badge).
+  const reverted = current.record.versions?.find((item) => item.version === version)?.kind === 'reverted';
+  const savedText = `Saved: version ${version}${!version ? ' (the original)' : reverted ? ' (reverted to the original)' : ' (modified)'}`;
+  const tooltip = !loaded
+    ? 'The graph has not loaded yet'
+    : current.saving
+      ? 'Saving to evidence…'
+      : current.conflict
+        ? 'Saved by someone else in the meantime: choose which version to keep'
+        : current.dirty
+          ? current.revertedOnly
+            ? `Back to the original evidence, not saved: save to make it version ${current.baseVersion + 1}`
+            : `Changed since version ${current.baseVersion}: save to evidence as version ${current.baseVersion + 1}`
+          : savedText;
   return (
     <button
       type="button"

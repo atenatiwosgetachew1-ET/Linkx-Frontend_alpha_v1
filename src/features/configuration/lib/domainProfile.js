@@ -105,6 +105,18 @@ export const copyCandidates = (domains, ruleSet) => {
   return known.length && ruleSet ? domains.filter((domain) => domain.ruleSet === ruleSet) : domains;
 };
 
+// Unsaved profile edits, per domain id, outside React: another domain chip
+// asks before dropping them, another tab keeps them (configuration-C gap 9,
+// 2026-12-25). Memory only; emptied when the session ends.
+const profileDrafts = new Map(); // domain id -> { key: value }
+export const getProfileDraft = (id) => profileDrafts.get(String(id)) || null;
+export const hasProfileDraft = (id) => profileDrafts.has(String(id));
+export const keepProfileDraft = (id, draft) => {
+  if (draft && Object.keys(draft).length) profileDrafts.set(String(id), draft);
+  else profileDrafts.delete(String(id));
+};
+export const clearProfileDrafts = () => profileDrafts.clear();
+
 export const valueText = (value) => {
   if (value === undefined) return 'not set';
   if (value === null || value === '') return 'empty';

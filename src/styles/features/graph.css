@@ -2,8 +2,18 @@
    workspace panel; the window holds the canvas, a toolbar and the
    relationship strip. */
 .graph_window_body {
+	/* Thin, so the graph keeps the most room (owner, 2026-12-25). */
+	padding: 2px;
 	background: var(--graph-bg);
 	color: var(--graph-text);
+}
+
+/* Toolbar folded: no top padding, so the fold tab is pinned right under
+   the window header (owner, 2026-12-25). */
+.graph_window_body:has(> .graph_window > .graph_toolbar_fold_rail.is-folded) {
+	padding-top: 0;
+	/* Drops when the toolbar's fade ends, so the graph resizes once. */
+	transition: padding-top 0s 140ms;
 }
 
 /* The single child of the window body (which stretches it to full size);
@@ -25,6 +35,118 @@
 	border-bottom: 1px solid var(--graph-border);
 	background: var(--graph-toolbar-bg);
 	font-size: 12px;
+}
+
+/* Graph window: the toolbar folds away (owner, 2026-12-25). It shrinks to
+   nothing; the fold tab below it stays, hanging over the top of the graph. */
+/* Smooth without strain: the toolbar's space comes and goes in one step
+   (the graph canvas resizes and redraws once, not on every frame); only
+   opacity and a 4px slide animate, which the browser does without layout.
+   Folding fades out first, then gives the room back (display, discrete). */
+.graph_window > .graph_window_toolbar {
+	transition: opacity 140ms ease, translate 140ms ease, display 140ms allow-discrete;
+}
+
+.graph_window > .graph_window_toolbar.is-folded {
+	display: none;
+	opacity: 0;
+	translate: 0 -4px;
+}
+
+@starting-style {
+	.graph_window > .graph_window_toolbar:not(.is-folded) {
+		opacity: 0;
+		translate: 0 -4px;
+	}
+}
+
+.graph_toolbar_fold_rail {
+	position: relative;
+	z-index: 6;
+	flex: none;
+	height: 0;
+	display: flex;
+	/* At the right end: the relationship tabs below start on the left. */
+	justify-content: flex-end;
+	padding-inline-end: 12px;
+}
+
+.graph_toolbar_fold {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 14px;
+	min-width: 36px;
+	justify-content: center;
+	padding: 0 8px;
+	/* Written out in full (no shorthand plus a side override), so the rule
+	   keeps var(--graph-fold-border) and the theme picker offers it. */
+	/* Raised 1px so its dotted top edge lies over the toolbar's border. */
+	position: relative;
+	top: -1px;
+	/* A dotted top edge, solid sides and bottom (owner, 2026-12-25). */
+	border-style: dotted solid solid;
+	border-width: 1px;
+	border-color: var(--graph-fold-border);
+	border-radius: 0 0 5px 5px;
+	background: var(--graph-fold-bg);
+	box-shadow: var(--graph-fold-shadow);
+	color: var(--graph-fold-arrow);
+	font-size: var(--graph-fold-counts-size, 10px);
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0.7;
+	transition: opacity 140ms ease, color 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.graph_toolbar_fold:hover,
+.graph_toolbar_fold:focus-visible,
+.graph_toolbar_fold_rail.is-folded .graph_toolbar_fold {
+	opacity: 1;
+	color: var(--graph-fold-arrow-active);
+}
+
+/* Pointed at (owner, 2026-12-25): its own colours, set in the theme picker. */
+.graph_toolbar_fold:hover,
+.graph_toolbar_fold:focus-visible {
+	border-color: var(--graph-fold-hover-border);
+	background: var(--graph-fold-hover-bg);
+	box-shadow: var(--graph-fold-hover-shadow);
+	color: var(--graph-fold-hover-icon);
+}
+
+.graph_toolbar_fold:hover .graph_toolbar_fold_counts,
+.graph_toolbar_fold:focus-visible .graph_toolbar_fold_counts {
+	color: var(--graph-fold-hover-counts);
+}
+
+.graph_toolbar_fold_rail.is-folded .graph_toolbar_fold {
+	/* Folded there is no toolbar border to lie over, and the window clips
+	   anything above its top edge: sit at 0 so the dotted edge shows. */
+	top: 0;
+	height: 18px;
+}
+
+.graph_toolbar_fold svg {
+	width: 12px;
+	height: 12px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.graph_toolbar_fold_counts {
+	color: var(--graph-fold-counts);
+	font-size: var(--graph-fold-counts-size, 10px);
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.graph_window > .graph_window_toolbar,
+	.graph_toolbar_fold { transition: none; }
 }
 
 /* The Table and Chart windows use this toolbar too (analyst decision
@@ -2563,7 +2685,9 @@
 	flex-direction: column;
 	gap: 4px;
 	padding: 6px 10px 8px;
-	border: 1px solid var(--graph-border);
+	/* Only a top line: it sits on the window's own edge (owner, 2026-12-25). */
+	border: 0;
+	border-top: 1px solid var(--graph-border);
 	background: color-mix(in srgb, var(--primary-action-bg) 2%, var(--graph-toolbar-bg));
 	color: var(--graph-text);
 	font-size: 11px;

@@ -43,6 +43,18 @@ const popupFor = async (name) => {
 };
 
 describe('Reports ▸ My graphs (B-67)', () => {
+  it('keeps its sort per Reports window across a tab switch (2026-12-25)', async () => {
+    serve([entry('g1', 'Hub accounts')]);
+    const first = render(<MyGraphsTab windowId="w-keep" />);
+    await screen.findByText('Hub accounts');
+    const sortSelect = screen.getByRole('combobox', { name: 'Sort' });
+    const other = [...sortSelect.options].map((option) => option.value)[1];
+    fireEvent.change(sortSelect, { target: { value: other } });
+    first.unmount();
+    render(<MyGraphsTab windowId="w-keep" />);
+    expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveValue(other);
+  });
+
   it('lists the account’s graphs, says they are not evidence, and how much is used', async () => {
     serve([entry('g1', 'Hub accounts'), entry('g2', 'Circular flow', 1)]);
     render(<MyGraphsTab />);
@@ -120,5 +132,74 @@ describe('Reports ▸ My graphs (B-67)', () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/v1/graphs/mine/g1', expect.objectContaining({ method: 'DELETE' })));
     await waitFor(() => expect(workspace.updateWindowMetadata).toHaveBeenCalledWith('w7', { metadata: { myGraph: null } }));
     expect(screen.queryByRole('dialog')).toBeNull(); // the popup closes with it
+  });
+});
+
+// reports-C gaps 3, 6, 7, 8 and 12 (2026-12-25).
+describe('Reports ▸ My graphs: refusals, counts and greyed controls', () => {
+  const refused = (status, data) => Object.assign(new Error('refused'), { status, data });
+
+  it('a refused list (403) shows Access denied, saying the list was refused, not a save', async () => {
+    apiFetch.mockRejectedValue(refused(403, { code: 'forbidden', permission: 'graph:create' }));
+    render(<MyGraphsTab />);
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByRole('heading', { name: 'Access denied' })).toBeInTheDocument();
+    expect(alert).toHaveTextContent('Your account may not see My graphs (it lacks the “graph:create” permission).');
+    expect(alert).not.toHaveTextContent('save');
+  });
+
+  it('a 404 on the list says the list could not be loaded', async () => {
+    apiFetch.mockRejectedValue(refused(404, {}));
+    render(<MyGraphsTab />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Could not load My graphs');
+    expect(alert).toHaveTextContent('The Service did not find the My graphs list, so it could not be loaded.');
+  });
+
+  it('says nothing of an older version when no window opened (the window limit)', async () => {
+    serve([entry('g1', 'Hub accounts')]);
+    workspace.openWindow.mockReturnValue(false);
+    render(<MyGraphsTab />);
+    fireEvent.click(within(await popupFor('Hub accounts')).getByRole('button', { name: 'Versions' }));
+    const versions = await screen.findByRole('list', { name: 'Versions of Hub accounts' });
+    fireEvent.click(within(versions).getByRole('button', { name: 'Open this version' }));
+    await waitFor(() => expect(workspace.openWindow).toHaveBeenCalled());
+    expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'An older version' }));
+  });
+
+  it('counts the versions the Service keeps, not the newest version number', async () => {
+    serve([entry('g1', 'Hub accounts', 25)]);
+    requestConfirmation.mockResolvedValue(false);
+    render(<MyGraphsTab />);
+    const popup = await popupFor('Hub accounts');
+    // The versions answer lists 2 kept versions.
+    await waitFor(() => expect(within(popup).getByText('Versions saved').previousSibling).toHaveTextContent('2'));
+    fireEvent.click(within(popup).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(requestConfirmation).toHaveBeenCalled());
+    expect(requestConfirmation.mock.calls[0][0].message).toContain('all 2 of its versions');
+    expect(requestConfirmation.mock.calls[0][0].message).not.toContain('25');
+  });
+
+  it('says why a control is greyed', async () => {
+    serve([entry('g1', 'Hub accounts')]);
+    render(<MyGraphsTab />);
+    expect(await screen.findByText('Hub accounts')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Refresh/ })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Previous page' })).toHaveAttribute('data-tooltip', 'Previous page: this is the first page.');
+    expect(screen.getByRole('button', { name: 'Next page' })).toHaveAttribute('data-tooltip', 'Next page: this is the last page.');
+    const popup = await popupFor('Hub accounts');
+    fireEvent.click(within(popup).getByRole('button', { name: 'Rename' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New name' }), { target: { value: '   ' } });
+    const save = screen.getByRole('button', { name: 'Save name' });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute('title', 'Type a name first.');
+  });
+
+  it('greys Refresh while the list loads, and says so', async () => {
+    apiFetch.mockReturnValue(new Promise(() => {}));
+    render(<MyGraphsTab />);
+    const refresh = await screen.findByRole('button', { name: /Refresh/ });
+    await waitFor(() => expect(refresh).toBeDisabled());
+    expect(refresh).toHaveAttribute('title', 'Wait: the list is loading.');
   });
 });

@@ -68,6 +68,9 @@ const TABS = [
     label: 'Domains',
     description: 'Each domain’s thresholds, sensitivity, score lineage, columns and column mapping.',
     readerDescription: 'Each domain’s thresholds, sensitivity, score lineage, columns and column mapping, to read.',
+    // Domains is edited with users:manage (canManageDomains), not
+    // config:write: such an account is no reader here.
+    isReader: (access) => !access.canManageDomains,
     visible: (access) => access.canRead,
   },
   {
@@ -90,8 +93,11 @@ export const CONFIGURATION_TAB_IDS = TABS.map((tab) => tab.id);
 // fit what it may do there.
 export const visibleConfigurationTabs = (access) => TABS
   .filter((tab) => tab.visible(access))
-  .map((tab) => ({
-    id: tab.id,
-    label: (!access.canWrite && tab.readerLabel) || tab.label,
-    description: (!access.canWrite && tab.readerDescription) || tab.description,
-  }));
+  .map((tab) => {
+    const reader = tab.isReader ? tab.isReader(access) : !access.canWrite;
+    return {
+      id: tab.id,
+      label: (reader && tab.readerLabel) || tab.label,
+      description: (reader && tab.readerDescription) || tab.description,
+    };
+  });

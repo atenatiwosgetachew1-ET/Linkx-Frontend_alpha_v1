@@ -2,14 +2,21 @@
 // page was left on. Kept outside React like configDraft.js: another domain, tab
 // or a docked window must not drop them. Memory only; cleared on sign-out.
 
+import { setConfigDirty } from './configDirty.js';
+
 const drafts = new Map(); // "window|domain|part" -> draft
 const views = new Map(); // window -> { domain, part }
 const keyOf = (windowId, domain, part) => `${windowId || ''}|${domain}|${part}`;
 
 export const getDomainDraft = (windowId, domain, part) => drafts.get(keyOf(windowId, domain, part)) || null;
+// Each kept draft is an unsaved change the window asks about (close, Reload
+// footer, leave, Sign out), also while its domain or tab is not shown
+// (2026-12-25). Own columns ("own:<window>") count apart from the Domains tab.
+const flagOf = (windowId, domain, part) => `${String(windowId || '').startsWith('own:') ? 'own' : 'domains'}:${keyOf(windowId, domain, part)}`;
 export const keepDomainDraft = (windowId, domain, part, draft) => {
   if (draft) drafts.set(keyOf(windowId, domain, part), draft);
   else drafts.delete(keyOf(windowId, domain, part));
+  setConfigDirty(flagOf(windowId, domain, part), Boolean(draft));
 };
 export const hasDomainDraft = (windowId, domain) => [...drafts.keys()].some((key) => key.startsWith(`${windowId || ''}|${domain}|`));
 

@@ -12,6 +12,14 @@ export default function WorkspaceLockOverlay({
   isUnlocking,
   lockMinutes = 15,
   logoutMinutes = 30,
+  // 'service': locked by the Service (a 423 answer), not this page's idle
+  // clock: another tab of this browser, or the Service itself.
+  lockedBy = '',
+  // What a sign-out would lose (Sign out now?'s list), said here because
+  // notices are held while locked (owner, 2026-12-26).
+  losses = [],
+  // Set when the unlock was refused, just before the sign-out.
+  unlockError = '',
   onUnlock,
   onLogout,
   logoSrc,
@@ -21,7 +29,6 @@ export default function WorkspaceLockOverlay({
   const { areBackgroundAnimationsEnabled } = useBackgroundAnimations();
   const [videoSrc, setVideoSrc] = useState(workspaceBackgroundVideo);
   const [isVideoUnavailable, setIsVideoUnavailable] = useState(false);
-  const [unlockError, setUnlockError] = useState('');
 
   const handleVideoError = () => {
     if (videoSrc === workspaceBackgroundVideo) {
@@ -77,11 +84,20 @@ export default function WorkspaceLockOverlay({
           <p className="workspace_lock_hint">
             Locked after {lockMinutes} minute{lockMinutes === 1 ? '' : 's'} without activity. You are signed out after {logoutMinutes} minute{logoutMinutes === 1 ? '' : 's'}.
           </p>
+          {lockedBy === 'service' ? (
+            <p className="workspace_lock_hint">This session was locked in another tab of this browser, or by the Service.</p>
+          ) : null}
+          {losses.length ? (
+            <div className="workspace_lock_losses">
+              <p className="workspace_lock_hint">If you are signed out:</p>
+              <ul className="workspace_leave_reasons">{losses.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+            </div>
+          ) : null}
           {unlockError ? <div className="workspace_lock_error_banner" role="alert">{unlockError}</div> : null}
         </div>
         <div className="linkx_confirm_footer workspace_lock_footer">
-          <button type="button" className="linkx_confirm_btn_cancel" disabled={isUnlocking} onClick={onLogout}>Sign out</button>
-          <SlideToUnlock busy={isUnlocking} onUnlock={() => { setUnlockError(''); onUnlock?.(); }} />
+          <button type="button" className="linkx_confirm_btn_cancel" disabled={isUnlocking || Boolean(unlockError)} onClick={onLogout}>Sign out</button>
+          <SlideToUnlock busy={isUnlocking} disabled={Boolean(unlockError)} onUnlock={() => onUnlock?.()} />
         </div>
       </section>
     </div>

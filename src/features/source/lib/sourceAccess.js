@@ -4,8 +4,11 @@
 // mode and an input the account can take to the end (the analysis) are
 // offered, and no step on that path is then refused for want of permission.
 //
-//   every path:      source:connect (the source and the Neo4j tool), analysis:run
-//   batch:           batch:query (the dataframe, and searches)
+//   every path:      source:connect (the source and the Neo4j tool), analysis:run,
+//                    batch:query (every path makes a dataframe, live too:
+//                    2026-12-24, an account without it was offered the live
+//                    path and then refused at Continue)
+//   batch searches:  batch:query
 //   upload a file:   batch:upload
 // The Service enforces each of them itself.
 import { SOURCE_MODES } from './sourceModel.js';
@@ -16,12 +19,12 @@ export const sourceAccess = (can) => {
   const canRun = can('analysis:run');
   const canQuery = can('batch:query');
   const canUpload = can('batch:upload');
-  const base = canConnect && canRun;
+  const base = canConnect && canRun && canQuery;
   const connections = {
-    upload: base && canQuery && canUpload,
-    storage: base && canQuery,
-    search: base && canQuery,
-    broker: base && canQuery,
+    upload: base && canUpload,
+    storage: base,
+    search: base,
+    broker: base,
   };
   const realtime = base;
   const batch = Object.values(connections).some(Boolean);

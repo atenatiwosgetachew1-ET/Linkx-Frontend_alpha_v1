@@ -87,5 +87,7 @@ describe('right panel overview', () => {
     expect(row).toHaveTextContent('March transfers');
     expect(row).toHaveTextContent('Failed');
     expect(screen.getByRole('button', { name: 'Open co-analyst' })).toBeDisabled();
+    // Greyed: it says why (2026-12-26).
+    expect(screen.getByRole('button', { name: 'Open co-analyst' })).toHaveAttribute('title', 'Bring a Graph, Chart or Table window to the front.');
   });
 });

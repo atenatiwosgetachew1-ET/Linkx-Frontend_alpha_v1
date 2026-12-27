@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
@@ -60,5 +60,59 @@ describe('Configuration · Activity log', () => {
     renderPanel({ canManage: false });
     expect(screen.getByText('Requires users:manage')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  });
+});
+
+// configuration-C gaps 12, 19-22, 25 (2026-12-25).
+describe('Configuration · Activity log: said, not silently changed', () => {
+  it('pages through the applied filters, not those typed since', async () => {
+    const { fetchCleanupAudit } = await import('../../../services/configurationApi.js');
+    fetchCleanupAudit.mockClear();
+    renderPanel();
+    const log = await screen.findByRole('region', { name: 'Cleanup activity' });
+    await screen.findByRole('table', { name: 'Cleanup activity' });
+    await userEvent.type(within(log).getAllByRole('textbox')[0], 'typed');
+    await userEvent.click(within(log).getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(fetchCleanupAudit).toHaveBeenCalledTimes(2));
+    expect(fetchCleanupAudit.mock.calls[1][1]).toMatchObject({ offset: 20, sessionId: '' });
+  });
+
+  it('says a Limit outside 1 to 100 instead of changing it', async () => {
+    const { fetchCleanupAudit } = await import('../../../services/configurationApi.js');
+    renderPanel();
+    const log = await screen.findByRole('region', { name: 'Cleanup activity' });
+    await screen.findByRole('table', { name: 'Cleanup activity' });
+    fetchCleanupAudit.mockClear();
+    const limit = within(log).getByRole('spinbutton');
+    await userEvent.clear(limit);
+    await userEvent.type(limit, '500');
+    await userEvent.click(within(log).getByRole('button', { name: 'Refresh' }));
+    expect(within(log).getByRole('alert')).toHaveTextContent('Limit: a whole number from 1 to 100.');
+    expect(limit).toHaveValue(500);
+    expect(fetchCleanupAudit).not.toHaveBeenCalled();
+  });
+
+  it('refuses a Session ID with other characters, under the form', async () => {
+    const { requestSessionCleanup } = await import('../../../services/configurationApi.js');
+    requestSessionCleanup.mockClear();
+    renderPanel({ defaultSessionId: '1 815/493' });
+    const form = screen.getByRole('region', { name: 'Manual cleanup' });
+    await userEvent.click(within(form).getByRole('button', { name: 'Preview cleanup' }));
+    expect(within(form).getByRole('alert')).toHaveTextContent('Session ID: only letters, digits and _ . : - are accepted.');
+    expect(requestSessionCleanup).not.toHaveBeenCalled();
+  });
+
+  it('words a refusal and lists the artifacts a preview reports', async () => {
+    const { requestSessionCleanup } = await import('../../../services/configurationApi.js');
+    requestSessionCleanup.mockRejectedValueOnce(Object.assign(new Error('validation_error'), { status: 400, data: { message: 'validation_error' } }));
+    renderPanel();
+    const form = screen.getByRole('region', { name: 'Manual cleanup' });
+    await userEvent.click(within(form).getByRole('button', { name: 'Preview cleanup' }));
+    expect(await within(form).findByRole('alert')).toHaveTextContent('Cleanup request failed.');
+    requestSessionCleanup.mockResolvedValueOnce({ cleanup_type: 'session', status: 'previewed', dry_run: true, artifacts: { count: 2, items: [{ kind: 'dataframe', name: 'df_demo_1' }, { kind: 'graph', name: 'graph_demo_1' }] } });
+    await userEvent.click(within(form).getByRole('button', { name: 'Preview cleanup' }));
+    const list = await within(form).findByRole('list', { name: 'Artifacts it would remove' });
+    expect(list).toHaveTextContent('dataframe · df_demo_1');
+    expect(within(form).getByLabelText('Cleanup result')).toHaveTextContent('Artifacts2');
   });
 });

@@ -13,14 +13,16 @@ import {
   freezeWindowTaskLogs,
   getTask,
   isTaskActive,
+  updateTask,
   markTaskRunning,
   onTaskEnded,
   rowsFinished,
   setTaskBackground,
   setTaskHandlers,
 } from '../../tasks/lib/taskRegistry.js';
-import { endAbandonedStream, markStreamEnded } from './activeStreams.js';
-import { appendStreamLog, getStreamLogLines, peekStreamLogLines, subscribeStreamLog } from './streamLogs.js';
+import { endStreamRequest } from '../../../services/sourceApi.js';
+import { getActiveStream, markStreamEnded } from './activeStreams.js';
+import { appendStreamLog, getStreamLogLines, peekStreamLogDropped, peekStreamLogLines, subscribeStreamLog, unplugStreamLog } from './streamLogs.js';
 
 export const STREAM_FINISHED_RE = /Injection finished for action/i;
 
@@ -70,12 +72,30 @@ export const continueStreamInBackground = ({ windowId, taskId, apiFetch, release
   const stopLog = subscribeStreamLog(windowId, check);
 
   setTaskHandlers(taskId, {
+    // Stopped only when the Service confirms the end (2026-12-25), as the
+    // Source window's Terminate: otherwise the run may still be going, so it
+    // is not marked stopped, its stream and log stay followed, and Terminate
+    // stays to try again ("stop not confirmed").
     terminate: async () => {
       appendStreamLog(windowId, 'Terminating the stream…', 'warn');
-      const result = await endAbandonedStream(apiFetch, windowId, { reason: 'terminated_from_tasks' });
-      const ok = Boolean(result?.ok);
-      appendStreamLog(windowId, ok ? 'Streaming terminated by user.' : (result?.message || 'The stream end could not be confirmed.'), ok ? 'info' : 'warn');
-      finishTask(taskId, TASK_STATUSES.TERMINATED, { message: ok ? '' : result?.message });
+      const entry = getActiveStream(windowId);
+      const result = entry
+        ? await endStreamRequest(apiFetch, { sourceSessionId: entry.sourceSessionId, logFile: entry.logFile })
+        : null;
+      if (result?.ok) {
+        markStreamEnded(windowId);
+        unplugStreamLog(windowId);
+        appendStreamLog(windowId, 'Streaming terminated by user.');
+        finishTask(taskId, TASK_STATUSES.TERMINATED);
+        return true;
+      }
+      appendStreamLog(windowId, 'The stream end could not be confirmed.', 'warn');
+      updateTask(taskId, {
+        message: entry
+          ? `Stop not confirmed: ${result?.message ? `${result.message} ` : ''}The run may still be going. Terminate it again, or check it later.`
+          : 'Stop not confirmed: no running stream was found for it in this page. The run may still be going on the Service.',
+      });
+      return false;
     },
   });
 
@@ -87,7 +107,7 @@ export const continueStreamInBackground = ({ windowId, taskId, apiFetch, release
     stopLog();
     stopEnd();
     setTimeout(() => {
-      freezeWindowTaskLogs(windowId, peekStreamLogLines(windowId));
+      freezeWindowTaskLogs(windowId, peekStreamLogLines(windowId), peekStreamLogDropped(windowId));
       release(task);
     }, RELEASE_DELAY_MS);
   });

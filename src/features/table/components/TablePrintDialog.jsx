@@ -36,10 +36,13 @@ const ORIENTATIONS = Object.freeze([
 // onSubmit. columnsInLayer: the columns are chosen on a layer of their own,
 // opened by Choose columns… (the popup shows only how many are chosen).
 // backdropClassName: the host window's own popup backdrop (Settings).
+// defaultAction: what Enter does ('print' | 'download'), shown as the primary
+// button; the Reports list downloads (2026-12-25).
 export default function TablePrintDialog({
   title = 'Print table', subtitle = 'NBE LinkX Table', rowModes = ROW_MODES, hiddenNote = 'Hidden in the window', pageName = 'table',
-  rowCounts, columns, defaultRowsMode = 'shown', defaultOrientation = 'auto', choice: choiceField = null, columnsInLayer = false, backdropClassName = '', compose, onSubmit, onCancel,
+  rowCounts, columns, defaultRowsMode = 'shown', defaultOrientation = 'auto', choice: choiceField = null, columnsInLayer = false, backdropClassName = '', defaultAction = 'print', compose, onSubmit, onCancel,
 }) {
+  const enterAction = defaultAction === 'download' ? 'download' : 'print';
   const [rowsMode, setRowsMode] = useState(() => (rowModes.some((mode) => mode.id === defaultRowsMode) ? defaultRowsMode : rowModes[0].id));
   const [chosen, setChosen] = useState(() => new Set(columns.filter((column) => !column.hidden).map((column) => column.key)));
   const [orientation, setOrientation] = useState(() => (ORIENTATIONS.some((entry) => entry.id === defaultOrientation) ? defaultOrientation : 'auto'));
@@ -106,6 +109,8 @@ export default function TablePrintDialog({
       setBusy('');
     }
   };
+  // Why Download PDF and Print are greyed, said on them.
+  const greyedWhy = busy ? 'Making the PDF…' : !columnKeys.length ? 'Choose a column to print.' : '';
   const paper = pageOrientation(orientation, columnKeys.length);
   // Columns never squeezed below MIN_COLUMN_MM: past what a page holds, they
   // continue on the next pages in sets, Label repeated (about: wide values
@@ -142,7 +147,7 @@ export default function TablePrintDialog({
   return (
     <>
     <div className={`graph_customize_backdrop${backdropClassName ? ` ${backdropClassName}` : ''}`} onPointerDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
-      <form ref={ref} className="graph_customize is-report chart_snap table_print" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={(event) => { event.preventDefault(); run('print'); }}>
+      <form ref={ref} className="graph_customize is-report chart_snap table_print" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={(event) => { event.preventDefault(); run(enterAction); }}>
         <header className="graph_customize_header">
           <div className="graph_customize_heading">
             <strong id={titleId}>{title}</strong>
@@ -221,8 +226,26 @@ export default function TablePrintDialog({
         <footer className="graph_customize_footer">
           <span className="graph_customize_hint">{busy ? 'Making the PDF…' : 'Print opens the PDF in a new tab, ready to print.'}</span>
           <button type="button" className="graph_customize_button" disabled={Boolean(busy)} onClick={onCancel}>Cancel</button>
-          <button type="button" className="graph_customize_button" disabled={Boolean(busy) || !columnKeys.length} onClick={() => run('download')}>{busy === 'download' ? 'Making…' : 'Download PDF'}</button>
-          <button type="submit" className="graph_customize_button is-primary" disabled={Boolean(busy) || !columnKeys.length}>{busy === 'print' ? 'Opening…' : 'Print'}</button>
+          {/* Greyed: says why (2026-12-25). The default action is the
+              form's submit (Enter) and the primary button. */}
+          <button
+            type={enterAction === 'download' ? 'submit' : 'button'}
+            className={`graph_customize_button linkx_tooltip_anchor${enterAction === 'download' ? ' is-primary' : ''}`}
+            disabled={Boolean(busy) || !columnKeys.length}
+            data-tooltip={greyedWhy || undefined}
+            onClick={enterAction === 'download' ? undefined : () => run('download')}
+          >
+            {busy === 'download' ? 'Making…' : 'Download PDF'}
+          </button>
+          <button
+            type={enterAction === 'print' ? 'submit' : 'button'}
+            className={`graph_customize_button linkx_tooltip_anchor${enterAction === 'print' ? ' is-primary' : ''}`}
+            disabled={Boolean(busy) || !columnKeys.length}
+            data-tooltip={greyedWhy || undefined}
+            onClick={enterAction === 'print' ? undefined : () => run('print')}
+          >
+            {busy === 'print' ? 'Opening…' : 'Print'}
+          </button>
         </footer>
       </form>
     </div>

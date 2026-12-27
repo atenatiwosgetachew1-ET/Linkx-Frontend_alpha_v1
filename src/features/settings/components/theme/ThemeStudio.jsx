@@ -3,14 +3,29 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ThemePicker from '../../../../shared/theme/ThemePicker.jsx';
 import { useTheme } from '../../../../shared/theme/ThemeContext.jsx';
 import { resolveCssColor } from '../../../../shared/theme/resolveColor.js';
+import { isKnownTheme } from '../../../../shared/theme/themeRegistry.js';
+import { useNotifications } from '../../../../shared/notifications/useNotifications.js';
 import { hexAlphaToOutput, parseColorToHexAlpha } from '../../lib/settingsModel.js';
-import { categoryTitle, collectTokens, groupCategories, normalizeQuery, plainName, tokenGroups, tokenMatches } from '../../lib/themeStudioModel.js';
+import { categoryTitle, checkThemeValue, collectTokens, groupCategories, importLeftOut, normalizeQuery, plainName, planThemeImport, tokenGroups, tokenMatches } from '../../lib/themeStudioModel.js';
 
-export function ColorAlphaPicker({ value, onChange }) {
+const COLOUR_TOKEN = { type: 'color' };
+
+// Why a typed value was not taken, beside its field (settings-A G4).
+function FieldError({ reason }) {
+  return reason ? <small className="theme_studio_field_error" role="alert">{reason}</small> : null;
+}
+
+// `onInvalid(reason)`: a typed value was not taken ('' once it is right).
+export function ColorAlphaPicker({ value, onChange, token = COLOUR_TOKEN, onInvalid }) {
   const parsed = parseColorToHexAlpha(value);
   const [hex, setHex] = React.useState(parsed.hex);
   const [alpha, setAlpha] = React.useState(parsed.alpha);
   const [rawText, setRawText] = React.useState(value);
+  const [reason, setReason] = React.useState('');
+  const invalid = (text) => {
+    setReason(text);
+    onInvalid?.(text);
+  };
 
   // Sync from parent when value changes externally
   React.useEffect(() => {
@@ -18,12 +33,27 @@ export function ColorAlphaPicker({ value, onChange }) {
     setHex(p.hex);
     setAlpha(p.alpha);
     setRawText(value);
+    setReason('');
   }, [value]);
 
   const emitChange = (newHex, newAlpha) => {
     const out = hexAlphaToOutput(newHex, newAlpha);
     setRawText(out);
+    invalid('');
     onChange(out);
+  };
+
+  // Typed text is checked first: an invalid value is shown with its reason,
+  // never applied or kept. Blank: back to the theme's own value.
+  const typeText = (text) => {
+    setRawText(text);
+    const checked = checkThemeValue(token, text);
+    if (!checked.ok) {
+      invalid(checked.reason);
+      return;
+    }
+    invalid('');
+    onChange(checked.value || undefined);
   };
 
   return (
@@ -55,9 +85,11 @@ export function ColorAlphaPicker({ value, onChange }) {
         type="text"
         className="settings_input theme_studio_hex_input"
         value={rawText}
-        onChange={(e) => { setRawText(e.target.value); onChange(e.target.value); }}
+        aria-invalid={reason ? true : undefined}
+        onChange={(e) => typeText(e.target.value)}
         placeholder="#hex, rgba(...), or linear-gradient(...)"
       />
+      {onInvalid ? null : <FieldError reason={reason} />}
     </div>
   );
 }
@@ -89,12 +121,34 @@ const RESULTS_STEP = 40;
 const CHANGES_VIEW = '__changes';
 
 // One token: what it is, then its control and (once changed) its reset.
+// Typed values are checked before they are applied (settings-A G4): what
+// is wrong stays in the field with its reason and is not kept.
 function TokenRow({ token, value, changed, onChange }) {
+  const [draft, setDraft] = useState(null);
+  const [reason, setReason] = useState('');
+  const typeText = (text) => {
+    const checked = checkThemeValue(token, text);
+    if (!checked.ok) {
+      setDraft(text);
+      setReason(checked.reason);
+      return;
+    }
+    setDraft(null);
+    setReason('');
+    onChange(token.key, checked.value || undefined);
+  };
+  // A change from elsewhere (reset, import) replaces what was being typed.
+  useEffect(() => {
+    setDraft(null);
+    setReason('');
+  }, [value]);
+  const shown = draft ?? value;
   return (
-    <div className={`theme_studio_token_row${changed ? ' is-overridden' : ''}`}>
+    <div className={`theme_studio_token_row${changed ? ' is-overridden' : ''}${reason ? ' is-invalid' : ''}`}>
       <div className="theme_studio_token_label">
         <strong title={plainName(token.label)}>{plainName(token.label)}</strong>
         <code title={token.key}>{token.key}</code>
+        <FieldError reason={reason} />
       </div>
       <div className="theme_studio_token_controls">
         {token.type === 'range' ? (
@@ -107,13 +161,15 @@ function TokenRow({ token, value, changed, onChange }) {
               step="0.01"
               aria-label={plainName(token.label)}
               value={parseFloat(value) || 0}
-              onChange={(event) => onChange(token.key, event.target.value)}
+              onChange={(event) => typeText(event.target.value)}
             />
             <input
               type="text"
               className="settings_input theme_studio_hex_input is-short"
-              value={value}
-              onChange={(event) => onChange(token.key, event.target.value)}
+              aria-label={`${plainName(token.label)} (number)`}
+              aria-invalid={reason ? true : undefined}
+              value={shown}
+              onChange={(event) => typeText(event.target.value)}
               placeholder="0.0 — 1.0"
             />
           </>
@@ -122,15 +178,16 @@ function TokenRow({ token, value, changed, onChange }) {
             type="text"
             className="settings_input theme_studio_hex_input"
             aria-label={plainName(token.label)}
-            value={value}
-            onChange={(event) => onChange(token.key, event.target.value)}
+            aria-invalid={reason ? true : undefined}
+            value={shown}
+            onChange={(event) => typeText(event.target.value)}
             placeholder={token.placeholder || 'e.g. 180deg, 45deg'}
           />
         ) : (
-          <ColorAlphaPicker value={value} onChange={(next) => onChange(token.key, next)} />
+          <ColorAlphaPicker value={value} token={token} onInvalid={setReason} onChange={(next) => onChange(token.key, next)} />
         )}
         {changed ? (
-          <button type="button" className="theme_studio_reset_btn" title="Back to the theme's value" aria-label={`Reset ${plainName(token.label)}`} onClick={() => onChange(token.key, undefined)}>
+          <button type="button" className="theme_studio_reset_btn" title="Back to the theme's value" aria-label={`Reset ${plainName(token.label)}`} onClick={() => { setDraft(null); setReason(''); onChange(token.key, undefined); }}>
             <Icon name="undo" size={12} />
           </button>
         ) : null}
@@ -140,7 +197,8 @@ function TokenRow({ token, value, changed, onChange }) {
 }
 
 export function LiveThemeCustomizerStudio() {
-  const { categories, customOverrides, setCustomVariable, resetCustomOverrides, exportThemeConfig, importThemeConfig, inspectorActive, toggleInspector } = useTheme();
+  const { theme, themes, categories, customOverrides, overridesByTheme, setCustomVariable, resetCustomOverrides, exportThemeConfig, importThemeConfig, inspectorActive, toggleInspector } = useTheme();
+  const { requestConfirmation } = useNotifications();
   const areas = useMemo(() => groupCategories(categories), [categories]);
   const [view, setView] = useState(() => categories[0]?.id || '');
   const [searchQuery, setSearchQuery] = useState('');
@@ -149,6 +207,10 @@ export function LiveThemeCustomizerStudio() {
   const [isImportOpen, setImportOpen] = useState(false);
   const [importJson, setImportJson] = useState('');
   const [isResetAsked, setResetAsked] = useState(false);
+  // The part whose "Reset this part" waits for a yes (settings-A G3).
+  const [partResetAsked, setPartResetAsked] = useState(null);
+  // The configuration to copy by hand when the browser refused (G1).
+  const [copyText, setCopyText] = useState('');
   const [notice, setNotice] = useState(null);
   // The area whose menu of parts is open (one at a time).
   const [openArea, setOpenArea] = useState(null);
@@ -212,6 +274,7 @@ export function LiveThemeCustomizerStudio() {
 
   const openCategory = (id) => {
     setView(id);
+    setPartResetAsked(null);
     setOpenArea(null);
     setSearchQuery('');
     setLimit(RESULTS_STEP);
@@ -227,21 +290,65 @@ export function LiveThemeCustomizerStudio() {
 
   const resetTokens = (tokens) => tokens.filter(isChanged).forEach((token) => setCustomVariable(token.key, undefined));
 
-  const handleExport = () => {
+  // Copied only when the browser says so (G1): a page that is not secure
+  // has no clipboard; then the text is shown to copy by hand.
+  const handleExport = async () => {
     const json = exportThemeConfig();
-    navigator.clipboard?.writeText(json);
-    say('Theme configuration copied to the clipboard.');
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(json);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (copied) {
+      setCopyText('');
+      say('Copied to the clipboard.');
+    } else {
+      setCopyText(json);
+      say('The browser did not allow copying here (it needs a secure page). Select the text and copy it yourself.', 'bad');
+    }
   };
 
-  const handleImport = () => {
+  const themeName = (id) => themes.find((item) => item.id === id)?.name || id;
+  const count = (value, one, many) => `${value.toLocaleString()} ${value === 1 ? one : many}`;
+
+  // Checked first, then asked (G2): it replaces that theme's changes and
+  // may switch the theme.
+  const handleImport = async () => {
     if (!importJson.trim()) return;
-    if (importThemeConfig(importJson)) {
+    const plan = planThemeImport(importJson, { categories, isKnownTheme, currentTheme: theme });
+    if (!plan.ok) {
+      say(plan.reason, 'bad');
+      return;
+    }
+    const name = themeName(plan.theme);
+    const existing = Object.keys(overridesByTheme?.[plan.theme] || {}).length;
+    const leftOut = importLeftOut(plan);
+    const message = [
+      `${plan.theme !== theme ? `It switches the theme to ${name} and` : 'It'} ${existing
+        ? `replaces your ${count(existing, 'change', 'changes')} in ${name} with ${count(plan.taken, 'setting', 'settings')} from the configuration.`
+        : `applies ${count(plan.taken, 'setting', 'settings')} from the configuration to ${name}.`}`,
+      plan.unknownTheme ? `Its theme is not known here, so it goes to ${name}.` : '',
+      leftOut,
+    ].filter(Boolean).join(' ');
+    const ok = await requestConfirmation({ title: 'Import this theme configuration?', message, confirmText: 'Import', cancelText: 'Cancel', icon: 'warning' });
+    if (!ok) return;
+    if (importThemeConfig(plan)) {
       setImportJson('');
       setImportOpen(false);
-      say('Theme configuration imported.');
+      say([`Imported ${count(plan.taken, 'setting', 'settings')} into ${name}.`, leftOut].filter(Boolean).join(' '));
     } else {
-      say('That is not a theme configuration: check the JSON and try again.', 'bad');
+      say('That is not a theme configuration: check the text and try again.', 'bad');
     }
+  };
+
+  const handleResetPart = (tokens) => {
+    resetTokens(tokens);
+    setPartResetAsked(null);
+    say('This part is back to the theme’s own values.');
   };
 
   const handleResetAll = () => {
@@ -433,8 +540,14 @@ export function LiveThemeCustomizerStudio() {
                     </div>
                     <div className="theme_studio_card_meta">
                       <span>{selected.category.tokens.length.toLocaleString()} settings{selectedChanged ? ` · ${selectedChanged} changed` : ''}</span>
-                      {selectedChanged ? (
-                        <button type="button" className="theme_studio_link" onClick={() => resetTokens(selected.category.tokens)}>Reset this part</button>
+                      {selectedChanged && partResetAsked === selected.category.id ? (
+                        <span className="theme_studio_confirm" role="group" aria-label="Confirm part reset">
+                          <span>Remove the {count(selectedChanged, 'change', 'changes')} in this part?</span>
+                          <button type="button" className="settings_button is-danger" onClick={() => handleResetPart(selected.category.tokens)}>Yes, reset</button>
+                          <button type="button" className="settings_button" onClick={() => setPartResetAsked(null)}>Keep them</button>
+                        </span>
+                      ) : selectedChanged ? (
+                        <button type="button" className="theme_studio_link" onClick={() => setPartResetAsked(selected.category.id)}>Reset this part</button>
                       ) : null}
                     </div>
                   </div>
@@ -493,7 +606,7 @@ export function LiveThemeCustomizerStudio() {
         </header>
         <div className="theme_studio_step_body">
           <div className="theme_studio_actions">
-            <button type="button" className="settings_button" disabled={!changedCount} onClick={handleExport}><Icon name="copy" /> Copy configuration</button>
+            <button type="button" className="settings_button" disabled={!changedCount} title={changedCount ? undefined : 'No changes in this theme yet'} onClick={handleExport}><Icon name="copy" /> Copy configuration</button>
             <button type="button" className="settings_button" aria-expanded={isImportOpen} onClick={() => setImportOpen((current) => !current)}><Icon name="download" /> Import…</button>
             <span className="theme_studio_actions_gap" />
             {isResetAsked ? (
@@ -503,9 +616,22 @@ export function LiveThemeCustomizerStudio() {
                 <button type="button" className="settings_button" onClick={() => setResetAsked(false)}>Keep them</button>
               </span>
             ) : (
-              <button type="button" className="settings_button" disabled={!changedCount} onClick={() => setResetAsked(true)}><Icon name="undo" /> Reset all changes</button>
+              <button type="button" className="settings_button" disabled={!changedCount} title={changedCount ? undefined : 'No changes in this theme yet'} onClick={() => setResetAsked(true)}><Icon name="undo" /> Reset all changes</button>
             )}
           </div>
+          {copyText ? (
+            <div className="theme_studio_import_row">
+              <textarea
+                className="settings_input theme_studio_json_area"
+                rows={3}
+                readOnly
+                aria-label="Theme configuration to copy"
+                value={copyText}
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <button type="button" className="settings_button" onClick={() => setCopyText('')}>Close</button>
+            </div>
+          ) : null}
           {isImportOpen ? (
             <div className="theme_studio_import_row">
               <textarea
@@ -516,7 +642,7 @@ export function LiveThemeCustomizerStudio() {
                 value={importJson}
                 onChange={(event) => setImportJson(event.target.value)}
               />
-              <button type="button" className="settings_button settings_primary" disabled={!importJson.trim()} onClick={handleImport}>Apply</button>
+              <button type="button" className="settings_button settings_primary" disabled={!importJson.trim()} title={importJson.trim() ? undefined : 'Paste a configuration first'} onClick={handleImport}>Apply</button>
             </div>
           ) : null}
         </div>

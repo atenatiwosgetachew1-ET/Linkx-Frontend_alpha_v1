@@ -332,7 +332,9 @@ describe('BrokerFlowStep', () => {
     expect(screen.getByLabelText('Use Default')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Apache Kafka' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Disconnect' })).toBeEnabled();
-    expect(screen.getByText('No broker messages to show.')).toBeInTheDocument();
+    expect(screen.getByText('Connected. Press Continue to create the dataframe from this broker.')).toBeInTheDocument();
+    // No Service route lists broker messages: no table that stays empty.
+    expect(screen.queryByRole('table', { name: 'Broker messages' })).not.toBeInTheDocument();
   });
 });
 
@@ -388,12 +390,25 @@ describe('UploadStep', () => {
     expect(state().sourceStatus).toBe(SOURCE_STATUSES.IDLE);
   });
 
-  it('rejects unsupported files with a visible message', () => {
+  it('rejects unsupported files with a visible message naming each file and why (2026-12-24)', () => {
     const { state } = renderStep(UploadStep, {});
     const input = document.querySelector('input[type="file"]');
-    fireEvent.change(input, { target: { files: [file('virus.exe')] } });
+    const big = file('big.csv', 10);
+    Object.defineProperty(big, 'size', { value: 60 * 1024 * 1024 });
+    fireEvent.change(input, { target: { files: [file('virus.exe'), big, file('ok.csv')] } });
     expect(state().selectedFiles).toEqual([]);
-    expect(screen.getByText(/Only supported files/)).toBeInTheDocument();
+    expect(screen.getByText('Not staged: virus.exe (not a supported file type), big.csv (over 50 MB). Nothing from this selection was staged.')).toBeInTheDocument();
+  });
+
+  it('states the total cap, and says when a new selection replaces the staged files', async () => {
+    const { user, state } = renderStep(UploadStep, {});
+    const input = document.querySelector('input[type="file"]');
+    await user.upload(input, [file('a.csv'), file('b.csv')]);
+    expect(screen.getByText(/up to 25 files, 50 MB each, 50 MB in all/)).toBeInTheDocument();
+    expect(screen.queryByText(/replaced/)).not.toBeInTheDocument();
+    await user.upload(input, [file('c.csv')]);
+    expect(state().selectedFiles).toEqual(['c.csv']);
+    expect(screen.getByText('This selection replaced the 2 files staged before.')).toBeInTheDocument();
   });
 
   it('shows pipeline validation messages from the window', () => {

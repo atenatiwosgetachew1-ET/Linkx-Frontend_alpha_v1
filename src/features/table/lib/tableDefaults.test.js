@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { normalizeTableState } from './tableRows.js';
 import {
-  TABLE_DEFAULTS_KEY,
   forgetTableDefaults,
   getTableDefaults,
+  tableDefaultsKey,
   isBuiltinTableDefaults,
   normalizeTableDefaults,
   resetTableDefaults,
@@ -43,7 +43,7 @@ describe('table window defaults', () => {
     setTableDefaults({ tab: 'links', hidden: { nodes: ['@flags'] }, sort: { links: { key: '@from', dir: 'asc' } } });
     expect(listener).toHaveBeenCalledTimes(1);
     expect(getTableDefaults()).toMatchObject({ tab: 'links', hidden: { nodes: ['@flags'], links: [] }, sort: { nodes: null, links: { key: '@from', dir: 'asc' } } });
-    expect(JSON.parse(localStorage.getItem(TABLE_DEFAULTS_KEY)).tab).toBe('links');
+    expect(JSON.parse(localStorage.getItem(tableDefaultsKey())).tab).toBe('links');
     forgetTableDefaults();
     expect(getTableDefaults().tab).toBe('links');
     resetTableDefaults();

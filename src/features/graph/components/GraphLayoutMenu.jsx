@@ -8,7 +8,8 @@ const splitLabel = (type) => {
   return { title: parts?.[1] ?? label, detail: parts?.[2] };
 };
 
-export default function GraphLayoutMenu({ icon, current, shownCount, selectionCount, hasActiveSelection, fixedCount, disabled, onApply, onFix }) {
+// disabledHint: why it is off, said instead of the usual tooltip (view-only).
+export default function GraphLayoutMenu({ icon, current, shownCount, selectionCount, hasActiveSelection, fixedCount, disabled, disabledHint = '', onApply, onFix }) {
   const [open, setOpen] = useState(false);
   const [selectedOnly, setSelectedOnly] = useState(false);
   const id = useId();
@@ -60,7 +61,7 @@ export default function GraphLayoutMenu({ icon, current, shownCount, selectionCo
       <button ref={trigger} type="button" className="graph_window_icon_button linkx_tooltip_anchor"
         aria-label="Layout" aria-haspopup="dialog" aria-expanded={open && !disabled} aria-controls={open && !disabled ? id : undefined}
         aria-keyshortcuts="Shift+F10" data-tooltip-placement="bottom"
-        data-tooltip={`Layout: ${splitLabel(current).title}. Click for ${splitLabel(next).title}. Right-click for options.`}
+        data-tooltip={disabled && disabledHint ? disabledHint : `Layout: ${splitLabel(current).title}. Click for ${splitLabel(next).title}. Right-click for options.`}
         disabled={disabled} onClick={() => { setOpen(false); onApply(next, false, { cycle: true }); }}
         onContextMenu={openPicker}
         onKeyDown={(event) => { if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) openPicker(event); }}>

@@ -140,6 +140,10 @@ describe('AlertWorkflow (analysis-results-plan Phase 4)', () => {
     expect(within(screen.getByLabelText('Step 3: Report back')).getByRole('button', { name: 'Send feedback' })).toBeEnabled();
     // A note on a send that went through is a status, not an error.
     await userEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+    // Asked first, naming what goes (owner, 2026-12-25).
+    const ask = await screen.findByRole('dialog', { name: 'Send the feedback?' });
+    expect(ask).toHaveTextContent('It goes to the parent case system and cannot be changed afterwards. It sends the verdict Undetermined, 1 finding, 1 table, 0 charts and the graph picture.');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Send' }));
     expect(await screen.findByText(/already delivered/)).toHaveClass('reports_alert_message', 'is-ok');
     expect(screen.getByText(/already delivered/)).toHaveAttribute('role', 'status');
   });
@@ -185,5 +189,78 @@ describe('AlertWorkflow (analysis-results-plan Phase 4)', () => {
     const step2 = screen.getByLabelText('Step 2: Extract results');
     expect(within(step2).queryByRole('button', { name: /Extract/ })).not.toBeInTheDocument();
     expect(within(step2).getByRole('button', { name: 'Result' })).toBeInTheDocument();
+  });
+
+  const extracted = (patch = {}) => act(() => {
+    setAlertDraft('a1', {
+      extractedAt: Date.now(), source: 'G', graphImage: 'data:image/png;base64,G', counts: { nodes: 3, links: 2 }, tables: [], charts: [],
+      findings: 'A pays B.', comments: '', verdict: 'suspicious', include: { graph: true, table: true, charts: true }, ...patch,
+    });
+  });
+
+  it('Keep editing sends nothing; the confirmation says what is cut', async () => {
+    const { sendAlertFeedback } = await import('../lib/alertRuntime.js');
+    sendAlertFeedback.mockClear();
+    show({ response_status: 'analysed' });
+    extracted({ graphImage: null, findings: Array.from({ length: 340 }, (_, index) => `f${index}`).join('\n') });
+    await userEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+    const ask = await screen.findByRole('dialog', { name: 'Send the feedback?' });
+    expect(ask).toHaveTextContent('200 findings');
+    expect(ask).toHaveTextContent('no graph picture');
+    expect(ask).toHaveTextContent('Only the first 200 of 340 findings are sent.');
+    expect(ask).toHaveTextContent('The graph picture could not be drawn; the feedback goes without it.');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
+    expect(sendAlertFeedback).not.toHaveBeenCalled();
+    // The Extracted results popup says the same.
+    await userEvent.click(screen.getByRole('button', { name: 'Result' }));
+    const cuts = within(screen.getByRole('dialog', { name: 'Extracted results' })).getByRole('list', { name: 'Left out of the feedback' });
+    expect(cuts).toHaveTextContent('Only the first 200 of 340 findings are sent.');
+  });
+
+  it('greyed controls say why', async () => {
+    show({ response_status: 'analysed' });
+    expect(screen.getByRole('button', { name: 'Download PDF' })).toHaveAttribute('title', 'Extract the results first.');
+    expect(screen.getByRole('button', { name: 'Options' })).toHaveAttribute('title', 'Extract the results first.');
+    cleanup();
+    resetAlerts();
+    show({ response_status: 'feedback_sent' });
+    extracted();
+    await userEvent.click(screen.getByRole('button', { name: 'Result' }));
+    const popup = screen.getByRole('dialog', { name: 'Extracted results' });
+    expect(within(popup).getByRole('radiogroup', { name: 'Verdict' })).toHaveAttribute('title', 'The feedback was sent; it can no longer be changed.');
+    expect(within(popup).getByRole('checkbox', { name: /Graph/ }).parentElement).toHaveAttribute('title', 'The feedback was sent; it can no longer be changed.');
+    expect(within(popup).getByRole('checkbox', { name: /Table/ }).parentElement).toHaveAttribute('title', 'The feedback was sent; it can no longer be changed.');
+  });
+
+  it('a supervisor who is not the assignee sees what exists, read-only, and is told once why', async () => {
+    show({ response_status: 'analysed', assignee_user_id: 'u2', assignee_username: 'B', assignee_name: 'B. Desta' });
+    expect(screen.getAllByText('Only the analyst the alert is assigned to can work on it.')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Extract/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Step 2: Extract results')).not.toHaveClass('is-current');
+    extracted();
+    await userEvent.click(screen.getByRole('button', { name: 'Result' }));
+    const popup = screen.getByRole('dialog', { name: 'Extracted results' });
+    expect(within(popup).queryByRole('radiogroup', { name: 'Verdict' })).not.toBeInTheDocument();
+    expect(within(popup).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(popup).toHaveTextContent('Verdict: Suspicious');
+    expect(popup).toHaveTextContent('Key findings: A pays B.');
+    expect(within(popup).getByRole('checkbox', { name: /Graph/ })).toBeDisabled();
+  });
+
+  it('the Verdict radios move with the arrow keys', async () => {
+    show({ response_status: 'analysed' });
+    extracted({ verdict: 'clean' });
+    await userEvent.click(screen.getByRole('button', { name: 'Result' }));
+    const popup = screen.getByRole('dialog', { name: 'Extracted results' });
+    const clean = within(popup).getByRole('radio', { name: 'Clean' });
+    expect(clean).toHaveAttribute('tabindex', '0');
+    expect(within(popup).getByRole('radio', { name: 'Suspicious' })).toHaveAttribute('tabindex', '-1');
+    clean.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    const undetermined = within(popup).getByRole('radio', { name: 'Undetermined' });
+    expect(undetermined).toHaveFocus();
+    expect(undetermined).toHaveAttribute('aria-checked', 'true');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(within(popup).getByRole('radio', { name: 'Suspicious' })).toHaveAttribute('aria-checked', 'true');
   });
 });

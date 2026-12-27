@@ -133,8 +133,10 @@ const timeOption = (result, { base, muted, colorful, schema }) => {
     option: {
       ...base,
       tooltip: { ...base.tooltip, trigger: 'axis', valueFormatter: (value) => formatValue(value) },
-      legend: { top: 2, itemWidth: 14, itemHeight: 8, textStyle: { color: muted, fontSize: 10 } },
-      grid: { top: 30, bottom: 30, left: 8, right: 8, containLabel: true },
+      // One scrolling legend line, and room under it for the axis names
+      // (2026-12-25: they overlapped "Measures" and "Links").
+      legend: { type: 'scroll', top: 2, itemWidth: 14, itemHeight: 8, textStyle: { color: muted, fontSize: 10 } },
+      grid: { top: 52, bottom: 30, left: 8, right: 8, containLabel: true },
       xAxis: { type: 'category', data: labels, axisLabel: { color: muted }, axisLine: { lineStyle: { color: muted } } },
       yAxis: [{ type: 'value', name: 'Measures', nameTextStyle: { color: muted }, ...axis }, { type: 'value', name: 'Links', nameTextStyle: { color: muted }, minInterval: 1, ...axis, splitLine: { show: false } }],
       series: [

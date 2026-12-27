@@ -87,7 +87,7 @@ export default function DomainSensitivity({ apiFetch, domain, canManage, notify,
       }
       notify({ title: 'Preset applied', message: `${label} uses “${name}” from the next run.`, level: 'success', source: 'Configuration' });
     } catch (failure) {
-      notify({ title: 'Preset not applied', message: getServiceRefusalMessage(failure) || failure?.message || 'The preset could not be applied.', level: 'error', source: 'Configuration' });
+      notify({ title: 'Preset not applied', message: getServiceRefusalMessage(failure) || 'The preset could not be applied.', level: 'error', source: 'Configuration' });
     } finally {
       setBusy('');
     }
@@ -110,6 +110,8 @@ export default function DomainSensitivity({ apiFetch, domain, canManage, notify,
               const count = values && typeof values === 'object' ? Object.keys(values).length : 0;
               const active = name === state.preset;
               const level = presetStrictness(name);
+              // A greyed button says why.
+              const greyedWhy = busy ? 'Wait until the preset being checked is done.' : (active && !state.modified.length ? 'Already on this preset; nothing was changed by hand.' : undefined);
               return (
                 <li key={name} className={`config_preset is-level-${level ?? 'unknown'}${active ? ' is-on' : ''}`}>
                   <span className="config_preset_icon"><StrictnessGauge level={level} /></span>
@@ -122,7 +124,7 @@ export default function DomainSensitivity({ apiFetch, domain, canManage, notify,
                     </span>
                   </span>
                   {canManage ? (
-                    <button type="button" className="settings_button" aria-label={`Apply ${name}`} disabled={Boolean(busy) || (active && !state.modified.length)} onClick={() => apply(name)}>{busy === name ? 'Checking…' : active ? 'Apply again' : 'Apply…'}</button>
+                    <button type="button" className="settings_button" aria-label={`Apply ${name}`} disabled={Boolean(busy) || (active && !state.modified.length)} title={greyedWhy} onClick={() => apply(name)}>{busy === name ? 'Checking…' : active ? 'Apply again' : 'Apply…'}</button>
                   ) : null}
                 </li>
               );

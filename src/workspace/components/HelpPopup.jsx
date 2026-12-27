@@ -5,7 +5,7 @@ import { AuthContext } from '../../auth/authContext.js';
 import { SettingsPopup } from '../../features/settings/components/SettingsPage.jsx';
 import StrokeIcon from '../../shared/icons/StrokeIcon.jsx';
 import MarkdownView from '../../shared/markdown/MarkdownView.jsx';
-import { PARTS } from '../../shared/markdown/markdown.js';
+import { PARTS, parseManualLink } from '../../shared/markdown/markdown.js';
 import { FOOTER_ICONS } from '../lib/footerDocuments.js';
 import { requestWalkthrough } from '../lib/walkthrough.js';
 import { downloadManual } from '../lib/manualDownload.js';
@@ -72,17 +72,20 @@ export default function HelpPopup({ onClose, chapters: source = HELP_CHAPTERS, s
   const [bodyNode, setBodyNode] = useState(null);
   const placeBody = (node) => { bodyRef.current = node; setBodyNode(node); };
   // Pinned topics on top, kept per user in this browser (helpView.js;
-  // owner, 2026-12-24).
-  const owner = auth?.user?.username || auth?.user?.id || '';
-  const [view, setView] = useState(() => readHelpView(owner));
+  // owner, 2026-12-24), under the account's own key; the old value kept by
+  // user name is taken over once (2026-12-26).
+  const legacyName = auth?.user?.username || auth?.user?.id || '';
+  const [view, setView] = useState(() => readHelpView(legacyName));
   const changeView = (change) => setView((before) => {
     const next = { ...before, ...change };
-    saveHelpView(owner, next);
+    saveHelpView(next);
     return next;
   });
   const togglePin = (id) => changeView({ pinned: view.pinned.includes(id) ? view.pinned.filter((item) => item !== id) : [...view.pinned, id] });
   // Topics opened in the list to show their sections (this visit only).
-  const [expanded, setExpanded] = useState(() => new Set());
+  // Opened at a section (a window's ?, Open in Help): its topic starts open,
+  // so the section being read shows in the list (owner, 2026-12-25).
+  const [expanded, setExpanded] = useState(() => new Set(startSection && startId ? [startId] : []));
   const toggleExpanded = (id) => setExpanded((before) => {
     const next = new Set(before);
     if (next.has(id)) next.delete(id); else next.add(id);
@@ -154,18 +157,62 @@ export default function HelpPopup({ onClose, chapters: source = HELP_CHAPTERS, s
     if (landing.current === 'end') body.scrollTop = body.scrollHeight;
     else body.scrollTop = 0;
     landing.current = 'top';
-    // Keep the chosen topic in sight in the list.
-    body.closest('.help_popup')?.querySelector('.help_topic.is-current > .help_topic_row')?.scrollIntoView?.({ block: 'nearest' });
   }, [currentId]);
+
+  // The list follows: the topic being read, else its section being read,
+  // is brought into view in the topic list when it is out of sight, without
+  // moving anything outside the list (owner, 2026-12-25).
+  // A callback ref: the list mounts after the first render (the popup's host).
+  const [topicList, setTopicList] = useState(null);
+  useEffect(() => {
+    const list = topicList;
+    if (!list) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const target = list.querySelector('.help_topic.is-current .is-reading') || list.querySelector('.help_topic.is-current > .help_topic_row');
+      if (!target) return;
+      // The nearest box that really scrolls (overflow auto or scroll), up to
+      // the list itself.
+      const scrolls = (el) => /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1;
+      let box = target.parentElement;
+      while (box && box !== list && !scrolls(box)) box = box.parentElement;
+      if (!box || !scrolls(box)) return;
+      const at = target.getBoundingClientRect();
+      const view = box.getBoundingClientRect();
+      if (at.top >= view.top && at.bottom <= view.bottom) return;
+      box.scrollTop += at.top - view.top - (view.height - at.height) / 2;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [topicList, currentId, activeSection, expanded, chapters]);
 
   // Opened at a section (Open in Help, a window's Help button, a section in
   // the list): scroll to it, by its id, else by its heading.
+  // Measured on screen (not offsetTop, which counts from whichever parent is
+  // positioned), and again while pictures above it load and push it down,
+  // until the reader scrolls (owner, 2026-12-25: the heading comes to the top).
   useEffect(() => {
-    if (!bodyNode || !jump?.section) return;
+    if (!bodyNode || !jump?.section) return undefined;
     const wanted = jump.section.trim();
-    const target = [...bodyNode.querySelectorAll('[data-section]')].find((node) => node.getAttribute('data-section') === wanted)
-      || [...bodyNode.querySelectorAll('h3, h4, h5')].find((node) => node.textContent.trim() === wanted);
-    if (target) bodyNode.scrollTop = Math.max(0, target.offsetTop - bodyNode.offsetTop - 12);
+    const find = () => [...bodyNode.querySelectorAll('[data-section]')].find((node) => node.getAttribute('data-section') === wanted)
+      || [...bodyNode.querySelectorAll('h2, h3, h4, h5')].find((node) => node.textContent.trim() === wanted);
+    let placed = -1;
+    const place = () => {
+      const target = find();
+      if (!target) return;
+      const top = Math.max(0, bodyNode.scrollTop + target.getBoundingClientRect().top - bodyNode.getBoundingClientRect().top - 12);
+      placed = top;
+      bodyNode.scrollTop = top;
+    };
+    place();
+    const frame = requestAnimationFrame(place);
+    const images = [...bodyNode.querySelectorAll('img')].filter((img) => !img.complete);
+    // The reader moved away: stop following the pictures.
+    const left = () => placed >= 0 && Math.abs(bodyNode.scrollTop - placed) > 4;
+    const onLoad = () => { if (!left()) place(); };
+    images.forEach((img) => img.addEventListener('load', onLoad));
+    return () => {
+      cancelAnimationFrame(frame);
+      images.forEach((img) => img.removeEventListener('load', onLoad));
+    };
   }, [bodyNode, jump, currentId]);
 
   // At an edge: { way: 'next' | 'previous', amount 0..1 }; amount 0 says the
@@ -345,7 +392,7 @@ export default function HelpPopup({ onClose, chapters: source = HELP_CHAPTERS, s
       )}
     >
       <div className="help_popup">
-        <nav className="help_topics" aria-label="Help topics">
+        <nav className="help_topics" aria-label="Help topics" ref={setTopicList}>
           <input
             type="search"
             className="graph_customize_input"
@@ -393,7 +440,10 @@ export default function HelpPopup({ onClose, chapters: source = HELP_CHAPTERS, s
               ) : null}
               <h3>{current.title}</h3>
               {current.summary ? <p className="help_summary">{current.summary}</p> : null}
-              <MarkdownView blocks={current.blocks} imageSrc={helpImageSrc} imageSize={helpImageSize} onLink={(id) => (chapters.some((item) => item.id === id) ? open(id) : null)} />
+              <MarkdownView blocks={current.blocks} imageSrc={helpImageSrc} imageSize={helpImageSize} onLink={(href) => {
+                const { chapter, section } = parseManualLink(href);
+                if (chapters.some((item) => item.id === chapter)) open(chapter, { section });
+              }} />
             </>
           ) : <p className="help_empty">Choose a topic.</p>}
         </article>

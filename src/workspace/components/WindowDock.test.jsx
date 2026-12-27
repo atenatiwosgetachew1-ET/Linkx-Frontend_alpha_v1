@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
@@ -75,5 +75,43 @@ describe('WindowDock', () => {
     const label = screen.getByRole('textbox', { name: 'Chart 1 custom title' });
     label.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`', bubbles: true }));
     expect(focusWindow).toHaveBeenCalledTimes(2);
+  });
+
+  it('during Presentation, ` and Ctrl+` leave the docked windows as they are (workspace B gap 2)', () => {
+    const focusWindow = vi.fn();
+    const toggleMinimizeAll = vi.fn();
+    render(<WindowDock workspace={{ ...workspaceOf('chart-1'), focusWindow, toggleMinimizeAll }} keysOff />);
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Backquote', key: '`', ctrlKey: true }));
+    expect(focusWindow).not.toHaveBeenCalled();
+    expect(toggleMinimizeAll).not.toHaveBeenCalled();
+  });
+
+  it('after Ctrl+`, a Show windows button brings them back (workspace B gap 10)', () => {
+    const toggleMinimizeAll = vi.fn();
+    const minimized = windows.map((item) => ({ ...item, minimized: true }));
+    const view = render(<WindowDock workspace={{ ...workspaceOf('graph-1'), toggleMinimizeAll }} />);
+    expect(screen.queryByRole('button', { name: /Show windows/ })).not.toBeInTheDocument();
+    view.rerender(<WindowDock workspace={{ ...workspaceOf('graph-1'), windows: minimized, activeWindow: minimized[0], toggleMinimizeAll }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show windows (3)' }));
+    expect(toggleMinimizeAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('the Show all windows menu closes on Escape and on a click outside; arrows move in it (workspace B gap 9)', () => {
+    render(<><button type="button">Outside</button><WindowDock workspace={workspaceOf('graph-1')} /></>);
+    const button = screen.getByRole('button', { name: 'Show all open windows' });
+    fireEvent.click(button);
+    const menu = screen.getByRole('menu', { name: 'Open windows overview' });
+    const items = screen.getAllByRole('menuitem');
+    items[0].focus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(items[1]).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Outside' }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });

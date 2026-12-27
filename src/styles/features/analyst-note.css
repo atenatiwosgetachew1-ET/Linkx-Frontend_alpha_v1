@@ -86,9 +86,14 @@
 	color: var(--analyst-note-text);
 }
 
+/* The icon fades, not the button: its tooltip says why it is greyed and
+   stays readable (2026-12-26). */
 .analyst_note_icon:disabled {
-	opacity: 0.4;
 	cursor: default;
+}
+
+.analyst_note_icon:disabled svg {
+	opacity: 0.4;
 }
 
 .analyst_note_text {

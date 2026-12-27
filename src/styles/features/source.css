@@ -406,11 +406,13 @@
 	gap: 10px;
 }
 
-.source_window_storage_type_buttons button {
+.source_window_storage_type_buttons button,
+.source_window_storage_type_buttons .source_window_storage_type_label {
 	white-space: nowrap;
 }
 
-.source_window_storage_type_buttons button span {
+.source_window_storage_type_buttons button span,
+.source_window_storage_type_buttons .source_window_storage_type_label span {
 	white-space: nowrap;
 }
 
@@ -889,7 +891,8 @@
 /* Dataframe step: fields the data lacks, and its own column mapping */
 .source_window_df_missing {
 	margin: 8px 0 0;
-	font-size: 12px;
+	padding-top: 10px;
+	font-size: var(--fs-2xs, 10px);
 	overflow-wrap: anywhere;
 }
 

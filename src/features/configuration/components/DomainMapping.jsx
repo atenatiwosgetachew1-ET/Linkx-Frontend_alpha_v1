@@ -4,7 +4,7 @@ import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 import { Block } from '../../settings/components/SettingsPage.jsx';
 import { getServiceRefusalMessage } from '../../../services/apiErrors.js';
 import { resetDomainSection, saveDomainSection } from '../../../services/domainConfigApi.js';
-import useDomainSection, { readFieldErrors } from '../hooks/useDomainSection.js';
+import useDomainSection, { confirmDiscard, readFieldErrors, useConfigDirtyFlag } from '../hooks/useDomainSection.js';
 import { formatDomainPillarLabel } from '../lib/configModel.js';
 import { getDomainDraft, keepDomainDraft } from '../lib/domainDrafts.js';
 import { INHERIT, listChanges, mappingAfter, mappingSourceProblem, unmappedGroups } from '../lib/domainFields.js';
@@ -33,6 +33,7 @@ export default function DomainMapping({ windowId, apiFetch, domain, canManage, n
   const known = status === 'ready';
   useEffect(() => { if (known) keepDomainDraft(windowId, domain, 'mapping', dirty ? edits : null); }, [known, windowId, domain, dirty, edits]);
   useEffect(() => { onDirty?.(dirty); }, [onDirty, dirty]);
+  useConfigDirtyFlag('domains:mapping', dirty);
 
   if (status === 'loading') return <WindowLoadScreen className="is-block" label="Loading the domain’s column mapping…" />;
   if (status !== 'ready') return <SectionMissing title="Column mapping" status={status} error={error} onRetry={reload} />;
@@ -63,22 +64,30 @@ export default function DomainMapping({ windowId, apiFetch, domain, canManage, n
       result.warnings.forEach((message) => notify({ title: 'Check the column mapping', message, level: 'warning', source: 'Configuration' }));
     } catch (failure) {
       setRefused(readFieldErrors(failure));
-      notify({ title: 'Column mapping not saved', message: getServiceRefusalMessage(failure) || failure?.message || 'The column mapping could not be saved.', level: 'error', source: 'Configuration' });
+      notify({ title: 'Column mapping not saved', message: getServiceRefusalMessage(failure) || 'The column mapping could not be saved.', level: 'error', source: 'Configuration' });
     } finally {
       setSaving(false);
     }
   };
 
   const textOf = (value) => value || 'not mapped';
+  // Only what was sent is done; anything else typed stays.
+  const forgetSaved = (sent) => setEdits((previous) => Object.fromEntries(Object.entries(previous).filter(([key, value]) => !(key in sent) || sent[key] !== value)));
+  const discard = async () => {
+    if (!(await confirmDiscard(requestConfirmation, `${label} column mapping`))) return;
+    setRefused({});
+    setEdits({});
+  };
   const handleSave = async () => {
     if (!dirty) return;
+    const sent = Object.fromEntries(changed.map((key) => [key, edits[key]]));
     const confirmed = await requestConfirmation({
       title: `Change ${label} column mapping?`,
       icon: 'warning',
       message: `The mapping decides which source field is the account, amount or date in analyses. It applies to all users and service accounts of ${label}. ${newlyLost.length ? `Nothing would be mapped to ${newlyLost.map(groupText).join('; ')} any more, so rules that need it may not run. ` : ''}${listChanges(changed.map((key) => ({ label: key, from: textOf(state.mapping[key]), to: textOf(after[key]) })))}`,
       confirmText: 'Save',
     });
-    if (confirmed) await run('Column mapping saved', () => saveDomainSection(apiFetch, domain, 'mapping', { column_mapping: Object.fromEntries(changed.map((key) => [key, edits[key]])) }, state.versionId), () => setEdits({}));
+    if (confirmed) await run('Column mapping saved', () => saveDomainSection(apiFetch, domain, 'mapping', { column_mapping: sent }, state.versionId), () => forgetSaved(sent));
   };
 
   const handleReset = async () => {
@@ -107,8 +116,8 @@ export default function DomainMapping({ windowId, apiFetch, domain, canManage, n
         description={canManage ? 'Which source column is which field of the domain. Only the rows you change are saved.' : 'Managed by an administrator (users:manage).'}
         actions={canManage ? (
           <>
-            {dirty ? <button type="button" className="settings_button is-danger" disabled={saving} onClick={() => { setRefused({}); setEdits({}); }}>Discard changes</button> : null}
-            <button type="button" className="settings_button" disabled={saving || !Object.keys(state.adjustments).length} onClick={handleReset}>Reset to profile</button>
+            {dirty ? <button type="button" className="settings_button is-danger" disabled={saving} onClick={discard}>Discard changes</button> : null}
+            <button type="button" className="settings_button" disabled={saving || !Object.keys(state.adjustments).length} title={!Object.keys(state.adjustments).length ? 'No adjustments: the mapping is the profile’s.' : (saving ? 'Wait for the save to finish.' : undefined)} onClick={handleReset}>Reset to profile</button>
             <button type="button" className="settings_button settings_primary" disabled={saving || !dirty} onClick={handleSave}>{saving ? 'Saving…' : dirty ? `Save ${changed.length} changed` : 'Save column mapping'}</button>
           </>
         ) : null}
@@ -149,9 +158,9 @@ export default function DomainMapping({ windowId, apiFetch, domain, canManage, n
         </div>
         {canManage ? (
           <form className="config_domain_add" onSubmit={(event) => { event.preventDefault(); if (source && target && !sourceProblem) { edit(source, target); setSource(''); setTarget(''); } }}>
-            <input className="settings_input" aria-label="New source column" placeholder="Source column" value={source} aria-invalid={sourceProblem ? true : undefined} onChange={(event) => setSource(event.target.value.trim().slice(0, 128))} />
-            {targetInput({ 'aria-label': 'New field', placeholder: 'Field of the domain', value: target, onChange: (event) => setTarget(event.target.value.trim()) })}
-            <button type="submit" className="settings_button" disabled={!source || !target || Boolean(sourceProblem)}>Add row</button>
+            <input className="settings_input" aria-label="New source column" placeholder="Source column" value={source} disabled={saving} aria-invalid={sourceProblem ? true : undefined} onChange={(event) => setSource(event.target.value.trim().slice(0, 128))} />
+            {targetInput({ 'aria-label': 'New field', placeholder: 'Field of the domain', value: target, disabled: saving, onChange: (event) => setTarget(event.target.value.trim()) })}
+            <button type="submit" className="settings_button" disabled={saving || !source || !target || Boolean(sourceProblem)}>Add row</button>
             {sourceProblem ? <small className="config_domain_error" role="alert">{sourceProblem}</small> : null}
           </form>
         ) : null}

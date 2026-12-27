@@ -2,6 +2,19 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useTheme } from './ThemeContext.jsx';
 import { SCROLLBAR_PSEUDO_RE, expandScopedVariable, stateFreeSelector } from './pickerSelectors.js';
 import { resolveCssColor } from './resolveColor.js';
+import { THEME_COMPONENT_CATEGORIES } from './themeCategories.js';
+import { checkThemeValue } from '../../features/settings/lib/themeStudioModel.js';
+
+// A registered token by its name, for checking a typed value (2026-12-25:
+// the same check as Theme studio's fields); an unknown one is a colour.
+let tokenIndex = null;
+const tokenFor = (name) => {
+  if (!tokenIndex) {
+    tokenIndex = new Map();
+    THEME_COMPONENT_CATEGORIES.forEach((category) => (category.tokens || []).forEach((token) => { if (!tokenIndex.has(token.key)) tokenIndex.set(token.key, token); }));
+  }
+  return tokenIndex.get(name) || { key: name, type: 'color' };
+};
 
 /**
  * VisualElementPicker — Inspector overlay.
@@ -160,6 +173,19 @@ export default function VisualElementPicker() {
   const [passThrough, setPassThrough] = useState(false);
   // Whether the variables of what surrounds the picked element are listed.
   const [showAround, setShowAround] = useState(false);
+  // Typed values not applied yet, and why one was refused: { name: { text, reason } }.
+  const [typed, setTyped] = useState({});
+  const commitTyped = (name) => {
+    const draft = typed[name];
+    if (!draft) return;
+    const checked = checkThemeValue(tokenFor(name), draft.text);
+    if (!checked.ok) {
+      setTyped((all) => ({ ...all, [name]: { ...draft, reason: checked.reason } }));
+      return;
+    }
+    setCustomVariable(name, checked.value || undefined);
+    setTyped((all) => { const next = { ...all }; delete next[name]; return next; });
+  };
 
   // Extract CSS variables that affect a given DOM element (+ parents up to 6 levels)
   const extractCssVars = useCallback((el) => {
@@ -423,13 +449,16 @@ export default function VisualElementPicker() {
             type="color"
             className="element_picker_color_input"
             value={toHex(customOverrides[v.name] || v.value)}
-            onChange={(e) => setCustomVariable(v.name, e.target.value)}
+            onChange={(e) => { setTyped((all) => { const next = { ...all }; delete next[v.name]; return next; }); setCustomVariable(v.name, e.target.value); }}
           />
           <input
             type="text"
             className="element_picker_text_input"
-            value={customOverrides[v.name] || v.value}
-            onChange={(e) => setCustomVariable(v.name, e.target.value)}
+            value={typed[v.name]?.text ?? (customOverrides[v.name] || v.value)}
+            onChange={(e) => { const text = e.target.value; setTyped((all) => ({ ...all, [v.name]: { text, reason: '' } })); }}
+            onBlur={() => commitTyped(v.name)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitTyped(v.name); } }}
+            aria-invalid={typed[v.name]?.reason ? true : undefined}
             placeholder={v.value}
           />
           {isOverridden && (
@@ -440,6 +469,7 @@ export default function VisualElementPicker() {
             >↺</button>
           )}
         </div>
+        {typed[v.name]?.reason ? <div className="element_picker_var_reason" role="alert">{typed[v.name].reason}</div> : null}
         <div className="element_picker_var_selector" title={v.selector}>
           {v.selector.length > 50 ? v.selector.slice(0, 50) + '…' : v.selector}
         </div>

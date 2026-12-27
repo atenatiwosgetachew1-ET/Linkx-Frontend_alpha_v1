@@ -46,7 +46,7 @@ function ReasonPopup({ turnOn, onClose, onDone }) {
       footer={(
         <>
           <button type="button" className="graph_customize_button" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="graph_customize_button is-primary" disabled={busy || !reason.trim()} onClick={submit}>{busy ? 'Saving…' : turnOn ? 'Turn on' : 'Turn off'}</button>
+          <button type="button" className="graph_customize_button is-primary" disabled={busy || !reason.trim()} title={!busy && !reason.trim() ? 'Give the reason for the change.' : undefined} onClick={submit}>{busy ? 'Saving…' : turnOn ? 'Turn on' : 'Turn off'}</button>
         </>
       )}
     >
@@ -95,6 +95,7 @@ export default function ExternalAccessCard() {
         description={description}
         checked={enabled}
         disabled={!value}
+        reason={loadError || 'Reading the state of external access…'}
         onChange={(checked) => setAsking(checked ? 'on' : 'off')}
       />
       {loadError ? <div className="settings_error">{loadError}</div> : null}

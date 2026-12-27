@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   appendStreamLog,
   bindStreamLogSocket,
+  clearStreamLog,
+  getStreamLogDropped,
+  peekStreamLogDropped,
   disposeAllStreamLogs,
   disposeStreamLog,
   getStreamLogFile,
@@ -23,6 +26,26 @@ const fakeSocket = () => {
     receive: (event, payload) => handlers[event]?.(payload),
   };
 };
+
+describe('stream log cap (2026-12-24)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    disposeStreamLog('w2');
+  });
+
+  it('counts the lines the 5,000-line cap drops, with the lines it hands out, until the log is cleared', () => {
+    vi.useFakeTimers();
+    for (let index = 0; index < 5003; index += 1) appendStreamLog('w2', `line ${index}`);
+    expect(getStreamLogDropped('w2')).toBe(0); // not flushed yet
+    expect(peekStreamLogDropped('w2')).toBe(3); // exact now, for a copy of the lines
+    vi.advanceTimersByTime(250);
+    expect(getStreamLogLines('w2')).toHaveLength(5000);
+    expect(getStreamLogLines('w2')[0].message).toBe('line 3');
+    expect(getStreamLogDropped('w2')).toBe(3);
+    clearStreamLog('w2');
+    expect(getStreamLogDropped('w2')).toBe(0);
+  });
+});
 
 describe('stream logs', () => {
   afterEach(() => {

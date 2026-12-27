@@ -22,6 +22,9 @@ export function useAwayRuns({ user, notify, openTask }) {
       title: ended.length === 1 ? 'A run ended while you were away' : `${ended.length} runs ended while you were away`,
       message: `${lines.join('. ')}${ended.length > 5 ? `. And ${ended.length - 5} more` : ''}.`,
       level: bad ? 'warning' : 'success',
+      // Shown even with routine notices off: the list is used up here, and
+      // would otherwise never be seen (owner, 2026-12-26).
+      routine: false,
       source: 'Tasks',
       durationMs: 15000,
       action: { label: 'View tasks', onClick: () => openTask(ended.length === 1 ? ended[0].id : null) },

@@ -17,7 +17,7 @@ import GraphFileMenu from '../../graph/components/GraphFileMenu.jsx';
 import { downloadBlob } from '../../graph/lib/graphFile.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { rowsToCsv, rowsToTsv, tableFileName } from '../lib/tableExport.js';
-import { TABLE_PDF_MAX_ROWS, tablePdfFileName } from '../lib/tablePdf.js';
+import { TABLE_PDF_MARKING, TABLE_PDF_MAX_ROWS, tablePdfFileName } from '../lib/tablePdf.js';
 import { buildTablePdf } from '../lib/tablePrint.js';
 import { exportIdWithin, recordExport } from '../../../services/exportAudit.js';
 import { tablePreview } from '../lib/tablePreview.js';
@@ -25,7 +25,7 @@ import TablePrintDialog from './TablePrintDialog.jsx';
 import { getTableDefaults, subscribeTableDefaults } from '../lib/tableDefaults.js';
 import nbeLogoSvg from '../../graph/report/nbe_logo.svg?raw';
 import {
-  TABLE_SCOPES, arrangeColumns, buildLinkRows, buildNodeRows, filterRows, normalizeTableState, sortRows,
+  TABLE_SCOPES, arrangeColumns, buildLinkRows, buildNodeRows, filterRows, normalizeTableState, rowLinkKeys, rowNodeIds, sortRows,
 } from '../lib/tableRows.js';
 
 // Table window (G3.5 i2 #5, after IBM i2 Analyst's Notebook's data grid; not
@@ -48,6 +48,7 @@ const OVERSCAN = 8;
 const EMPTY = Object.freeze([]);
 const noopSubscribe = () => () => {};
 const NO_SNAPSHOT = { version: 0, nodes: 0, edges: 0, selection: EMPTY };
+const windowLimitText = (block) => `You can have up to ${block.limit} ${block.label} windows open at a time. Close one to open another.`;
 
 const TabIcon = ({ kind }) => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -56,6 +57,8 @@ const TabIcon = ({ kind }) => (
       : <><path d="M5 17 19 7" /><circle cx="5" cy="17" r="2" /><circle cx="19" cy="7" r="2" /></>}
   </svg>
 );
+
+export const LAST_COLUMN_HINT = 'At least one column stays shown: show another before hiding this one.';
 
 function ColumnsMenu({ columns, onToggle, onMove, onReset }) {
   const [open, setOpen] = useState(false);
@@ -92,7 +95,8 @@ function ColumnsMenu({ columns, onToggle, onMove, onReset }) {
           <ol>
             {columns.map((column, index) => (
               <li key={column.key}>
-                <label>
+                {/* The last shown column is greyed and says why (table-A gap 2, 2026-12-25). */}
+                <label title={!column.hidden && shown === 1 ? LAST_COLUMN_HINT : undefined}>
                   <input type="checkbox" checked={!column.hidden} disabled={!column.hidden && shown === 1} onChange={() => onToggle(column.key)} />
                   <span>{column.label}</span>
                 </label>
@@ -155,6 +159,9 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
   const limitBlock = getWindowLimitBlock(windows, WORKSPACE_WINDOW_TYPES.GRAPH);
   const openMenu = (event) => {
     event.preventDefault();
+    // Hidden for a view-only account, which cannot start a graph (owner rule:
+    // hide what cannot be used; the item stays disabled too).
+    if (viewOnly) return;
     const box = windowRef.current?.getBoundingClientRect();
     setMenu({ x: event.clientX - (box?.left || 0), y: event.clientY - (box?.top || 0) });
   };
@@ -193,6 +200,25 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
     // The graph changes with the store version; Refresh reads it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, snapshot.version, state.scope, nodesTab, link, selectedNodes, selectedEdges, refreshCount]);
+
+  // The selected entities and links that are rows (the Print popup's
+  // "Selected on the graph" and the Selected scope's counts).
+  const selectedRowCounts = useMemo(() => {
+    if (!store) return { nodes: 0, links: 0 };
+    const graph = store.graph();
+    return { nodes: rowNodeIds(graph, selectedNodes).length, links: rowLinkKeys(graph, selectedEdges).length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store, snapshot.version, selectedNodes, selectedEdges]);
+  // Drawn and All: the same, so the badges match the rows (table-A gap 8,
+  // 2026-12-25).
+  const scopeRowCounts = useMemo(() => {
+    if (!store || state.scope === 'selected') return { nodes: 0, links: 0 };
+    const graph = store.graph();
+    const nodeIds = state.scope === 'all' ? graph.nodes() : link.nodeIds;
+    const edgeKeys = state.scope === 'all' ? graph.edges() : link.edgeIds;
+    return { nodes: rowNodeIds(graph, nodeIds).length, links: rowLinkKeys(graph, edgeKeys).length };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store, snapshot.version, state.scope, link]);
 
   const tabKey = nodesTab ? 'nodes' : 'links';
   const columnState = state.columns[tabKey];
@@ -236,16 +262,15 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
 
   /* ── Export, refresh ── */
   const exportRows = async (id) => {
-    if (!rows.length) {
-      notify({ title: 'Export', message: 'No rows to export.', level: 'warning', source: windowItem.title });
-      return;
-    }
     if (id === 'csv') {
       recordExport({ kind: 'table_csv', rows: rows.length });
       downloadBlob(tableFileName(windowItem.title, tabKey), new Blob([rowsToCsv(rows, shownColumns, runSettingsCell(remark))], { type: 'text/csv;charset=utf-8' }));
     } else if (id === 'copy') {
       try {
-        await navigator.clipboard.writeText(rowsToTsv(rows, shownColumns, runSettingsCell(remark)));
+        // The same marking and run-settings column as the CSV; the marking as a
+        // first line, since copied text has no file name to carry it (table-A
+        // gap 5, 2026-12-25).
+        await navigator.clipboard.writeText(rowsToTsv(rows, shownColumns, runSettingsCell(remark), { marking: TABLE_PDF_MARKING }));
         recordExport({ kind: 'table_csv', rows: rows.length });
         notify({ title: 'Copy rows', message: `${rows.length.toLocaleString()} ${rows.length === 1 ? 'row' : 'rows'} copied; paste them into a spreadsheet.`, level: 'success', source: windowItem.title });
       } catch {
@@ -271,7 +296,10 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
     return rows;
   };
   const printFrame = (rowsMode, count) => ({
-    remark: remark?.marked ? remark.short : '',
+    // Always, as the CSV and Copy rows carry it (Phase 6 rule: exports carry
+    // the run-settings remark; table-A gap 6, 2026-12-25). Nothing only when
+    // the data is not from a run.
+    remark: remark ? remark.short : '',
     source: `Source: ${graphWindow?.title || 'Graph'} \u00b7 ${nodesTab ? 'Nodes' : 'Links'} \u00b7 ${TABLE_SCOPES.find((entry) => entry.id === state.scope)?.label || ''} scope${rowsMode === 'selected' ? ' \u00b7 selected' : rowsMode === 'shown' && filter ? ` \u00b7 filter "${filter}"` : ''}`,
     details: `${windowItem.title} \u00b7 ${count > TABLE_PDF_MAX_ROWS ? `first ${TABLE_PDF_MAX_ROWS.toLocaleString()} of ${count.toLocaleString()}` : count.toLocaleString()} ${count === 1 ? 'row' : 'rows'} \u00b7 ${new Date().toLocaleString('en-GB')}`,
   });
@@ -410,7 +438,12 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
               </ul>
             ) : null}
           </div>
-          <p className="table_state_tip"><strong>Tip:</strong> To start a new graph from here, open the context menu.</p>
+          {/* Only where New Graph window can be used; at the window limit the
+              limit is said instead; nothing for a view-only account
+              (table-A gap 4, 2026-12-25). */}
+          {viewOnly ? null : limitBlock
+            ? <p className="table_state_tip">{windowLimitText(limitBlock)}</p>
+            : <p className="table_state_tip"><strong>Tip:</strong> To start a new graph from here, open the context menu.</p>}
           {menu ? (
             <div className="graph_context_menu table_context_menu" role="menu" aria-label="Table actions" style={{ left: menu.x, top: menu.y }} onContextMenu={(event) => event.preventDefault()}>
               <button
@@ -418,7 +451,7 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
                 role="menuitem"
                 className="graph_context_menu_item"
                 aria-disabled={viewOnly || Boolean(limitBlock)}
-                title={viewOnly ? VIEW_ONLY_HINT : limitBlock ? `You can have up to ${limitBlock.limit} ${limitBlock.label} windows open at a time. Close one to open another.` : 'Open a new Graph window and show it here'}
+                title={viewOnly ? VIEW_ONLY_HINT : limitBlock ? windowLimitText(limitBlock) : 'Open a new Graph window and show it here'}
                 onClick={newGraph}
                 autoFocus
               >
@@ -433,9 +466,11 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
 
   const counts = { nodes: 0, links: 0 };
   if (store) {
-    if (state.scope === 'all') { counts.nodes = snapshot.nodes; counts.links = snapshot.edges; }
-    else if (state.scope === 'selected') { counts.nodes = selectedNodes.length; counts.links = selectedEdges.length; }
-    else { counts.nodes = link.nodeIds.length; counts.links = link.edgeIds.length; }
+    // What the rows show: no text notes, no theme lines (table-A gaps 7 and
+    // 8, 2026-12-25).
+    const shown = state.scope === 'selected' ? selectedRowCounts : scopeRowCounts;
+    counts.nodes = shown.nodes;
+    counts.links = shown.links;
   }
 
   const gridColumns = shownColumns.map((column) => (column.key === '@label' ? 'minmax(160px, 2fr)' : 'minmax(110px, 1fr)')).join(' ');
@@ -490,6 +525,7 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
               label="Export"
               icon={<StrokeIcon d={TOOL_ICONS.export} />}
               disabled={Boolean(empty)}
+              disabledHint={empty ? `Export: nothing to export. ${empty}` : ''}
               onPick={exportRows}
               items={[
                 { id: 'csv', label: 'Export CSV', hint: 'The rows as shown: filtered, sorted, the columns in sight' },
@@ -566,11 +602,11 @@ export default function TableWindowBody({ windowItem, preview = false, onPreview
           ) : (
             <span>{rows.length.toLocaleString()} {rows.length === 1 ? 'row' : 'rows'}{filter ? ` (of ${allRows.length.toLocaleString()})` : ''}{selectedHere ? ` · ${selectedHere.toLocaleString()} selected` : ''}</span>
           )}
-          {preview ? null : <span className="table_footer_hint">Click a row to select it on the graph · Ctrl / Shift + click adds · double-click or Enter focuses it</span>}
+          {preview ? null : <span className="table_footer_hint">Click a row to select it on the graph · Ctrl/Cmd or Shift + click adds or removes it · double-click or Enter focuses it</span>}
         </footer>
         {printOpen ? (
           <TablePrintDialog
-            rowCounts={{ shown: rows.length, all: allRows.length, selected: (nodesTab ? selectedNodes : selectedEdges).length }}
+            rowCounts={{ shown: rows.length, all: allRows.length, selected: nodesTab ? selectedRowCounts.nodes : selectedRowCounts.links }}
             columns={columns.map((column) => ({ key: column.key, label: column.label, hidden: Boolean(column.hidden) }))}
             defaultRowsMode={defaults.print.rows}
             defaultOrientation={defaults.print.page}

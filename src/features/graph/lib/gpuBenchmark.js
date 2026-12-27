@@ -49,9 +49,17 @@ export const limitsFromSteps = (steps = []) => {
 /* ── The saved result ────────────────────────────────────────────────── */
 
 const listeners = new Set();
+// Followed in every tab of this browser (a run in another tab).
 export const subscribeGpuBenchmark = (listener) => {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  const onStorage = (event) => {
+    if (event.key === STORAGE_KEY || event.key === RUNNING_KEY) listener();
+  };
+  if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
+  };
 };
 const emit = () => listeners.forEach((listener) => listener());
 

@@ -134,3 +134,121 @@ export function collectTokens(areas, keep) {
     tokens: category.tokens.filter(keep),
   }))).filter((entry) => entry.tokens.length > 0);
 }
+
+
+/* ── Checking typed and imported values (settings-A G2, G4; 2026-12-25) ── */
+
+// Never in a theme value: a link or an expression would make the browser
+// fetch an outside address or run something; ; { } < > \ ! and quotes could
+// break out of the property.
+const UNSAFE_VALUE = /url\s*\(|expression\s*\(|image(-set)?\s*\(|element\s*\(|@import|javascript:|[;{}<>\\!"'`]/i;
+const MAX_VALUE_LENGTH = 300;
+const HEX_COLOUR = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+const COLOUR_FUNCTION = /^(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|var)\(.*\)$/i;
+const GRADIENT = /^(repeating-)?(linear|radial|conic)-gradient\(.*\)$/i;
+const ANGLE = /^(-?\d*\.?\d+(deg|grad|rad|turn)|to( (top|bottom|left|right)){1,2})$/i;
+
+const balanced = (value) => {
+  let depth = 0;
+  for (const character of value) {
+    if (character === '(') depth += 1;
+    else if (character === ')') {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+};
+
+// The browser's own check where it has one; null where it has none (tests).
+const browserAccepts = (property, value) => (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' ? CSS.supports(property, value) : null);
+
+const isAngleToken = (token) => /angle|direction/i.test(`${token?.key || ''} ${token?.label || ''}`) || /deg$/.test(String(token?.default || ''));
+
+export const VALUE_REASONS = Object.freeze({
+  long: 'That is too long for a theme setting.',
+  unsafe: 'Links, expressions and the characters ; { } < > \\ ! and quotes are not allowed here.',
+  bracket: 'A bracket is not closed.',
+  range: 'Use a number from 0 to 1.',
+  colour: 'That is not a colour: use #hex, rgb(…), rgba(…), a colour name or a gradient.',
+  angle: 'That is not an angle: use, for example, 180deg or to right.',
+  shadow: 'That is not a shadow: use, for example, 0 2px 6px rgba(0, 0, 0, 0.1).',
+});
+
+// One value for one token: { ok: true, value } (blank: back to the theme's
+// own value) or { ok: false, reason }.
+export function checkThemeValue(token, raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return { ok: true, value: '' };
+  const refuse = (reason) => ({ ok: false, reason: VALUE_REASONS[reason] });
+  if (value.length > MAX_VALUE_LENGTH) return refuse('long');
+  if (UNSAFE_VALUE.test(value)) return refuse('unsafe');
+  if (!balanced(value)) return refuse('bracket');
+  const type = token?.type || 'color';
+  if (type === 'range') {
+    const number = Number(value);
+    return Number.isFinite(number) && number >= 0 && number <= 1 ? { ok: true, value } : refuse('range');
+  }
+  if (type === 'text') {
+    if (isAngleToken(token)) return ANGLE.test(value) ? { ok: true, value } : refuse('angle');
+    if (/shadow/i.test(token?.key || '')) return browserAccepts('box-shadow', value) === false ? refuse('shadow') : { ok: true, value };
+    return { ok: true, value };
+  }
+  // A colour: a gradient, a colour, or none / transparent.
+  if (GRADIENT.test(value)) return browserAccepts('background-image', value) === false ? refuse('colour') : { ok: true, value };
+  if (/^none$/i.test(value)) return { ok: true, value };
+  const accepted = browserAccepts('color', value);
+  const looksRight = HEX_COLOUR.test(value) || COLOUR_FUNCTION.test(value) || /^[a-z]+$/i.test(value);
+  return (accepted ?? looksRight) ? { ok: true, value } : refuse('colour');
+}
+
+const plural = (count, one, many) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
+
+// A pasted configuration, checked before anything changes (G2): only
+// { theme?, customOverrides } is read; only registered tokens with values of
+// their kind are taken. -> { ok: false, reason } or
+// { ok: true, theme, overrides, taken, notSettings, badValues, unknownTheme }.
+export function planThemeImport(text, { categories = [], isKnownTheme = () => false, currentTheme = '' } = {}) {
+  let parsed;
+  try {
+    parsed = JSON.parse(String(text ?? ''));
+  } catch {
+    return { ok: false, reason: 'That is not a theme configuration: check the text and try again.' };
+  }
+  const nothing = { ok: false, reason: 'Nothing in it is a theme setting.' };
+  const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+  if (!isObject(parsed) || !isObject(parsed.customOverrides)) return nothing;
+  const tokens = new Map();
+  categories.forEach((category) => (category.tokens || []).forEach((token) => { if (!tokens.has(token.key)) tokens.set(token.key, token); }));
+  const overrides = {};
+  let notSettings = 0;
+  let badValues = 0;
+  Object.entries(parsed.customOverrides).forEach(([key, value]) => {
+    const token = tokens.get(key);
+    if (!token) {
+      notSettings += 1;
+      return;
+    }
+    const checked = typeof value === 'string' ? checkThemeValue(token, value) : { ok: false };
+    if (!checked.ok || !checked.value) {
+      badValues += 1;
+      return;
+    }
+    overrides[key] = checked.value;
+  });
+  const taken = Object.keys(overrides).length;
+  if (!taken) return nothing;
+  const unknownTheme = parsed.theme !== undefined && !isKnownTheme(parsed.theme);
+  return { ok: true, theme: isKnownTheme(parsed.theme) ? parsed.theme : currentTheme, overrides, taken, notSettings, badValues, unknownTheme };
+}
+
+// What an import left out, and why ('' when nothing).
+export function importLeftOut(plan) {
+  const left = (plan?.notSettings || 0) + (plan?.badValues || 0);
+  if (!left) return '';
+  const why = [
+    plan.notSettings ? `${plural(plan.notSettings, 'is not a theme setting', 'are not theme settings')}` : '',
+    plan.badValues ? `${plural(plan.badValues, 'has a value of the wrong kind or one that is not allowed', 'have values of the wrong kind or ones that are not allowed')}` : '',
+  ].filter(Boolean).join(', ');
+  return `Left out ${left.toLocaleString()}: ${why}.`;
+}

@@ -30,14 +30,25 @@ export function BrokerFlowStep({ state, defaults, windowId, validationMessage, t
   const toolbarId = `source-broker-toolbar-${windowId}`;
   const unusedTitle = usesDefault ? 'Not used: "Use Default" connects to the configured broker.' : undefined;
   const isKafka = state.sourceAddressType !== 'api';
+  // Why the Apache Kafka / REST API choice is greyed (2026-12-24). Without
+  // source:disconnect no Disconnect button is offered while connected.
+  const typeLockedReason = busy
+    ? 'Wait until the broker connection has finished.'
+    : state.streamStatus === STREAM_STATUSES.RUNNING
+      ? 'The broker type cannot change while a run is going.'
+      : connected
+        ? (onSourceAction ? 'Disconnect to change the broker type.' : 'Your account cannot disconnect. Open a new Source window to use another broker type.')
+        : '';
   const types = [
     { id: 'broker', icon: 'kafka', label: 'Apache Kafka', on: isKafka },
     { id: 'api', icon: 'source', label: 'REST API', on: !isKafka },
   ];
-  const emptyMessage = busy
+  // The connection's state, in words. No Service route lists broker messages,
+  // so the page has no message table (2026-12-24); this line stays.
+  const statusMessage = busy
     ? displaySourceMessage(state.sourceStatus)
     : connected
-      ? 'No broker messages to show.'
+      ? 'Connected. Press Continue to create the dataframe from this broker.'
       : state.sourceStatus === SOURCE_STATUSES.FAILED
         ? state.sourceMessage || displaySourceMessage(state.sourceStatus)
         : 'Connect to the broker before creating the dataframe.';
@@ -58,6 +69,7 @@ export function BrokerFlowStep({ state, defaults, windowId, validationMessage, t
                 className={type.on ? 'is-selected' : undefined}
                 aria-pressed={type.on}
                 disabled={locked}
+                title={locked ? typeLockedReason : undefined}
                 onClick={() => onPatchModeState({ sourceAddressType: type.id })}
               >
                 <SourceModeIcon type={type.icon} />
@@ -78,7 +90,7 @@ export function BrokerFlowStep({ state, defaults, windowId, validationMessage, t
               type="checkbox"
               checked={usesDefault}
               disabled={locked}
-              title={connected ? 'Disconnect to change the broker target.' : undefined}
+              title={connected ? (onSourceAction ? 'Disconnect to change the broker target.' : 'Your account cannot disconnect. Open a new Source window to use another broker target.') : undefined}
               // Hidden prefilled defaults are dropped, so a manual connection
               // only uses what the analyst types.
               onChange={(event) => onPatchModeState({ brokerUseDefault: event.target.checked, ...typed })}
@@ -117,10 +129,7 @@ export function BrokerFlowStep({ state, defaults, windowId, validationMessage, t
         <div className="source_window_flow_results">
           <div className="source_window_flow_table_box">
             <div className="source_window_flow_table_scroll">
-              <table className="source_window_flow_table" aria-label="Broker messages">
-                <thead><tr><th className="is-index">#</th><th>Message</th></tr></thead>
-              </table>
-              <p className="source_window_flow_table_empty" role="status" aria-live="polite">{emptyMessage}</p>
+              <p className="source_window_flow_table_empty" role="status" aria-live="polite">{statusMessage}</p>
             </div>
           </div>
           {validationMessage ? <p className="source_window_validation" role="alert">{validationMessage}</p> : null}

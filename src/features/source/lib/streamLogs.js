@@ -21,7 +21,9 @@ const entryFor = (windowId) => {
   if (!streams.has(key)) {
     // rows: the run's row tally, kept as lines arrive so it outlives the
     // MAX_LINES cap (rowProgress.js).
-    streams.set(key, { sessionId: '', filename: '', lines: [], snapshot: EMPTY, rows: createRowTally(), listeners: new Set(), timer: null });
+    // dropped: lines left out by the MAX_LINES cap since the log was last
+    // cleared; said on the page (2026-12-24). snapshotDropped goes with snapshot.
+    streams.set(key, { sessionId: '', filename: '', lines: [], snapshot: EMPTY, rows: createRowTally(), dropped: 0, snapshotDropped: 0, listeners: new Set(), timer: null });
   }
   return streams.get(key);
 };
@@ -29,13 +31,14 @@ const entryFor = (windowId) => {
 const flush = (entry) => {
   entry.timer = null;
   entry.snapshot = entry.lines.slice();
+  entry.snapshotDropped = entry.dropped;
   entry.listeners.forEach((listener) => listener());
 };
 
 const push = (entry, line) => {
   entry.lines.push(line);
   if (line.source === 'backend') tallyRowLine(entry.rows, line.message);
-  if (entry.lines.length > MAX_LINES) entry.lines.splice(0, entry.lines.length - MAX_LINES);
+  if (entry.lines.length > MAX_LINES) entry.dropped += entry.lines.splice(0, entry.lines.length - MAX_LINES).length;
   if (!entry.timer) entry.timer = setTimeout(() => flush(entry), FLUSH_MS);
 };
 
@@ -115,6 +118,7 @@ export const clearStreamLog = (windowId) => {
   const entry = entryFor(windowId);
   entry.lines = [];
   entry.rows = createRowTally();
+  entry.dropped = 0;
   flush(entry);
 };
 
@@ -130,8 +134,15 @@ export const getStreamRowTally = (windowId) => streams.get(String(windowId))?.ro
 
 export const getStreamLogLines = (windowId) => streams.get(String(windowId))?.snapshot || EMPTY;
 
+// How many of the run's oldest lines the cap has dropped (as of the lines
+// getStreamLogLines returns). Neither the page nor Download log has them.
+export const getStreamLogDropped = (windowId) => streams.get(String(windowId))?.snapshotDropped || 0;
+
 // Every line so far, including ones not yet flushed to listeners (used when
 // a run's log is copied into its task).
+// The drop count as of now, to go with peekStreamLogLines (a copy taken
+// between two refreshes would otherwise count short).
+export const peekStreamLogDropped = (windowId) => streams.get(String(windowId))?.dropped || 0;
 export const peekStreamLogLines = (windowId) => streams.get(String(windowId))?.lines.slice() || [];
 
 // Window closed: stop the stream subscription and forget the buffer.

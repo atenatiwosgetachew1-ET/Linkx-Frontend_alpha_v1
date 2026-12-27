@@ -23,7 +23,9 @@ import { isTypingTarget, matchesWindow, useWindowMru, windowDetail } from '../li
 //   all are minimized, brings them all back. Switching to a window (` or
 //   the list) brings back that one.
 // Alt+Tab and Ctrl+Tab belong to the operating system and the browser. In
-// the open list: ↑ / ↓, Enter, Escape.
+// the open list: ↑ / ↓, Enter, Escape (` types into its search, so the
+// list's hint does not offer it: workspace B gap 1, 2026-12-26). The list
+// closes when the keyboard leaves it.
 const WALK_IDLE_MS = 1000;
 const TAG_MS = 1100;
 
@@ -47,6 +49,13 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
   const wrapRef = useRef(null);
   const searchRef = useRef(null);
   const listId = useId();
+  // The choice the keys made, while the pointer shows another: the pointer
+  // leaving the list gives it back (owner 2026-12-26: no hover left behind).
+  const pointerBaseRef = useRef(null);
+  // The highlight shows only once the keys or the pointer pick a row: not
+  // when the list opens (owner 2026-12-26). Enter still goes back to the
+  // previous window.
+  const [marked, setMarked] = useState(false);
 
   const visible = useMemo(() => (cycling ? ordered : ordered.filter((windowItem) => matchesWindow(windowItem, query.trim()))), [cycling, ordered, query]);
   const safeHighlight = visible.length ? Math.min(highlight, visible.length - 1) : 0;
@@ -56,6 +65,8 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
     setCycling(false);
     setQuery('');
     setHighlight(0);
+    setMarked(false);
+    pointerBaseRef.current = null;
   }, []);
   const switchTo = useCallback((id) => {
     if (id) focusWindow(id);
@@ -67,6 +78,7 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
     setQuery('');
     // The previous window is one Enter away.
     setHighlight(ordered.length > 1 ? 1 : 0);
+    setMarked(false);
     setIsOpen(true);
   };
 
@@ -144,6 +156,7 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
       const step = event.shiftKey ? -1 : 1;
       if (!isCycling) {
         setCycling(true);
+        setMarked(true);
         setIsOpen(true);
         setQuery('');
         setHighlight(event.shiftKey ? list.length - 1 : 1);
@@ -153,6 +166,9 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
     };
     const onKeyUp = (event) => {
       if (event.key !== 'Alt' || !stateRef.current.cycling) return;
+      // Releasing Alt would open the browser's menu bar (Firefox on Windows
+      // and Linux): it is the switch here (workspace B gap 19).
+      event.preventDefault();
       const { visible: list, safeHighlight: index } = stateRef.current;
       switchTo(list[index]?.id);
     };
@@ -175,9 +191,11 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
       close();
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
+      pointerBaseRef.current = null;
       if (!visible.length) return;
       const step = event.key === 'ArrowDown' ? 1 : -1;
       setHighlight((safeHighlight + step + visible.length) % visible.length);
+      setMarked(true);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       if (visible[safeHighlight]) switchTo(visible[safeHighlight].id);
@@ -203,7 +221,18 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
         <span className="workspace_switcher_count" aria-hidden="true">{windows.length}</span>
       </button>
       {isOpen ? (
-        <div className="workspace_switcher_panel" role="dialog" aria-label="Switch window" onKeyDown={onListKeyDown}>
+        <div
+          className="workspace_switcher_panel"
+          role="dialog"
+          aria-label="Switch window"
+          onKeyDown={onListKeyDown}
+          onBlur={(event) => {
+            // Tab (or a script) took the focus elsewhere: the list closes.
+            // A click outside is handled above; a click that takes no focus
+            // (relatedTarget null) leaves it to that.
+            if (!cycling && event.relatedTarget && !wrapRef.current?.contains(event.relatedTarget)) close();
+          }}
+        >
           {cycling ? null : (
             <input
               ref={searchRef}
@@ -215,10 +244,21 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
               aria-activedescendant={highlightedId ? `${listId}-${highlightedId}` : undefined}
               value={query}
               maxLength={80}
-              onChange={(event) => { setQuery(event.target.value); setHighlight(0); }}
+              onChange={(event) => { setQuery(event.target.value); setHighlight(0); setMarked(Boolean(event.target.value.trim())); }}
             />
           )}
-          <ul className="workspace_switcher_list" id={listId} role="listbox" aria-label="Open windows">
+          <ul
+            className="workspace_switcher_list"
+            id={listId}
+            role="listbox"
+            aria-label="Open windows"
+            onPointerLeave={() => {
+              if (pointerBaseRef.current === null) return;
+              setHighlight(pointerBaseRef.current);
+              pointerBaseRef.current = null;
+              setMarked(false);
+            }}
+          >
             {visible.map((windowItem, index) => {
               const isActive = windowItem.id === activeWindowId;
               const running = Boolean(getActiveTaskForWindow(windowItem.id));
@@ -229,8 +269,12 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
                   id={`${listId}-${windowItem.id}`}
                   role="option"
                   aria-selected={index === safeHighlight}
-                  className={'workspace_switcher_item' + (index === safeHighlight ? ' is-highlighted' : '') + (isActive ? ' is-active' : '')}
-                  onPointerEnter={() => setHighlight(index)}
+                  className={'workspace_switcher_item' + (marked && index === safeHighlight ? ' is-highlighted' : '') + (isActive ? ' is-active' : '')}
+                  onPointerEnter={() => {
+                    if (pointerBaseRef.current === null) pointerBaseRef.current = safeHighlight;
+                    setHighlight(index);
+                    setMarked(true);
+                  }}
                 >
                   <button type="button" className="workspace_switcher_focus" tabIndex={-1} onClick={() => switchTo(windowItem.id)}>
                     {renderIcon(iconPaths[windowItem.type] || fallbackIcon, 'workspace_switcher_icon')}
@@ -258,7 +302,7 @@ export default function WindowSwitcher({ workspace, iconPaths = {}, fallbackIcon
             })}
           </ul>
           {visible.length ? null : <p className="workspace_switcher_empty" role="status">No window matches.</p>}
-          <p className="workspace_switcher_hint">{cycling ? 'Release Alt to switch · ` next · Shift+` back' : '↑ ↓ to choose · Enter to switch · ` next window'}</p>
+          <p className="workspace_switcher_hint">{cycling ? 'Release Alt to switch · ` next · Shift+` back' : '↑ ↓ to choose · Enter to switch · Esc to close'}</p>
         </div>
       ) : null}
       {tag && typeof document !== 'undefined' ? createPortal(

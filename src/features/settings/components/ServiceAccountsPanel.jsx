@@ -1,24 +1,29 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 
 import { Masthead, PageHero, Pill, SettingsPage, SettingsPopup, Stat, Stats } from './SettingsPage.jsx';
 import { LevelIcon, PrivilegePicker, StepStrip } from './panels/UsersPanel.jsx';
 import { usePermissionCatalog } from '../../../auth/permissions.js';
+import { AuthContext } from '../../../auth/authContext.js';
+import { useCan } from '../../../auth/useCan.js';
 import { tn } from '../../../shared/i18n/index.js';
 import {
   DOMAIN_SCHEMA_TEMPLATES,
   STANDARD_FORENSIC_DOMAINS,
   canonicalDomain,
+  canonicalColumnsForDomain,
   buildServiceConfigPayload,
   cloneServiceConfig,
   defaultDomainConfig,
   defaultServiceConfig,
   extractServiceSecret,
   formatServiceAccountError,
-  getCanonicalColumns,
   getDomainMeta,
+  grantedPermissionsFor,
   normalizeServiceAccountList,
   parseCatalogDomains,
+  servicePermissionGranter,
+  withoutTypedTokens,
 } from '../lib/serviceAccounts.js';
 import {
   compactValidationErrors,
@@ -55,13 +60,20 @@ const STATE_ICONS = {
   bad: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 8v4M12 16h.01',
 };
 
-function ServiceSecretNotice({ secret, onClear }) {
-  const [copied, setCopied] = useState(false);
+function ServiceSecretNotice({ secret, clientId, onClear }) {
+  // 'copied' only when the clipboard took it; 'failed' says so (settings-C
+  // G10, 2026-12-25).
+  const [copyState, setCopyState] = useState('');
   if (!secret) return null;
-  const copy = () => {
-    navigator.clipboard?.writeText(secret);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2200);
+  const copy = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('no clipboard');
+      await navigator.clipboard.writeText(secret);
+      setCopyState('copied');
+      setTimeout(() => setCopyState((current) => (current === 'copied' ? '' : current)), 2200);
+    } catch {
+      setCopyState('failed');
+    }
   };
   // Compact (2026-12-01): one line saying what it is, with Dismiss at its
   // end; under it the secret, with Copy beside it.
@@ -69,14 +81,15 @@ function ServiceSecretNotice({ secret, onClear }) {
     <div className="settings_secret_notice is-compact" role="status">
       <div className="settings_secret_notice_head">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.6 7.6a5.5 5.5 0 1 1-7.8 7.8 5.5 5.5 0 0 1 7.8-7.8zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" /></svg>
-        <strong>New client secret</strong>
+        <strong>New client secret{clientId ? <> for <code>{clientId}</code></> : null}</strong>
         <p>Copy it now and update the client: it cannot be shown again.</p>
         <button type="button" className="settings_secret_notice_dismiss" aria-label="Dismiss" title="Dismiss" onClick={onClear}>×</button>
       </div>
       <div className="settings_secret_notice_value">
         <code>{secret}</code>
-        <button type="button" className="settings_button" onClick={copy}>{copied ? '✓ Copied' : 'Copy'}</button>
+        <button type="button" className="settings_button" onClick={copy}>{copyState === 'copied' ? '✓ Copied' : 'Copy'}</button>
       </div>
+      {copyState === 'failed' ? <small className="settings_hint" role="alert">Could not copy: select the secret and copy it by hand.</small> : null}
     </div>
   );
 }
@@ -115,7 +128,7 @@ function MappingRow({ sourceKey, target, canonical, onRename, onTarget, onRemove
   );
 }
 
-function StorageTargetEditor({ config, onChange, catalogDomains, catalogState, onRefreshCatalog, isCdr, readOnly = false }) {
+function StorageTargetEditor({ config, onChange, catalogDomains, catalogState, onRefreshCatalog, readOnly = false }) {
   const current = config || defaultServiceConfig();
   const registered = useMemo(() => (Array.isArray(current.registered_domains) ? current.registered_domains : []), [current.registered_domains]);
   const domains = current.domains && typeof current.domains === 'object' ? current.domains : {};
@@ -123,13 +136,14 @@ function StorageTargetEditor({ config, onChange, catalogDomains, catalogState, o
   const [customDomain, setCustomDomain] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [columnInput, setColumnInput] = useState('');
-  const canonical = useMemo(() => getCanonicalColumns(isCdr), [isCdr]);
 
   useEffect(() => {
     if (!activeDomain || !registered.includes(activeDomain)) setActiveDomain(registered[0] || '');
   }, [registered, activeDomain]);
 
   const active = (activeDomain && domains[activeDomain]) || defaultDomainConfig(activeDomain || 'banking');
+  // The labels of the domain tab being edited, not the session's domain.
+  const canonical = useMemo(() => canonicalColumnsForDomain(activeDomain), [activeDomain]);
   const emit = (next) => { if (!readOnly) onChange(next); };
   const updateField = (field, value) => {
     if (!activeDomain) return;
@@ -265,7 +279,7 @@ function StorageTargetEditor({ config, onChange, catalogDomains, catalogState, o
             onChange={(event) => setCustomDomain(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addCustomDomain(); } }}
           />
-          <button type="button" className="users_input_action linkx_tooltip_anchor" data-tooltip="Add domain" aria-label="Add domain" disabled={!customDomain.trim()} onClick={addCustomDomain}>
+          <button type="button" className="users_input_action linkx_tooltip_anchor" data-tooltip={customDomain.trim() ? 'Add domain' : 'Type a domain first'} aria-label="Add domain" disabled={!customDomain.trim()} onClick={addCustomDomain}>
             <LevelIcon d="M12 5v14M5 12h14" size={13} />
           </button>
         </span>
@@ -398,7 +412,7 @@ function StorageTargetEditor({ config, onChange, catalogDomains, catalogState, o
                         onChange={(event) => setColumnInput(event.target.value)}
                         onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ',') { event.preventDefault(); addColumns(); } }}
                       />
-                      <button type="button" className="users_input_action linkx_tooltip_anchor" data-tooltip="Add column" aria-label="Add column" disabled={!columnInput.trim()} onClick={addColumns}>
+                      <button type="button" className="users_input_action linkx_tooltip_anchor" data-tooltip={columnInput.trim() ? 'Add column' : 'Type a column first'} aria-label="Add column" disabled={!columnInput.trim()} onClick={addColumns}>
                         <LevelIcon d="M12 5v14M5 12h14" size={13} />
                       </button>
                     </span>
@@ -438,19 +452,30 @@ const emptyDraft = () => ({ client_id: '', display_name: '', permissions: [], co
 
 const patchAccount = (apiFetch, id, body) => apiFetch(`/auth/admin/service-accounts/${encodeURIComponent(id)}`, { method: 'PATCH', body });
 
-export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotice, requestConfirmation, refreshSignal, isCdr }) {
+export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotice, requestConfirmation, refreshSignal }) {
   const confirmAction = (options) => requestConfirmation(options);
+  // Which permissions this account may give (settings-C G3).
+  const can = useCan();
+  const canGrant = useMemo(() => servicePermissionGranter(can), [can]);
+  // Who is signed in: the new secret is dropped when that changes (sign-out).
+  const signedIn = useContext(AuthContext)?.user?.username || '';
   const [accounts, setAccounts] = useState([]);
   const [draft, setDraft] = useState(emptyDraft);
   const [editDrafts, setEditDrafts] = useState({});
   const [expandedId, setExpandedId] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newSecret, setNewSecret] = useState('');
+  // Whose secret it is: it goes when that account is switched off or deleted
+  // (2026-12-26: a secret of an account that cannot authenticate is no use).
+  const [secretFor, setSecretFor] = useState('');
+  const dropSecretOf = (clientId) => { if (clientId && clientId === secretFor) { setNewSecret(''); setSecretFor(''); } };
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [catalogDomains, setCatalogDomains] = useState([]);
   const [catalogState, setCatalogState] = useState({ loading: false, error: '' });
+  // True until the list has been loaded once (the figures show "–" meanwhile).
+  const [loadedOnce, setLoadedOnce] = useState(false);
   // The page, after the Users page: two cards, each opening a popup. The
   // form popup (create, or modify an existing account) runs in three steps.
   const [isExistingOpen, setIsExistingOpen] = useState(false);
@@ -491,9 +516,10 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
         config: cloneServiceConfig(account.config),
       }])));
     } catch (err) {
-      setError(err?.message || 'Failed to load service accounts.');
+      setError(formatServiceAccountError(err, 'Failed to load service accounts.'));
     } finally {
       setLoading(false);
+      setLoadedOnce(true);
     }
   }, [apiFetch, canManageUsers]);
 
@@ -503,17 +529,31 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
     loadCatalog();
   }, [canManageUsers, loadAccounts, loadCatalog, refreshSignal]);
 
+  // The new client secret lives only in this panel's state: gone when the
+  // Settings window closes (unmount) or the signed-in user changes or signs
+  // out (settings-C G9, 2026-12-25); until then shown until dismissed.
+  useEffect(() => { setNewSecret(''); setSecretFor(''); }, [signedIn]);
+
   const updateEditDraft = (id, patch) => setEditDrafts((current) => ({ ...current, [String(id)]: { ...(current[String(id)] || {}), ...patch } }));
   const restricted = (message) => {
     setError(message);
     onNotice?.({ title: 'Action restricted', message, source: 'Service Accounts', level: 'warning' });
   };
+  // Deactivating cuts the sibling service off at once: asked first
+  // (settings-C G1, 2026-12-25), as Rotate and Delete are.
+  const confirmDeactivate = (account) => confirmAction({
+    title: 'Deactivate service account',
+    message: `Deactivate "${account.client_id}"? It can no longer authenticate until it is switched on again.`,
+    confirmText: 'Deactivate',
+    icon: 'warning',
+  });
 
   const createAccount = async () => {
     const payload = {
       client_id: sanitizeIdentifier(draft.client_id, { maxLength: 80 }).trim(),
       display_name: sanitizeText(draft.display_name, { maxLength: 120 }).trim(),
-      permissions: sanitizePermissionList(draft.permissions).filter((permission) => VALID_PERMISSION.test(permission)),
+      // Only what this account may give (the Service refuses the rest).
+      permissions: sanitizePermissionList(draft.permissions).filter((permission) => VALID_PERMISSION.test(permission) && canGrant(permission)),
     };
     if (draft.config?.registered_domains?.length) payload.config = buildServiceConfigPayload(draft.config);
     const validationError = compactValidationErrors(
@@ -533,6 +573,7 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
       // The Service makes the secret and gives it once (B-3).
       const secret = extractServiceSecret(await apiFetch('/auth/admin/service-accounts', { method: 'POST', body: payload }));
       setNewSecret(secret);
+      setSecretFor(secret ? payload.client_id : '');
       setDraft(emptyDraft());
       setIsCreateOpen(false);
       setStep(0);
@@ -555,16 +596,20 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
     const edit = editDrafts[String(account.id)] || {};
     const patch = { display_name: sanitizeText(edit.display_name, { maxLength: 120 }).trim() };
     if (!account.is_system) {
-      patch.permissions = sanitizePermissionList(edit.permissions).filter((permission) => VALID_PERMISSION.test(permission));
+      // What this account may not give stays as saved (settings-C G3).
+      patch.permissions = grantedPermissionsFor(sanitizePermissionList(edit.permissions).filter((permission) => VALID_PERMISSION.test(permission)), account.permissions || [], canGrant);
       if (edit.is_active !== undefined) patch.is_active = Boolean(edit.is_active);
     }
     patch.config = buildServiceConfigPayload(edit.config, account.config?.domains || {});
     const validationError = validateDisplayName(patch.display_name);
     if (validationError) { setError(validationError); return false; }
+    // Switching it off from the form asks first, as on the card (settings-C G1).
+    if (account.is_active !== false && patch.is_active === false && !(await confirmDeactivate(account))) return false;
     setSaving(true);
     setError('');
     try {
       await patchAccount(apiFetch, account.id, patch);
+      if (patch.is_active === false) dropSecretOf(account.client_id);
       onNotice?.({ title: 'Service account updated', message: `${account.client_id} was updated.`, source: 'Admin', level: 'success' });
       setExpandedId('');
       await loadAccounts();
@@ -585,6 +630,7 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
     try {
       const secret = extractServiceSecret(await apiFetch(`/auth/admin/service-accounts/${encodeURIComponent(account.id)}/rotate-secret`, { method: 'POST', body: {} }));
       setNewSecret(secret);
+      setSecretFor(secret ? account.client_id : '');
       onNotice?.({ title: 'Secret rotated', message: secret ? 'Copy the new secret now. It will not be shown again.' : 'The Service rotated it but returned no secret. Rotate it again.', source: 'Admin', level: 'warning' });
       await loadAccounts();
     } catch (err) {
@@ -601,6 +647,7 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
     setError('');
     try {
       await apiFetch(`/auth/admin/service-accounts/${encodeURIComponent(account.id)}`, { method: 'DELETE' });
+      dropSecretOf(account.client_id);
       onNotice?.({ title: 'Service account deleted', message: `${account.client_id} was removed.`, source: 'Admin', level: 'warning' });
       if (expandedId === String(account.id)) setExpandedId('');
       await loadAccounts();
@@ -628,6 +675,10 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
   const activeAccounts = accounts.filter((account) => account.is_active).length;
   const systemAccounts = accounts.filter((account) => account.is_system).length;
   const registeredDomains = new Set(accounts.flatMap((account) => account.config?.registered_domains || [])).size;
+  const figure = (value) => (loadedOnce ? value.toLocaleString() : '–');
+  // The picker offers only what this account may give (settings-C G3).
+  const grantableGroups = permissionGroups.map((group) => ({ ...group, items: group.items.filter(canGrant) })).filter((group) => group.items.length);
+  const grantableAll = allPermissions.filter(canGrant);
 
   const openCreate = () => {
     setError('');
@@ -652,10 +703,17 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
     setIsExistingOpen(false);
   };
   // Leaving the form: a modified account goes back to the list as it was left.
+  // A storage token typed and not saved is dropped (settings-C G8).
   const closeForm = () => {
     setPermissionsOpen(false);
     setError('');
     setStep(0);
+    if (modifying) {
+      const id = String(modifying.id);
+      setEditDrafts((current) => (current[id] ? { ...current, [id]: { ...current[id], config: withoutTypedTokens(current[id].config) } } : current));
+    } else {
+      setDraft((current) => ({ ...current, config: withoutTypedTokens(current.config) }));
+    }
     if (modifying) {
       setModifying(null);
       setIsExistingOpen(true);
@@ -667,10 +725,13 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
   const toggleActive = async (account) => {
     if (account.is_system) { restricted('Protected system accounts cannot be deactivated.'); return; }
     const next = !account.is_active;
+    // Off cuts the sibling service off: asked first; on needs no question.
+    if (!next && !(await confirmDeactivate(account))) return;
     setSaving(true);
     setError('');
     try {
       await patchAccount(apiFetch, account.id, { is_active: next });
+      if (!next) dropSecretOf(account.client_id);
       onNotice?.({ title: next ? 'Service account activated' : 'Service account deactivated', message: `${account.client_id} ${next ? 'can authenticate again.' : 'can no longer authenticate.'}`, source: 'Admin', level: next ? 'success' : 'warning' });
       await loadAccounts();
     } catch (err) {
@@ -768,7 +829,6 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
         catalogDomains={catalogDomains}
         catalogState={catalogState}
         onRefreshCatalog={loadCatalog}
-        isCdr={isCdr}
       />
     </div>,
     null,
@@ -784,13 +844,14 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
       <Masthead>
         <PageHero eyebrow="Service accounts" title="Service clients" meta="Service clients, their permissions and per-domain storage targets." media={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS.server} /></svg>} />
         <Stats label="Service account figures" columns={4}>
-          <Stat lead icon="server" label="Accounts" value={accounts.length.toLocaleString()} note="service clients" />
-          <Stat icon="check" tone="success" label="Active" value={activeAccounts.toLocaleString()} note={`${(accounts.length - activeAccounts).toLocaleString()} inactive`} />
-          <Stat icon="shield" label="System" value={systemAccounts.toLocaleString()} note="protected by the platform" />
-          <Stat icon="database" label="Domains" value={registeredDomains.toLocaleString()} note="with storage targets" />
+          {/* "–" until the list has loaded once, not 0 (settings-C G19). */}
+          <Stat lead icon="server" label="Accounts" value={figure(accounts.length)} note="service clients" />
+          <Stat icon="check" tone="success" label="Active" value={figure(activeAccounts)} note={loadedOnce ? `${(accounts.length - activeAccounts).toLocaleString()} inactive` : 'loading…'} />
+          <Stat icon="shield" label="System" value={figure(systemAccounts)} note="protected by the platform" />
+          <Stat icon="database" label="Domains" value={figure(registeredDomains)} note="with storage targets" />
         </Stats>
       </Masthead>
-      <ServiceSecretNotice secret={newSecret} onClear={() => setNewSecret('')} />
+      <ServiceSecretNotice secret={newSecret} clientId={secretFor} onClear={() => { setNewSecret(''); setSecretFor(''); }} />
       {error && !isFormOpen && !isExistingOpen ? <div className="settings_error">{error}</div> : null}
 
       {/* Two actions, side by side; each opens its popup. */}
@@ -881,13 +942,13 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
           onClose={() => setPermissionsOpen(false)}
           footer={(
             <>
-              {system ? null : <button type="button" className="graph_customize_button" onClick={() => setForm({ permissions: [] })}>Clear</button>}
+              {system ? null : <button type="button" className="graph_customize_button" onClick={() => setForm({ permissions: grantedPermissionsFor([], form.permissions || [], canGrant) })}>Clear</button>}
               <button type="button" className="graph_customize_button is-primary" onClick={() => setPermissionsOpen(false)}>Done</button>
             </>
           )}
         >
     <section className="users_wizard_privileges" aria-label="Permissions" inert={system || undefined} title={system ? 'System daemon permissions are immutable and managed by the platform.' : undefined}>
-      <PrivilegePicker groups={permissionGroups} all={allPermissions} value={form.permissions || []} onChange={(permissions) => setForm({ permissions })} />
+      <PrivilegePicker groups={grantableGroups} all={grantableAll} value={form.permissions || []} canGrant={canGrant} onChange={(permissions) => setForm({ permissions: grantedPermissionsFor(permissions, form.permissions || [], canGrant) })} />
     </section>
         </SettingsPopup>
       ) : null}
@@ -903,7 +964,7 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
         >
           <div className="users_existing">
             {error ? <div className="settings_error users_popup_error">{error}</div> : null}
-            <ServiceSecretNotice secret={newSecret} onClear={() => setNewSecret('')} />
+            <ServiceSecretNotice secret={newSecret} clientId={secretFor} onClear={() => { setNewSecret(''); setSecretFor(''); }} />
             <label className="users_input_field">
               <span className="users_input_label"><span className="users_input_name"><LevelIcon d={ICONS.search} size={13} />Search</span></span>
               <span className="users_input_wrap">
@@ -943,10 +1004,17 @@ export default function ServiceAccountsPanel({ apiFetch, canManageUsers, onNotic
                       <button type="button" className="users_person_edit linkx_tooltip_anchor" data-tooltip={account.is_system ? 'System secret is protected' : 'Rotate secret'} aria-label={'Rotate secret of ' + account.client_id} disabled={saving || account.is_system} onClick={() => rotateSecret(account)}>
                         <LevelIcon d={ICONS.key} size={14} />
                       </button>
-                      <label className={'settings_switch users_person_toggle' + (account.is_system ? ' is-restricted' : '')} title={account.is_system ? 'Protected system accounts cannot be deactivated.' : account.is_active ? 'Active: switch off to deactivate' : 'Inactive: switch on to activate'}>
-                        <input type="checkbox" role="switch" aria-label={(account.is_active ? 'Deactivate ' : 'Activate ') + account.client_id} aria-disabled={account.is_system || undefined} checked={Boolean(account.is_active)} disabled={saving} onChange={() => toggleActive(account)} />
+                      {/* A system account cannot be switched off: no switch, a plain
+                          "Always on" (owner's rule: hide what cannot be used,
+                          2026-12-26); toggleActive still refuses it. */}
+                      {account.is_system ? (
+                        <span className="users_row_status" title="Protected system accounts cannot be deactivated."><i aria-hidden="true" />Always on</span>
+                      ) : (
+                      <label className="settings_switch users_person_toggle" title={account.is_active ? 'Active: switch off to deactivate' : 'Inactive: switch on to activate'}>
+                        <input type="checkbox" role="switch" aria-label={(account.is_active ? 'Deactivate ' : 'Activate ') + account.client_id} checked={Boolean(account.is_active)} disabled={saving} onChange={() => toggleActive(account)} />
                         <span aria-hidden="true">{account.is_active ? 'Active' : 'Inactive'}</span>
                       </label>
+                      )}
                      </div>
                      {isBriefOpen ? (
                        <dl className="users_person_brief" aria-label={'Brief of ' + account.client_id}>

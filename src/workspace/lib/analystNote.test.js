@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  NOTE_PLACES, NOTE_SYNC, NOTE_WORD_LIMIT, cleanNoteText, countWords, flushAnalystNote, getAnalystNote,
-  isAnalystNoteEditable, isAnalystNoteUnsaved, limitWords, loadAnalystNote, placeBox, resetAnalystNote,
+  NOTE_PLACES, NOTE_SYNC, NOTE_WORD_LIMIT, analystNoteClearHint, cleanNoteText, countWords, flushAnalystNote, getAnalystNote,
+  isAnalystNoteEditable, isAnalystNoteInTabOnly, isAnalystNoteUnsaved, limitWords, loadAnalystNote, placeBox, resetAnalystNote,
   setAnalystNoteText, toggleAnalystNote,
 } from './analystNote.js';
 
@@ -151,5 +151,25 @@ describe('analyst note', () => {
     const viewport = { width: 1000, height: 700 };
     expect(placeBox({ x: null, y: null, width: 280, height: 260 }, viewport)).toEqual({ x: 648, y: 72, width: 280, height: 260 });
     expect(placeBox({ x: 5000, y: -40, width: 50, height: 9999 }, viewport)).toEqual({ x: 800, y: 0, width: 200, height: 684 });
+  });
+});
+
+describe('analyst note: why Clear is greyed (2026-12-26)', () => {
+  afterEach(() => { resetAnalystNote(); sessionStorage.clear(); });
+
+  it('says why, or nothing when Clear can be used', () => {
+    const [PLACES, SYNC] = [NOTE_PLACES, NOTE_SYNC];
+    expect(analystNoteClearHint({ place: PLACES.LOADING, sync: SYNC.SAVED, text: '' })).toBe('Wait until the note is loaded');
+    expect(analystNoteClearHint({ place: PLACES.SERVICE, sync: SYNC.UNREAD, text: 'kept' })).toBe('Wait until the note is loaded');
+    expect(analystNoteClearHint({ place: PLACES.SERVICE, sync: SYNC.CONFLICT, text: 'kept' })).toBe('Choose “This one” or “The other” first');
+    expect(analystNoteClearHint({ place: PLACES.TAB, sync: SYNC.SAVED, text: '' })).toBe('Nothing to clear');
+    expect(analystNoteClearHint({ place: PLACES.SERVICE, sync: SYNC.SAVED, text: 'kept' })).toBe('');
+  });
+
+  it('text kept in this tab only is known as such', () => {
+    loadAnalystNote('user:a');
+    expect(isAnalystNoteInTabOnly()).toBe(false);
+    setAnalystNoteText('remark');
+    expect(isAnalystNoteInTabOnly()).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { Block, Masthead, Option, PageHero, Pill, SettingsPage, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
 import { GPU_STATUS, GPU_VERDICTS, getGpuCapability, gpuNameOf, recheckGpuCapability, subscribeGpuCapability } from '../../../shared/device/gpuCapability.js';
 import { BENCH_OUTCOMES, benchmarkChanges, getGpuBenchmark, getGpuLimits, getUnfinishedBenchmark, subscribeGpuBenchmark } from '../../graph/lib/gpuBenchmark.js';
@@ -78,6 +79,7 @@ function CopyDetails({ text }) {
 const formatTime = (value) => new Date(value).toLocaleString();
 
 export default function GraphRenderingPanel() {
+  const { notify } = useNotifications();
   const preferGpu = useSyncExternalStore(subscribeGpuPreference, getGpuPreference);
   // Checking creates a short-lived WebGL context; the result is kept for this
   // browser tab. A failure in a graph shows here at once.
@@ -95,11 +97,17 @@ export default function GraphRenderingPanel() {
   const changes = benchmark ? benchmarkChanges(benchmark, { renderer: gpuNameOf(capability) }) : [];
   const choose = (checked) => {
     if (checked && !measured) setBenchmarking({ turnOn: true });
-    else setGpuPreference(checked);
+    else if (!setGpuPreference(checked)) {
+      notify({ title: 'Choice not kept', message: 'This browser would not keep the GPU drawing choice (its storage is full or blocked), so graphs stay with standard drawing.', level: 'warning', source: 'Libraries' });
+    }
   };
 
+  // Why: what keeps it from being used, or, when it can be used, the
+  // cautions the check found (a slow draw test or card, little memory).
   let reason = '';
   if (!usable) reason = status.text;
+  else if (cautions.length) reason = `GPU drawing may be slow here: ${cautions.join(' ')}`;
+  const word = usable && cautions.length ? 'Available, may be slow' : status.word;
 
   let pill = 'GPU off';
   if (active) pill = 'GPU on';
@@ -121,7 +129,7 @@ export default function GraphRenderingPanel() {
           )}
         />
         <Stats label="Rendering figures" columns={2}>
-          <Stat text icon="bolt" label="GPU drawing" value={status.word} wrap tone={usable && !cautions.length ? 'success' : ''} note="in this browser" />
+          <Stat text icon="bolt" label="GPU drawing" value={word} wrap tone={usable && !cautions.length ? 'success' : ''} note={usable && cautions.length ? 'in this browser; see Drawing' : 'in this browser'} />
           <Stat text icon="clock" label="Last checked" value={capability.checkedAt ? formatTime(capability.checkedAt) : '—'} wrap note="kept for this browser tab" />
         </Stats>
       </Masthead>
@@ -168,7 +176,13 @@ export default function GraphRenderingPanel() {
         actions={(
           <>
             <CopyDetails text={() => gpuDetails({ capability, benchmark, limits, preferGpu, active })} />
-            <button type="button" className="settings_button" disabled={!canEnable} onClick={() => setBenchmarking({ turnOn: false })}>
+            <button
+              type="button"
+              className="settings_button"
+              disabled={!canEnable}
+              title={canEnable ? undefined : 'GPU drawing cannot be used now (see Drawing above), so there is nothing to measure.'}
+              onClick={() => setBenchmarking({ turnOn: false })}
+            >
               {benchmark ? 'Run again' : 'Run benchmark'}
             </button>
           </>

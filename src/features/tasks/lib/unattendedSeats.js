@@ -62,6 +62,10 @@ export const getUnattendedTask = (tasks = getTasks()) => tasks.find((task) => is
 export const unattendedWindowIds = (tasks = getTasks()) => new Set(tasks.filter((task) => !task.remote && isMine(task) && isTaskUnattended(task)).map((task) => String(task.windowId)));
 // A run of this user that is going and may ask for a seat.
 export const mayAskForSeat = (task) => isMine(task) && isTaskActive(task);
+// Only batch runs are ever granted one (R2-19): live (realtime) and quick
+// runs never can, so the switch is hidden for them, as the Source window
+// hides it for live runs (hide what cannot be used; 2026-12-25).
+export const isSeatEverPossible = (task) => Boolean(task) && task.mode !== 'realtime' && !task.quick && task.origin !== TASK_ORIGINS.QUICK;
 
 // Why it cannot be turned on now ('' when it can).
 export const seatBlocker = (task, current = seats, tasks = getTasks()) => {

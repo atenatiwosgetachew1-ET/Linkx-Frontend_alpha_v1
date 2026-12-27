@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { blocksToHtml, parseBlocks, parseInline, readChapters, readFrontMatter } from './markdown.js';
+import { parseManualLink, blocksToHtml, parseBlocks, parseInline, readChapters, readFrontMatter } from './markdown.js';
 
 describe('the manual’s Markdown (2026-12-01)', () => {
   it('reads a chapter’s front matter', () => {
@@ -51,5 +51,24 @@ describe('the manual’s Markdown (2026-12-01)', () => {
     expect(html).not.toContain('<script>');
     expect(html).toContain('Image to place');
     expect(html).toContain('images/missing.png');
+  });
+});
+
+describe('links inside the manual (2026-12-24)', () => {
+  const [one, two] = readChapters([
+    '---\nid: one\ntitle: One\norder: 1\n---\nSee [two](#two), [its part](#two/b), [below](#a) and [nowhere](#zz).\n\n## A {#a}\n\nText.',
+    '---\nid: two\ntitle: Two\norder: 2\n---\nSee [one](#one).\n\n## B {#b}\n\nText.',
+  ]);
+  it('writes each link in full: a chapter, a chapter and section, or a section of the same chapter', () => {
+    const links = one.blocks[0].spans.filter((span) => span.type === 'link');
+    expect(links.map((span) => span.href)).toEqual(['#two', '#two/b', '#one/a', '#zz']);
+    expect(links.map((span) => Boolean(span.broken))).toEqual([false, false, false, true]);
+    expect(two.blocks[0].spans.find((span) => span.type === 'link').href).toBe('#one');
+    expect(parseManualLink('#two/b')).toEqual({ chapter: 'two', section: 'b' });
+    expect(parseManualLink('two')).toEqual({ chapter: 'two', section: '' });
+  });
+  it('the web manual anchors sections as chapter--section', () => {
+    expect(blocksToHtml(one.blocks, { chapterId: 'one' })).toContain('href="#one--a"');
+    expect(blocksToHtml(one.blocks, { chapterId: 'one' })).toContain('<h3 id="one--a" data-section="a">A</h3>');
   });
 });

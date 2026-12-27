@@ -39,6 +39,12 @@ describe('tableExport', () => {
       '\'=HYPERLINK("x")\t-3',
       'አበበ line\t7',
     ]);
+    // Copy rows: the marking as a first line (table-A gap 5, 2026-12-25).
+    expect(rowsToTsv(rows.slice(0, 1), columns, 'not recorded', { marking: 'CONFIDENTIAL · For authorised investigation use only' }).split('\n')).toEqual([
+      'CONFIDENTIAL · For authorised investigation use only',
+      'Name\tAmount\tRun settings',
+      'Abebe, Kebede\t2,500\tnot recorded',
+    ]);
   });
 
   it('file name: the window title, the tab, the time', () => {

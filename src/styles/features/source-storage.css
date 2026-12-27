@@ -46,11 +46,13 @@
 	background: var(--source-storage-types-bg);
 }
 
-.source_window_flow .source_window_flow_storage .source_window_storage_type_buttons button > span {
+.source_window_flow .source_window_flow_storage .source_window_storage_type_buttons button > span,
+.source_window_flow .source_window_flow_storage .source_window_storage_type_buttons .source_window_storage_type_label > span {
 	color: var(--storage-type-btn-text, var(--mode-grid-btn-title-color));
 }
 
-.source_window_flow .source_window_flow_storage .source_window_storage_type_buttons button.is-selected > span {
+.source_window_flow .source_window_flow_storage .source_window_storage_type_buttons button.is-selected > span,
+.source_window_flow .source_window_flow_storage .source_window_storage_type_buttons .source_window_storage_type_label.is-selected > span {
 	color: var(--storage-type-btn-selected-text, var(--mode-grid-btn-active-title-color));
 }
 
@@ -214,7 +216,8 @@
 	gap: 4px;
 }
 
-.source_window_flow .source_window_flow_storage .source_window_storage_type_buttons button {
+.source_window_flow .source_window_flow_storage .source_window_storage_type_buttons button,
+.source_window_flow .source_window_flow_storage .source_window_storage_type_buttons .source_window_storage_type_label {
 	grid-template-columns: 14px minmax(0, 1fr);
 	gap: 6px;
 	height: 28px;

@@ -65,6 +65,35 @@ describe('continueStreamInBackground', () => {
       body: expect.objectContaining({ id: 'end_session', session_id: 's1' }),
     }));
     expect(getTask(taskId).status).toBe(TASK_STATUSES.TERMINATED);
+    expect(getActiveStream('w9')).toBeNull();
+  });
+
+  // As the Source window's "stop not confirmed" (2026-12-25): the run may
+  // still be going, so it is not marked stopped and stays followed.
+  it('does not mark it stopped when the Service does not confirm the end', async () => {
+    vi.useFakeTimers();
+    const { taskId, socket } = await startBackground({ apiFetch: vi.fn(async () => ({ message: 'No streaming found', results: 'No streaming found' })) });
+    await terminateTask(taskId);
+    const task = getTask(taskId);
+    expect(task.status).not.toBe(TASK_STATUSES.TERMINATED);
+    expect(task.message).toMatch(/^Stop not confirmed: .*The run may still be going\./);
+    expect(canTerminateTask(taskId)).toBe(true);
+    expect(getActiveStream('w9')).toMatchObject({ sourceSessionId: 's1' });
+    const { peekStreamLogLines } = await import('./streamLogs.js');
+    expect(peekStreamLogLines('w9').some((line) => line.message === 'The stream end could not be confirmed.')).toBe(true);
+    // Still followed: its end is still seen.
+    socket.push('[10:05:00] [Info] - Injection finished for action Link Analysis\n');
+    vi.advanceTimersByTime(250);
+    expect(getTask(taskId).status).toBe(TASK_STATUSES.COMPLETED);
+  });
+
+  it('does not mark it stopped when no running stream is known for it', async () => {
+    const { taskId, apiFetch } = await startBackground();
+    markStreamEnded('w9');
+    await terminateTask(taskId);
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(getTask(taskId).status).not.toBe(TASK_STATUSES.TERMINATED);
+    expect(getTask(taskId).message).toMatch(/^Stop not confirmed/);
   });
 });
 

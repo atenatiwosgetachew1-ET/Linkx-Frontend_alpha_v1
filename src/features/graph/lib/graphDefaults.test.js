@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_GRAPH_SETTINGS, normalizeGraphSettings } from './graphSettings.js';
 import {
-  GRAPH_DEFAULTS_KEY,
   GRAPH_DEFAULT_LIMIT_MAX,
   forgetGraphDefaults,
   getGraphDefaults,
+  graphDefaultsKey,
   isBuiltinGraphDefaults,
   normalizeGraphDefaults,
   resetGraphDefaults,
@@ -48,13 +48,13 @@ describe('graph window defaults', () => {
     setGraphDefaults({ limit: { max: 100 }, layout: { type: 'layered' }, performance: false });
     expect(listener).toHaveBeenCalledTimes(1);
     expect(getGraphDefaults()).toMatchObject({ limit: { max: 100, sort: 'asc' }, layout: { type: 'layered', direction: 'UD' }, performance: false });
-    expect(JSON.parse(localStorage.getItem(GRAPH_DEFAULTS_KEY)).limit.max).toBe(100);
+    expect(JSON.parse(localStorage.getItem(graphDefaultsKey())).limit.max).toBe(100);
     setGraphDefaults({ performance: false });
     expect(listener).toHaveBeenCalledTimes(1);
     forgetGraphDefaults();
     expect(getGraphDefaults().layout.type).toBe('layered');
     resetGraphDefaults();
-    expect(localStorage.getItem(GRAPH_DEFAULTS_KEY)).toBeNull();
+    expect(localStorage.getItem(graphDefaultsKey())).toBeNull();
     expect(isBuiltinGraphDefaults(getGraphDefaults())).toBe(true);
     stop();
   });

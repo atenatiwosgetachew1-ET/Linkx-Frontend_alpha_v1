@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 
-// Keep in sync with the boot script in index.html.
+import { subscribePreferenceOwner, userPreference } from "../shared/session/preferenceOwner.js";
+
+// Keep in sync with the boot script in index.html (it reads the browser-wide
+// key: the signed-out look).
 export const glassEffectsPreferenceKey = "linkx_enable_glass_effects";
 export const glassEffectsPreferenceEvent = "linkx_glass_effects_preference_change";
+// Kept per account (settings-A G5, 2026-12-25; preferenceOwner.js).
+export const GLASS_EFFECTS_PREFERENCE_BASE = "linkx.glassEffects.v1";
+const stored = userPreference(GLASS_EFFECTS_PREFERENCE_BASE, glassEffectsPreferenceKey);
 
 export function readGlassEffectsPreference() {
-  try {
-    return localStorage.getItem(glassEffectsPreferenceKey) === "true";
-  } catch {
-    return false;
-  }
+  return stored.read() === "true";
 }
 
 function applyGlassEffects(enabled) {
@@ -18,13 +20,17 @@ function applyGlassEffects(enabled) {
 }
 
 export function writeGlassEffectsPreference(enabled) {
-  try {
-    localStorage.setItem(glassEffectsPreferenceKey, String(enabled));
-  } catch {
-    // Ignore unavailable storage; still apply to the current document.
-  }
+  stored.write(String(enabled));
   applyGlassEffects(enabled);
   window.dispatchEvent(new CustomEvent(glassEffectsPreferenceEvent, { detail: { enabled } }));
+}
+
+// Another account signed in (or out): its own choice applies at once
+// (called by the ThemeProvider, which is always there).
+export function refreshGlassEffectsPreference() {
+  const enabled = readGlassEffectsPreference();
+  applyGlassEffects(enabled);
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(glassEffectsPreferenceEvent, { detail: { enabled } }));
 }
 
 export function useGlassEffects() {
@@ -40,9 +46,11 @@ export function useGlassEffects() {
     };
     window.addEventListener("storage", sync);
     window.addEventListener(glassEffectsPreferenceEvent, sync);
+    const unsubscribe = subscribePreferenceOwner(sync);
     return () => {
       window.removeEventListener("storage", sync);
       window.removeEventListener(glassEffectsPreferenceEvent, sync);
+      unsubscribe();
     };
   }, []);
 

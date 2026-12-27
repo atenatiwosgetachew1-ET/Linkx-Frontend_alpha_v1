@@ -466,22 +466,43 @@ body{
 	box-shadow: 40px 0 40px var(--launcher-expanded-shadow, rgba(0, 0, 0, 0.25));
 }
 
+/* The launcher fits its height (owner 2026-12-26: with floating windows the
+   Windows button pushed Sign out out of view). Room gives way in this
+   order: the space under the logo, then the top padding and the gaps
+   between the buttons (10px down to 4px). */
 .workspace_launcher {
+	--launcher-gap: clamp(4px, calc((100dvh - 660px) / 24 + 4px), 10px);
+	/* Last, on a very short screen: the buttons get lower (34px down to 26px). */
+	--launcher-item-height: clamp(26px, calc((100dvh - 120px) / 16), 34px);
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 10px;
-	min-height: 100%;
-	padding: 30px 6px 10px;
+	gap: var(--launcher-gap);
+	box-sizing: border-box;
+	height: 100%;
+	min-height: 0;
+	padding: clamp(10px, calc(100dvh - 760px), 30px) 6px 10px;
 }
 
 .workspace_launcher_main {
-	display: grid;
-	justify-items: center;
-	align-content: start;
-	gap: 10px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	flex: 0 1 auto;
+	gap: var(--launcher-gap);
+	min-height: 0;
 	width: 100%;
 	color: var(--launcher-text);
+}
+
+.workspace_launcher_main > * {
+	flex: none;
+}
+
+/* The space under the logo: 60px in all with the gaps, down to none. */
+.workspace_launcher_main > .workspace_launcher_spacer {
+	flex: 0 1 calc(60px - var(--launcher-gap));
+	min-height: 0;
 }
 
 .workspace_launcher_brand {
@@ -496,7 +517,6 @@ body{
 	background: transparent;
 	overflow: hidden;
 	padding: 0;
-	margin-bottom: 60px;
 	cursor: pointer;
 	transition: width 220ms ease;
 	opacity: 0.8;
@@ -570,6 +590,17 @@ body{
 	border: 1px solid var(--launcher-tasks-count-border);
 	background: var(--launcher-tasks-count-bg);
 	color: var(--launcher-tasks-count-text);
+}
+
+/* The notification list's bell (owner 2026-12-26). */
+.workspace_launcher_badge_dot.is-notices {
+	background: var(--notices-badge-dot);
+	--launcher-badge-pulse-glow: var(--notices-badge-glow);
+}
+
+.workspace_launcher_count.is-notices {
+	background: var(--notices-badge-dot);
+	color: var(--notices-badge-count-text);
 }
 
 .workspace_launcher_count.is-reports {
@@ -662,7 +693,7 @@ body{
 	column-gap: 8px;
 	align-items: center;
 	width: 34px;
-	height: 34px;
+	height: var(--launcher-item-height, 34px);
 	border: 1px solid var(--launcher-item-idle-border, transparent);
 	border-radius: 4px;
 	background: var(--launcher-item-idle-bg, transparent);
@@ -673,10 +704,28 @@ body{
 	transition: width 220ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
+/* A quiet line between the buttons that open windows and the ones below
+   that do not (owner 2026-12-26). */
+.workspace_launcher_bottom::before {
+	content: '';
+	justify-self: center;
+	width: var(--launcher-separator-width);
+	height: 1px;
+	margin-top: var(--launcher-gap);
+	background: var(--launcher-separator);
+}
+
+.workspace_frame.is-launcher-expanded .workspace_launcher_bottom::before {
+	justify-self: stretch;
+	width: auto;
+	margin-inline: 6px;
+}
+
 .workspace_launcher_bottom {
 	display: grid;
+	flex: none;
 	justify-items: center;
-	gap: 10px;
+	gap: var(--launcher-gap);
 	width: 100%;
 	margin-top: auto;
 	color: var(--launcher-text);
@@ -684,6 +733,203 @@ body{
 
 /* Window switcher (floating mode): bottom of the launcher, with the number
    of open windows; its list opens to the right, upwards. */
+/* The notification list (owner 2026-12-26): a panel beside the launcher,
+   opened from the bell; its own --notices-* tokens (Theme studio, Launcher,
+   "Notifications List"), like the Windows list unless set. */
+.workspace_notices {
+	position: relative;
+	width: 100%;
+	display: grid;
+	justify-items: center;
+}
+
+.workspace_notices_panel {
+	position: absolute;
+	bottom: 0;
+	left: calc(100% + 10px);
+	z-index: 30;
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	gap: 6px;
+	width: 340px;
+	max-height: min(480px, calc(100dvh - 40px));
+	box-sizing: border-box;
+	border: 1px solid var(--notices-panel-border);
+	border-radius: var(--notices-panel-radius);
+	background: var(--notices-panel-bg);
+	box-shadow: var(--notices-panel-shadow);
+	padding: 10px;
+	text-align: left;
+	animation: workspace-notices-in 0.16s ease-out;
+}
+
+.workspace_notices_panel:focus {
+	outline: none;
+}
+
+@keyframes workspace-notices-in {
+	from { opacity: 0; transform: translateX(-4px); }
+	to { opacity: 1; transform: none; }
+}
+
+.workspace_notices_head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 2px 6px;
+	border-bottom: 1px solid var(--notices-panel-border);
+	color: var(--notices-title-text);
+	font-size: 13px;
+}
+
+.workspace_notices_total {
+	min-width: 18px;
+	padding: 1px 6px;
+	border-radius: 999px;
+	background: var(--notices-item-hover-bg);
+	color: var(--notices-meta-text);
+	font-size: 10.5px;
+	font-weight: 700;
+	text-align: center;
+}
+
+.workspace_notices_clear {
+	margin-left: auto;
+	border: 0;
+	background: none;
+	color: var(--notices-action-text);
+	font: inherit;
+	font-size: 11.5px;
+	cursor: pointer;
+	padding: 2px 4px;
+	border-radius: 3px;
+}
+
+.workspace_notices_clear:hover:not(:disabled),
+.workspace_notices_clear:focus-visible {
+	background: var(--notices-item-hover-bg);
+	color: var(--notices-title-text);
+}
+
+.workspace_notices_clear:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.workspace_notices_list {
+	display: grid;
+	align-content: start;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-y: auto;
+	scrollbar-width: thin;
+}
+
+.workspace_notices_item {
+	--notices-tone: var(--notice-info-edge, var(--status-info-text));
+	position: relative;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: start;
+	gap: 8px;
+	padding: 7px 6px 7px 8px;
+	border-radius: 4px;
+	background: var(--notices-item-bg);
+}
+
+.workspace_notices_item:hover,
+.workspace_notices_item:focus-within {
+	background: var(--notices-item-hover-bg);
+}
+
+.workspace_notices_item.is-success { --notices-tone: var(--notice-success-edge, var(--status-success-text)); }
+.workspace_notices_item.is-warning { --notices-tone: var(--notice-warning-edge, var(--accent)); }
+.workspace_notices_item.is-error { --notices-tone: var(--notice-error-edge, var(--status-error-text)); }
+
+.workspace_notices_item.is-new {
+	background: var(--notices-item-new-bg);
+}
+
+.workspace_notices_mark {
+	width: 8px;
+	height: 8px;
+	margin-top: 4px;
+	border-radius: 50%;
+	background: var(--notices-tone);
+}
+
+.workspace_notices_text {
+	display: grid;
+	gap: 2px;
+	min-width: 0;
+}
+
+.workspace_notices_text strong {
+	color: var(--notices-title-text);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.workspace_notices_text p {
+	margin: 0;
+	color: var(--notices-body-text);
+	font-size: 11.5px;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.workspace_notices_text small {
+	color: var(--notices-meta-text);
+	font-size: 10.5px;
+}
+
+.workspace_notices_remove {
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	border: 0;
+	border-radius: 3px;
+	background: none;
+	color: var(--notices-meta-text);
+	font-size: 15px;
+	line-height: 1;
+	cursor: pointer;
+	opacity: 0;
+}
+
+.workspace_notices_item:hover .workspace_notices_remove,
+.workspace_notices_remove:focus-visible {
+	opacity: 1;
+}
+
+.workspace_notices_remove:hover,
+.workspace_notices_remove:focus-visible {
+	background: var(--notices-panel-bg);
+	color: var(--notices-title-text);
+}
+
+.workspace_notices_empty {
+	margin: 0;
+	padding: 18px 4px;
+	color: var(--notices-meta-text);
+	font-size: 12px;
+	text-align: center;
+}
+
+.workspace_notices_hint {
+	margin: 0;
+	padding: 6px 2px 0;
+	border-top: 1px solid var(--notices-panel-border);
+	color: var(--notices-meta-text);
+	font-size: 10.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.workspace_notices_panel { animation: none; }
+}
+
 .workspace_switcher {
 	position: relative;
 	width: 100%;
@@ -692,7 +938,8 @@ body{
 	color: var(--launcher-text);
 }
 
-.workspace_switcher_button[aria-expanded="true"] {
+.workspace_switcher_button[aria-expanded="true"],
+.workspace_notices_button[aria-expanded="true"] {
 	border-color: var(--launcher-active-border);
 	background: var(--launcher-active-bg);
 	color: var(--launcher-active-text);
@@ -845,9 +1092,11 @@ body{
 	white-space: nowrap;
 }
 
+/* One type for both window lists (docked tabs' Show all windows and the
+   sidebar's Windows; owner 2026-12-26). */
 .workspace_switcher_text strong {
-	font-size: 12.5px;
-	font-weight: 700;
+	font-size: 12px;
+	font-weight: 600;
 	line-height: 1.25;
 }
 
@@ -1118,6 +1367,9 @@ body{
 	position: absolute;
 	right: 18px;
 	top: 20px;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
 	max-width: min(520px, calc(100% - 36px));
 	border: 1px solid var(--central-card-border);
 	border-radius: 4px;
@@ -1126,6 +1378,23 @@ body{
 	padding: 8px 10px;
 	font-size: 12px;
 	line-height: 1.35;
+}
+
+/* Its close button (workspace A gap 4, 2026-12-26): the notice's own colours. */
+.workspace_session_notice_close {
+	flex: none;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	padding: 0 2px;
+	font-size: 15px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.workspace_session_notice_close:hover,
+.workspace_session_notice_close:focus-visible {
+	color: var(--central-text, inherit);
 }
 
 /* External access is off (B-61, owner 2026-12-03): one quiet line at the top
@@ -2537,6 +2806,18 @@ body{
 }
 
 /* A chart's tooltip: on the page itself (a portal), over the pointer. */
+/* The lock screen lets nothing else be seen or used (2026-12-26): layers drawn
+   above it are hidden while locked (shared/session/workspaceLock.js). */
+body.is-workspace-locked .workspace_dash_tip,
+body.is-workspace-locked .linkx_bench_overlay,
+body.is-workspace-locked .element_picker_overlay,
+body.is-workspace-locked [class^="element_picker"],
+body.is-workspace-locked .linkx_tooltip_anchor::before,
+body.is-workspace-locked .linkx_tooltip_anchor::after,
+body.is-workspace-locked .source_window_tooltip_anchor::after {
+	visibility: hidden !important;
+}
+
 .workspace_dash_tip {
 	position: fixed;
 	z-index: 99999;
@@ -3587,7 +3868,9 @@ body{
 	color: var(--right-disabled-icon-color, #94a3b8) !important;
 	border-color: var(--right-disabled-tab-border, transparent) !important;
 	background: var(--right-disabled-tab-bg, transparent) !important;
-	pointer-events: none !important;
+	/* Hover still shows the tooltip that says why it is greyed (owner,
+	   2026-12-26); the button stays disabled, so a click does nothing. */
+	pointer-events: auto !important;
 }
 
 .workspace_context_tab_btn.is-disabled svg,
@@ -3668,6 +3951,12 @@ body{
 
 .workspace_panel_disabled_desc strong {
 	color: var(--text-heading, #1e293b);
+}
+
+/* Expand right panel: always usable, above the tab icons (2026-12-26). */
+.workspace_collapsed_rail_expand {
+	flex: none;
+	margin-bottom: 14px;
 }
 
 .workspace_collapsed_rail_main {
@@ -4956,13 +5245,33 @@ body{
 .workspace_window_title {
 	display: grid;
 	min-width: 0;
+	margin-right: auto;
 	text-align: left;
+}
+
+/* The window kind's icon before its title, as on the docked tabs (owner
+   2026-12-26); --window-header-icon(-active) in the Theme studio. */
+.workspace_window_title_icon {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	margin-right: -2px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	color: var(--window-header-icon);
+}
+
+.workspace_window.is-active .workspace_window_title_icon {
+	color: var(--window-header-active-icon);
 }
 
 .workspace_window_title span {
 	overflow: hidden;
 	color: var(--window-header-text, #FCC676);
-	font-size: var(--window-header-title-size, 14px);
+	font-size: var(--window-header-title-size, 13px);
 	font-weight: var(--window-header-title-weight, 700);
 	line-height: 1.1;
 	text-overflow: ellipsis;
@@ -5405,15 +5714,16 @@ body{
 
 .workspace_window_overview_item {
 	display: grid;
-	grid-template-columns: 22px minmax(0, 1fr);
+	grid-template-columns: 18px minmax(0, 1fr);
 	align-items: center;
 	gap: 8px;
 	width: 100%;
 	border: 1px solid transparent;
-	border-radius: 3px;
+	border-radius: 4px;
 	background: transparent;
 	color: var(--dock-menu-item-text);
-	padding: 8px;
+	font: inherit;
+	padding: 7px 8px;
 	text-align: left;
 	cursor: pointer;
 }
@@ -5430,6 +5740,83 @@ body{
 
 .workspace_window_overview_item:hover svg {
 	color: var(--dock-menu-item-hover-icon);
+}
+
+/* Docked, after Ctrl+`: the way back for the mouse (workspace B gap 10,
+   2026-12-26). Top-right of the central workspace, where the session notice
+   sits (owner 2026-12-26); its own --dock-show-btn-* tokens (Theme studio,
+   Dock "Show Windows Button"), like the Windows list unless set. */
+.workspace_window_dock_show {
+	position: absolute;
+	top: 20px;
+	right: 18px;
+	z-index: 4;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	border: 1px solid var(--dock-show-btn-border);
+	border-radius: var(--dock-show-btn-radius);
+	background: var(--dock-show-btn-bg);
+	color: var(--dock-show-btn-text);
+	box-shadow: var(--dock-show-btn-shadow);
+	padding: 5px 6px 5px 11px;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1;
+	cursor: pointer;
+	animation: workspace-dock-show-in 0.2s ease-out;
+	transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.workspace_window_dock_show_icon {
+	flex: none;
+	width: 15px;
+	height: 15px;
+	fill: none;
+	stroke: var(--dock-show-btn-icon);
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.workspace_window_dock_show_count {
+	display: inline-grid;
+	place-items: center;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 6px;
+	border-radius: var(--dock-show-btn-radius);
+	background: var(--dock-show-btn-count-bg);
+	color: var(--dock-show-btn-count-text);
+	font-size: 11px;
+	font-weight: 700;
+}
+
+.workspace_window_dock_show:hover .workspace_window_dock_show_icon,
+.workspace_window_dock_show:focus-visible .workspace_window_dock_show_icon {
+	stroke: currentColor;
+}
+
+@keyframes workspace-dock-show-in {
+	from { opacity: 0; transform: translateY(-4px); }
+	to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.workspace_window_dock_show { animation: none; transition: none; }
+}
+
+/* A session notice there too: the button goes under it. */
+.workspace_session_notice ~ .workspace_window_dock_show {
+	top: 64px;
+}
+
+.workspace_window_dock_show:hover,
+.workspace_window_dock_show:focus-visible {
+	border-color: var(--dock-show-btn-hover-border);
+	background: var(--dock-show-btn-hover-bg);
+	color: var(--dock-show-btn-hover-text);
+	box-shadow: var(--dock-show-btn-hover-shadow);
 }
 
 .workspace_window_overview_item.is-active {
@@ -5455,16 +5842,23 @@ body{
 	white-space: nowrap;
 }
 
+/* The same type as the sidebar's Windows list (owner 2026-12-26). */
 .workspace_window_overview_item strong {
 	font-size: 12px;
+	font-weight: 600;
 	line-height: 1.25;
 }
 
 .workspace_window_overview_item small {
 	color: var(--dock-menu-item-subtext);
-	font-size: 10px;
+	font-size: 10.5px;
 	font-weight: 400;
 	line-height: 1.25;
+}
+
+.workspace_window_overview_item svg {
+	width: 16px;
+	height: 16px;
 }
 
 .workspace_window_dock_tab {
@@ -7337,7 +7731,8 @@ body{
 	min-width: 0;
 }
 
-.source_window_storage_type_buttons button {
+.source_window_storage_type_buttons button,
+.source_window_storage_type_buttons .source_window_storage_type_label {
 	display: grid;
 	grid-template-columns: 22px minmax(0, 1fr);
 	align-items: center;
@@ -7356,11 +7751,18 @@ body{
 	transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
 }
 
-.source_window_storage_type_buttons button.is-selected {
+.source_window_storage_type_buttons button.is-selected,
+.source_window_storage_type_buttons .source_window_storage_type_label.is-selected {
 	border-color: var(--storage-type-btn-selected-border, var(--mode-grid-btn-active-border, #a6814c)) !important;
 	background: var(--storage-type-btn-selected-bg, var(--mode-grid-btn-active-bg, #213447)) !important;
 	color: var(--storage-type-btn-selected-text, var(--mode-grid-btn-active-title-color, #FFFFFF)) !important;
 	font-weight: 700;
+}
+
+/* A page's only source type, shown as a label, not a button (2026-12-24). */
+.source_window_storage_type_buttons .source_window_storage_type_label {
+	box-sizing: border-box;
+	cursor: default;
 }
 
 .source_window_storage_type_buttons button:disabled {
@@ -7376,7 +7778,8 @@ body{
 	stroke: var(--storage-type-btn-icon-color, var(--mode-grid-btn-icon, #a6814b)) !important;
 }
 
-.source_window_storage_type_buttons button.is-selected .source_window_mode_icon {
+.source_window_storage_type_buttons button.is-selected .source_window_mode_icon,
+.source_window_storage_type_buttons .source_window_storage_type_label.is-selected .source_window_mode_icon {
 	color: var(--storage-type-btn-selected-icon-color, var(--mode-grid-btn-active-icon, #ae874f)) !important;
 	stroke: var(--storage-type-btn-selected-icon-color, var(--mode-grid-btn-active-icon, #ae874f)) !important;
 }
@@ -10403,10 +10806,13 @@ body{
 	display: contents;
 }
 
+/* Above every dialog and notice drawn on the page (10001 and below): the
+   lock screen lets nothing else be used (owner, 2026-12-26); its own
+   Sign out now? and the Signing out… notice sit just above it. */
 .workspace_lock_overlay {
 	position: fixed;
 	inset: 0;
-	z-index: 9999;
+	z-index: 10200;
 	display: grid;
 	place-items: center;
 	padding: 20px;
@@ -10482,6 +10888,21 @@ body{
 .workspace_lock_hint {
 	margin: 0;
 	color: var(--muted-text);
+	font-size: 12px;
+}
+
+.linkx_confirm_overlay.is-over-lock,
+.linkx_confirm_overlay.workspace_signing_out {
+	z-index: 10300;
+}
+
+.workspace_lock_losses {
+	display: grid;
+	gap: 4px;
+}
+
+.workspace_lock_losses .workspace_leave_reasons {
+	margin: 0;
 	font-size: 12px;
 }
 
@@ -11567,6 +11988,13 @@ body{
 }
 .element_picker_reset_btn:hover {
   background: rgba(252, 198, 118, 0.3);
+}
+
+.element_picker_var_reason {
+  margin-top: 4px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--settings-theme-studio-field-error-text);
 }
 
 .element_picker_var_selector {

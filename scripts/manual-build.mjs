@@ -49,7 +49,7 @@ const body = chapters.map((chapter) => `
   <p class="part">${escape(chapter.part)}</p>
   <h1>${escape(chapter.title)}</h1>
   ${chapter.summary ? `<p class="summary">${escape(chapter.summary)}</p>` : ''}
-  ${blocksToHtml(chapter.blocks, { imageSrc: (src) => (imageFile(src) ? `images/${imageFile(src)}` : ''), imageSize: (src) => { const size = displaySize(String(src).split('/').pop()); return size ? [size.w, size.h] : null; } })}
+  ${blocksToHtml(chapter.blocks, { chapterId: chapter.id, imageSrc: (src) => (imageFile(src) ? `images/${imageFile(src)}` : ''), imageSize: (src) => { const size = displaySize(String(src).split('/').pop()); return size ? [size.w, size.h] : null; } })}
 </article>`).join('\n');
 
 writeFileSync(join(out, 'index.html'), `<!doctype html>

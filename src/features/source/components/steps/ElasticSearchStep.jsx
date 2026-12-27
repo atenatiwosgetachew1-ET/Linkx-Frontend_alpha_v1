@@ -75,11 +75,13 @@ export function ElasticSearchStep({ state, defaults, windowId, validationMessage
             <h3>Elasticsearch source</h3>
             <StatusPill label="Storage" status={state.sourceStatus} />
           </div>
+          {/* The page's only source type: a label with the buttons' look, not a
+              button (2026-12-24: it looked pressable and did nothing). */}
           <div className="source_window_storage_type_buttons" role="group" aria-label="Elasticsearch source type">
-            <button type="button" className="is-selected">
+            <span className="source_window_storage_type_label is-selected">
               <SourceModeIcon type="elastic" />
               <span>Hybrid (Elasticsearch + Apache Hive)</span>
-            </button>
+            </span>
           </div>
           <ToolbarToggle
             collapsed={toolbarCollapsed}
@@ -130,7 +132,10 @@ export function ElasticSearchStep({ state, defaults, windowId, validationMessage
             <select
               value={column}
               disabled={columns.length === 0}
-              title={`Configured for the ${formatDomainLabel(defaults.domain)} domain`}
+              // Greyed with no columns configured: the title says so (2026-12-24).
+              title={columns.length === 0
+                ? t(strict ? 'source.search.elastic.noStrictColumns' : 'source.search.elastic.noFuzzyColumns', { domain: formatDomainLabel(defaults.domain) })
+                : `Configured for the ${formatDomainLabel(defaults.domain)} domain`}
               onChange={(event) => changeSearchSetup({ elasticColumn: event.target.value })}
             >
               <option value="">{strict ? (columns.length ? 'Select strict column' : 'No strict columns configured') : 'All columns (auto)'}</option>
@@ -152,6 +157,8 @@ export function ElasticSearchStep({ state, defaults, windowId, validationMessage
           queryPlaceholder={t(connected ? (strict ? 'source.search.elastic.placeholderStrict' : 'source.search.elastic.placeholder') : 'source.search.connectToSearch')}
           queryDisabled={!connected}
           canSearch={canSearch}
+          disabledReason={connected ? '' : t('source.search.elastic.connectFirst')}
+          searchBlockedReason={connected && !searching && !loadingMore ? (needsColumn ? t('source.search.elastic.needsColumn') : !String(state.searchQuery || '').trim() ? t('source.search.elastic.emptyKeyword') : '') : ''}
           onQueryChange={(value) => onPatchModeState({ searchQuery: sanitizeText(value, { maxLength: 500 }) })}
           onSearch={onSearch}
           dateRange={{

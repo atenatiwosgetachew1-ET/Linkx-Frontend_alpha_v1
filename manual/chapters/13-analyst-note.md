@@ -3,7 +3,7 @@ id: analyst-note
 title: Your analyst note
 part: Analysts
 order: 26
-summary: A private sticky note that follows you to any computer: saving, limits, the 30-day rule and changes made in two places.
+summary: A private sticky note that follows you to any computer: saving, limits, the 30-day rule, changes made in two places, and the note kept in one tab only.
 requires: graph:create
 ---
 
@@ -13,9 +13,9 @@ The **Analyst note** is a sticky note for your own quick reminders. It floats ov
 
 ## Who can use it
 
-Every account that can work on analyses has one note. A **view-only** account has no analyst note: the launcher does not show the button.
+Every account that can work on analyses has one note. A **view-only** account has no analyst note: the launcher does not show the button, and nothing of a note is loaded for it.
 
-The note is private: only you can read it. Its text is kept by the Service, never in the browser.
+The note is private: only you can read it. Its text is kept by the Service, not in the browser. The one exception is an account the Service keeps no note for: then the text stays in this browser tab only, until the tab closes or you sign out (see [Kept in this tab only](#tab-only)).
 
 > **Warning:** Keep case details in evidence and reports, not in the note. It is a reminder, not a record, and it is deleted after 30 days without a change.
 
@@ -29,14 +29,14 @@ The note is private: only you can read it. Its text is kept by the Service, neve
 
 | Part | What it does |
 | --- | --- |
-| Top bar (**Analyst note**) | Drag it to move the note. With the bar focused, the arrow keys move it too. |
-| **Clear** (bin) | Empties the note, after asking. |
+| Top bar (**Analyst note**) | Drag it to move the note (its tooltip reads "Drag to move"). With the bar focused, the arrow keys move it too. |
+| **Clear** (bin) | Empties the note, after asking. Greyed when it cannot be used; its tooltip says why (see below). |
 | **Close** (×) | Puts the note away. |
-| **Note text** | Where you type. |
+| **Note text** | Where you type. When empty it reads "Jot down a remark…"; while the note is read from the Service, "Loading your note…". |
 | Word count | **n / 300 words**. |
 | State | **Saved**, **Saving…** and the other states below. Hover it for details. |
 | **Retry** | Shows when a save or a load failed. |
-| Folded corner | Drag it to resize the note. With the corner focused, the arrow keys resize it. |
+| Folded corner | Drag it to resize the note (its tooltip reads "Drag to resize"). With the corner focused, the arrow keys resize it. |
 
 The note stays on screen and above your windows. Its place and size are kept for this browser tab only; they hold no text.
 
@@ -48,21 +48,41 @@ The note saves itself shortly after you stop typing. You do not need to press an
 | --- | --- |
 | **Loading…** | The note is being read from the Service. |
 | **Saving…** | Your change is being saved. |
-| **Saved** | Kept privately for you by the Service. Hover it to see until when it is kept, unless you change it again. |
-| **Not saved, retrying** | The Service could not save it. Your text stays on screen and Linkx tries again by itself; **Retry** tries now. |
-| **Not loaded, retrying** | The Service could not be reached. The note can be edited once it is loaded. |
+| **Saved** | Kept privately for you by the Service. Hover it to read until when, for example "Kept privately for you by the Service, until 25 Jan unless changed again." |
+| **Not saved, retrying** | "The Service could not save it. Your text stays here." Linkx tries again by itself; **Retry** tries now. |
+| **Not loaded, retrying** | "The Service could not be reached. The note can be edited once it is loaded." Until then the note cannot be typed in. |
 | **Changed elsewhere** | The note was changed in another tab or on another computer (see below). |
-| **Kept in this tab only** | The Service does not keep notes here. The text is gone when the tab closes or you sign out. |
+| **Kept in this tab only** | "The Service does not keep this note: it is gone when the tab closes or you sign out." See [Kept in this tab only](#tab-only). |
 
 Opening the note reads it again from the Service, so a change made on another computer shows.
 
-If you try to leave Linkx while a change is not saved yet, you are warned first. Signing out sends what is waiting before the note is forgotten on that page.
+If you try to leave Linkx while a change is not saved yet, you are warned first: **Sign out now?** lists "The Analyst note has a change that is not saved yet: it may be lost.", and a reload or a closed tab makes the browser ask in its own words. Signing out sends what is waiting before the note is forgotten on that page.
 
 ### To clear the note
 
 1. Choose **Clear** on the note's bar.
 2. Linkx asks **Clear the note?**: "Its text is removed. This cannot be undone."
-3. Choose **Clear**, or **Keep** to leave it.
+3. Choose **Clear**, or **Keep** to leave it. [[Escape]], × (**Keep the note**) and a click outside the question also keep it.
+
+**Clear** is greyed, and its tooltip says why, when:
+
+| Tooltip | Why |
+| --- | --- |
+| "Nothing to clear" | The note is empty. |
+| "Wait until the note is loaded" | The note has not been read from the Service yet. |
+| "Choose “This one” or “The other” first" | The note was changed elsewhere; settle that first. |
+
+## Kept in this tab only {#tab-only}
+
+Some accounts have no note on the Service, for example the shared default account some installations open with, or a Service that does not keep notes. The note still works, and its state reads **Kept in this tab only**:
+
+- The text is kept in this browser tab only. A reload of the tab keeps it.
+- Closing the tab or signing out loses it. Another tab, browser or computer does not see it.
+- Before you sign out, **Sign out now?** says "The Analyst note is kept in this tab only: closing the tab or signing out loses it." A reload or a closed tab makes the browser ask in its own words. The inactivity warning and the locked screen list it too (see [Locking and signing out](#lock-and-sign-out/idle-losses)).
+
+Copy anything you need into evidence or a report before you close the tab or sign out. If the Service starts to keep a note for you later and has none yet, the text from this tab is moved there.
+
+![A note kept in this tab only](images/analyst-note-tab-only.png "The state reads Kept in this tab only")
 
 ## Two browsers, one note
 
@@ -88,6 +108,7 @@ Until you choose, the note cannot be edited, so neither text is lost by accident
 | Notes per account | 1 |
 | Note size | from 200 × 160 to 640 × 720 pixels, within the screen |
 | Saved | about a second after typing stops |
+| Retried | every 10 seconds after a failed save or load |
 
 If the note expired on the Service while it was open on your screen, your text is saved again as a new note.
 
@@ -99,11 +120,14 @@ If the note expired on the Service while it was open on your screen, your text i
 | **Not saved, retrying** | The Service could not save it. | Keep working; it retries. Choose **Retry** to try now. |
 | **Not loaded, retrying** and the note cannot be typed in | The Service could not be reached. | Wait, or choose **Retry**. |
 | **Changed elsewhere** | The note changed in another tab or on another computer. | Choose **This one** or **The other**. |
-| **Kept in this tab only** | The Service keeps no notes for this account or setup. | Copy anything you need elsewhere before closing the tab. |
+| **Kept in this tab only** | The Service keeps no notes for this account or setup. | Copy anything you need elsewhere before closing the tab or signing out. |
+| **Clear** is greyed | The note is empty, not loaded yet, or changed elsewhere. | Hover **Clear** to read why. |
 | **Cut to 300 words.** | The text was longer than 300 words. | Shorten it. |
 | The note is empty after a month away | It was deleted 30 days after its last change. | Keep lasting notes in evidence or reports. |
+| The note is empty after closing the tab | It was kept in this tab only. | Nothing to recover; keep such text elsewhere. |
 
 ## Related
 
 - [The workspace](#workspace)
+- [Locking and signing out](#lock-and-sign-out)
 - [Reports and evidence](#reports-and-evidence)

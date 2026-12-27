@@ -75,7 +75,8 @@ export function DataframeStep({ mode, state, defaults, validationMessage, onPatc
   const showsRuleField = state.dataframeAction === 'Link Analysis';
   // Config/library shortcuts: hidden for plain storage, shown but locked for
   // mapping (no rules involved), active otherwise.
-  const showsQuickLinks = state.dataframeAction !== 'Store data';
+  // Both links need config:read; without it the group is not shown at all.
+  const showsQuickLinks = state.dataframeAction !== 'Store data' && Boolean(onOpenConfiguration || onOpenLibrary);
   const quickLinksDisabled = showsMappingFields;
 
   return (
@@ -216,6 +217,8 @@ export function DataframeStep({ mode, state, defaults, validationMessage, onPatc
             aria-label="Review before analysis"
             title={quickLinksDisabled ? 'Not used by Source / Target Mapping' : undefined}
           >
+            {/* Not shown to an account that cannot open Configuration (config:read). */}
+            {onOpenConfiguration ? (
             <button type="button" className="source_window_config_preview source_window_dataframe_config" onClick={onOpenConfiguration} disabled={quickLinksDisabled}>
               <SourceModeIcon type="configure" />
               <span>
@@ -224,14 +227,20 @@ export function DataframeStep({ mode, state, defaults, validationMessage, onPatc
               </span>
               <DataframeQuickLinkArrow />
             </button>
-            <button type="button" className="source_window_config_preview source_window_dataframe_config" onClick={onOpenLibrary} disabled={quickLinksDisabled}>
+            ) : null}
+            {/* Not shown to an account that cannot see Libraries ▸ Rules (config:read;
+                owner rule: hide what cannot be used). Libraries lists, uploads and
+                removes rules; it neither creates nor edits them (2026-12-25). */}
+            {onOpenLibrary ? (
+            <button type="button" className="source_window_config_preview source_window_dataframe_config" onClick={onOpenLibrary} disabled={quickLinksDisabled || !onOpenLibrary}>
               <SourceModeIcon type="library" />
               <span>
                 <strong>Rules library</strong>
-                <small>Browse, create or edit the analysis rules available to this dataframe.</small>
+                <small>List, upload or remove the analysis rules of this session.</small>
               </span>
               <DataframeQuickLinkArrow />
             </button>
+            ) : null}
           </div>
           )}
           {validationMessage ? <p className="source_window_validation" role="alert">{validationMessage}</p> : null}

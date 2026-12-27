@@ -21,6 +21,8 @@ import {
   markTaskRunning,
   requestTaskFocus,
   resetTasks,
+  attachOwnRuns,
+  setServerTaskOwner,
   setTaskHandlers,
   updateTask,
 } from '../lib/taskRegistry.js';
@@ -119,21 +121,116 @@ describe('TasksWindowBody', () => {
 
   });
 
-  it('keeps Show graph disabled without graph:create (production gate)', () => {
+  it('hides Show graph without graph:create and graph:read (hide what cannot be used)', () => {
     const id = createTask({ title: 'Link Analysis', sourceSessionId: 's7' });
     act(() => markTaskRunning(id));
     renderTasks({ permissions: ['analysis:run'] });
-    expect(screen.getByRole('button', { name: /Show graph/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Show graph/ })).not.toBeInTheDocument();
   });
 
-  it('terminates a running task through its handler', async () => {
+  it('shows Show graph with graph:read alone', () => {
+    const id = createTask({ title: 'Link Analysis', sourceSessionId: 's7' });
+    act(() => markTaskRunning(id));
+    renderTasks({ permissions: ['graph:read'] });
+    expect(screen.getByRole('button', { name: /Show graph/ })).toBeInTheDocument();
+  });
+
+  it('hides Terminate for another analyst’s run', () => {
+    const id = createTask({ title: 'Link Analysis' });
+    setTaskHandlers(id, { terminate: vi.fn() });
+    act(() => updateTask(id, { foreign: true, ownerName: 'other' }));
+    renderTasks();
+    expect(screen.queryByRole('button', { name: 'Terminate' })).not.toBeInTheDocument();
+  });
+
+  it('hides Terminate without analysis:run', () => {
+    const id = createTask({ title: 'Link Analysis' });
+    setTaskHandlers(id, { terminate: vi.fn() });
+    renderTasks({ permissions: ['graph:create'] });
+    expect(screen.queryByRole('button', { name: 'Terminate' })).not.toBeInTheDocument();
+  });
+
+  it('hides Terminate for another analyst’s run listed by the Service', () => {
+    act(() => {
+      setServerTaskOwner({ userId: 'u1', username: 'analyst' });
+      applyServerTask({ task_id: 'T8', origin: 'analyst', status: 'running', source_session_id: 's8', user_id: 'u2', username: 'other' });
+    });
+    renderTasks();
+    expect(screen.getByRole('region', { name: /^Task / })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Terminate' })).not.toBeInTheDocument();
+  });
+
+  it('keeps Terminate for the user’s own run from an earlier page (the Service stops it)', () => {
+    act(() => {
+      setServerTaskOwner({ userId: 'u1', username: 'analyst' });
+      applyServerTask({ task_id: 'T9', origin: 'analyst', status: 'running', source_session_id: 's9', user_id: 'u1', username: 'analyst' });
+      attachOwnRuns(async () => ({ ok: true }));
+    });
+    renderTasks();
+    expect(screen.getByRole('button', { name: 'Terminate' })).toBeEnabled();
+  });
+
+  // Refused: the handler is gone by the time it is confirmed (terminateTask
+  // answers false). Failed: the handler throws.
+  it.each([
+    ['a refused stop', (id) => setTaskHandlers(id, { terminate: undefined })],
+    ['a failed stop', (id) => setTaskHandlers(id, { terminate: () => Promise.reject(new Error('down')) })],
+  ])('%s says the stop was not confirmed', async (_label, change) => {
+    const id = createTask({ title: 'Link Analysis' });
+    setTaskHandlers(id, { terminate: vi.fn() });
+    renderTasks();
+    await userEvent.click(screen.getByRole('button', { name: 'Terminate' }));
+    change(id);
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Terminate this run?' })).getByRole('button', { name: 'Terminate' }));
+    expect(await screen.findByText('Stop not confirmed')).toBeInTheDocument();
+    expect(screen.getByText('The Service did not confirm the stop: the run may still be going.')).toBeInTheDocument();
+  });
+
+  it('terminates a running task through its handler, once confirmed', async () => {
     const id = createTask({ title: 'Link Analysis' });
     const terminate = vi.fn(() => finishTask(id, TASK_STATUSES.TERMINATED));
     setTaskHandlers(id, { terminate });
     renderTasks();
     await userEvent.click(screen.getByRole('button', { name: 'Terminate' }));
+    const dialog = screen.getByRole('dialog', { name: 'Terminate this run?' });
+    expect(dialog).toHaveTextContent('The Service stops the run now. It cannot be resumed.');
+    expect(terminate).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Terminate' }));
     expect(terminate).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('option', { name: /Link Analysis/ })).toHaveTextContent('Stopped');
+  });
+
+  it('Keep running leaves the run going', async () => {
+    const id = createTask({ title: 'Link Analysis' });
+    const terminate = vi.fn();
+    setTaskHandlers(id, { terminate });
+    renderTasks();
+    await userEvent.click(screen.getByRole('button', { name: 'Terminate' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Terminate this run?' })).getByRole('button', { name: 'Keep running' }));
+    expect(terminate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('a run not started in this page: Terminate greyed, saying why', () => {
+    createTask({ title: 'Link Analysis' });
+    renderTasks();
+    const button = screen.getByRole('button', { name: 'Terminate' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('data-tooltip', 'This run cannot be stopped from here.');
+  });
+
+  it('a task log past its cap says how many of its oldest lines were dropped', () => {
+    const id = createTask({ title: 'Quick', origin: TASK_ORIGINS.QUICK });
+    act(() => { for (let index = 0; index < 503; index += 1) appendTaskLog(id, `line ${index}`); });
+    renderTasks();
+    expect(screen.getByText('The oldest 3 lines were dropped: this log and its download hold the newest 500 only.')).toBeInTheDocument();
+  });
+
+  it('a copied window log keeps the count of lines its window had dropped', () => {
+    const id = createTask({ title: 'Link Analysis', windowId: 'w9' });
+    act(() => updateTask(id, { frozenLog: [{ at: '2026-12-24 10:00:00', level: 'info', message: 'kept' }], frozenLogDropped: 1200 }));
+    renderTasks();
+    expect(screen.getByText('The oldest 1,200 lines were dropped: this log and its download hold the newest 1 only.')).toBeInTheDocument();
   });
 
   it('shows the dataframe rows, columns and tool', () => {
@@ -228,9 +325,22 @@ describe('TasksWindowBody', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Got it' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(listed()).toEqual(['Kept run']);
-    // Released: it leaves the tab, which then says what it is for.
+    // The notice opens the first time only, in this page.
+    await userEvent.click(tab(/^All/));
+    await userEvent.click(tab(/^Kept/));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // Released, once confirmed: it leaves the tab, which then says what it is for.
     await userEvent.click(screen.getByRole('option', { name: /Kept run/ }));
+    const release = screen.getByRole('button', { name: 'Release session' });
+    expect(release).toHaveAttribute('data-tooltip', 'Frees this run’s analysis session. Its graph can then no longer be shown or saved, unless the Service keeps it.');
+    await userEvent.click(release);
+    let ask = screen.getByRole('dialog', { name: 'Release this run’s session?' });
+    expect(ask).toHaveTextContent('Its graph can then no longer be shown or saved, unless the Service keeps it.');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep' }));
+    expect(listed()).toEqual(['Kept run']);
     await userEvent.click(screen.getByRole('button', { name: 'Release session' }));
+    ask = screen.getByRole('dialog', { name: 'Release this run’s session?' });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Release' }));
     expect(listed()).toEqual([]);
     expect(screen.getByText(/^No session is kept/)).toBeInTheDocument();
     // Nothing kept: opening it again needs no notice.
@@ -238,6 +348,94 @@ describe('TasksWindowBody', () => {
     await userEvent.click(tab(/^Kept/));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText('Nothing to show')).toBeInTheDocument();
+  });
+
+  it('Clear finished tasks asks first, and says why it is greyed', async () => {
+    const done = createTask({ title: 'Done run' });
+    const other = createTask({ title: 'Other run' });
+    [done, other].forEach((id) => finishTask(id, TASK_STATUSES.COMPLETED));
+    renderTasks();
+    const clear = screen.getByRole('button', { name: 'Clear finished tasks' });
+    await userEvent.click(clear);
+    let ask = screen.getByRole('dialog', { name: 'Clear 2 finished tasks?' });
+    expect(ask).toHaveTextContent('This clears finished tasks in every filter, not only the one shown. Tasks the Service keeps come back when the list loads again.');
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep' }));
+    expect(screen.getAllByRole('option').filter((row) => row.hasAttribute('data-task-id'))).toHaveLength(2);
+    await userEvent.click(clear);
+    ask = screen.getByRole('dialog', { name: 'Clear 2 finished tasks?' });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Clear' }));
+    expect(screen.getByText('No analysis tasks yet')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear finished tasks' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Clear finished tasks' })).toHaveAttribute('data-tooltip', 'No finished tasks to clear.');
+  });
+
+  it('a filter change keeps the open task when the new filter lists it', async () => {
+    const done = createTask({ title: 'Done run' });
+    finishTask(done, TASK_STATUSES.COMPLETED);
+    createTask({ title: 'Live run' });
+    renderTasks();
+    await userEvent.click(screen.getByRole('option', { name: /Done run/ }));
+    await userEvent.click(screen.getByRole('radio', { name: /^Completed/ }));
+    expect(screen.getByRole('region', { name: /Task Done run/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Done run/ })).toHaveAttribute('aria-selected', 'true');
+    // Not listed there: it closes.
+    await userEvent.click(screen.getByRole('radio', { name: /^Active/ }));
+    expect(screen.getByText('No task selected')).toBeInTheDocument();
+  });
+
+  it('Scope: a refused All tasks goes back to My tasks and says why', async () => {
+    const apiFetch = vi.fn(async () => { throw Object.assign(new Error('forbidden'), { status: 403 }); });
+    createTask({ title: 'Mine' });
+    renderTasks({ apiFetch });
+    const select = screen.getByRole('combobox');
+    await userEvent.selectOptions(select, 'all');
+    await waitFor(() => expect(select).toHaveValue('mine'));
+    expect(screen.getByText('Your account cannot see every analyst’s tasks.')).toBeInTheDocument();
+  });
+
+  it('Archived: a refused list unticks it again, with its own reason', async () => {
+    const apiFetch = vi.fn(async () => { throw Object.assign(new Error('forbidden'), { status: 403 }); });
+    createTask({ title: 'Mine' });
+    renderTasks({ apiFetch });
+    const box = screen.getByRole('checkbox', { name: 'Archived' });
+    await userEvent.click(box);
+    await waitFor(() => expect(box).not.toBeChecked());
+    expect(screen.getByText('The Service refused the archived tasks for your account.')).toBeInTheDocument();
+    expect(screen.queryByText('Your account cannot see every analyst’s tasks.')).not.toBeInTheDocument();
+  });
+
+  it('a failed reload of a filled list says it may be out of date', async () => {
+    createTask({ title: 'Mine' });
+    const apiFetch = vi.fn(async () => { throw new Error('down'); });
+    renderTasks({ apiFetch });
+    await act(async () => { await loadServerTasks(apiFetch, { scope: 'mine' }); });
+    expect(screen.getByText('The task list could not be refreshed. What is shown may be out of date.')).toBeInTheDocument();
+  });
+
+  it('a running Suspicious verdict from the Service says Provisional, and an unknown count stays unknown', () => {
+    const id = createTask({ title: 'Link Analysis' });
+    act(() => { markTaskRunning(id); updateTask(id, { verdict: 'suspicious', flags: { SMURFING: 5, FUND_FLOW: null } }); });
+    renderTasks();
+    const verdict = screen.getByRole('status', { name: /Analysis verdict: Suspicious/ });
+    expect(verdict).toHaveTextContent('Provisional');
+    expect(verdict).toHaveAccessibleName(/\(Provisional\)$/);
+    expect(within(verdict).getAllByTitle('FUND_FLOW: flagged (count not given)').length).toBeGreaterThan(0);
+  });
+
+  it('a finished run with no end time says so, not a dash', () => {
+    const id = createTask({ title: 'Link Analysis' });
+    act(() => { finishTask(id, TASK_STATUSES.COMPLETED); updateTask(id, { endedAt: null }); });
+    renderTasks();
+    expect(screen.getByText('Finished (end time not given)')).toBeInTheDocument();
+    expect(screen.getByRole('timer')).toHaveAttribute('title', 'Duration · end time not given');
+  });
+
+  it('Download log says why it is greyed, and that it saves every line', () => {
+    const id = createTask({ origin: TASK_ORIGINS.QUICK, title: 'Quick analysis' });
+    renderTasks();
+    expect(screen.getByRole('button', { name: 'Download log' })).toHaveAttribute('data-tooltip', 'This task has no log lines yet.');
+    act(() => appendTaskLog(id, 'Ingesting'));
+    expect(screen.getByRole('button', { name: 'Download log' })).toHaveAttribute('data-tooltip', 'Download log: every line, not only the ones the filter shows');
   });
 
   describe('Show graph', () => {

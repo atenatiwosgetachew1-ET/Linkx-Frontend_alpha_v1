@@ -8,7 +8,8 @@ import { requestHelpTopic } from '../state/helpRequests.js';
 // A window's Help button (owner, 2026-12-24), in the floating window's
 // header and on the dock bar. It opens Help at the window's chapter, or at
 // the chapter and section of the tab the window shows: a window body marks
-// its tab with data-help-surface (Settings and Configuration do). Shown only
+// its tab with data-help-surface (Settings, Configuration and Libraries
+// do). Shown only
 // when the account may read that chapter.
 // getRoot: the window's element, to read its current tab from.
 export default function WindowHelpButton({ windowItem, getRoot, className = '', onPointerDown }) {

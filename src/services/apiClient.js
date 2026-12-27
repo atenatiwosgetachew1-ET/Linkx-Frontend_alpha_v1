@@ -116,6 +116,10 @@ export const createApiClient = ({
   const coded = Boolean(data && typeof data === 'object' && (data.code || data.message === 'session_limit'));
   if (response.status === 401 && !suppressUnauthorizedHandler) onUnauthorized?.(data, requestMeta);
   if (response.status === 403 && !suppressForbiddenHandler && !coded) onForbidden?.(data, requestMeta);
+  // A caller that says the refusal itself still lets the session check for
+  // a dead sign-in (B-54: a dead token can be answered 403), quietly: no
+  // general notice (reports-C gap 5, 2026-12-25).
+  else if (response.status === 403) onForbidden?.(data, { ...requestMeta, quiet: true });
   if (response.status === 400 && data?.message === 'Connection rejected by security policy.' && !suppressSecurityPolicyHandler) {
     onSecurityPolicyBlocked?.(data, requestMeta);
   }

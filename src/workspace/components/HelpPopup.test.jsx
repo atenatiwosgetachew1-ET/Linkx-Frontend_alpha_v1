@@ -14,8 +14,12 @@ import { NotificationProvider } from '../../shared/notifications/NotificationCon
 import { readChapters } from '../../shared/markdown/markdown.js';
 import { HELP_CHAPTERS, HELP_PULL } from '../lib/helpChapters.js';
 import { subscribeWalkthroughRequests } from '../lib/walkthrough.js';
+import { setPreferenceOwner } from '../../shared/session/preferenceOwner.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setPreferenceOwner('');
+});
 
 const chapters = readChapters([
   '---\nid: welcome\ntitle: Welcome\npart: General\norder: 1\nsummary: Start here.\n---\nSee [the keys](#shortcuts).\n\n![Workspace](images/none.png)',
@@ -184,7 +188,10 @@ describe('Help (2026-12-01)', () => {
       '---\nid: welcome\ntitle: Welcome\npart: General\norder: 1\n---\nHello.',
       '---\nid: graph\ntitle: The Graph window\npart: Analysts\norder: 20\n---\nNodes.\n\n## The toolbar {#toolbar}\n\nButtons.\n\n## Layouts\n\nShapes.',
     ]);
-    const auth = { user: { username: 'ana', display_name: 'Ana Demo' }, hasPermission: () => true, hasRole: () => false };
+    const auth = { user: { id: 1, username: 'ana', display_name: 'Ana Demo' }, hasPermission: () => true, hasRole: () => false };
+    // Pins are kept under the signed-in account's key (set by
+    // SessionLifecycle; 2026-12-26).
+    setPreferenceOwner('1|ana');
     const show = () => render(
       <AuthContext.Provider value={auth}>
         <NotificationProvider><div className="workspace_home"><HelpPopup onClose={vi.fn()} chapters={many} /></div></NotificationProvider>
@@ -234,6 +241,9 @@ describe('Help (2026-12-01)', () => {
     const withSection = readChapters(['---\nid: configuration\ntitle: Configuration\npart: Administrators\norder: 3\n---\nIntro.\n\n## Tools {#tools}\n\nThe graph tool.']);
     render(<NotificationProvider><div className="workspace_home"><HelpPopup onClose={vi.fn()} chapters={withSection} startId="configuration" startSection="tools" /></div></NotificationProvider>);
     expect(screen.getByRole('article', { name: 'Configuration' }).querySelector('[data-section="tools"]')).toHaveTextContent('Tools');
+    // Its topic starts open in the list, with the section marked (2026-12-25).
+    const sections = screen.getByRole('list', { name: 'Sections of Configuration' });
+    expect(within(sections).getByRole('button', { name: 'Tools' })).toHaveAttribute('aria-current', 'location');
   });
 
   it('reads the manual’s own chapters', () => {

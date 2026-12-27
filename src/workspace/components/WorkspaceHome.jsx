@@ -3,7 +3,9 @@ import { NotificationContext } from '../../shared/notifications/notificationCont
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
 import { useSession } from '../../shared/session/useSession.js';
 import { useCan } from '../../auth/useCan.js';
+import { useViewOnly } from '../../auth/useViewOnly.js';
 import { SOURCE_PERMISSIONS } from '../../auth/permissions.js';
+import { canStartAnalysis, canUse, getVisibleLauncherItems, launcherItems } from './launcherItems.js';
 import { resolveSourceDefaults } from '../../features/source/lib/sourceConfig.js';
 import { quickReview } from '../lib/quickReview.js';
 import { QUICK_INPUTS, QUICK_LIMITS, cancelQuickPreparation, clearQuickRun, getQuickRun, isQuickRunGoing, quickBlocker, quickFileProblem, quickInputOffered, quickStorageIsClickHouse, startQuickRun, subscribeQuickRun } from '../../features/quick/lib/quickRun.js';
@@ -25,6 +27,8 @@ import { hasSeenWalkthrough, useWalkthrough } from '../lib/walkthrough.js';
 // run on the formal pipeline with the Service's limits (quick/lib/quickRun.js);
 // its result is its task's, never made up here.
 // id: the document it opens (lib/footerDocuments.js); none yet: nothing opens.
+const REPORTS_PERMISSION = launcherItems.find((item) => item.windowType === WORKSPACE_WINDOW_TYPES.REPORTS)?.permission;
+
 const footerLinks = [
   { label: 'Privacy Policy', id: 'privacy' },
   { label: 'Terms of Service', id: 'terms' },
@@ -178,6 +182,16 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
   const activeTasksCount = allTasks.filter(isTaskActive).length;
   const { configuration, socket, mainSessionId } = useSession();
   const can = useCan();
+  const viewOnly = useViewOnly();
+  // The launcher's own rule for Reports (launcherItems.js).
+  const canOpenReports = canUse(can, REPORTS_PERMISSION);
+  // And for Tasks (hidden for view-only accounts).
+  const canOpenTasks = getVisibleLauncherItems(can, viewOnly).some((item) => item.windowType === WORKSPACE_WINDOW_TYPES.TASKS);
+  // Who may run a quick analysis (owner rule, hide what cannot be used,
+  // 2026-12-26): an account that can start an analysis and connect a source,
+  // as the steps of a Source window. For the others the panel's inputs are
+  // hidden, and the run stays refused in code.
+  const canRunQuick = canStartAnalysis(can, viewOnly) && can(SOURCE_PERMISSIONS.SOURCE_CONNECT);
   const quick = useSyncExternalStore(subscribeQuickRun, getQuickRun);
   // While a quick analysis gets ready or runs, its inputs are locked: the
   // file, the source and its kind (owner, 2026-11-30). Tasks and Reports stay.
@@ -326,17 +340,17 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
       e.stopPropagation();
     }
     if (option.id === 'tasks') {
-      if (allTasks.length > 0) {
+      if (canOpenTasks && allTasks.length > 0) {
         if (onOpenTask) onOpenTask(null);
         else if (onOpenWindow) onOpenWindow(WORKSPACE_WINDOW_TYPES.TASKS);
       }
       return;
     }
     if (option.id === 'reports') {
-      if (onOpenWindow) onOpenWindow(WORKSPACE_WINDOW_TYPES.REPORTS);
+      if (canOpenReports && onOpenWindow) onOpenWindow(WORKSPACE_WINDOW_TYPES.REPORTS);
       return;
     }
-    if (!option.disabled) {
+    if (!option.disabled && canRunQuick) {
       clearQuickRun();
       if (selectedSourceMode === option.id) {
         setSelectedSourceMode(null);
@@ -352,32 +366,36 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
 
   // Another choice: the last result or refusal is not about it.
   const chooseSubOption = (id) => {
-    if (inputsLocked) return;
+    if (inputsLocked || !canRunQuick) return;
     clearQuickRun();
     setSelectedSubOption((prev) => (prev === id ? null : id));
   };
 
   const sourceOptions = [
-    { id: 'realtime', label: 'Real-time Source', disabled: inputsLocked },
-    { id: 'batch', label: 'Batch Source (1hr)', disabled: inputsLocked },
-    {
+    canRunQuick ? { id: 'realtime', label: 'Real-time Source', disabled: inputsLocked } : null,
+    canRunQuick ? { id: 'batch', label: 'Batch Source (1hr)', disabled: inputsLocked } : null,
+    canOpenTasks ? {
       id: 'tasks',
       label: activeTasksCount > 0 ? `Tasks (${activeTasksCount})` : 'Tasks',
       disabled: allTasks.length === 0,
+      // Greyed controls say why (2026-12-25).
+      reason: allTasks.length === 0 ? 'No tasks yet: runs you start appear here.' : '',
       badge: unseenTasks > 0 ? unseenTasks : null,
       // Something to count: shown in the second accent (owner, 2026-12-01).
       counted: activeTasksCount > 0 || unseenTasks > 0,
-    },
-    {
+    } : null,
+    // Only for an account the launcher shows Reports to (hide what cannot
+    // be used, 2026-12-25); kept disabled too.
+    canOpenReports ? {
       id: 'reports',
       label: 'Reports',
-      disabled: false,
+      disabled: !canOpenReports,
       badge: unseenReports > 0 ? unseenReports : null,
       counted: unseenReports > 0,
-    },
-  ];
+    } : null,
+  ].filter(Boolean);
 
-  const showExpandedReview = quick.phase !== 'idle' || uploadedFiles.length > 0 || selectedSourceMode === 'realtime' || selectedSourceMode === 'batch';
+  const showExpandedReview = canRunQuick && (quick.phase !== 'idle' || uploadedFiles.length > 0 || selectedSourceMode === 'realtime' || selectedSourceMode === 'batch');
   const quickInput = uploadedFiles.length ? 'upload' : selectedSubOption;
   // It always starts folded (owner, 2026-11-30): for each new input, and
   // each time the review comes back.
@@ -388,15 +406,16 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
   const quickGoing = isQuickRunGoing();
   const defaultsRef = useRef(sourceDefaults);
   defaultsRef.current = sourceDefaults;
-  // The same permissions as the steps of a Source window.
+  // The same permissions as the steps of a Source window, in words (no
+  // permission keys on screen, 2026-12-26).
   const missing = [
-    SOURCE_PERMISSIONS.ANALYSIS_RUN, SOURCE_PERMISSIONS.SOURCE_CREATE, SOURCE_PERMISSIONS.SOURCE_CONNECT,
-    ...(QUICK_INPUTS[quickInput]?.realtime === false ? [SOURCE_PERMISSIONS.BATCH_QUERY] : []),
-    ...(quickInput === 'upload' ? [SOURCE_PERMISSIONS.BATCH_UPLOAD] : []),
-  ].filter((permission) => !can(permission));
+    ...(QUICK_INPUTS[quickInput]?.realtime === false ? [[SOURCE_PERMISSIONS.BATCH_QUERY, 'read batch sources']] : []),
+    ...(quickInput === 'upload' ? [[SOURCE_PERMISSIONS.BATCH_UPLOAD, 'upload files']] : []),
+  ].filter(([permission]) => !can(permission)).map(([, words]) => words);
   const quickStop = quickGoing ? 'A quick analysis is going.'
     : !signedIn ? 'Sign in to run an analysis.'
-      : missing.length ? `Your account needs ${missing.join(', ')} for this.`
+      : !canRunQuick ? 'Your account cannot run analyses.'
+        : missing.length ? `Your account cannot ${missing.join(' or ')}.`
         : sessionsFull
           // Chosen before the session moved to ClickHouse (Service 2026-12-04).
           || (quickInput === 'batch_storage' && quickStorageIsClickHouse(configuration) ? 'A quick analysis reads HDFS storage only, and this session searches ClickHouse. Use a Source window.' : '')
@@ -428,6 +447,32 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
   // Only the run's going / ended edge counts, not every log line.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickTask?.id, quickActive]);
+  // Stop asks first, shows that it is stopping, and says a stop the Service
+  // did not confirm (2026-12-26): { taskId, state: 'stopping' | 'refused' }.
+  const [stopState, setStopState] = useState(null);
+  const stopFor = stopState && quickTask && stopState.taskId === quickTask.id ? stopState.state : '';
+  const stopQuick = async () => {
+    const taskId = quickTask?.id;
+    if (!taskId || stopFor === 'stopping') return;
+    const confirmed = notifications?.requestConfirmation
+      ? await notifications.requestConfirmation({
+        title: 'Stop the quick analysis?',
+        message: 'It ends at once. Its results so far stay in Tasks.',
+        confirmText: 'Stop',
+        cancelText: 'Keep running',
+        icon: 'warning',
+      })
+      : true;
+    if (!confirmed) return;
+    setStopState({ taskId, state: 'stopping' });
+    let stopped = false;
+    try {
+      stopped = await terminateTask(taskId);
+    } catch {
+      stopped = false;
+    }
+    setStopState((current) => (current?.taskId === taskId ? (stopped ? null : { taskId, state: 'refused' }) : current));
+  };
   // The Service's own count, else the log's (as in Tasks).
   const quickRows = !quickActive ? '' : formatRowProgress(Number.isFinite(quickTask.rowsDone)
     ? { done: quickTask.rowsDone, total: quickTask.rowsTotal ?? null }
@@ -435,7 +480,8 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
   const quickFlagNames = quickVerdict?.flags.length
     ? `${quickVerdict.flags.slice(0, 4).map((flag) => (flag.count ? `${flag.name} (${flag.count.toLocaleString('en-GB')})` : flag.name)).join(', ')}${quickVerdict.flags.length > 4 ? ` and ${quickVerdict.flags.length - 4} more` : ''}`
     : '';
-  const analyze = () => startQuickRun({ apiFetch, socket, mainSessionId, nextWindowNumber: nextSourceWindowNumber, defaults: sourceDefaults, getDefaults: () => defaultsRef.current, input: quickInput, file: uploadedFiles[0]?.file || null });
+  // Refused in code too, not only hidden.
+  const analyze = () => quickStop ? undefined : startQuickRun({ apiFetch, socket, mainSessionId, nextWindowNumber: nextSourceWindowNumber, defaults: sourceDefaults, getDefaults: () => defaultsRef.current, input: quickInput, file: uploadedFiles[0]?.file || null });
   const limitNote = {
     upload: `One file, up to ${QUICK_LIMITS.fileBytes / 1024 / 1024} MB and ${QUICK_LIMITS.rows.toLocaleString('en-GB')} rows.`,
     batch_kafka: `The last hour of the topic, up to ${QUICK_LIMITS.rows.toLocaleString('en-GB')} rows.`,
@@ -491,7 +537,7 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
             <div className="workspace_home_header_left">
               <div className="workspace_home_panel_badge">Quick analysis panel</div>
               <div className="workspace_home_panel_subtitle" role="note">
-                A short run with the session configuration: one file, the last hour of a Kafka topic, or the next 15 minutes of a live source. Use a Source window for more.
+                A short run with the session configuration: one file, the last hour of a Kafka topic or of the storage, or the next 15 minutes of a live source. Use a Source window for more.
               </div>
             </div>
             <button
@@ -507,8 +553,17 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
 
         <div className={`workspace_home_panel_body${showExpandedReview ? ' is-fill' : ''}`}>
         <div className="workspace_home_panel_inputs">
-        {/* Dropzone at top */}
+        {/* Dropzone at top; only for an account that can run (2026-12-26). */}
           <>
+            {canRunQuick ? null : (
+              <div className="workspace_home_quick_status is-note">
+                <div className="workspace_home_quick_status_head">
+                  <span className="workspace_home_quick_status_mark" aria-hidden="true" />
+                  <p>{signedIn ? 'Your account cannot run analyses, so the quick analysis is not offered here.' : 'Sign in to run an analysis.'}</p>
+                </div>
+              </div>
+            )}
+            {canRunQuick ? (
             <label
               className={`workspace_home_upload${isDragOver && !inputsLocked ? ' is-dragover' : ''}${inputsLocked ? ' is-locked' : ''}`}
               htmlFor="workspace-home-file-input"
@@ -535,13 +590,14 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
                     || (uploadedFiles.length > 0
                       ? 'One file chosen. It is uploaded when you analyze.'
                       : openWindowsCount
-                        ? `${openWindowsCount} workspace window active.`
+                        ? `${openWindowsCount} workspace window${openWindowsCount === 1 ? '' : 's'} open.`
                         : 'Drop one file here or click to browse (up to 5 MB).')}
                 </small>
               </span>
             </label>
+            ) : null}
 
-            {uploadedFiles.length > 0 && (
+            {canRunQuick && uploadedFiles.length > 0 && (
               <div className="workspace_home_file_list" aria-label="Uploaded file list">
                 {uploadedFiles.map((file) => (
                   <div key={file.id} className="workspace_home_file_item">
@@ -569,6 +625,7 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
                   key={option.id}
                   className={`workspace_home_option${option.disabled ? ' is-disabled' : ''}${selectedSourceMode === option.id ? ' is-selected' : ''}${option.counted ? ' is-counted' : ''}`}
                   onClick={(e) => handleOptionClick(option, e)}
+                  title={option.disabled && option.reason ? option.reason : undefined}
                 >
                   <input
                     type="radio"
@@ -587,7 +644,7 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
           </>
 
         {/* Real-time Source Sub-Menu Container */}
-        {selectedSourceMode === 'realtime' && (
+        {canRunQuick && selectedSourceMode === 'realtime' && (
           <div className="workspace_home_realtime_container" aria-label="Real-time source options">
             <div className="workspace_home_realtime_header">
               <strong>Real-time, next 15 minutes</strong>
@@ -628,7 +685,7 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
         )}
 
         {/* Batch Source Sub-Menu Container */}
-        {selectedSourceMode === 'batch' && (
+        {canRunQuick && selectedSourceMode === 'batch' && (
           <div className="workspace_home_realtime_container" aria-label="Batch source options">
             <div className="workspace_home_realtime_header">
               <strong>Batch, last hour</strong>
@@ -689,13 +746,13 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
                   </div>
                 </button>
               ) : (
-                <button type="button" className="workspace_home_realtime_card is-disabled" disabled title="Not for quick runs yet: the Service cannot keep storage files to the last hour (requested, B-59). Use a Source window.">
+                <button type="button" className="workspace_home_realtime_card is-disabled" disabled title="Not offered for quick runs by the Service for this session. Use a Source window.">
                   <div className="workspace_home_realtime_icon">
                     <HadoopIcon />
                   </div>
                   <div className="workspace_home_realtime_info">
                     <strong>Hadoop Cluster</strong>
-                    <p>Use a Source window: its files cannot be limited to the last hour yet.</p>
+                    <p>Not offered for quick runs here: use a Source window.</p>
                   </div>
                 </button>
               )}
@@ -790,11 +847,16 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
                         </div>
                         {/* The details and the actions on one line. */}
                         <div className="workspace_home_quick_status_row">
+                          {quickActive && stopFor === 'refused' ? <p className="workspace_home_quick_status_detail">Stop not confirmed: the run may still be going. Check it in Tasks.</p> : null}
                           {quickActive && quickTask.hasResults ? <p className="workspace_home_quick_status_detail">{quickFlagNames ? `Flags so far: ${quickFlagNames}` : 'No flags so far'}</p> : null}
                           {!quickActive && (endedText(quickTask) || quickVerdict.detail) ? <p className="workspace_home_quick_status_detail">{endedText(quickTask) || quickVerdict.detail}</p> : null}
                           <div className="workspace_home_quick_status_actions">
                             <button type="button" className="is-view" onClick={() => onOpenTask?.(quickTask.id)}>View task</button>
-                            {canTerminateTask(quickTask.id) ? <button type="button" className="is-stop" onClick={() => terminateTask(quickTask.id)}>Stop</button> : null}
+                            {canTerminateTask(quickTask.id) ? (
+                              <button type="button" className="is-stop" disabled={stopFor === 'stopping'} aria-busy={stopFor === 'stopping' || undefined} title={stopFor === 'stopping' ? 'Waiting for the Service to confirm the stop.' : undefined} onClick={stopQuick}>
+                                {stopFor === 'stopping' ? 'Stopping…' : 'Stop'}
+                              </button>
+                            ) : null}
                             {/* Ended: the result can be dropped from the panel (the task stays in Tasks). */}
                             {!quickActive ? <button type="button" className="is-drop" title="Clear this result from the panel. The task stays in Tasks." onClick={clearQuickRun}>Drop analysis</button> : null}
                           </div>

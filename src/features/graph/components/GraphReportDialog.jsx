@@ -36,7 +36,7 @@ import { ORDER_BY_DEGREE, SNAPSHOT_LAYOUTS, SNAPSHOT_MAX_NODES } from '../lib/of
 // rangeCounts: { subjects, profiles, strongest } how many the report has
 // in all (the Range shows "of m"), or null. The Range comes back as
 // values.range ({ preset, subjects, profiles, strongest, rows }; null: all).
-export default function GraphReportDialog({ initial, nameKeys = [], draftFor, onGenerate, onCancel, snapshotDefaults = null, kind = 'graph', companions = { charts: [], tables: [] }, rangeCounts = null }) {
+export default function GraphReportDialog({ initial, nameKeys = [], draftFor, onGenerate, onCancel, snapshotDefaults = null, kind = 'graph', companions = { charts: [], tables: [] }, rangeCounts = null, evidenceVersion = null }) {
   const template = defaultReportTemplate();
   const reportKind = reportKindOf(kind);
   const linkedCharts = kind === 'graph' ? companions?.charts || [] : [];
@@ -329,7 +329,7 @@ export default function GraphReportDialog({ initial, nameKeys = [], draftFor, on
               <br />
               {template.builtIn ? 'Built-in' : 'Uploaded'} · version {template.version}
               <br />
-              {kind === 'evidence' ? 'Evidence Report: the evidence as the Service analysed it.' : 'Graph Report: this window\u2019s graph, with any analyst changes.'}
+              {kind === 'evidence' ? (evidenceVersion ? `Evidence Report: version ${evidenceVersion} of the evidence, as saved in LinkX.` : 'Evidence Report: the evidence as the Service analysed it.') : 'Graph Report: this window\u2019s graph, with any analyst changes.'}
             </figcaption>
             <ul className="graph_report_contents" aria-label="Sections in the report">
               {template.sections.map((name) => <li key={name}>{name}</li>)}

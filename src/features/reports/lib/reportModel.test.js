@@ -4,8 +4,11 @@ import {
   getDomainDistribution,
   ARCHIVE_AFTER_MS,
   DEFAULT_FILTERS,
+  alertStatusOptions,
   buildReportsQuery,
+  emptyListText,
   filterAndSortRecords,
+  hasListFilters,
   isArchived,
   pageSummary,
   parseWindowTime,
@@ -255,5 +258,47 @@ describe('report dates the wrong way round (owner, 2026-12-03)', () => {
     expect(reportsLoadMessage({ message: 'validation_error', data: { code: 'invalid_date' } })).toMatch(/^These dates could not be used/);
     expect(reportsLoadMessage({ message: 'validation_error', data: { code: 'invalid_field' } })).toMatch(/filters could not be used/);
     expect(reportsLoadMessage({ message: 'The server could not be reached.' })).toBe('The server could not be reached.');
+  });
+});
+
+// Alert reports with the alert service on (2026-12-25).
+describe('the alert list: statuses, search, filters and the empty text', () => {
+  const alert = (id, status, extra = {}) => ({ ...toReportRecord(raw({ id, created_at: '2026-11-01T00:00:00Z' }, extra.payload || {}), 'parent'), status, alert: extra.alert || null });
+  const rows = [
+    alert('a1', 'Awaiting analysis', { payload: { subject: 'Cash smurfing', account_no: 'ACC-77' } }),
+    alert('a2', 'Acknowledged', { alert: { title: 'Alert a2', subject: 'Wire', reference: 'STR-2', assigneeName: 'A. Bekele' } }),
+  ];
+  const ids = (list) => list.map((record) => record.id);
+
+  it('offers the statuses held, A to Z, and keeps the one chosen', () => {
+    expect(alertStatusOptions(rows).map((option) => option.label)).toEqual(['All statuses', 'Acknowledged', 'Awaiting analysis']);
+    expect(alertStatusOptions(rows, 'Feedback sent').map((option) => option.id)).toContain('Feedback sent');
+  });
+
+  it('filters by the alert status, never by the report statuses', () => {
+    expect(ids(filterAndSortRecords(rows, { ...DEFAULT_FILTERS, alertStatus: 'Acknowledged' }, 'parent'))).toEqual(['a2']);
+    expect(ids(filterAndSortRecords(rows, { ...DEFAULT_FILTERS, alertStatus: 'all' }, 'parent'))).toHaveLength(2);
+  });
+
+  it('searches the subject, the account and the assignee too', () => {
+    expect(ids(filterAndSortRecords(rows, { ...DEFAULT_FILTERS, search: 'smurf' }, 'parent'))).toEqual(['a1']);
+    expect(ids(filterAndSortRecords(rows, { ...DEFAULT_FILTERS, search: 'acc-77' }, 'parent'))).toEqual(['a1']);
+    expect(ids(filterAndSortRecords(rows, { ...DEFAULT_FILTERS, search: 'bekele' }, 'parent'))).toEqual(['a2']);
+  });
+
+  it('knows whether anything narrows the list, and says what fits', () => {
+    expect(hasListFilters('evidence', DEFAULT_FILTERS)).toBe(false);
+    expect(hasListFilters('evidence', { ...DEFAULT_FILTERS, sort: 'date_asc' })).toBe(false);
+    expect(hasListFilters('evidence', { ...DEFAULT_FILTERS, requester: 'analyst' })).toBe(true);
+    expect(hasListFilters('parent', { ...DEFAULT_FILTERS, band: 'high' })).toBe(false);
+    expect(hasListFilters('parent', { ...DEFAULT_FILTERS, status: 'error' }, { alertList: true })).toBe(false);
+    expect(hasListFilters('parent', { ...DEFAULT_FILTERS, alertStatus: 'Acknowledged' }, { alertList: true })).toBe(true);
+    expect(emptyListText('xvigilance', { filtered: true })).toBe('Try adjusting your filters or date range.');
+    expect(emptyListText('parent', { filtered: true, alertList: true })).toBe('Try another search or status.');
+    expect(emptyListText('parent', { alertList: true })).toBe('No STR alert is assigned to you.');
+    expect(emptyListText('parent', { alertList: true, alertScope: 'all' })).toBe('There are no STR alerts yet.');
+    expect(emptyListText('xvigilance')).toBe('There are no system reports yet.');
+    expect(emptyListText('evidence')).toBe('There is no service evidence yet.');
+    expect(emptyListText('parent')).toBe('There are no alert reports yet.');
   });
 });

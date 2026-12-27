@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 
 import { Block, Masthead, PageHero, Pill, SettingsPage, SettingsPopup, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
+import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { downloadBlob } from '../../graph/lib/graphFile.js';
 import { resolveIconUrl } from '../../graph/lib/graphIcons.js';
 import {
@@ -29,8 +30,8 @@ import {
 // be given in a Graph window. The built-in set, by category, and the
 // analyst's own sets: made here, filled by uploading images, turned on or
 // off for the Graph window's icon album, and moved between browsers as a
-// file. Scope: this device, until the Service keeps them (backend request
-// B-34).
+// file. Scope: this browser, per user (owner, 2026-12-25), until the Service
+// keeps them (backend request B-34).
 
 const ICONS = {
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
@@ -41,6 +42,9 @@ const Glyph = ({ d, size = 13 }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 const srcOf = (set, icon) => (set.builtIn ? resolveIconUrl(icon.name) : icon.src);
+// A delete confirmation lapses (as in the Rules library); the armed button
+// counts down.
+const CONFIRM_SECONDS = 6;
 const kb = (bytes) => `${Math.max(bytes ? 1 : 0, Math.round(bytes / 1024)).toLocaleString()} KB`;
 
 // A text field that keeps what is typed to itself and saves it on blur or
@@ -73,6 +77,7 @@ function UploadPopup({ set, onClose, onDone }) {
   const [problem, setProblem] = useState('');
   const inputRef = useRef(null);
   const good = items.filter((item) => item.ok);
+  const bad = items.length - good.length;
   const room = ICON_LIMITS.SET_ICONS - (set?.icons.length || 0);
 
   const take = async (fileList) => {
@@ -158,6 +163,7 @@ function UploadPopup({ set, onClose, onDone }) {
             ))}
           </ul>
         ) : null}
+        {bad ? <p className="settings_hint" role="status">{bad} image{bad === 1 ? '' : 's'} cannot be used and will be left out.</p> : null}
         {good.length > room ? <p className="settings_hint" role="status">Only the first {room} fit: a set holds up to {ICON_LIMITS.SET_ICONS} icons.</p> : null}
         {problem ? <div className="settings_error" role="alert">{problem}</div> : null}
       </div>
@@ -173,6 +179,8 @@ export default function IconSetsPanel({ onNotice }) {
   const [popup, setPopup] = useState(null); // 'new' | 'add'
   const [iconId, setIconId] = useState('');
   const [armed, setArmed] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const { requestConfirmation } = useNotifications();
   const importRef = useRef(null);
   const notice = (title, message, level = 'success') => onNotice?.({ title, message, level, source: 'Libraries' });
 
@@ -182,11 +190,20 @@ export default function IconSetsPanel({ onNotice }) {
   const customIcons = state.sets.reduce((sum, set) => sum + set.icons.length, 0);
   const inAlbum = allSets.filter((set) => set.enabled).length;
 
-  // A delete confirmation expires; a change of set drops what was picked.
+  // A delete confirmation lapses, counting down on the armed button so it
+  // does not lapse unseen; a change of set drops what was picked.
   useEffect(() => {
     if (!armed) return undefined;
-    const timer = setTimeout(() => setArmed(false), 6000);
-    return () => clearTimeout(timer);
+    const timer = setInterval(() => {
+      setSecondsLeft((left) => {
+        if (left <= 1) {
+          setArmed(false);
+          return 0;
+        }
+        return left - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
   }, [armed]);
   useEffect(() => {
     setQuery('');
@@ -209,7 +226,8 @@ export default function IconSetsPanel({ onNotice }) {
     event.target.value = '';
     if (!file) return;
     const result = importIconSet(await file.text());
-    if (report(result, () => notice('Icon set imported', `${result.added} icon${result.added === 1 ? '' : 's'} added as a new set.`))) setSelectedId(result.id);
+    const message = `${result.added} icon${result.added === 1 ? '' : 's'} added as a new set.${result.leftOut ? ` ${result.leftOut} left out: ${result.leftOutText}.` : ''}`;
+    if (report(result, () => notice('Icon set imported', message, result.leftOut ? 'warning' : 'success'))) setSelectedId(result.id);
   };
   const handleExport = () => {
     downloadBlob(iconSetFileName(selected), new Blob([exportIconSet(selected.id)], { type: 'application/json' }));
@@ -218,10 +236,22 @@ export default function IconSetsPanel({ onNotice }) {
   const handleDelete = () => {
     if (!armed) {
       setArmed(true);
+      setSecondsLeft(CONFIRM_SECONDS);
       return;
     }
+    setArmed(false);
     const name = selected.name;
     if (report(removeIconSet(selected.id), () => notice('Icon set deleted', `“${name}” was removed. Graphs that use its icons keep them.`))) setSelectedId(BUILTIN_SET_ID);
+  };
+  const handleRemoveIcon = async (icon) => {
+    const ok = await requestConfirmation({
+      title: 'Remove this icon?',
+      message: `“${icon.name}” is removed from “${selected.name}”. Graphs that use it keep it. This cannot be undone.`,
+      confirmText: 'Remove',
+      cancelText: 'Cancel',
+      icon: 'warning',
+    });
+    if (ok) report(removeIcon(selected.id, icon.id), () => setIconId(''));
   };
 
   return (
@@ -242,19 +272,19 @@ export default function IconSetsPanel({ onNotice }) {
           <Stat lead icon="layers" label="Sets" value={allSets.length.toLocaleString()} note={`${inAlbum} in the icon album`} />
           <Stat icon="lock" label="Built-in icons" value={BUILTIN_SET.icons.length.toLocaleString()} note={`${BUILTIN_CATEGORIES.length} categories`} />
           <Stat icon="list" label="Custom icons" value={customIcons.toLocaleString()} note={`in ${state.sets.length} set${state.sets.length === 1 ? '' : 's'}`} />
-          <Stat text icon="database" label="Space used" value={kb(used)} note={`of ${Math.round(ICON_LIMITS.TOTAL_BYTES / 1024 / 1024)} MB in this browser`} />
+          <Stat text icon="database" label="Space used" value={kb(used)} note={`of ${Math.round(ICON_LIMITS.TOTAL_BYTES / 1024 / 1024)} MB for your account`} />
         </Stats>
       </Masthead>
 
-      <p className="settings_hint">Custom sets are kept in this browser. An icon put on a node is saved with the graph, so graphs stay whole when a set is changed, deleted or missing on another device.</p>
+      <p className="settings_hint">Custom sets are kept for your account in this browser. An icon put on a node is saved with the graph, so graphs stay whole when a set is changed, deleted or missing on another device.</p>
 
       <Block
         title="Sets"
         description="Turn a set on to offer its icons in the Graph window's icon album."
         actions={(
           <>
-            <button type="button" className="settings_button" onClick={() => importRef.current?.click()} title="Add a set from an exported file">Import set…</button>
-            <button type="button" className="settings_button settings_primary" disabled={state.sets.length >= ICON_LIMITS.SETS} onClick={() => setPopup('new')}>New set</button>
+            <button type="button" className="settings_button" disabled={state.sets.length >= ICON_LIMITS.SETS} onClick={() => importRef.current?.click()} title={state.sets.length >= ICON_LIMITS.SETS ? `No more than ${ICON_LIMITS.SETS} icon sets.` : 'Add a set from an exported file'}>Import set…</button>
+            <button type="button" className="settings_button settings_primary" disabled={state.sets.length >= ICON_LIMITS.SETS} title={state.sets.length >= ICON_LIMITS.SETS ? `No more than ${ICON_LIMITS.SETS} icon sets.` : undefined} onClick={() => setPopup('new')}>New set</button>
           </>
         )}
       >
@@ -287,12 +317,20 @@ export default function IconSetsPanel({ onNotice }) {
         description={selected.description || (selected.builtIn ? '' : 'Your own images. Choose an icon to rename or remove it.')}
         actions={selected.builtIn ? null : (
           <>
-            <button type="button" className="settings_button settings_primary" disabled={selected.icons.length >= ICON_LIMITS.SET_ICONS} onClick={() => setPopup('add')}>Add icons</button>
-            <button type="button" className="settings_button" disabled={!selected.icons.length} onClick={handleExport} title="Save this set as a file, to import in another browser">Export</button>
-            <button type="button" className="settings_button is-danger" onClick={handleDelete}>{armed ? 'Confirm delete' : 'Delete set'}</button>
+            <button type="button" className="settings_button settings_primary" disabled={selected.icons.length >= ICON_LIMITS.SET_ICONS} title={selected.icons.length >= ICON_LIMITS.SET_ICONS ? `A set holds up to ${ICON_LIMITS.SET_ICONS} icons.` : undefined} onClick={() => setPopup('add')}>Add icons</button>
+            <button type="button" className="settings_button" disabled={!selected.icons.length} onClick={handleExport} title={selected.icons.length ? 'Save this set as a file, to import in another browser' : 'The set has no icons to export.'}>Export</button>
+            <button
+              type="button"
+              className={`settings_button is-danger${armed ? ' is-armed' : ''}`}
+              title={armed ? `Click again within ${secondsLeft} s to delete ${selected.name}` : `Delete ${selected.name}`}
+              onClick={handleDelete}
+            >
+              {armed ? `Confirm delete (${secondsLeft} s)` : 'Delete set'}
+            </button>
           </>
         )}
       >
+        {armed ? <p className="settings_hint" role="status">Click “Confirm delete” within {CONFIRM_SECONDS} seconds to delete “{selected.name}” for good.</p> : null}
         <div className="config_card libraries_icon_browser">
           {selected.builtIn ? null : (
             <div className="config_card_grid">
@@ -354,7 +392,7 @@ export default function IconSetsPanel({ onNotice }) {
                 <CommitInput aria-label="Icon name" value={picked.name} maxLength={ICON_LIMITS.NAME} onCommit={(value) => report(renameIcon(selected.id, picked.id, value || 'Icon'))} />
               </label>
               <span className="libraries_metrics_count">{kb(picked.src.length)}</span>
-              <button type="button" className="settings_button is-danger" onClick={() => report(removeIcon(selected.id, picked.id), () => setIconId(''))}>Remove icon</button>
+              <button type="button" className="settings_button is-danger" onClick={() => handleRemoveIcon(picked)}>Remove icon</button>
             </div>
           ) : null}
         </div>

@@ -76,11 +76,9 @@ function WindowBody({ windowItem, hidden = false, presentationSource = false }) 
     return <Suspense fallback={bodyFallback}><SettingsWindowBody windowItem={windowItem} /></Suspense>;
   }
 
-  return (
-    <div className="workspace_window_body">
-      <p>{windowItem.title} workspace placeholder</p>
-    </div>
-  );
+  // A type this page cannot show: said in the app's words, never a
+  // developer placeholder (workspace B gap 21, 2026-12-26).
+  return <WindowFailedScreen />;
 }
 
 // Each window's body is drawn inside its own boundary: if one fails, that

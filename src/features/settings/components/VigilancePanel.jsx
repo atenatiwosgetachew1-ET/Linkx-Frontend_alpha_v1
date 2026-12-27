@@ -1,11 +1,14 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 
 import { Section } from '../../../shared/components/form/FormFields.jsx';
 import Modal from '../../../shared/components/Modal.jsx';
 import { readListAnswer } from '../../../services/listAnswer.js';
+import { getServiceRefusalMessage, getSharedApiErrorMessage } from '../../../services/apiErrors.js';
+import { useCan } from '../../../auth/useCan.js';
+import { NotificationContext } from '../../../shared/notifications/notificationContext.js';
 import { Masthead, PageHero, Stat, Stats } from './SettingsPage.jsx';
-import { VIGILANCE_ROW_MODES, describeFeed, isSuccessStatus, vigilanceColumns, vigilanceFileName, vigilanceFrame, vigilanceRows, vigilanceRunsFor } from '../lib/vigilanceSummary.js';
+import { VIGILANCE_ROW_MODES, describeFeed, isSuccessStatus, vigilanceColumns, vigilanceFileName, vigilanceFrame, vigilanceRows, vigilanceRunsFor, vigilanceStatus } from '../lib/vigilanceSummary.js';
 import TablePrintDialog from '../../table/components/TablePrintDialog.jsx';
 import { tablePreview } from '../../table/lib/tablePreview.js';
 import { buildTablePdf } from '../../table/lib/tablePrint.js';
@@ -25,13 +28,34 @@ const parseWindowTime = (value) => {
 // 2026-12-03): UTC with `Z`. A time without a zone is refused there.
 const toServiceQueryTime = (timestamp) => (!timestamp || Number.isNaN(timestamp) ? '' : new Date(timestamp).toISOString());
 
+// The app's wording for a failed call, never the raw error text
+// (settings-C G5, 2026-12-25): the Service's coded refusal (a missing
+// permission is named), else a plain sentence.
+const vigilanceError = (error, fallback) => getServiceRefusalMessage(error) || getSharedApiErrorMessage(error, fallback);
+
+// The latest a rewind may go to: now, as the datetime-local field reads it.
+const localNowValue = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
 const ActionIcon = ({ d }) => (
   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 
 // Production SmartVigilancePanel: xVigilance engine health, audit log,
 // pause/resume, rewind and findings.
-export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onOpenFindings }) {
+// refreshSignal: Settings ▸ Refresh reloads the health at once (settings-C
+// G17). canReadReports: may check a run's reports (GET
+// /api/v1/reports/xvigilance needs reports:read or reports:read_system);
+// read from the signed-in account when not given (settings-C G18).
+// requestConfirmation: the app's confirmation, from the notifications when
+// not given.
+export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onOpenFindings, refreshSignal = 0, canReadReports, requestConfirmation }) {
+  const can = useCan();
+  const mayCheckRuns = Boolean(onOpenFindings) && (canReadReports ?? (can('reports:read') || can('reports:read_system')));
+  const notifications = useContext(NotificationContext);
+  const confirmAction = requestConfirmation || notifications?.requestConfirmation;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -50,7 +74,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
     try {
       const response = await apiFetch('/api/v1/reports/xvigilance/health?limit=50', { suppressForbiddenHandler: true });
       if (!mountedRef.current) return;
-      if (!response?.success) throw new Error('Failed to load xVigilance health data');
+      if (!response?.success) throw new Error('unreadable answer');
       // Skip re-rendering when nothing changed since the last poll.
       const serialized = JSON.stringify(response);
       if (serialized !== lastPayloadRef.current) {
@@ -59,7 +83,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
       }
       setError('');
     } catch (err) {
-      if (mountedRef.current) setError(err?.message || 'Failed to load xVigilance health data');
+      if (mountedRef.current) setError(vigilanceError(err, 'Failed to load xVigilance health data.'));
     } finally {
       if (mountedRef.current) setLoading(false);
     }
@@ -94,16 +118,36 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
     };
   }, [fetchHealth]);
 
+  // Settings ▸ Refresh: at once, beside the 10 s poll (not on the first render).
+  const firstSignal = useRef(refreshSignal);
+  useEffect(() => {
+    if (refreshSignal === firstSignal.current) return;
+    firstSignal.current = refreshSignal;
+    fetchHealth();
+  }, [refreshSignal, fetchHealth]);
+
   const retry = () => { setLoading(true); setError(''); fetchHealth(); };
 
   const togglePause = async (isPaused) => {
+    // Pausing stops the engine for everyone: asked first (settings-C G2,
+    // 2026-12-25); resuming needs no question. Without a way to ask, it
+    // does not pause.
+    if (isPaused) {
+      const confirmed = confirmAction ? await confirmAction({
+        title: 'Pause Linkx Vigilance',
+        message: 'Pause Linkx Vigilance? No new windows are analysed, for anyone, until it is resumed.',
+        confirmText: 'Pause engine',
+        icon: 'warning',
+      }) : false;
+      if (!confirmed) return;
+    }
     setTogglingPause(true);
     try {
       await apiFetch('/api/v1/reports/xvigilance/state', { method: 'POST', body: { is_paused: isPaused } });
       await fetchHealth();
       notify({ title: 'Engine state updated', message: isPaused ? 'Engine paused.' : 'Engine resumed.', level: 'success', source: 'Vigilance' });
     } catch (err) {
-      notify({ title: 'Engine state', message: `Failed to toggle engine state: ${err?.message || 'unknown error'}`, level: 'error', source: 'Vigilance' });
+      notify({ title: 'Engine state', message: vigilanceError(err, 'The engine state could not be changed. Try again.'), level: 'error', source: 'Vigilance' });
     } finally {
       setTogglingPause(false);
     }
@@ -111,6 +155,11 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
 
   const rewind = async () => {
     if (!rewindDate) return;
+    // Not into the future (settings-C G13); the Service's own bounds stand.
+    if (new Date(rewindDate).getTime() > Date.now()) {
+      notify({ title: 'Rewind', message: 'Choose a date and time in the past.', level: 'warning', source: 'Vigilance' });
+      return;
+    }
     setRewinding(true);
     try {
       await apiFetch('/api/v1/reports/xvigilance/rewind', { method: 'POST', body: { target_date: new Date(rewindDate).toISOString() } });
@@ -119,7 +168,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
       setRewindDate('');
       fetchHealth();
     } catch (err) {
-      notify({ title: 'Rewind failed', message: err?.message || 'Unknown error', level: 'error', source: 'Vigilance' });
+      notify({ title: 'Rewind failed', message: vigilanceError(err, 'The rewind could not be started. Try again.'), level: 'error', source: 'Vigilance' });
     } finally {
       setRewinding(false);
     }
@@ -209,7 +258,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
   }
 
   const { checkpoint } = data;
-  const status = checkpoint.is_paused ? 'paused' : (checkpoint.status || 'inactive');
+  const status = vigilanceStatus(checkpoint);
   const isRunning = (run) => String(run.status || '').toLowerCase().includes('run');
   const runs = Array.isArray(data.recent_runs)
     ? [...data.recent_runs].sort((a, b) => Number(isRunning(b)) - Number(isRunning(a)))
@@ -276,7 +325,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
               {isCdr ? 'Re-analyze CDR history' : 'Re-analyze history'}
             </button>
           ) : null}
-          <p className="vigilance_log_note">{onOpenFindings ? 'Click a run to open its findings. ' : ''}Refreshes every 10 seconds.</p>
+          <p className="vigilance_log_note">{mayCheckRuns ? 'Click a run to open its findings. ' : ''}Refreshes every 10 seconds.</p>
           <div className="vigilance_log_actions">
             <button type="button" className="vigilance_action" onClick={() => setSummaryOpen(true)}>
               <ActionIcon d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
@@ -313,7 +362,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
                   <tr
                     key={run.run_id}
                     className={`vigilance_run is-${tone}${checkingRunId === run.run_id ? ' is-checking' : ''}`}
-                    {...(onOpenFindings ? {
+                    {...(mayCheckRuns ? {
                       onClick: () => openRunFindings(run),
                       onKeyDown: (event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
@@ -357,7 +406,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
           footer={(
             <>
               <button type="button" className="settings_button" disabled={rewinding} onClick={() => setRewindOpen(false)}>Cancel</button>
-              <button type="button" className="settings_button is-danger" disabled={rewinding || !rewindDate} onClick={rewind}>{rewinding ? 'Rewinding…' : 'Confirm rewind'}</button>
+              <button type="button" className="settings_button is-danger" disabled={rewinding || !rewindDate} title={!rewindDate && !rewinding ? 'Choose a date and time first.' : undefined} onClick={rewind}>{rewinding ? 'Rewinding…' : 'Confirm rewind'}</button>
             </>
           )}
         >
@@ -366,7 +415,7 @@ export default function VigilancePanel({ apiFetch, canManage, isCdr, notify, onO
           </div>
           <label className="config_window_field">
             <span className="config_window_field_label">Select date &amp; time</span>
-            <input type="datetime-local" className="settings_input" value={rewindDate} onChange={(event) => setRewindDate(event.target.value)} />
+            <input type="datetime-local" className="settings_input" value={rewindDate} max={localNowValue()} onChange={(event) => setRewindDate(event.target.value)} />
           </label>
         </Modal>
       ) : null}

@@ -8,6 +8,7 @@ const en = {
   'source.search.loadMore': 'Load more',
   'source.search.loadingMore': 'Loading more…',
   'source.search.discardSelection': 'Discard selection',
+  'source.search.nothingSelected': 'Nothing is selected yet.',
   'source.search.selected': 'Selected',
   'source.search.dateRange': 'Date range',
   'source.search.startDate': 'Start date',

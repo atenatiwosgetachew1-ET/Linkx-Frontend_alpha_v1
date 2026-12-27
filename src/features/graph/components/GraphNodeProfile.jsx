@@ -85,7 +85,7 @@ export default function GraphNodeProfile({ node, at, settings, isCdr = false, on
           <span className="graph_profile_kicker">Actor profile</span>
           <button type="button" className="graph_profile_close" aria-label="Close profile" title="Close" onClick={onClose}>×</button>
         </header>
-        {profile.fields.length ? null : <p className="graph_profile_none">No details chosen. Settings ▸ This graph ▸ Actor profile.</p>}
+        {profile.fields.length ? null : <p className="graph_profile_none">No details chosen. An administrator chooses them in Configuration ▸ Rules ▸ Profile mapping fields.</p>}
         <dl className="graph_profile_fields">
           {profile.fields.map((field) => (
             <div key={field.key} className="graph_profile_field">

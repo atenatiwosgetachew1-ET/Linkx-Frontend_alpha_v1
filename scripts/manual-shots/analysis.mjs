@@ -210,6 +210,45 @@ export default [
       await settle(page, 600);
     },
   },
+  // The Tasks window as it opens: running and finished runs (2026-12-25).
+  {
+    file: 'tasks-window',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Tasks');
+      await settle(page, 1500);
+      await frontWindow(page).getByRole('group', { name: 'History' }).getByRole('option').first().click();
+      await away(page);
+      await settle(page, 1000);
+    },
+  },
+  // Clear finished tasks asks first (2026-12-25).
+  {
+    file: 'tasks-clear-confirm',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Tasks');
+      await settle(page, 1500);
+      await frontWindow(page).getByRole('button', { name: 'Clear finished tasks' }).click();
+      await page.getByRole('dialog').last().waitFor();
+      await settle(page, 600);
+    },
+  },
+  // An expired task with Reconfirm (demo lifecycles, 2026-12-25).
+  {
+    file: 'tasks-expired',
+    url: '?demo=analyst',
+    setup: async (page) => {
+      await settle(page, 2500);
+      await launch(page, 'Tasks');
+      await settle(page, 1500);
+      await frontWindow(page).getByRole('option', { name: /Expired/ }).first().click();
+      await away(page);
+      await settle(page, 1000);
+    },
+  },
   {
     file: 'tasks-log',
     url: '?demo=analyst',

@@ -262,3 +262,143 @@ describe('STR alert workflow on the mock service', () => {
     expect(runtime.alertIdForWindow(windows[4], windows)).toBe('');
   });
 });
+
+// A Service-shaped stand-in: what it lists, and how it answers (2026-12-25).
+describe('STR alert runtime: unconfirmed feedback, stuck runs, catch-up, memory, the PDF', () => {
+  const raw = (fields = {}) => ({
+    id: 'r1', alert_id: 'a1', external_reference_id: 'STR-1', title: 'Transfers', intake_status: 'complete', response_status: 'analysed',
+    assignee_user_id: 'u1', trace_id: 't1', has_graph: true, flags: { FUND_FLOW: 1 }, ...fields,
+  });
+  let notify;
+  let fake;
+  const start = (records = [raw()]) => {
+    notify = vi.fn();
+    fake = {
+      kind: 'live',
+      emit: null,
+      start(onEvent) { fake.emit = onEvent; return () => {}; },
+      list: vi.fn(async () => records),
+      startAnalysis: vi.fn(async () => ({ task: { task_id: 'srv-1' }, alert: raw({ response_status: 'analysing' }) })),
+      sendFeedback: vi.fn(),
+    };
+    runtime.setAlertEnvironment({ notify, openWindow: vi.fn(), focusWindow: vi.fn(), getWindows: () => [], onArrival: vi.fn(), openReports: vi.fn(), username: 'Me', apiFetch: null });
+    runtime.startAlertService(fake, { mode: 'live', userId: 'u1' });
+  };
+  const readyDraft = async (patch = {}) => {
+    const { setAlertDraft } = await import('./alertStore.js');
+    setAlertDraft('a1', {
+      extractedAt: Date.now(), source: 'G', graphImage: 'data:image/png;base64,G', counts: { nodes: 2, links: 1 },
+      tables: [{ title: 'Entities', total: 2, columns: [{ label: 'id' }], rows: [{ id: 1 }, { id: 2 }] }], charts: [{ title: 'Degree', image: 'data:image/png;base64,C' }],
+      findings: 'A pays B.', comments: '', verdict: 'suspicious', include: { graph: true, table: true, charts: true }, ...patch,
+    });
+  };
+  afterEach(() => {
+    runtime.stopAlertService();
+    resetAlerts();
+    resetTasks();
+  });
+
+  it.each([
+    [{ status: 0 }, /not confirmed: the Service could not be reached\. It may not have reached the parent service\. Try again\./],
+    [{ status: 401 }, /not confirmed: the sign-in was not accepted/],
+    [{ status: 404 }, /not confirmed: the Service did not find the alert/],
+    [{ status: 500 }, /not confirmed: the Service answered with an error \(500\)/],
+    [{ status: 413 }, /too large for the Service to take \(10 MB at most\)/],
+    [{ status: 429, data: { retry_after: 30 } }, /too many requests\. Wait 30 seconds/],
+  ])('an error the Service did not name leaves the feedback sendable: %j', async (shape, text) => {
+    start();
+    await vi.waitFor(() => expect(getAlert('a1')).toBeTruthy());
+    await readyDraft();
+    fake.sendFeedback.mockRejectedValueOnce(Object.assign(new Error('x'), shape));
+    const result = await runtime.sendAlertFeedback('a1');
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(text);
+    expect(getAlert('a1').response).toBe('analysed');
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'STR feedback not confirmed', level: 'warning' }));
+    expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'STR feedback failed' }));
+    expect(runtime.feedbackBlocker(getAlert('a1'), getAlertsSnapshot().drafts.a1)).toBe('');
+  });
+
+  it('a refusal the Service names (delivery_failed) marks Feedback failed with its text', async () => {
+    start();
+    await vi.waitFor(() => expect(getAlert('a1')).toBeTruthy());
+    await readyDraft();
+    fake.sendFeedback.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 502, data: { code: 'delivery_failed' } }));
+    const result = await runtime.sendAlertFeedback('a1');
+    expect(result.message).toBe('The parent service could not be reached.');
+    expect(getAlert('a1').response).toBe('feedback_failed');
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'STR feedback failed' }));
+  });
+
+  it('"Analysing…" ends when the run\'s task ends, or when the Service no longer says Analysing', async () => {
+    const { finishTask } = await import('../../tasks/lib/taskRegistry.js');
+    start([raw({ response_status: 'awaiting_analysis' })]);
+    await vi.waitFor(() => expect(getAlert('a1')).toBeTruthy());
+    const started = await runtime.runAlertAnalysis('a1');
+    expect(getAlertsSnapshot().busy.a1).toBe('analysing');
+    finishTask(started.taskId, 'completed');
+    expect(getAlertsSnapshot().busy.a1).toBeUndefined();
+    // Again, with the end event missed: the record says Analysed.
+    const { patchAlert, setAlertBusy } = await import('./alertStore.js');
+    patchAlert('a1', { response_status: 'analysing' });
+    setAlertBusy('a1', 'analysing');
+    fake.emit({ type: 'upsert', alert: raw({ response_status: 'analysed' }), reason: 'updated' });
+    expect(getAlertsSnapshot().busy.a1).toBeUndefined();
+  });
+
+  it('reads the list again when the socket comes back', async () => {
+    start();
+    await vi.waitFor(() => expect(fake.list).toHaveBeenCalledTimes(1));
+    fake.emit({ type: 'reconnected' });
+    await vi.waitFor(() => expect(fake.list).toHaveBeenCalledTimes(2));
+  });
+
+  it('counts only alerts awaiting analysis in the summary notice', async () => {
+    start([raw({ alert_id: 'a1', response_status: 'awaiting_analysis' }), raw({ alert_id: 'a2', external_reference_id: 'STR-2' }), raw({ alert_id: 'a3', external_reference_id: 'STR-3', response_status: 'feedback_failed' })]);
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: '1 STR alert needs your analysis', message: 'STR-1' })));
+  });
+
+  it('lets go of the pictures, rows and graph copy once the feedback is acknowledged; the PDF says why it is not made', async () => {
+    start();
+    await vi.waitFor(() => expect(getAlert('a1')).toBeTruthy());
+    await readyDraft({ workspace: { graph: { nodes: [{ id: 'x' }], edges: [] } } });
+    fake.emit({ type: 'upsert', alert: raw({ response_status: 'acknowledged' }), reason: 'updated' });
+    const draft = getAlertsSnapshot().drafts.a1;
+    expect(draft).toMatchObject({ released: true, graphImage: null, workspace: null, verdict: 'suspicious', findings: 'A pays B.', counts: { nodes: 2, links: 1 } });
+    expect(draft.tables).toEqual([{ title: 'Entities', source: undefined, columns: [], rows: [], total: 2 }]);
+    expect(draft.charts[0]).toMatchObject({ title: 'Degree', image: null });
+    expect((await runtime.downloadAlertFeedbackPdf('a1')).message).toBe(runtime.RELEASED_NOTE);
+  });
+
+  it('the PDF: an unreadable graph is said as such; a failing drawing is a notice; one at a time', async () => {
+    const { downloadGraphReport } = await import('../../graph/report/graphReportExport.js');
+    start();
+    await vi.waitFor(() => expect(getAlert('a1')).toBeTruthy());
+    await readyDraft();
+    // No graph can be read (no Service call possible here).
+    expect((await runtime.downloadAlertFeedbackPdf('a1')).message).toBe('The alert’s graph could not be loaded.');
+    const { cacheEvidenceGraph } = await import('../../reports/lib/evidenceGraphs.js');
+    cacheEvidenceGraph('t1', { nodes: [{ id: 'a' }, { id: 'b' }], edges: [{ id: 1, from: 'a', to: 'b' }] });
+    downloadGraphReport.mockRejectedValueOnce(new Error('The canvas ran out of memory.'));
+    const failed = await runtime.downloadAlertFeedbackPdf('a1');
+    expect(failed).toEqual({ ok: false, message: 'The PDF could not be made: The canvas ran out of memory.' });
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'STR feedback PDF not made', level: 'error' }));
+    expect(getAlertsSnapshot().pdf.a1).toBeUndefined();
+    let release;
+    downloadGraphReport.mockClear();
+    downloadGraphReport.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
+    const first = runtime.downloadAlertFeedbackPdf('a1');
+    await vi.waitFor(() => expect(getAlertsSnapshot().pdf.a1).toBe(true));
+    expect((await runtime.downloadAlertFeedbackPdf('a1')).ok).toBe(false);
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    release();
+    expect((await first).ok).toBe(true);
+    expect(downloadGraphReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('only the assignee extracts the results', async () => {
+    start([raw({ assignee_user_id: 'u2', assignee_name: 'B. Desta' })]);
+    await vi.waitFor(() => expect(getAlert('a1')).toBeTruthy());
+    expect(await runtime.extractAlertResults('a1')).toEqual({ ok: false, message: 'Only the analyst the alert is assigned to can work on it.' });
+  });
+});

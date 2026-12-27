@@ -32,9 +32,10 @@ if (missing.length) { failed = true; console.log(`  No chapter names: ${missing.
 if (coverage.unknown.length) { failed = true; console.log(`  Named but not in the code: ${coverage.unknown.join(', ')}`); }
 coverage.badRequires.forEach(({ chapter, section, permission }) => { failed = true; console.log(`  Unknown permission "${permission}" in ${chapter}${section ? ` #${section}` : ''}`); });
 coverage.duplicateSections.forEach(({ chapter, section }) => { failed = true; console.log(`  Section id #${section} used twice in ${chapter}`); });
+coverage.brokenLinks.forEach(({ chapter, href, text }) => { failed = true; console.log(`  Link "${text}" in ${chapter} goes nowhere: ${href}`); });
 if (healed.length) { failed = true; console.log(`  No longer gaps, remove from MANUAL_KNOWN_GAPS: ${healed.join(', ')}`); }
 if (MANUAL_KNOWN_GAPS.length) console.log(`  Known gaps, still to write: ${MANUAL_KNOWN_GAPS.join(', ')}`);
-if (!failed) console.log('  Every window and tab has a chapter.');
+if (!failed) console.log('  Every window and tab has a chapter, and every link leads somewhere.');
 
 /* ── 2. Labels ───────────────────────────────────────────────────────── */
 // The app's own code, without tests and development-only code.

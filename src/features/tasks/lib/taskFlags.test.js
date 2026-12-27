@@ -173,3 +173,9 @@ it('an old Clean keeps its record and says it is unconfirmed', () => {
   const id = applyServerTask({ task_id: 'OLD', status: 'completed', verdict: 'clean', flags: {} });
   expect(taskFlagVerdict(getTask(id), [])).toMatchObject({ label: 'Clean (unconfirmed)', detail: expect.stringContaining('Run it again to confirm') });
 });
+
+it('a rule with no count from the Service keeps its count unknown, and a running Suspicious is provisional', () => {
+  const verdict = taskFlagVerdict({ status: 'running', verdict: 'suspicious', flags: { SMURFING: 4, FUND_FLOW: null } }, []);
+  expect(verdict).toMatchObject({ state: FLAG_STATES.SUSPICIOUS, detail: 'Provisional', count: 4 });
+  expect(verdict.flags).toEqual([{ name: 'SMURFING', count: 4 }, { name: 'FUND_FLOW', count: null }]);
+});

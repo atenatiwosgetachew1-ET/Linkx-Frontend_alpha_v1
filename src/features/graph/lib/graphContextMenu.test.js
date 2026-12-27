@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { allPairsLinked, contextMenuItems, flattenMenuItems } from './graphContextMenu.js';
+import { MENU_HINTS, allPairsLinked, contextMenuItems, flattenMenuItems } from './graphContextMenu.js';
 import { buildElements } from './graphElements.js';
 import { createGraphStore, HIGHLIGHT_FLASH_MS } from './graphStore.js';
 import { neighbourIndex, placeNear } from './layouts.js';
@@ -220,5 +220,24 @@ describe('read-only (an account without graph:create)', () => {
     expect(byAction(node, 'expand_neighborhood').enabled).toBe(true);
     // Not read-only: as before.
     expect(byAction(flat(contextMenuItems({ kind: 'node', nodeId: 'a', selection: ['a'] })), 'delete').enabled).toBe(true);
+  });
+
+  it('every greyed item says why (owner, 2026-12-24)', () => {
+    const leaves = (content) => content.items.flatMap((entry) => entry.items || [entry]);
+    const cases = [
+      { kind: 'canvas' },
+      { kind: 'canvas', readOnly: true },
+      { kind: 'canvas', drawnCount: 1, windowLimit: 'Window limit reached.' },
+      { kind: 'node', nodeId: 'a', selection: ['a'], canPin: false, canUnpin: false },
+      { kind: 'node', nodeId: 'a', selection: ['a', 'b', 'c'], canCreateGroupFrame: false, groupFrameHint: MENU_HINTS.frameTimeline, canPin: false, canUnpin: false },
+      { kind: 'node', nodeId: 'a', selection: ['a', 'b'], canCreateGroupFrame: false },
+    ];
+    cases.forEach((options) => {
+      leaves(contextMenuItems(options)).filter((entry) => !entry.enabled && !entry.pending).forEach((entry) => {
+        expect(entry.hint, `${entry.label} (${JSON.stringify(options)})`).toBeTruthy();
+      });
+    });
+    const frame = leaves(contextMenuItems(cases[4])).find((entry) => entry.action === 'add_group_frame');
+    expect(frame.hint).toBe(MENU_HINTS.frameTimeline);
   });
 });

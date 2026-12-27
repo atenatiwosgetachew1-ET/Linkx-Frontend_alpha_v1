@@ -86,6 +86,20 @@ describe('graph report model (G4.2)', () => {
     expect(method(unchanged)).toMatch(/nothing in its graph was changed by an analyst/);
   });
 
+  it('versions list not read: the provenance does not claim nothing was changed; the caption follows the version (2026-12-25)', () => {
+    const method = (report) => report.sections.find((section) => section.id === 'method').blocks[0].items.join('\n');
+    const caption = (report) => JSON.stringify(report.sections).match(/"caption":"([^"]*)"/)?.[1];
+    const unread = buildGraphReport(baseInput(graphOf(), { kind: 'evidence', hasSnapshot: true, evidenceVersion: { unread: true } }));
+    expect(unread.cover.stamp).toBe('');
+    expect(method(unread)).toMatch(/Its version history could not be read, so it is not known whether an analyst changed its graph in LinkX\./);
+    expect(method(unread)).not.toMatch(/nothing in its graph was changed/);
+    expect(caption(unread)).toBe('The evidence graph as the Service holds it now, drawn for this report.');
+    const modified = buildGraphReport(baseInput(graphOf(), { kind: 'evidence', hasSnapshot: true, evidenceVersion: { version: 2, modified: true, drawn: 'current', history: [] } }));
+    expect(caption(modified)).toBe('Version 2 of the evidence graph, drawn for this report.');
+    const original = buildGraphReport(baseInput(graphOf(), { kind: 'evidence', hasSnapshot: true }));
+    expect(caption(original)).toBe('The evidence graph as analysed, drawn for this report.');
+  });
+
   it('STR results saved from the alert\u2019s windows are marked Modified in the report', () => {
     const method = (report) => report.sections.find((section) => section.id === 'method').blocks[0].items.join('\n');
     const modified = buildGraphReport(baseInput(graphOf(), { kind: 'alert', resultsModified: true }));

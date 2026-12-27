@@ -4,7 +4,8 @@ import Modal from '../../../shared/components/Modal.jsx';
 
 // Password dialog for encrypted (.lxac) configuration export / import.
 // `onSubmit(password)` must throw with a user-facing message on failure.
-export default function LxacDialog({ mode, file, onSelectFile, onDropFile, onSubmit, onClose }) {
+// `checking`: the Service is checking a newly chosen import file.
+export default function LxacDialog({ mode, file, checking = false, onSelectFile, onDropFile, onSubmit, onClose }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -12,6 +13,15 @@ export default function LxacDialog({ mode, file, onSelectFile, onDropFile, onSub
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef(null);
   const isExport = mode === 'export';
+  // The greyed submit button says why (the checks in handleSubmit speak
+  // only once it is live).
+  const submitBlocked = checking
+    ? 'Checking the file…'
+    : !isExport && !file
+      ? 'Select an encrypted configuration file first.'
+      : !password
+        ? (isExport ? 'Please enter an encryption password.' : 'Please enter the decryption password.')
+        : '';
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -69,7 +79,9 @@ export default function LxacDialog({ mode, file, onSelectFile, onDropFile, onSub
 
         <p className="settings_hint">{isExport ? 'It holds your own columns of this session, if you have any.' : 'Column lists in it that differ from the domain’s become your own columns (Connections ▸ Own columns, where they can be restored).'}</p>
 
-        {!isExport ? (
+        {!isExport && checking ? (
+          <p className="settings_hint" role="status" aria-live="polite">Checking the file…</p>
+        ) : !isExport ? (
           file ? (
             <div className="config_window_file_badge">
               <span title={file.name}>{file.name}</span>
@@ -77,7 +89,7 @@ export default function LxacDialog({ mode, file, onSelectFile, onDropFile, onSub
               <button type="button" aria-label="Drop selected file" disabled={submitting} onClick={onDropFile}>✕</button>
             </div>
           ) : (
-            <button type="button" className="settings_button" onClick={onSelectFile}>Select file…</button>
+            <button type="button" className="settings_button" disabled={submitting} onClick={onSelectFile}>Select file…</button>
           )
         ) : null}
 
@@ -116,7 +128,7 @@ export default function LxacDialog({ mode, file, onSelectFile, onDropFile, onSub
 
         <footer className="config_window_inline_actions is-end">
           <button type="button" className="settings_button" disabled={submitting} onClick={onClose}>Cancel</button>
-          <button type="submit" className="settings_button" disabled={submitting || !password || (!isExport && !file)}>
+          <button type="submit" className="settings_button" disabled={submitting || Boolean(submitBlocked)} title={!submitting && submitBlocked ? submitBlocked : undefined}>
             {submitting ? (isExport ? 'Exporting…' : 'Importing…') : (isExport ? 'Export' : 'Import')}
           </button>
         </footer>

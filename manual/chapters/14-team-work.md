@@ -62,26 +62,30 @@ What a manager may do with an alert that is not assigned to them:
 
 ## The system panel
 
-The central panel has two pages. The second page, the **System panel**, shows figures from your open windows and from the Service. Its tabs depend on what your account holds. The label at the right of the tabs says which view you have:
+The central panel has two pages. The second page, the **System panel**, shows figures from your open windows and from the Service. Its tabs depend on what your account holds. The label at the right of the tabs says which view you have, and the **Team** tab comes from the team privileges alone:
 
 | View | When | Tabs |
 |---|---|---|
-| Analyst view | No team privileges | **Your work**, **Session and this computer** |
-| Supervisor view | `tasks:read_all` or `alerts:read_all` | As above, and **Team** |
-| Administrator view | `users:manage` | As above, and **Administration** |
+| **Analyst view** | Neither `users:manage` nor a team privilege | **Your work**, **Session and this computer** |
+| **Supervisor view** | `tasks:read_all` or `alerts:read_all`, without `users:manage` | **Your work**, **Session and this computer**, **Team** |
+| **Administrator view** | `users:manage` | **Your work**, **Session and this computer**, **Administration**; and **Team** only if the account also holds `tasks:read_all` or `alerts:read_all` |
 
-To open it, use the page dots at the left of the central panel (**Navigate to System Panel**), or the round arrow button at the foot of the panel.
+An administrator without a team privilege therefore has no **Team** tab, though the view is called Administrator view.
 
-### The Team tab
+To open it, use the page dots at the right edge of the central panel (**Navigate to System Panel**), the round arrow button at the foot of the panel (**Scroll to system panel**), or scroll the central panel down.
 
-The **Team** tab shows everyone's analyses and alerts, as loaded in the Tasks and Reports windows.
+### The Team tab {#team-tab requires=tasks:read_all,alerts:read_all}
 
-| Card | Figure | Rows |
-|---|---|---|
-| **Team tasks** | How many team tasks are running | Finished today, Stopped or failed today, Suspicious results; a chart of tasks ended in the last 7 days |
-| **Team STR alerts** | Alerts awaiting analysis, of the total | Data arriving, Feedback to send, Feedback failed, Not assigned |
+The **Team** tab shows everyone's analyses and alerts, as loaded in the Tasks and Reports windows (its note: *Everyone’s analyses and alerts, as loaded in the Tasks and Reports windows.*). Each card needs its own privilege:
 
-The cards read what the Tasks and Reports windows have loaded. Until you have chosen **All tasks** in Tasks, the Team tasks card says **Not loaded** and *Shown once All tasks is opened in the Tasks window.* The same applies to **All alerts** and the Team STR alerts card. Each card has a button that opens the window it reads from.
+| Card | Shown when | Figure | Rows |
+|---|---|---|---|
+| **Team tasks** | The account holds `tasks:read_all` | How many team tasks are running | **Finished today**, **Stopped or failed today**, **Suspicious results**; a chart of tasks ended in the last 7 days (*Team tasks ended, last 7 days*); the latest task, or *No team tasks yet.* |
+| **Team STR alerts** | The account holds `alerts:read_all`, and STR alerts are in use | Alerts awaiting analysis, of the total | **Data arriving**, **Feedback to send**, **Feedback failed**, **Not assigned** |
+
+The cards read what the Tasks and Reports windows have loaded. Until you have chosen **All tasks** in Tasks, the Team tasks card says **Not loaded** and *Shown once All tasks is opened in the Tasks window.* The same applies to **All alerts** and the Team STR alerts card (*Shown once All alerts is opened in the Reports window.*). Each card has a button that opens the window it reads from (**Open Tasks**, **Open Reports**), when your launcher offers that window.
+
+When the workspace holds fewer tasks or alerts than the Service, the card says so, for example *Counted from the latest 50 of 312 tasks.* When the alerts shown are samples rather than the Service's, the Team STR alerts card says *Sample alerts: not from the Service.* The chart's notes are explained in [The system panel](#workspace/system-panel).
 
 ![The system panel, administrator view](images/system-panel-admin.png "The tabs of the system panel; an administrator also sees Administration")
 
@@ -101,6 +105,8 @@ The cards read what the Tasks and Reports windows have loaded. Until you have ch
 | *Your account cannot see every alert.* | The Service refused **All alerts** for this account | Ask an administrator to check your privileges |
 | *Only the assignee of this alert (or a supervisor) can do that.* | The action is reserved for the assignee | Ask the assignee, or use an account with `alerts:read_all` |
 | The Team card says **Not loaded** | **All tasks** or **All alerts** has not been opened yet | Open the window from the card's button and choose the team scope |
+| There is no **Team** tab, although the panel says **Administrator view** | The account manages users but holds neither `tasks:read_all` nor `alerts:read_all` | Ask an administrator to add the privilege, if you need the team's figures |
+| There is a **Team** tab but no **Team STR alerts** card | The account does not hold `alerts:read_all`, or STR alerts are switched off | Ask an administrator |
 
 ## Related
 

@@ -9,7 +9,8 @@ function WindowIcon({ path }) {
   );
 }
 
-export default function PresentationWindowPicker({ paneNumber, item, windows, iconPaths, onPick, missingTitle, disabled = false }) {
+// disabledHint: why the picker is greyed, said in its tooltip (2026-12-26).
+export default function PresentationWindowPicker({ paneNumber, item, windows, iconPaths, onPick, missingTitle, disabled = false, disabledHint = '' }) {
   const [menu, setMenu] = useState(null);
   const rootRef = useRef(null);
   const triggerRef = useRef(null);
@@ -98,7 +99,7 @@ export default function PresentationWindowPicker({ paneNumber, item, windows, ic
           aria-controls={menu && !disabled ? menuId : undefined}
           disabled={disabled}
           data-tooltip-placement="bottom"
-          data-tooltip={`Window: ${title}`}
+          data-tooltip={disabled && disabledHint ? `Window: ${title} (${disabledHint})` : `Window: ${title}`}
           onClick={() => { if (menu) setMenu(null); else openMenu(); }}
           onKeyDown={(event) => {
             if (!menu && ['ArrowDown', 'ArrowUp'].includes(event.key)) {

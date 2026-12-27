@@ -236,14 +236,54 @@ export const tryGenerateClientSecret = () => {
   }
 };
 
+// The system account's refusals, worded here (as code, or inside the
+// Service's text).
+const SYSTEM_REFUSALS = [
+  ['cannot_modify_system_service_account_permissions', 'Protected system account permissions cannot be modified.'],
+  ['cannot_delete_system_service_account', 'Protected system accounts cannot be deleted.'],
+  ['cannot_deactivate_system_service_account', 'Protected system accounts cannot be deactivated.'],
+  ['cannot_modify_system_service_account_secret', 'Protected system account secret cannot be modified.'],
+];
+const CLIENT_ID_TAKEN = 'That client ID is already taken.';
+
+// The app's wording only, never the raw error text (settings-C G4, G6, G7,
+// 2026-12-25): the system refusals above, then the user-admin codes (B-33)
+// with an uncoded 409 read as a taken client ID, then the plain fallback.
 export const formatServiceAccountError = (error, fallback = 'An error occurred.') => {
-  // The Service's codes (B-33), but the ones worded below.
-  const code = String(error?.data?.code || '');
-  if (code && !code.startsWith('cannot_modify_system') && !code.startsWith('cannot_delete_system')) return getUserAdminErrorMessage(error, fallback);
-  const raw = String(error?.data?.error || error?.data?.detail || error?.data?.message || error?.message || '');
-  if (raw.includes('cannot_modify_system_service_account_permissions')) return 'Protected system account permissions cannot be modified.';
-  if (raw.includes('cannot_delete_system_service_account')) return 'Protected system accounts cannot be deleted.';
-  if (raw.includes('cannot_deactivate_system_service_account')) return 'Protected system accounts cannot be deactivated.';
-  if (raw.includes('cannot_modify_system_service_account_secret')) return 'Protected system account secret cannot be modified.';
-  return error?.message || fallback;
+  const data = error?.data && typeof error.data === 'object' ? error.data : {};
+  const code = String(data.code || '');
+  const raw = [code, data.error, data.detail, data.message].filter((item) => typeof item === 'string').join(' ');
+  const system = SYSTEM_REFUSALS.find(([key]) => raw.includes(key));
+  if (system) return system[1];
+  return getUserAdminErrorMessage(error, fallback, { conflictText: CLIENT_ID_TAKEN });
 };
+
+// Who may give which permission to a service account (Service answer
+// 2026-11-25, service-response-2026-11-25.md "Service accounts"): the
+// service-only permissions and those the caller holds; users:manage and
+// superuser:manage need superuser:manage (the rule the Users panel follows
+// for the levels). The rest is hidden in the picker and kept out of what is
+// sent (settings-C G3, 2026-12-25).
+export const SERVICE_ONLY_PERMISSIONS = ['alerts:ingest', 'auth:verify'];
+export const SUPERUSER_ONLY_PERMISSIONS = ['users:manage', 'superuser:manage'];
+export const servicePermissionGranter = (can) => (permission) => {
+  if (SERVICE_ONLY_PERMISSIONS.includes(permission)) return true;
+  if (!can(permission)) return false;
+  return !SUPERUSER_ONLY_PERMISSIONS.includes(permission) || can('superuser:manage');
+};
+// What is sent: the grantable ones as chosen, and the account's own
+// ungrantable ones as they were (never added, never taken away here).
+export const grantedPermissionsFor = (chosen, saved, canGrant) => Array.from(new Set([
+  ...(Array.isArray(chosen) ? chosen : []).filter((permission) => canGrant(permission)),
+  ...(Array.isArray(saved) ? saved : []).filter((permission) => !canGrant(permission)),
+]));
+
+// A form closed without saving keeps no typed storage token (settings-C G8).
+export const withoutTypedTokens = (config) => {
+  if (!config || !isPlainObject(config.domains)) return config;
+  const domains = Object.fromEntries(Object.entries(config.domains).map(([key, cfg]) => [key, isPlainObject(cfg) && cfg.auth_token ? { ...cfg, auth_token: '' } : cfg]));
+  return { ...config, domains };
+};
+
+// The canonical field labels follow the domain being edited (settings-C G15).
+export const canonicalColumnsForDomain = (domainKey) => getCanonicalColumns(canonicalDomain(domainKey) === 'cdr');

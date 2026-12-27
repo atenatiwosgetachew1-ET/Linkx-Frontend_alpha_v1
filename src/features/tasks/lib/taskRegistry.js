@@ -23,8 +23,10 @@
 
 import { describeFilterPayload } from '../../source/lib/dataframeFilter.js';
 import { readSettingsUsed, settingsRemark } from '../../../shared/runSettings.js';
+import { getStreamLogDropped } from '../../source/lib/streamLogs.js';
 
 export const MAX_ANALYSIS_SESSIONS = 3;
+export const TASK_LOG_LINES = 500; // a task's own log keeps the newest lines
 export const MAX_TASKS = 50; // finished tasks beyond this are dropped, oldest first
 
 export const TASK_STATUSES = Object.freeze({
@@ -127,7 +129,9 @@ export const createTask = (fields = {}) => {
     statusText: '',
     message: '',
     log: [], // own lines (quick tasks); stream tasks read their window's log
+    logDropped: 0, // own lines left out by the 500-line cap (said on the page)
     frozenLog: null, // stream log copied once the window log moves on
+    frozenLogDropped: 0, // lines the window log had dropped when it was copied
     startedAt: Date.now(),
     endedAt: null,
   };
@@ -198,18 +202,24 @@ export const appendTaskLog = (id, message, level = 'info') => {
   const task = getTask(id);
   if (!task) return;
   const at = new Date().toISOString().replace('T', ' ').slice(0, 19);
-  updateTask(id, { log: [...task.log, { at, level, message: String(message) }].slice(-500) });
+  // Lines past the cap are counted, so the log can say they were dropped
+  // (as the Source window's log does; 2026-12-24).
+  const next = [...task.log, { at, level, message: String(message) }];
+  const cut = Math.max(0, next.length - TASK_LOG_LINES);
+  updateTask(id, { log: cut ? next.slice(cut) : next, logDropped: (task.logDropped || 0) + cut });
 };
 
 // Stream tasks show their window's live log; once the window starts another
-// run (or goes away) the lines are copied into the task.
-export const freezeWindowTaskLogs = (windowId, lines) => {
+// run (or goes away) the lines are copied into the task, with the count of
+// lines the window log had already dropped (its 5,000-line cap), so the copy
+// says so too (2026-12-24).
+export const freezeWindowTaskLogs = (windowId, lines, dropped = getStreamLogDropped(windowId)) => {
   const key = String(windowId);
   let changed = false;
   tasks = tasks.map((task) => {
     if (String(task.windowId) !== key || task.frozenLog) return task;
     changed = true;
-    return { ...task, frozenLog: Array.from(lines || []) };
+    return { ...task, frozenLog: Array.from(lines || []), frozenLogDropped: Math.max(0, Number(dropped) || 0) };
   });
   if (changed) emit();
 };
@@ -235,8 +245,10 @@ export const canTerminateTask = (id) => isTaskActive(getTask(id)) && typeof hand
 export const terminateTask = async (id) => {
   const handler = handlers.get(id)?.terminate;
   if (!isTaskActive(getTask(id)) || typeof handler !== 'function') return false;
-  await handler();
-  return true;
+  // A handler may say the stop was not confirmed: false, or { ok: false }
+  // (2026-12-25); one that says nothing counts as done.
+  const result = await handler();
+  return result === undefined || result === true || result?.ok === true;
 };
 
 // A completed background run keeps its Service session until the analyst
@@ -437,7 +449,9 @@ const fromServer = (raw) => {
       name: String(frame.name || ''),
       tool: String(frame.tool || ''),
     } : null,
-    alertId: origin === TASK_ORIGINS.PARENT ? String(raw.external_reference_id || '') : '',
+    // The alert's own id when the task carries it, else the Service's
+    // external reference (H-2); Tasks matches it to the alert (taskAlert.js).
+    alertId: origin === TASK_ORIGINS.PARENT ? String(raw.alert_id || raw.external_reference_id || '') : '',
     externalReferenceId: String(raw.external_reference_id || ''),
     status,
     background: false,
@@ -446,9 +460,14 @@ const fromServer = (raw) => {
     statusText: '',
     message: String(raw.message || ''),
     log: [],
+    logDropped: 0,
     frozenLog: null,
-    startedAt: time(raw.started_at) || Date.now(),
-    endedAt: time(raw.ended_at),
+    frozenLogDropped: 0,
+    // Only the Service's times (2026-12-25): without started_at there is no
+    // start to count from (not "now"), and a finished task without ended_at
+    // has no end, so no duration either (taskFormat.js taskDuration).
+    startedAt: time(raw.started_at) || null,
+    endedAt: time(raw.ended_at) || null,
     remote: true, // no run in this browser: read-only
     ...serverFields(raw),
   };
@@ -475,6 +494,7 @@ export const applyServerTask = (raw) => {
     patch.status = status || local.status;
     patch.message = String(raw.message || local.message || '');
     patch.endedAt = time(raw.ended_at) || local.endedAt;
+    patch.startedAt = time(raw.started_at) || local.startedAt;
     patch.hasResults = local.hasResults || (status && status !== TASK_STATUSES.STARTING);
   }
   updateTask(local.id, patch);
@@ -516,8 +536,13 @@ export const attachOwnRuns = (terminate) => {
         terminate: async () => {
           const task = getTask(id);
           const result = await terminate(task);
-          if (result?.ok) finishTask(id, TASK_STATUSES.TERMINATED);
-          else updateTask(id, { message: result?.message || 'The run could not be stopped.' });
+          if (result?.ok) {
+            finishTask(id, TASK_STATUSES.TERMINATED);
+            return true;
+          }
+          updateTask(id, { message: result?.message || 'The run could not be stopped.' });
+          // Not confirmed: the Tasks window says so (2026-12-25).
+          return false;
         },
       });
       updateTask(id, {});

@@ -6,9 +6,12 @@
 //   change. The browser keeps none of it.
 // - Where the note sits and whether it is open stay in this tab
 //   (sessionStorage): they hold no text.
-// - A Service without the routes (404): the text is kept in this tab too,
-//   until the tab closes or the user signs out. Once the routes exist, that
-//   text is moved to the Service if the Service has none.
+// - A Service without the routes (404), or an account it keeps no note for
+//   (403 note_not_available, e.g. the shared auto-login account): the text
+//   is kept in this tab too (sessionStorage, never localStorage), so a
+//   reload keeps it; closing the tab or signing out loses it, and leaving is
+//   warned about (owner, 2026-12-26; leaveReasons.js). Once the Service keeps
+//   a note, that text is moved there if the Service has none.
 // Saved shortly after typing stops; a failed save is retried, and leaving
 // with an unsaved note is warned about (leaveReasons.js).
 import { useSyncExternalStore } from 'react';
@@ -232,6 +235,19 @@ export const isAnalystNoteEditable = (note = state) => (
 export const isAnalystNoteUnsaved = (note = state) => (
   note.place === NOTE_PLACES.SERVICE && [NOTE_SYNC.PENDING, NOTE_SYNC.SAVING, NOTE_SYNC.FAILED, NOTE_SYNC.CONFLICT].includes(note.sync)
 );
+
+// Why Clear is greyed ('' when it can be used): every greyed control says
+// why (owner, 2026-12-26).
+export const analystNoteClearHint = (note = state) => {
+  if (note.sync === NOTE_SYNC.CONFLICT) return 'Choose “This one” or “The other” first';
+  if (!isAnalystNoteEditable(note)) return 'Wait until the note is loaded';
+  if (!note.text) return 'Nothing to clear';
+  return '';
+};
+
+// Text that only this tab keeps (the Service keeps no note here): lost when
+// the tab closes or the user signs out.
+export const isAnalystNoteInTabOnly = (note = state) => note.place === NOTE_PLACES.TAB && Boolean(String(note.text || '').trim());
 
 // Opened: read again from the Service when nothing waits to be saved, so a
 // change made on another computer shows.

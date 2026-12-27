@@ -73,7 +73,8 @@ export default function ChartSnapDialog({
     const job = mode === 'group'
       ? Promise.resolve(compose?.(ids, nameKey)).then((pages) => ({ pages: pages || [], tiles: {} }))
       : Promise.resolve(load?.(nameKey)).then((tiles) => ({ pages: [], tiles: tiles || {} }));
-    job.then((next) => { if (alive) setPreview({ key: previewKey, ...next }); });
+    // A preview that fails shows none (the failure is said on taking).
+    job.then((next) => { if (alive) setPreview({ key: previewKey, ...next }); }, () => { if (alive) setPreview({ key: previewKey, pages: [], tiles: {} }); });
     return () => { alive = false; };
     // By what it shows (previewKey).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -129,7 +130,7 @@ export default function ChartSnapDialog({
           <div className="graph_customize_options">
             {section('Charts', (
               <>
-                <label className="graph_report_check chart_snap_all">
+                <label className="graph_report_check chart_snap_all" title={ready.length ? '' : 'No chart is drawn yet: a chart can be pictured once it is shown.'}>
                   <input ref={allRef} type="checkbox" checked={all} disabled={!ready.length} onChange={toggleAll} />
                   <span>All</span>
                   <small className="chart_snap_count">{ids.length.toLocaleString()} of {ready.length.toLocaleString()}</small>

@@ -22,6 +22,9 @@ export function UploadStep({ state, windowId, validationMessage, toolPanel, onPa
   const uploadInputId = `source-window-upload-input-${windowId}`;
   const selectedFiles = state.selectedFiles || [];
   const [uploadError, setUploadError] = useState('');
+  // A new selection takes the place of the files staged before (it does not
+  // add to them): said in a short line under the summary (2026-12-24).
+  const [replacedNote, setReplacedNote] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   // Per-file metadata; falls back to name-only rows for state staged before details were tracked.
   const fileRows = selectedFiles.map((name, index) => {
@@ -37,6 +40,7 @@ export function UploadStep({ state, windowId, validationMessage, toolPanel, onPa
     const remaining = fileRows.filter((_, rowIndex) => rowIndex !== index);
     setStagedFiles(windowId, getStagedFiles(windowId).filter((_, fileIndex) => fileIndex !== index));
     setUploadError('');
+    setReplacedNote('');
     if (remaining.length === 0) {
       onPatchModeState({
         ...stagedChangePatch,
@@ -64,20 +68,25 @@ export function UploadStep({ state, windowId, validationMessage, toolPanel, onPa
       return;
     }
 
-    const totalSize = files.reduce((sum, file) => sum + Number(file.size || 0), 0);
-    if (totalSize > UPLOAD_LIMITS.maxTotalSizeBytes) {
-      setUploadError('Total staged upload size must be ' + formatFileSize(UPLOAD_LIMITS.maxTotalSizeBytes) + ' or less.');
+    // Each refused file is named with its reason (2026-12-24); the whole
+    // selection is then refused, as before. Checked before the total, so a
+    // file too large on its own is named.
+    const refused = files.map((file) => {
+      const fileName = String(file.name || '');
+      const extension = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
+      if (!UPLOAD_LIMITS.allowedExtensions.has(extension)) return fileName + ' (not a supported file type)';
+      if (Number(file.size || 0) > UPLOAD_LIMITS.maxFileSizeBytes) return fileName + ' (over ' + formatFileSize(UPLOAD_LIMITS.maxFileSizeBytes) + ')';
+      return '';
+    }).filter(Boolean);
+
+    if (refused.length) {
+      setUploadError('Not staged: ' + refused.join(', ') + '. Nothing from this selection was staged.');
       return;
     }
 
-    const rejectedFile = files.find((file) => {
-      const fileName = String(file.name || '');
-      const extension = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
-      return !UPLOAD_LIMITS.allowedExtensions.has(extension) || Number(file.size || 0) > UPLOAD_LIMITS.maxFileSizeBytes;
-    });
-
-    if (rejectedFile) {
-      setUploadError('Only supported files up to ' + formatFileSize(UPLOAD_LIMITS.maxFileSizeBytes) + ' each can be staged.');
+    const totalSize = files.reduce((sum, file) => sum + Number(file.size || 0), 0);
+    if (totalSize > UPLOAD_LIMITS.maxTotalSizeBytes) {
+      setUploadError('Total staged upload size must be ' + formatFileSize(UPLOAD_LIMITS.maxTotalSizeBytes) + ' or less.');
       return;
     }
 
@@ -99,6 +108,9 @@ export function UploadStep({ state, windowId, validationMessage, toolPanel, onPa
     const nextFiles = nextDetails.map((detail) => detail.name);
     if (nextFiles.length === 0) return;
     setUploadError('');
+    setReplacedNote(selectedFiles.length
+      ? 'This selection replaced the ' + (selectedFiles.length === 1 ? 'file' : selectedFiles.length + ' files') + ' staged before.'
+      : '');
     // The File objects stay in the runtime registry; state keeps plain data.
     setStagedFiles(windowId, staged.map((item) => item.file));
     onPatchModeState({
@@ -164,7 +176,7 @@ export function UploadStep({ state, windowId, validationMessage, toolPanel, onPa
             <span className="source_window_upload_summary_title">
               <strong>{selectedFiles.length ? selectedFiles.length + (selectedFiles.length === 1 ? ' file staged' : ' files staged') : 'No files selected yet'}</strong>
               {selectedFiles.length > 0 && totalStagedSize > 0 && (
-                <small>{formatFileSize(totalStagedSize)} total · up to {UPLOAD_LIMITS.maxFiles} files, {formatFileSize(UPLOAD_LIMITS.maxFileSizeBytes)} each</small>
+                <small>{formatFileSize(totalStagedSize)} total · up to {UPLOAD_LIMITS.maxFiles} files, {formatFileSize(UPLOAD_LIMITS.maxFileSizeBytes)} each, {formatFileSize(UPLOAD_LIMITS.maxTotalSizeBytes)} in all</small>
               )}
             </span>
             {selectedFiles.length > 0 && (
@@ -175,6 +187,7 @@ export function UploadStep({ state, windowId, validationMessage, toolPanel, onPa
                 aria-label="Drop all staged files"
                 onClick={() => {
                   setUploadError('');
+                  setReplacedNote('');
                   setStagedFiles(windowId, []);
                   onPatchModeState({
                     ...stagedChangePatch,
@@ -194,6 +207,7 @@ export function UploadStep({ state, windowId, validationMessage, toolPanel, onPa
           </div>
           {uploadError && <p className="source_window_validation" role="status">{uploadError}</p>}
           {validationMessage && !uploadError && <p className="source_window_validation" role="alert">{validationMessage}</p>}
+          {replacedNote && !uploadError ? <p className="source_window_status_text" role="status">{replacedNote}</p> : null}
           {fileRows.length > 0 && (
             <ul className="source_window_upload_file_list">
               {fileRows.map((row, index) => {

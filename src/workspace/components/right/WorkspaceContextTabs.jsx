@@ -1,5 +1,7 @@
 import React from 'react';
 
+import { contextTabTooltip } from './contextTabTooltip.js';
+
 function OverviewTabIcon() {
   return (
     <svg className="workspace_tab_icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -63,12 +65,7 @@ export default function WorkspaceContextTabs({ activeTab, onSelectTab, isCollaps
         const isTabDisabled = isPanelDisabled || disabledTabs.includes(tab.id);
         const showTooltip = isCollapsed || !isActive || isTabDisabled;
         
-        let tooltipText = tab.tooltip || tab.label;
-        if (isPanelDisabled) {
-          tooltipText = `${tab.tooltip || tab.label} (Disabled)`;
-        } else if (isTabDisabled) {
-          tooltipText = `${tab.tooltip || tab.label} (select a Graph, Chart or Table window)`;
-        }
+        const tooltipText = contextTabTooltip(tab, { isPanelDisabled, isTabDisabled });
 
         return (
           <button

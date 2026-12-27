@@ -12,12 +12,12 @@ import {
   INTAKE, RESPONSE, alertNotice, analyseBlocker, canSendFeedback, feedbackPayload, feedbackSizeProblem, noticeTypesFor,
 } from './alertModel.js';
 import {
-  getAlert, getAlertsSnapshot, logAlertEvent, patchAlert, setAlertBusy, setAlertDraft, setAlertsLoad, setAlertsMode, upsertAlert,
+  getAlert, getAlertsSnapshot, logAlertEvent, patchAlert, setAlertBusy, setAlertDraft, setAlertPdfBusy, setAlertsLoad, setAlertsMode, upsertAlert,
 } from './alertStore.js';
 import {
-  TASK_ORIGINS, TASK_STATUSES, createTask, finishTask, getTask, getTaskByServerId, linkServerTask, markTaskRunning, updateTask,
+  TASK_ORIGINS, TASK_STATUSES, createTask, finishTask, getTask, getTaskByServerId, linkServerTask, markTaskRunning, onTaskEnded, updateTask,
 } from '../../tasks/lib/taskRegistry.js';
-import { cacheEvidenceGraph, getCachedEvidenceGraph } from '../../reports/lib/evidenceGraphs.js';
+import { cacheEvidenceGraph, forgetEvidenceGraph, getCachedEvidenceGraph } from '../../reports/lib/evidenceGraphs.js';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import { getGraphStore, hasGraphStore } from '../../graph/lib/graphStore.js';
 import { forgetGraphForRestore, keepGraphForRestore } from '../../graph/lib/graphRestore.js';
@@ -44,6 +44,7 @@ let env = {
 };
 let service = null;
 let stopService = null;
+let stopTaskWatch = null;
 let alertScope = 'me'; // the list's assignee filter: 'me' | 'all'
 const taskByAlert = new Map(); // alertId -> local task id
 
@@ -208,11 +209,57 @@ export const openAlertGraph = (alertId) => {
   });
 };
 
+// After an alert record arrives (event, list, catch-up):
+// - a run that is no longer Analysing at the Service ends "Analysing…" here
+//   too, even when its end event was missed (alerts-B gap 4, 2026-12-25);
+// - once the parent acknowledged the feedback, the heavy parts of its
+//   results are let go (alerts-B gap 9, owner 2026-12-25).
+const afterUpsert = (alert, previous) => {
+  if (!alert) return;
+  if (previous?.response === RESPONSE.ANALYSING && alert.response !== RESPONSE.ANALYSING
+    && getAlertsSnapshot().busy[alert.id] === 'analysing') setAlertBusy(alert.id, null);
+  if (alert.response === RESPONSE.ACKNOWLEDGED) releaseAlertResults(alert.id);
+};
+
+// The pictures, table rows and the kept copy of the graph of an alert whose
+// feedback the parent acknowledged: dropped. What the screen shows of the
+// sent results stays (the counts, the table and chart titles, the verdict
+// and the texts). Its Download PDF is then no longer offered.
+// Alerts of yours with results extracted in this page and not sent: lost on
+// reload or sign-out (alerts-B, 2026-12-25; WorkspaceFrame warns).
+export const countUnsentAlertResults = () => Object.entries(getAlertsSnapshot().drafts || {})
+  .filter(([alertId, draft]) => draft?.extractedAt && !draft.released && canSendFeedback(getAlert(alertId))).length;
+
+export const releaseAlertResults = (alertId) => {
+  const draft = getAlertsSnapshot().drafts[String(alertId)];
+  if (!draft || draft.released) return;
+  if (draft.workspace) forgetGraphForRestore(`alert:${alertId}`);
+  // The graph copy kept for the session's graph (not an evidence graph,
+  // which Reports may still show).
+  const alert = getAlert(alertId);
+  if (alert && !alert.traceId) forgetEvidenceGraph(sessionGraphKey(alert));
+  setAlertDraft(alertId, {
+    released: true,
+    graphImage: null,
+    workspace: null,
+    nameKeys: [],
+    tables: (draft.tables || []).map((table) => ({ title: table.title, source: table.source, columns: [], rows: [], total: table.total })),
+    charts: (draft.charts || []).map((chart) => ({ title: chart.title, level: chart.level, image: null })),
+  });
+};
+
 const onEvent = (event) => {
   if (event?.type === 'upsert' && event.alert) {
     const { alert, previous } = upsertAlert(event.alert);
+    afterUpsert(alert, previous);
     if (event.reason === 'seed') return;
     noticeTypesFor(previous, alert).forEach((type) => announce(type, alert));
+    return;
+  }
+  // The socket came back (alerts-B gap 5, owner 2026-12-25): what changed
+  // meanwhile is read again (the list for the current scope).
+  if (event?.type === 'reconnected') {
+    reloadAlerts(alertScope);
     return;
   }
   if (event?.type === 'analysis') {
@@ -250,15 +297,23 @@ export const startAlertService = (nextService, { mode, userId = '', username = '
   if (!nextService) return;
   service = nextService;
   stopService = service.start(onEvent);
+  // "Analysing…" ends with the run's task too, whichever way it ended (the
+  // run's own event may be missed: alerts-B gap 4, owner 2026-12-25).
+  stopTaskWatch = onTaskEnded((task) => {
+    const alertId = [...taskByAlert.entries()].find(([, id]) => id === task.id)?.[0] || (task.alertId ? String(task.alertId) : '');
+    if (alertId && getAlertsSnapshot().busy[alertId] === 'analysing') setAlertBusy(alertId, null);
+  });
   // A summary of what is waiting, once (the seeded or listed alerts).
   if (service.list) setAlertsLoad({ loading: true, loadError: '' });
   Promise.resolve(service.list?.({ assignee: alertScope })).then((list) => {
     if (service !== nextService) return;
     if (nextService.list) setAlertsLoad({ loading: false, ...listedOf(list) });
     if (!Array.isArray(list)) return;
-    list.forEach((raw) => upsertAlert(raw));
-    // Ready for the analyst (data complete; one still arriving is announced when it completes).
-    const waiting = getAlertsSnapshot().alerts.filter((alert) => alert.mine && alert.intake === INTAKE.COMPLETE && [RESPONSE.AWAITING, RESPONSE.ANALYSED, RESPONSE.FAILED].includes(alert.response));
+    list.forEach((raw) => { const { alert, previous } = upsertAlert(raw); afterUpsert(alert, previous); });
+    // Awaiting analysis by the analyst (data complete; one still arriving is
+    // announced when it completes). Analysed and Feedback failed alerts are
+    // not counted: they need no analysis (alerts-A gap 6, 2026-12-25).
+    const waiting = getAlertsSnapshot().alerts.filter((alert) => alert.mine && alert.intake === INTAKE.COMPLETE && alert.response === RESPONSE.AWAITING);
     if (waiting.length) {
       env.notify({
         title: `${waiting.length} STR ${waiting.length === 1 ? 'alert needs' : 'alerts need'} your analysis`,
@@ -276,6 +331,8 @@ export const startAlertService = (nextService, { mode, userId = '', username = '
 
 // The list again, for 'me' or 'all' (alerts:read_all). -> { ok, message? }
 export const reloadAlerts = async (assignee = alertScope) => {
+  // Kept only once it loads: a refused 'all' is not remembered (2026-12-25).
+  const previous = alertScope;
   alertScope = assignee === 'all' ? 'all' : 'me';
   if (!service?.list) return { ok: false };
   const asked = service;
@@ -283,11 +340,12 @@ export const reloadAlerts = async (assignee = alertScope) => {
   try {
     const list = await asked.list({ assignee: alertScope });
     if (service !== asked) return { ok: false };
-    if (Array.isArray(list)) list.forEach((raw) => upsertAlert(raw));
+    if (Array.isArray(list)) list.forEach((raw) => { const { alert, previous } = upsertAlert(raw); afterUpsert(alert, previous); });
     setAlertsLoad({ loading: false, ...listedOf(list) });
     return { ok: true };
   } catch (error) {
     const message = getServiceRefusalMessage(error) || 'The alerts could not be loaded from the Service.';
+    if (service === asked) alertScope = previous;
     if (service === asked) setAlertsLoad({ loading: false, loadError: message });
     return { ok: false, message };
   }
@@ -297,6 +355,8 @@ export const getAlertScope = () => alertScope;
 export const stopAlertService = () => {
   stopService?.();
   stopService = null;
+  stopTaskWatch?.();
+  stopTaskWatch = null;
   service = null;
   taskByAlert.clear();
 };
@@ -332,7 +392,7 @@ export const runAlertAnalysis = async (alertId) => {
   } catch (error) {
     setAlertBusy(alertId, null);
     const message = getServiceRefusalMessage(error) || error?.message || 'The analysis could not start.';
-    announce('analysis_failed', alert, { message });
+    announce('analysis_refused', alert, { message });
     return { ok: false, message };
   }
 };
@@ -340,6 +400,7 @@ export const runAlertAnalysis = async (alertId) => {
 export const alertTaskId = (alertId) => taskByAlert.get(String(alertId)) || getTaskByServerId(getAlert(alertId)?.taskId)?.id || '';
 
 /* ── 2 Extract results ───────────────────────────────────────────────── */
+export const ASSIGNEE_ONLY = 'Only the analyst the alert is assigned to can work on it.';
 // The STR alert a Graph, Table or Chart window works for: the Graph window
 // bound to the alert, or a Table / Chart window linked to it ('' if none).
 const COMPANION_KEY = { [WORKSPACE_WINDOW_TYPES.TABLE]: 'tableGraph', [WORKSPACE_WINDOW_TYPES.CHART]: 'chartGraph' };
@@ -432,6 +493,9 @@ export const saveAlertResults = async (alertId) => {
 export const extractAlertResults = async (alertId, { fresh = false } = {}) => {
   const alert = getAlert(alertId);
   if (!alert) return { ok: false, message: 'No alert.' };
+  // Only the assignee works on the results (alerts-A gap 5, owner
+  // 2026-12-25); the screen hides the action for anyone else.
+  if (!alert.mine) return { ok: false, message: ASSIGNEE_ONLY };
   setAlertBusy(alertId, 'extracting');
   try {
     const windows = env.getWindows();
@@ -566,8 +630,8 @@ export const openAlertCompanion = async (alertId, kind) => {
 
 /* ── 3 Report back ───────────────────────────────────────────────────── */
 export const feedbackBlocker = (alert, draft) => {
-  if (!alert) return 'No alert.';
-  if (!alert.isAlert) return 'This report has no alert to answer.';
+  // A report without an alert_id never shows the steps: one text for both.
+  if (!alert?.isAlert) return 'No alert.';
   if (!alert.mine) return 'Only the assignee can send the feedback.';
   if (!canSendFeedback(alert)) return alert.response === RESPONSE.ANALYSING ? 'The analysis is still running.' : 'Run the analysis first.';
   if (!draft?.extractedAt) return 'Extract the results first.';
@@ -599,14 +663,28 @@ export const sendAlertFeedback = async (alertId) => {
   } catch (error) {
     const code = getServiceRefusalCode(error);
     const retrying = error?.data?.retrying === true;
-    const message = `${getServiceRefusalMessage(error) || error?.message || 'The feedback could not be sent.'}${retrying ? ' The Service keeps retrying automatically; Retry sends it now.' : ''}`;
     // The Service's record of the failure (502 delivery_failed carries it).
     if (error?.data?.alert && typeof error.data.alert === 'object') {
+      const message = `${getServiceRefusalMessage(error) || 'The feedback could not be sent.'}${retrying ? ' The Service keeps retrying automatically; Retry sends it now.' : ''}`;
       onEvent({ type: 'upsert', alert: error.data.alert, reason: 'feedback' });
-    } else if (getAlert(alertId)?.response === RESPONSE.SENDING) {
-      // Not delivered (unreachable): failed. A refusal (reassigned,
-      // stale_task, task_expired…) leaves the alert as it was.
-      const delivery = !code || code === 'delivery_failed' || code === 'feedback_not_configured';
+      return { ok: false, message };
+    }
+    // An error the Service did not name (no code: the connection, 401, 404,
+    // 413, 500…) says nothing of the delivery: the alert is not marked
+    // Feedback failed and stays sendable (alerts-B gap 1, owner 2026-12-25).
+    if (!code) {
+      if (getAlert(alertId)?.response === RESPONSE.SENDING) patchAlert(alertId, { response_status: before });
+      const message = unconfirmedFeedbackMessage(error);
+      logAlertEvent(alertId, 'feedback_unconfirmed', 'Feedback not confirmed');
+      env.notify({ title: 'STR feedback not confirmed', message: `${alert.reference || alert.title}: ${message}`, level: 'warning', source: alert.mock ? 'STR alerts (mock)' : 'STR alerts', action: { label: 'Open in Reports', onClick: () => env.openReports(alert.id) } });
+      return { ok: false, message };
+    }
+    const message = `${getServiceRefusalMessage(error) || 'The feedback could not be sent.'}${retrying ? ' The Service keeps retrying automatically; Retry sends it now.' : ''}`;
+    if (getAlert(alertId)?.response === RESPONSE.SENDING) {
+      // A refusal the Service names: its delivery failing marks Feedback
+      // failed with its text; any other (reassigned, stale_task,
+      // task_expired…) leaves the alert as it was.
+      const delivery = code === 'delivery_failed' || code === 'feedback_not_configured';
       if (delivery) {
         const failed = patchAlert(alertId, { response_status: RESPONSE.FAILED, response_note: message });
         if (failed) announce('feedback_failed', failed, { message });
@@ -620,6 +698,26 @@ export const sendAlertFeedback = async (alertId) => {
   }
 };
 
+// Why an unnamed error leaves the feedback unconfirmed: 413 and 429 say
+// what to do; the rest say that it may not have arrived.
+const unconfirmedFeedbackMessage = (error) => {
+  const status = error?.status === undefined || error?.status === null ? null : Number(error.status);
+  if (status === 413) return 'The feedback is too large for the Service to take (10 MB at most). Leave out the charts or the graph picture, then send it again.';
+  if (status === 429) {
+    const wait = Number(error?.data?.retry_after) || 0;
+    return `The Service is taking too many requests. Wait ${wait ? `${wait} seconds` : 'a moment'}, then send it again.`;
+  }
+  const reason = status === 0 ? 'the Service could not be reached'
+    : status === 401 ? 'the sign-in was not accepted'
+      : status === 404 ? 'the Service did not find the alert'
+        : status >= 500 ? `the Service answered with an error (${status})`
+          : status ? `the Service answered ${status}` : 'no answer came';
+  return `The feedback was not confirmed: ${reason}. It may not have reached the parent service. Try again.`;
+};
+
+// Why Download PDF is no longer offered once the results were let go.
+export const RELEASED_NOTE = 'The parent service acknowledged the feedback; its pictures and tables are no longer kept in this page, so the PDF cannot be made here.';
+
 // The feedback PDF's options as kept with the draft, with their defaults.
 export const alertPdfOptions = (draft) => ({
   range: REPORT_RANGE_PRESETS[draft?.pdf?.range] ? draft.pdf.range : 'standard',
@@ -627,15 +725,35 @@ export const alertPdfOptions = (draft) => ({
 });
 
 // The feedback as a PDF (the NBE report frame, kind "STR Feedback Report").
+// One PDF at a time per alert (alerts-A gap 2, 2026-12-25): a second click
+// while one is drawn does nothing.
 export const downloadAlertFeedbackPdf = async (alertId) => {
+  const key = String(alertId);
+  if (getAlertsSnapshot().pdf?.[key]) return { ok: false };
+  setAlertPdfBusy(key, true);
+  try {
+    return await drawAlertFeedbackPdf(alertId);
+  } catch (error) {
+    const alert = getAlert(alertId);
+    const message = `The PDF could not be made: ${String(error?.message || 'try again').replace(/\.$/, '')}.`;
+    env.notify({ title: 'STR feedback PDF not made', message: `${alert?.reference || alert?.title || 'The alert'}: ${message}`, level: 'error', source: alert?.mock ? 'STR alerts (mock)' : 'STR alerts' });
+    return { ok: false, message };
+  } finally {
+    setAlertPdfBusy(key, false);
+  }
+};
+const drawAlertFeedbackPdf = async (alertId) => {
   const alert = getAlert(alertId);
   const draft = getAlertsSnapshot().drafts[String(alertId)];
+  if (!alert || !draft?.extractedAt) return { ok: false, message: 'Extract the results first.' };
+  if (draft.released) return { ok: false, message: RELEASED_NOTE };
   // Modified results: every section follows the graph as the analyst saved
   // it from the alert's windows (the same graph the picture, tables and
   // charts were drawn from), not the alert's graph as first analysed.
   const kept = draft?.modified && draft.workspace?.graph?.nodes?.length ? draft.workspace.graph : null;
-  const graphData = kept ? { nodes: kept.nodes, edges: kept.edges } : alert ? await ensureAlertGraph(alert).catch(() => null) : null;
-  if (!alert || !draft?.extractedAt || !graphData) return { ok: false, message: 'Extract the results first.' };
+  // A graph that cannot be read is said as such, not as results missing.
+  const graphData = kept ? { nodes: kept.nodes, edges: kept.edges } : await ensureAlertGraph(alert).catch(() => null);
+  if (!graphData) return { ok: false, message: 'The alert’s graph could not be loaded.' };
   const rules = Object.keys(alert.flags).filter((rule) => alert.flags[rule] > 0);
   const context = evidenceReportContext({ graphData, evidence: { traceId: alert.traceId || sessionGraphKey(alert), reportId: alert.reportId || alert.id, externalReferenceId: alert.reference, systemRules: rules } });
   const verdict = { suspicious: 'Suspicious', clean: 'Clean', undetermined: 'Undetermined' }[draft.verdict] || '—';

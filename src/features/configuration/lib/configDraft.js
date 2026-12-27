@@ -5,6 +5,7 @@
 // by the next workspace.
 
 import { clearDomainDrafts } from './domainDrafts.js';
+import { resetConfigDirty } from './configDirty.js';
 
 const drafts = new Map(); // windowId -> { draft, base, sessionId }
 
@@ -16,9 +17,12 @@ export const keepConfigurationDraft = (windowId, entry) => {
   else drafts.delete(String(windowId));
 };
 
+// At sign-out, and when the (single) Configuration window closes: its
+// drafts, typed passwords included, and the unsaved marks go with it.
 export const clearConfigurationDrafts = () => {
   drafts.clear();
   clearDomainDrafts();
+  resetConfigDirty();
 };
 
 // Keys the backend owns for the session domain. Production edits one shared

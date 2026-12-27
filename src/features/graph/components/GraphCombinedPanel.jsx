@@ -133,9 +133,11 @@ export default function GraphCombinedPanel({ items, summary, onFocus, onUngroup,
                           <Chevron />
                         </button>
                       ) : null}
-                      <button type="button" className="graph_card_row_action is-text" aria-label={`Ungroup ${entry.name}`} title="Ungroup" onClick={() => onUngroup(entry.id)}>
-                        Ungroup
-                      </button>
+                      {onUngroup ? (
+                        <button type="button" className="graph_card_row_action is-text" aria-label={`Ungroup ${entry.name}`} title="Ungroup" onClick={() => onUngroup(entry.id)}>
+                          Ungroup
+                        </button>
+                      ) : null}
                     </span>
                   ) : null}
                 </div>

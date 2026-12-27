@@ -3,128 +3,155 @@ id: tasks
 title: Tasks
 part: Analysts
 order: 12
-summary: Following analyses as they run, reading their verdicts and logs, and keeping their results.
+summary: What the Tasks window is for, opening it, the sessions meter, filters, Archived and Scope, the task list and its keys, Clear finished tasks, ended runs, how the list stays current, its messages and empty states.
 windows: window/tasks
 requires: graph:create
 ---
 
-Every analysis is a *task*: a run from a Source window, from the quick analysis panel, or started for an STR alert. The **Tasks** window lists them, running and finished, and is where you read a run's verdict, flags, details and log, open its graph and save it as evidence.
+Every analysis is a *task*: a run from a Source window, from the quick analysis panel, or started for an STR alert. The **Tasks** window lists them, running and finished. This chapter covers the window itself: opening it, the top of the window, the list, and how the list stays current.
 
-Open it from the launcher's **Tasks** button, from **Show task** in a Source window, or from **View task** in the quick analysis panel. A view-only account has no Tasks window.
+What you do with one task is in two other chapters:
+
+- [A task's details](#tasks-task): the verdict and flags, **Show graph**, **Terminate**, **Release session**, the run details and the activity log.
+- [Keeping a run's results](#tasks-keeping): **Keep running while I'm away**, kept sessions, **Save as evidence**, **Reconfirm**, **Open in Reports**, and how long things are kept.
 
 ![The Tasks window](images/tasks-window.png "Running tasks first, then history; the chosen task on the right")
 
-## The top of the window
+## Who can use it {#who}
 
-**Analysis tasks** heads the window. On the right, the sessions meter shows how many of your 3 analysis sessions are in use, for example **1 / 3 sessions**; point at it to see what holds them (Source windows, background runs, quick analyses, runs kept for their graph).
+| Part | Who sees it |
+| --- | --- |
+| The Tasks window | Accounts that can create graphs. A view-only account has no **Tasks** button and no Tasks window. |
+| The list, the filters, **Archived** and **Clear finished tasks** | Everyone who has the window. |
+| **Scope** (**My tasks** / **All tasks**) | Accounts that may see every analyst's tasks (`tasks:read_all`). Without it, the window shows your own tasks only and **Scope** is not shown. |
 
-### Filters
+## Opening the window {#opening}
 
-The filters along the top narrow the list. Each shows how many tasks it holds.
+The Tasks window opens from several places. Each opens the same window; if it is already open, it comes to the front.
+
+| From | What it opens |
+| --- | --- |
+| The launcher's **Tasks** button | The window. Its badge counts your running analyses. |
+| **Tasks** in the central panel, beside **Real-time Source** and **Batch Source (1hr)** | The window. It reads **Tasks (N)** while N analyses run, and may carry a badge. It is greyed out until there is a task: *No tasks yet: runs you start appear here.* |
+| **Show task** in a Source window | The window, with that run chosen. See [Show task](#source-run/show-task). |
+| **View task** in the quick analysis panel, or **View** on the notice when a quick analysis ends | The window, with that run chosen. |
+| **View task** in an STR alert (step 1, **Analyse**) | The window, with the alert's run chosen. |
+| **View task** on a notice that a background run completed, failed or stopped, or lost its seat | The window, with that run chosen. |
+| **View tasks** on the notice *A run ended while you were away* | The window; with one run, that run is chosen. |
+| **Open Tasks** on the system panel's **Team tasks** card (managers) | The window. |
+
+When a link chooses a task, the filter goes back to **All**, so the task is always in the list.
+
+The window also opens by itself when you try to open a Source window and all your analysis sessions are in use (*Analysis session limit reached*). There you can see what holds them, and stop or release one.
+
+The right panel's **Overview** also has an **Activity** block: your last 3 analyses with their state, and *N more in Tasks.* when there are more. It is for a quick look only; open the Tasks window to work on a task.
+
+## The top of the window {#top}
+
+**Analysis tasks** heads the window, with the line *Streams from Source windows, quick analyses and STR alert runs, live and finished.*
+
+### The sessions meter {#meter}
+
+On the right of the heading, the sessions meter shows how many of your 3 analysis sessions are in use, for example **1 / 3 sessions**, with one mark per session. When none is free, the meter changes colour.
+
+Point at the meter to see what holds the sessions, for example *1 Source window · 1 background · 1 kept for graph*, or *All free*.
+
+| In the meter | What it counts |
+| --- | --- |
+| Source window | Each open Source window. |
+| background | Each of your runs still going after its Source window was closed. |
+| quick | Each running quick analysis and STR alert run. |
+| kept for graph | Each finished background run whose session is kept so its graph can be shown and saved. See [Keeping a run's results](#tasks-keeping). |
+
+The meter counts your own sessions only, also when **Scope** is on **All tasks**.
+
+### Filters {#filters}
+
+The filters along the top narrow the list. Each shows how many of the tasks in the window it holds. Point at **Kept**, **Own settings** or **Saved** to read what it holds.
 
 | Filter | Shows |
 | --- | --- |
-| **All** | Every task in the list. |
+| **All** | Every task in the window. |
 | **Active** | Tasks queued, starting or running. |
 | **Completed** | Tasks that finished. |
 | **Stopped / failed** | Tasks that were stopped, or failed. |
-| **Kept** | Background runs that completed and whose session is kept for their graph. |
-| **Own settings** | Runs made with own columns or a column mapping of your own. |
-| **Saved** | Runs saved as evidence. |
+| **Kept** | *Background runs whose session is kept for their graph.* |
+| **Own settings** | *Runs made with own columns or an own column mapping.* |
+| **Saved** | *Runs saved as evidence.* |
 
-When you open **Kept** with runs in it, a notice reminds you that each still uses one of your analysis sessions, and how to free it.
+When you change the filter, the chosen task stays open if the new filter lists it. If not, no task is open until you choose one.
 
-On the right of the filters:
+The first time you open **Kept** while it holds runs, a notice says that they still use your analysis sessions: **This run is using a session** (or **These runs are using sessions**), and how to free them. Press **Got it**, [[Escape]] or click outside it to close it. It does not come back until the page is loaded again. See [Keeping a run's results](#tasks-keeping).
 
-- **Archived** also lists older tasks the Service has archived.
-- **Scope** (only with the right to see everyone's tasks) switches between **My tasks** and **All tasks**. See [Following your team's work](#team-work).
-- The window loads the newest **50** tasks. When the Service holds more, the **History** heading says so as two numbers, for example **History 50/312**: 50 here, 312 in all. With a filter chosen it shows the plain count.
-- **Clear finished tasks** (the bin) clears finished tasks from this list. Running tasks and tasks whose session is kept stay.
+### Archived {#archived}
 
-## The list
+Tick **Archived** to also list the tasks the Service has archived. The list loads again from the Service. Untick it to hide them again.
 
-**Active** tasks are listed first, then the **History**. Use [[↑]] and [[↓]] (or [[Home]] and [[End]]) to move through the list.
+### Scope {#scope requires=tasks:read_all}
+
+With the right to see every analyst's tasks, **Scope** switches between **My tasks** and **All tasks**. The list loads again from the Service. With **All tasks**, each task shows who ran it. See [Following your team's work](#team-work/everyones-tasks).
+
+If the Service refuses the new choice, **Scope** (or **Archived**) goes back to what it was, the list stays as it was, and the toolbar says why. See [Messages in the toolbar](#toolbar-messages).
+
+### Clear finished tasks {#clear}
+
+**Clear finished tasks** (the bin, on the right of the toolbar) removes finished tasks from the window.
+
+To clear finished tasks:
+
+![Clear finished tasks asks first](images/tasks-clear-confirm.png "The question names how many go and that it covers every filter")
+
+1. Press **Clear finished tasks**.
+2. It asks first: **Clear N finished tasks?** *This clears finished tasks in every filter, not only the one shown. Tasks the Service keeps come back when the list loads again.*
+3. Press **Clear** to clear them, or **Keep** to leave the list as it is.
+
+What it does:
+
+- It removes every task that is not running and has no kept session, in every filter, not only the one shown. With **All tasks**, that includes other analysts' finished tasks, and it includes runs saved as evidence.
+- Running tasks and tasks whose session is kept stay.
+- It changes this window only: nothing is deleted on the Service. Tasks the Service keeps come back the next time the list loads, for example when you change **Scope** or **Archived**, when the connection comes back, or when you load the page again.
+- Saved evidence is not touched: it stays in Reports.
+
+When there is nothing to clear, the button is greyed out: *No finished tasks to clear.*
+
+## The list {#list}
+
+**Active** tasks are listed first, then the **History** of finished tasks. Each heading shows how many tasks it holds. Within each, the newest task is on top.
 
 | In a row | What it shows |
 | --- | --- |
 | Status dot and title | The action, for example **Link Analysis**, and the task's number, such as **#4**. |
-| Second line | The input, for example *Batch storage: 2 files*; with **All tasks**, who ran it. |
-| Time | How long it has run, or how long it took. |
+| Second line | The input, for example *Batch storage: 2 files*, or where it came from (**Quick analysis panel**, or the Source window's title). With **All tasks**, another analyst's task starts with their name. |
+| Progress bar | For a running task, when the Service gives its progress. |
+| Time | How long it has run (it ticks each second while the page is shown), or how long it took, for example *42s*, *3m 05s* or *1h 02m*. Empty when the Service gave no start time. |
 | **Background** | The run goes on after its Source window was closed. |
 | **Session kept** | The run's session is kept so its graph can be shown and saved. |
-| Own settings | Made with own columns or a column mapping of your own. |
-| **Expires soon**, **Expired**, **Archived** | Where the task is in its life on the Service. |
-| State | **Queued** (or **Starting**), **Running**, **Completed**, **Stopped** or **Failed**. |
+| **Own columns**, **Own column mapping**, **Own columns and column mapping** or **Own settings** | Made with settings of your own. Point at it to read the settings in full. |
+| **Expires soon**, **Expired**, **Archived** | Where the task is in its life on the Service. See [Keeping a run's results](#tasks-keeping). |
+| State | **Queued** (a Source window run waiting to start) or **Starting** (a quick or STR alert run), **Running**, **Completed**, **Stopped** or **Failed**. |
 
-## A task
+### Moving through the list with the keyboard {#keys}
 
-Choose a task to see it on the right. Its header shows **Task #** and where it came from, the title, the state, and the time it has run (ticking while it runs). The line below says what it is doing: *In progress* with the rows ingested, *Analysing* once the rows are in, *Finishing*, or *Finished* with the date. For a run that did not simply finish, it says why.
+Press [[Tab]] to reach the list: it lands on the chosen task, or on the first one. Then:
 
-![A finished task](images/tasks-finished.png "Verdict and flags, Save as evidence, run details and the activity log")
-
-### Actions
-
-| Button | What it does |
+| Keys | Action |
 | --- | --- |
-| **Go to source** | Brings the task's Source window to the front, while it is open. |
-| **Show graph** | Opens the run's graph in a Graph window, or brings it to the front. Available once the analysis has started on the Service, and for a live run a moment after (about 1.5 seconds), so the graph always arrives; it needs the right to open graphs. |
-| **Release session** | For a kept run: frees its analysis session. Its graph can then no longer be shown or saved, unless the Service keeps it. |
-| **Terminate** | Stops a running task. It works for runs started in this page. |
-| **Save as evidence** | Keeps a completed run as a permanent record in Reports. |
-| **Open in Reports** | For a run already saved: opens its evidence. |
-| **Reconfirm** | For an expired or archived run of your own: brings it back so it can be saved or reported. |
+| [[↓]] and [[↑]] | Choose the next or the previous task. It stops at the first and the last. |
+| [[Home]] and [[End]] | Choose the first or the last task. |
 
-### The verdict and flags
+The task you move to opens on the right at once. See also [Keyboard shortcuts](#shortcuts/tasks-keys).
 
-Under the header, the verdict says what the run found:
+## Choosing a task {#choosing}
 
-| Verdict | What it means |
-| --- | --- |
-| **Analysing** | The run is going and nothing is flagged yet. |
-| **Suspicious** | At least one rule flagged something. Each rule is named with how many it flagged; **+N** holds the rest (point at it). While the run goes, the verdict is provisional. |
-| **Clean** | The Service found nothing to flag. The detail says if some rules could not run. **Clean (own mapping)** or **Clean (own columns)** when it was made with settings of your own. |
-| **No flags raised** | A quick analysis that flagged nothing. A short run cannot show patterns over time, so it is never called *Clean*. |
-| **Clean (unconfirmed)** | Recorded before the Service noted which rules could not run. Run it again to confirm. |
-| **Not determined** | No verdict: stopped or failed first, a Store data or Mapping run (which analyses nothing), or rules that could not run. |
+Click a task, or move to it with the keys, to see it on the right: its header, its actions, its verdict and flags, its run details and its activity log. See [A task's details](#tasks-task).
 
-> **Note:** A verdict is an aid to your judgement, not a conclusion. Linkx never calls a run clean unless the Service says so.
+When the window opens, the task a link asked for is chosen; otherwise the first running task, or else the newest one.
 
-### Run details
+When no task is open, the right side says **No task selected**: *Pick a task from the list to see its details.* When the filter holds no task, it says **Nothing to show**: *No tasks match this filter.*
 
-**Run details** can be folded with **Hide** and opened with **Show**; folded, it shows the action, input and rows on one line. Your choice is kept for the next task.
+## Ended runs {#ended}
 
-| Field | What it shows |
-| --- | --- |
-| **Action** and **Rule** | What was run, and the rule a Link Analysis applied. |
-| Columns | For Source / Target Mapping, the source and target column and the relationship label. |
-| **Started** | The time and date it started. |
-| **Mode** | **Batch** (one-off ingestion) or **Realtime** (continuous stream). |
-| **Rows**, **Columns**, **Tool** | The dataframe's size and the graph tool. With a filter, how many rows were analysed. |
-| **Filter** | The filter applied, in plain words. |
-| **Rules that could not run** | Rules that could not run on this data, and the fields they lacked. |
-| **Domain** | The domain it ran under. |
-| **Run settings** | Whether own columns or a column mapping of your own were used. |
-| **Fields the data did not have** | Fields the domain's rules read that were missing. |
-| **Settings it ran with** | The versions of the settings used. |
-| **Covers** | For a live run, the period it covers. |
-| **Graph** | How long the Service keeps the run's graph. |
-| **Origin** | The Source window, **Quick analysis panel** or STR alert; *closed* when its window was closed. |
-| **Input** | What was read. |
-| **Session**, **Log file** | The session and the log file; each has a copy button. |
-
-### The activity log
-
-![A running task and its log](images/tasks-log.png "Queued, with the first log lines; Keep running while I'm away above the verdict")
-
-The **Activity log** shows the run's log, live while it runs (marked **Live**), with the number of lines.
-
-- **Filter log** shows only the lines that contain what you type, with how many match.
-- **Latest** jumps back to the newest line when you have scrolled up.
-- **Download log** saves the log as a text file. Its first line says what the run was made with.
-
-## Ended runs
-
-When a run did not simply finish, the task says why:
+When a run did not simply finish, its task says why, in the line under its title. The reasons:
 
 | Reason | What it means |
 | --- | --- |
@@ -140,66 +167,72 @@ When a run did not simply finish, the task says why:
 | *Its outcome is unknown: its job record is gone. Run it again if you need it.* | The run was lost on the Service. |
 | *It was cancelled.* | It was cancelled before it ran. |
 
-## Keep running while I'm away
+The Service may also give a reason of its own; the task then shows the Service's words.
 
-A batch run can go on when you close the page, sign out or lose the connection, but only with a *seat* the Service grants. Seats are few: the Service offers them from spare worker capacity, and none while analyses are waiting for a worker.
+## Staying current {#current}
 
-To keep a run going:
+You do not need to refresh the window.
 
-1. Start a batch run from a Source window and wait until it has started.
-2. Turn on **Keep running while I'm away**, under the task's header or below the Source window's log.
-3. The line beside it says until when it goes on without you.
+- The Service's list of your tasks loads when you sign in.
+- After that, each change the Service reports (a run starts, makes progress, ends, expires, is saved) updates its task at once.
+- When the connection to the Service comes back (for example after a network break), the list loads again, with the **Scope** and **Archived** choices last loaded.
+- While a run is waiting for the Service to say how it ended, the window asks the Service again every 30 seconds while the page is shown, in case a change was missed.
+- Changing **Scope** or ticking **Archived** loads the list again.
 
-| Rule | What applies |
+While a list loads for the first time, the window shows *Loading tasks…*. While it loads again over a list already shown, the toolbar says *Loading tasks…*.
+
+### The 50-task page {#page}
+
+The Service sends the newest **50** tasks. When it holds more, the **History** heading says so as two numbers, for example **History 50/312**: the finished tasks here, out of all the Service holds (the older ones not loaded are counted as history). Point at it to read *Showing the latest 50 of 312 tasks.* With a filter other than **All** chosen, the heading shows the plain count.
+
+The window itself keeps at most 50 tasks. When more arrive, the oldest finished tasks leave the list first; running tasks and tasks with a kept session always stay. To look at an older run that has left the list, open its evidence in Reports if it was saved.
+
+## Messages in the toolbar {#toolbar-messages}
+
+| Message | When | What to do |
+| --- | --- | --- |
+| *Loading tasks…* | The list is loading again. | Wait. |
+| *The task list could not be refreshed. What is shown may be out of date.* | Loading the list again failed, for example after the connection came back. The list shown is the last one loaded. | Wait: the list loads again by itself when the connection comes back. Changing **Scope** or **Archived** also loads it again. |
+| *Your account cannot see every analyst’s tasks.* | You chose **All tasks** and the Service refused it. **Scope** goes back to **My tasks**. | Ask your administrator if you need it. |
+| *The Service refused the archived tasks for your account.* | You ticked **Archived** and the Service refused it. **Archived** is unticked again. | Ask your administrator if you need it. |
+| *The task list could not be loaded from the Service.* | Loading after a **Scope** or **Archived** change failed. The choice goes back to what it was. | Try again in a moment. |
+
+## Empty states {#empty}
+
+| The window shows | When |
 | --- | --- |
-| Which runs | Batch runs from a Source window that have started. Not live runs, not quick analyses. |
-| How many | One run per user at a time. |
-| How long | Up to 60 minutes, then the seat is taken back. |
-| Without a seat | The run stops about 2 minutes after your last browser is gone. |
+| **No analysis tasks yet**: *Runs started from a Source window, the quick analysis panel or an STR alert appear here, with their live log and graph. Up to 3 analysis sessions can run at once.* | There is no task at all. If the list could not be loaded, the reason is shown under it (one of the messages above). |
+| *No session is kept. A background run that completes is listed here until you save it with its graph or release it.* | **Kept** holds nothing. |
+| *No run in this list was made with own columns or an own column mapping.* | **Own settings** holds nothing. |
+| *No run in this list is saved as evidence.* | **Saved** holds nothing. |
+| *No tasks match this filter.* | Any other filter holds nothing. |
 
-When it is off, its line says why it cannot be turned on, or how many seats are free.
+## Limits {#limits}
 
-## Save as evidence
+| Limit | Value |
+| --- | --- |
+| Analysis sessions in use at once | 3 per person (see [The sessions meter](#meter)) |
+| Tasks loaded from the Service | The newest 50 |
+| Tasks kept in the window | 50; the oldest finished ones leave first |
 
-![Save as evidence](images/tasks-evidence.png "A title, a summary and, if you like, a snapshot of the graph")
-
-A completed run the Service knows can be saved as evidence by an account with the right to create evidence.
-
-1. Choose the task and press **Save as evidence**.
-2. Change the **Title** if you like (up to 300 characters) and write a **Summary** of what the run shows (up to 4,000 characters, optional).
-3. Leave **Keep a snapshot of the graph** ticked to keep up to 5,000 relationships of the graph; it opens from Reports after the run's session is gone.
-4. Press **Save**. The run is saved under Reports ▸ Service evidence ▸ Analysts, and the task is marked **Saved as evidence**.
-
-If the run was made with settings of your own, or its settings were not recorded, the popup says so, and so does the evidence. If the graph cannot be reached at that moment, the popup offers **Save without the graph**. Saving a kept run with its graph frees its analysis session. See [Evidence and reports](#reports-and-evidence).
-
-## How long things are kept
-
-- A finished run's graph is kept by the Service for 24 hours; **Graph** in the run details says until when. Save it as evidence to keep it.
-- A background run that completes keeps its analysis session, so its graph can be shown and saved, until you save it with its graph or press **Release session**.
-- A task that is about to expire reads **Expires soon**, with the date. Save or report it before then. An expired or archived task is read-only until you **Reconfirm** it.
-
-## Troubleshooting
+## Troubleshooting {#troubleshooting}
 
 | Symptom | Cause | What to do |
 | --- | --- | --- |
-| **Show graph** is greyed out: *Available once the analysis has started on the Service.* | The run has not started yet. | Wait for the first log lines. |
-| **Show graph** is greyed out: *Starting… the graph can be linked in a moment* | The run has only just started. | Wait a moment: it comes on by itself. |
-| **Show graph** is greyed out: *You need graph:create or graph:read to open graphs.* | Your account cannot open graphs. | Ask your administrator. |
-| *The Service kept its graph for 24 hours, and no longer has it.* | The graph has expired. | Run it again, or open it from saved evidence. |
-| *Its Source window is closed, so its graph can no longer be reached.* | The run's session is gone. | Run it again. Next time, keep it running in the background or save it as evidence first. |
-| *Its Source window has run again since, so its graph can no longer be told apart.* | The same window ran again. | Use the newer run, or run the older one again. |
-| *This run was not made in this page, so its graph can no longer be reached.* | The run came from another page or tab. | Open it where it was run, or from saved evidence. |
-| **Keep running while I'm away** cannot be turned on: *Only a batch run can keep going without you.* | Live and quick runs have no seats. | Keep the page open until it ends. |
-| *You can keep one run going, and task #… is it.* | You already have a seat. | Turn it off on that task first. |
-| *No seat is free now: running work comes first. Try again later.* | Every seat is in use, or work is waiting. | Try again later, or keep the page open. |
-| *The run’s graph cannot be reached right now. Retry, or save without the graph.* | The graph is unavailable. | Retry, or press **Save without the graph**. |
-| *Only a run that finished successfully can be saved.* | The run did not complete. | Run it again. |
-| *Expired: read-only. Reconfirm it to save it or report it back.* | The task has expired. | Press **Reconfirm**. |
-| *All 3 analysis sessions are in use…* | Kept runs and windows hold every session. | Save kept runs with their graph, or press **Release session**. |
+| There is no **Tasks** button in the launcher | The account is view-only. | Open graphs from Reports. Ask your administrator if you need to run analyses. |
+| **Tasks** in the central panel is greyed out: *No tasks yet: runs you start appear here.* | You have no task yet. | Start a run; the launcher's **Tasks** button opens the window too. |
+| There is no **Scope** list | Your account cannot see every analyst's tasks. | Nothing to do: you see your own tasks. |
+| A task I cleared is back | **Clear finished tasks** changes this window only; the Service still keeps the task. | Nothing to do. Clear again if you like. |
+| A task is missing from the list | A filter is chosen, it is archived, or it is older than the newest 50. | Choose **All**; tick **Archived**; look for its evidence in Reports. |
+| The open task closed when I changed the filter | The new filter does not list it. | Choose **All**, or choose it again. |
+| **Clear finished tasks** is greyed out: *No finished tasks to clear.* | Every task is running or has a kept session. | Nothing to do. |
+| *The task list could not be refreshed. What is shown may be out of date.* | The list could not be loaded again. | See [Messages in the toolbar](#toolbar-messages). |
 
-## Related
+## Related {#related}
 
-- [The Source window](#source-window) and [Quick analysis](#quick-analysis): starting runs.
-- [The Graph window](#graph): what **Show graph** opens.
-- [Evidence and reports](#reports-and-evidence): saved runs.
+- [A task's details](#tasks-task): the verdict and flags, actions, run details and the activity log.
+- [Keeping a run's results](#tasks-keeping): kept sessions, saving as evidence, reconfirming, how long things are kept.
+- [Running and watching the run](#source-run) and [Quick analysis](#quick-analysis): starting runs.
+- [STR alerts](#alerts): runs started for an alert.
 - [Following your team's work](#team-work): everyone's tasks, for managers.
+- [Keyboard shortcuts](#shortcuts/tasks-keys): the keys in the list.

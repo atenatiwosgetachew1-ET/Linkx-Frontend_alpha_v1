@@ -9,11 +9,13 @@ import { useNotifications } from '../../../shared/notifications/useNotifications
 import { RUN_GRAPH_SETTLING_HINT, isRunGraphAvailable, isRunGraphKept, linkGraphToSession, openLinkedGraphWindow, runGraphLinkWait, runGraphMissingReason } from '../../graph/lib/graphLinkFlow.js';
 import { getGraphStore } from '../../graph/lib/graphStore.js';
 import { openAlertGraph } from '../../alerts/lib/alertRuntime.js';
+import { getAlertsSnapshot } from '../../alerts/lib/alertStore.js';
+import { alertIdForTask } from '../lib/taskAlert.js';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import { formatStreamLog } from '../../source/lib/sourceModel.js';
 import LogLines from '../../../shared/logs/LogLines.jsx';
 import { formatDomainPillarLabel } from '../../configuration/lib/configModel.js';
-import { disposeStreamLog, getStreamLogLines, getStreamRowTally, plugStreamLog, subscribeStreamLog } from '../../source/lib/streamLogs.js';
+import { disposeStreamLog, getStreamLogDropped, getStreamLogLines, getStreamRowTally, plugStreamLog, subscribeStreamLog } from '../../source/lib/streamLogs.js';
 import { formatRowProgress, rowProgress, tallyRowLines } from '../../source/lib/rowProgress.js';
 import {
   TASK_ORIGINS,
@@ -49,6 +51,10 @@ import {
 } from '../lib/taskFormat.js';
 
 const EMPTY_LINES = Object.freeze([]);
+// serverTasks.js's refusal for a list of every analyst's tasks (a 403).
+const FORBIDDEN_ALL = 'Your account cannot see every analyst’s tasks.';
+// The Kept notice opens the first time Kept is chosen in this page only.
+let keptNoticeShown = false;
 const noopSubscribe = () => () => {};
 const emptyLines = () => EMPTY_LINES;
 
@@ -136,7 +142,8 @@ const flagChip = (flag, extra = {}) => (
   <span
     key={flag.name}
     className="tasks_verdict_flag"
-    title={`${flag.name}: ${flag.count.toLocaleString()} flagged`}
+    // A count the Service did not give stays unknown (never "0 flagged").
+    title={flag.count == null ? `${flag.name}: flagged (count not given)` : `${flag.name}: ${flag.count.toLocaleString()} flagged`}
     {...extra}
   >
     <span className="tasks_verdict_flag_name">{flag.name}</span>
@@ -199,7 +206,7 @@ function FlagVerdict({ verdict }) {
     <div
       className={`tasks_verdict is-${verdict.state}`}
       role="status"
-      aria-label={`Analysis verdict: ${verdict.label}${verdict.flags.length ? `: ${verdict.flags.map((flag) => (flag.count > 1 ? `${flag.name} (${flag.count.toLocaleString()})` : flag.name)).join(', ')}` : verdict.detail ? ` (${verdict.detail})` : ''}`}
+      aria-label={`Analysis verdict: ${verdict.label}${verdict.flags.length ? `: ${verdict.flags.map((flag) => (flag.count > 1 ? `${flag.name} (${flag.count.toLocaleString()})` : flag.name)).join(', ')}` : ''}${verdict.detail ? ` (${verdict.detail})` : ''}`}
     >
       <span className="tasks_verdict_badge">
         <Icon d={FLAG_ICONS[verdict.state]} />
@@ -211,7 +218,7 @@ function FlagVerdict({ verdict }) {
           {hiddenFlags.length > 0 && (
             <span
               className="tasks_verdict_more linkx_tooltip_anchor"
-              data-tooltip={hiddenFlags.map((flag) => `${flag.name} (${flag.count.toLocaleString()})`).join(', ')}
+              data-tooltip={hiddenFlags.map((flag) => (flag.count == null ? `${flag.name} (count not given)` : `${flag.name} (${flag.count.toLocaleString()})`)).join(', ')}
             >
               +{hiddenFlags.length}
             </span>
@@ -221,9 +228,9 @@ function FlagVerdict({ verdict }) {
             <span className="tasks_verdict_more">+{verdict.flags.length}</span>
           </span>
         </span>
-      ) : (
-        <span className="tasks_verdict_detail">{verdict.detail}</span>
-      )}
+      ) : null}
+      {/* Shown with the chips too: a running Suspicious is "Provisional". */}
+      {verdict.detail ? <span className="tasks_verdict_detail">{verdict.detail}</span> : null}
     </div>
   );
 }
@@ -421,7 +428,7 @@ try {
   logOpenPreference = window.localStorage.getItem('linkx.tasks.logOpen') !== '0';
 } catch { /* storage unavailable */ }
 
-function TaskLog({ task, lines, isActive }) {
+function TaskLog({ task, lines, dropped = 0, isActive }) {
   const bodyRef = useRef(null);
   const [isOpen, setIsOpen] = useState(logOpenPreference);
   const [query, setQuery] = useState('');
@@ -499,7 +506,15 @@ function TaskLog({ task, lines, isActive }) {
           />
         </label>
         )}
-        <button type="button" className="tasks_icon_button linkx_tooltip_anchor" data-tooltip="Download log" aria-label="Download log" disabled={!lines.length} onClick={downloadLog}>
+        {/* Saves every line, whatever the log filter shows (said in its tooltip). */}
+        <button
+          type="button"
+          className="tasks_icon_button linkx_tooltip_anchor"
+          data-tooltip={lines.length ? 'Download log: every line, not only the ones the filter shows' : isActive ? 'This task has no log lines yet.' : 'This task has no log lines.'}
+          aria-label="Download log"
+          disabled={!lines.length}
+          onClick={downloadLog}
+        >
           <Icon d={ICONS.download} />
         </button>
       </div>
@@ -525,6 +540,9 @@ function TaskLog({ task, lines, isActive }) {
             lines={matching}
             classPrefix="tasks_log"
             emptyText={needle ? 'No lines match this filter.' : isActive ? 'Waiting for the first log lines…' : 'No log lines were recorded.'}
+            // Dropped lines are said for the whole log, not a filtered view
+            // (its count would be wrong there).
+            dropped={needle ? 0 : dropped}
           />
         </div>
         {!following && matching.length > 0 && (
@@ -566,6 +584,16 @@ function useTaskLog(task) {
   if (!task) return EMPTY_LINES;
   if (task.origin === TASK_ORIGINS.QUICK || task.origin === TASK_ORIGINS.PARENT) return task.log;
   return task.frozenLog || liveLines;
+}
+// How many of the oldest lines the log shown by useTaskLog no longer has
+// (its cap), so it says so as the Source window's log does (2026-12-24).
+// Read on the render that useTaskLog's subscription brings.
+function taskLogDropped(task) {
+  if (!task) return 0;
+  if (task.origin === TASK_ORIGINS.QUICK || task.origin === TASK_ORIGINS.PARENT) return task.logDropped || 0;
+  if (task.frozenLog) return task.frozenLogDropped || 0;
+  const liveWindowId = attachKey(task) || (task.origin === TASK_ORIGINS.SOURCE ? task.windowId : '');
+  return liveWindowId ? getStreamLogDropped(liveWindowId) : 0;
 }
 
 function StatusDot({ task }) {
@@ -645,8 +673,12 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
   // graph:read opens them too, read-only (the Viewer role; 2026-11-27).
   const can = useCan();
   const canCreateGraph = can(SOURCE_PERMISSIONS.GRAPH_CREATE) || can('graph:read');
+  // Terminate is hidden for another analyst's run and without analysis:run
+  // (hide what cannot be used); the Service enforces it either way.
+  const canRunAnalysis = can(SOURCE_PERMISSIONS.ANALYSIS_RUN);
+  const showTerminate = isTaskActive(task) && !task.foreign && canRunAnalysis;
   const { apiFetch } = useSession();
-  const { notify } = useNotifications();
+  const { notify, requestConfirmation } = useNotifications();
   const lines = useTaskLog(task);
   // Remounted per task (key), so this state never leaks between tasks.
   const [isTerminating, setIsTerminating] = useState(false);
@@ -677,8 +709,11 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
   // Graph" (/graph_link), while it runs and once it has completed; a completed
   // run then loads its whole graph at once (graphFinishedRun).
   const openResultWindow = (type) => {
-    // An STR alert's run: the alert's own graph (bound to the alert).
-    if (task.origin === TASK_ORIGINS.PARENT && task.alertId && type === WORKSPACE_WINDOW_TYPES.GRAPH && openAlertGraph(task.alertId) != null) return;
+    // An STR alert's run: the alert's own graph (bound to the alert). After
+    // a reload the task comes from the Service: matched to its alert by
+    // alert_id first, then the external reference (taskAlert.js).
+    const alertId = task.origin === TASK_ORIGINS.PARENT && type === WORKSPACE_WINDOW_TYPES.GRAPH ? alertIdForTask(task, getAlertsSnapshot().alerts) : '';
+    if (alertId && openAlertGraph(alertId) != null) return;
     const existing = windows.find((windowItem) => windowItem.type === type && windowItem.metadata?.taskId === task.id);
     if (existing) {
       workspace.focusWindow(existing.id);
@@ -730,13 +765,42 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
     });
   };
 
+  // Asked first: a terminated run cannot be resumed (owner, 2026-12-24).
+  // The Source window asks the same.
   const handleTerminate = async () => {
+    const confirmed = await requestConfirmation({
+      title: 'Terminate this run?',
+      message: 'The Service stops the run now. It cannot be resumed.',
+      confirmText: 'Terminate',
+      cancelText: 'Keep running',
+      icon: 'warning',
+    });
+    if (!confirmed) return;
     setIsTerminating(true);
+    // A refused or failed stop says so: the run may still be going.
+    let stopped = false;
     try {
-      await terminateTask(task.id);
+      stopped = await terminateTask(task.id);
+    } catch {
+      stopped = false;
     } finally {
       setIsTerminating(false);
     }
+    if (!stopped) {
+      notify({ title: 'Stop not confirmed', message: 'The Service did not confirm the stop: the run may still be going.', level: 'warning', source: `${task.title} #${task.number}` });
+    }
+  };
+
+  // Asked first: the run's graph goes with its session (2026-12-25).
+  const handleRelease = async () => {
+    const confirmed = await requestConfirmation({
+      title: 'Release this run’s session?',
+      message: 'Its graph can then no longer be shown or saved, unless the Service keeps it.',
+      confirmText: 'Release',
+      cancelText: 'Keep',
+      icon: 'warning',
+    });
+    if (confirmed) releaseTaskSession(task.id);
   };
 
   // "In progress (400/10,000)": rows ingested / rows to ingest, from the
@@ -753,7 +817,7 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
   // The rows are in; the full analysis goes on until the Service ends it.
   const analysing = isActive && (Number.isFinite(task.rowsTotal) && task.rowsTotal > 0 && task.rowsDone >= task.rowsTotal);
   const subtitle = task.statusText || endedText(task)
-    || (isActive && task.rowsIn ? 'Finishing' : isActive ? (analysing ? `Analysing${rowCount ? ` (${rowCount} rows in)` : ''}` : `In progress${rowCount ? ` (${rowCount})` : ''}`) : `Finished ${formatDateTime(task.endedAt)}`);
+    || (isActive && task.rowsIn ? 'Finishing' : isActive ? (analysing ? `Analysing${rowCount ? ` (${rowCount} rows in)` : ''}` : `In progress${rowCount ? ` (${rowCount})` : ''}`) : task.endedAt ? `Finished ${formatDateTime(task.endedAt)}` : 'Finished (end time not given)');
 
   return (
     <section className="tasks_detail" aria-label={`Task ${task.title} #${task.number}`}>
@@ -774,7 +838,7 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
               className={`tasks_detail_timer is-${task.status}`}
               role="timer"
               aria-label={`${isActive ? 'Elapsed' : 'Duration'} ${taskDuration(task, now)}`}
-              title={isActive ? 'Elapsed time' : `Duration · ended ${formatClock(task.endedAt)}`}
+              title={isActive ? 'Elapsed time' : task.endedAt ? `Duration · ended ${formatClock(task.endedAt)}` : 'Duration · end time not given'}
             >
               <Icon d={ICONS.timer} />
               {taskDuration(task, now)}
@@ -794,12 +858,13 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
               <Icon d={ICONS.source} /> Go to source
             </button>
           )}
-          {canShowGraph && (
+          {/* Hidden without graph:create / graph:read (hide what cannot be used). */}
+          {canShowGraph && canCreateGraph && (
             <button
               type="button"
               className="tasks_action is-primary linkx_tooltip_anchor"
               disabled={!task.hasResults || !canCreateGraph || graphSettling}
-              data-tooltip={!canCreateGraph ? 'You need graph:create or graph:read to open graphs.' : graphSettling ? RUN_GRAPH_SETTLING_HINT : (resultsHint || 'Open the analysis graph')}
+              data-tooltip={graphSettling ? RUN_GRAPH_SETTLING_HINT : (resultsHint || 'Open the analysis graph')}
               onClick={() => openResultWindow(WORKSPACE_WINDOW_TYPES.GRAPH)}
             >
               <Icon d={ICONS.graph} /> Show graph
@@ -809,17 +874,20 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
             <button
               type="button"
               className="tasks_action linkx_tooltip_anchor"
-              data-tooltip="Frees this run’s analysis session. Its graph can then no longer be shown or saved."
-              onClick={() => releaseTaskSession(task.id)}
+              data-tooltip="Frees this run’s analysis session. Its graph can then no longer be shown or saved, unless the Service keeps it."
+              onClick={handleRelease}
             >
-              <Icon d={ICONS.stop} /> Release session
+              <Icon d={ICONS.session} /> Release session
             </button>
           )}
-          {isActive && (
+          {showTerminate && (
             <button
               type="button"
-              className="tasks_action is-danger"
+              className="tasks_action is-danger linkx_tooltip_anchor"
               disabled={!canTerminate || isTerminating}
+              // Greyed: says why (a run not started in this page has no
+              // way to stop it from here).
+              data-tooltip={isTerminating ? 'Stopping the run on the Service…' : !canTerminate ? 'This run cannot be stopped from here.' : 'Stops the run on the Service'}
               onClick={handleTerminate}
             >
               <Icon d={ICONS.stop} /> {isTerminating ? 'Terminating…' : 'Terminate'}
@@ -849,7 +917,7 @@ function TaskDetail({ task, now, windows, workspace, dialogHost }) {
 
       <TaskSummary task={task} />
 
-      <TaskLog task={task} lines={lines} isActive={isActive} />
+      <TaskLog task={task} lines={lines} dropped={taskLogDropped(task)} isActive={isActive} />
     </section>
   );
 }
@@ -861,11 +929,25 @@ export default function TasksWindowBody() {
   const canReadAll = useCan()('tasks:read_all');
   const [scope, setScope] = useState(() => getServerTaskScope());
   const [scopeMessage, setScopeMessage] = useState('');
+  const { requestConfirmation } = useNotifications();
+  // The new Scope / Archived choice goes back when its list could not be
+  // loaded, so the toolbar never claims a list it does not show (2026-12-25).
+  // Only the latest change reverts (an older one was cut short by it).
+  const scopeSeq = useRef(0);
   const changeScope = async (next) => {
+    const previous = scope;
+    const seq = scopeSeq.current + 1;
+    scopeSeq.current = seq;
     setScope(next);
     setScopeMessage('');
     const result = await loadServerTasks(apiFetch, next);
-    if (!result.ok && result.message) setScopeMessage(result.message);
+    if (result.ok || !result.message || seq !== scopeSeq.current) return;
+    setScope(previous);
+    // The "every analyst" refusal fits only a change to All tasks.
+    const toAll = next.scope === 'all' && previous.scope !== 'all';
+    setScopeMessage(toAll || result.message !== FORBIDDEN_ALL ? result.message
+      : next.archived && !previous.archived ? 'The Service refused the archived tasks for your account.'
+        : 'The task list could not be loaded from the Service.');
   };
   const { tasks, focus } = useSyncExternalStore(subscribeTasks, getTasksSnapshot);
   // The Service's list: its loader on the first load, a hint on a reload.
@@ -915,12 +997,33 @@ export default function TasksWindowBody() {
   const finishedCount = tasks.filter((task) => !isTaskActive(task) && !task.heldSession).length;
 
   const tabStopId = ordered.some((task) => task.id === selected?.id) ? selected.id : ordered[0]?.id;
+  // The open task stays open when the new filter still lists it (2026-12-25).
   const changeFilter = (next) => {
     if (next === filter) return;
     setFilter(next);
-    setSelectedId(null);
-    setNothingPicked(true);
-    if (next === 'kept' && counts.kept) setKeptNotice(true);
+    if (selected && matchesTaskFilter(selected, next)) {
+      setSelectedId(selected.id);
+    } else {
+      setSelectedId(null);
+      setNothingPicked(true);
+    }
+    // The Kept notice: once per page session.
+    if (next === 'kept' && counts.kept && !keptNoticeShown) {
+      keptNoticeShown = true;
+      setKeptNotice(true);
+    }
+  };
+
+  // Asked first: it clears finished tasks in every filter (2026-12-25).
+  const clearFinished = async () => {
+    const confirmed = await requestConfirmation({
+      title: `Clear ${finishedCount} finished task${finishedCount === 1 ? '' : 's'}?`,
+      message: 'This clears finished tasks in every filter, not only the one shown. Tasks the Service keeps come back when the list loads again.',
+      confirmText: 'Clear',
+      cancelText: 'Keep',
+      icon: 'warning',
+    });
+    if (confirmed) removeFinishedTasks();
   };
 
   const handleListKeyDown = (event) => {
@@ -963,7 +1066,7 @@ export default function TasksWindowBody() {
             <Icon d={ICONS.tasks} className="tasks_window_heading_icon" />
             <div>
               <h3>Analysis tasks</h3>
-              <p>Streams from Source windows and quick analyses, live and finished.</p>
+              <p>Streams from Source windows, quick analyses and STR alert runs, live and finished.</p>
             </div>
           </div>
           <SessionMeter usage={usage} />
@@ -1003,14 +1106,16 @@ export default function TasksWindowBody() {
           </span>
           {scopeMessage
             ? <span className="tasks_scope_message is-error" role="status">{scopeMessage}</span>
+            // A failed reload of a filled list says so: what is shown may be stale.
+            : serverLoad.error && tasks.length ? <span className="tasks_scope_message is-error" role="status">The task list could not be refreshed. What is shown may be out of date.</span>
             : serverLoad.loading && (serverLoad.loaded || tasks.length) ? <span className="tasks_scope_message" role="status">Loading tasks…</span> : null}
           <button
             type="button"
             className="tasks_icon_button linkx_tooltip_anchor"
-            data-tooltip="Clear finished tasks"
+            data-tooltip={finishedCount ? 'Clear finished tasks' : 'No finished tasks to clear.'}
             aria-label="Clear finished tasks"
             disabled={!finishedCount}
-            onClick={removeFinishedTasks}
+            onClick={clearFinished}
           >
             <Icon d={ICONS.clear} />
           </button>
@@ -1023,8 +1128,8 @@ export default function TasksWindowBody() {
             <Icon d={ICONS.tasks} className="tasks_empty_icon" />
             <h4>No analysis tasks yet</h4>
             <p>
-              Runs started from a Source window or the quick analysis panel appear here, with their live log,
-              graph and chart. Up to {usage.limit} analysis sessions can run at once.
+              Runs started from a Source window, the quick analysis panel or an STR alert appear here, with their
+              live log and graph. Up to {usage.limit} analysis sessions can run at once.
             </p>
             {serverLoad.error && !scopeMessage ? <p className="tasks_scope_message is-error" role="alert">{serverLoad.error}</p> : null}
           </div>
@@ -1049,7 +1154,7 @@ export default function TasksWindowBody() {
                 <div className="tasks_empty">
                   <Icon d={ICONS.tasks} className="tasks_empty_icon" />
                   <h4>{ordered.length ? 'No task selected' : 'Nothing to show'}</h4>
-                  <p>{ordered.length ? 'Pick a task from the list to see its details.' : 'This tab has no tasks.'}</p>
+                  <p>{ordered.length ? 'Pick a task from the list to see its details.' : 'No tasks match this filter.'}</p>
                 </div>
               </div>
             )}

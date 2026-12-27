@@ -1,12 +1,14 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 
+import { useCan } from '../../../auth/useCan.js';
 import ConfirmTitle from '../../../shared/components/ConfirmTitle.jsx';
 
 // Shown each time the Tasks window's Kept tab is opened with runs in it
 // (analyst decision 2026-11-24): they have finished, but each still uses an
 // analysis session.
 export default function KeptSessionsDialog({ kept, usage, onClose }) {
+  const can = useCan();
   useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key !== 'Escape') return;
@@ -41,7 +43,11 @@ export default function KeptSessionsDialog({ kept, usage, onClose }) {
         <div id="tasks-kept-body" className="linkx_confirm_body">
           <strong>{one ? '1 finished run keeps' : `${kept} finished runs keep`} {kept} of your {usage.limit} analysis sessions</strong> open, so {one ? 'its graph' : 'their graphs'} can
           still be shown and saved ({Math.min(usage.used, usage.limit)} of {usage.limit} sessions in use now).
-          To free {one ? 'it' : 'them'}, save each run as evidence with its graph, or press Release session.
+          {/* Saving is offered only to accounts that may save evidence; Release
+              session is in each task's details, not here (2026-12-25). */}
+          {can('evidence:create')
+            ? ` To free ${one ? 'it' : 'them'}, save ${one ? 'the run' : 'each run'} as evidence with its graph, or select ${one ? 'the task' : 'each task'} and press Release session in its details.`
+            : ` To free ${one ? 'it' : 'them'}, select ${one ? 'the task' : 'each task'} and press Release session in its details.`}
         </div>
         <div className="linkx_confirm_footer">
           <button type="button" className="linkx_confirm_btn_ok" autoFocus onClick={onClose}>Got it</button>

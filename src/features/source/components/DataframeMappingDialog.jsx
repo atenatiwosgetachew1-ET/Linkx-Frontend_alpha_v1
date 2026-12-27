@@ -68,7 +68,13 @@ export default function DataframeMappingDialog({ info, draft = null, required = 
         <footer className="graph_customize_footer">
           <span className="graph_customize_hint">The dataframe is made again{Object.keys(mapping).length ? ` with ${Object.keys(mapping).length} mapped` : ', without a mapping'}; its filter is cleared.</span>
           <button type="button" className="graph_customize_button" onClick={() => onCancel(picked)}>Cancel</button>
-          <button type="submit" className="graph_customize_button is-primary" disabled={Boolean(problem) || same}>Make it again</button>
+          <button
+            type="submit"
+            className="graph_customize_button is-primary"
+            disabled={Boolean(problem) || same}
+            // Greyed: why, in its title (2026-12-24).
+            title={problem || (same ? 'Nothing has changed since the dataframe was made.' : undefined)}
+          >Make it again</button>
         </footer>
       </form>
     </div>

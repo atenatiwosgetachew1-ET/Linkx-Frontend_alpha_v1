@@ -135,7 +135,7 @@ export default function GraphSnapDialog({
                 ) : null}
                 <small className="graph_customize_hint">
                   {!cardsEnabled
-                    ? 'Actor profiles are off for this graph (Settings ▸ This graph ▸ Actor profile).'
+                    ? 'Actor profiles are off for this graph: turn on Show actor profile on node click in the right panel’s Settings tab.'
                     : !candidates.length
                       ? 'Select nodes on the graph to show their profile cards in the picture.'
                       : `The cards a click on a node shows, drawn beside their nodes (at most ${maxCards}; a card that would cover another moves aside, with a line to its node).`}

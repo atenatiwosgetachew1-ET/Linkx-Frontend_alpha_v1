@@ -6,6 +6,7 @@ import {
   NOTE_PLACES,
   NOTE_SYNC,
   NOTE_WORD_LIMIT,
+  analystNoteClearHint,
   clearAnalystNote,
   closeAnalystNote,
   countWords,
@@ -57,6 +58,7 @@ export default function AnalystNote() {
   const editable = isAnalystNoteEditable(note);
   const [syncLabel, syncTone, syncTooltip] = syncLine(note);
   const canRetry = note.sync === NOTE_SYNC.FAILED || note.sync === NOTE_SYNC.UNREAD;
+  const clearBlock = analystNoteClearHint(note);
 
   const startGesture = (kind) => (event) => {
     if (event.button !== 0 || event.target.closest('button:not(.analyst_note_fold)')) return;
@@ -109,8 +111,8 @@ export default function AnalystNote() {
             type="button"
             className="analyst_note_icon linkx_tooltip_anchor"
             aria-label="Clear the note"
-            data-tooltip="Clear"
-            disabled={!note.text || !editable}
+            data-tooltip={clearBlock || 'Clear'}
+            disabled={Boolean(clearBlock)}
             onClick={() => setConfirming(true)}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>

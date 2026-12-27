@@ -424,7 +424,12 @@
   --dock-menu-border: #2D3A49;
   --dock-menu-item-active-bg: #202F3F;
   --dock-menu-item-active-border: #2D3A49;
-  --dock-menu-item-hover-border: #AE874F;
+  /* Night values of Daylight's 2026-12-26 seal; the current row keeps its
+     night #202F3F. */
+  --dock-menu-item-hover-border: color-mix(in srgb, #AE874F 12%, transparent);
+  --launcher-separator: #25303c;
+  --notices-item-new-bg: color-mix(in srgb, #AE874F 12%, transparent);
+  --notices-item-hover-bg: transparent;
   --dock-overview-btn-bg: #1D2A3A;
   --dock-overview-btn-hover-bg: #2E4056;
   --dock-overview-btn-hover-icon: #FFFFFF;

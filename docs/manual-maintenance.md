@@ -72,3 +72,9 @@ Agreed with the owner on 2026-12-02; the coverage and label parts built on 2026-
 - Window tours (a short tour the first time each window opens).
 - Manual images replaced from the UI by a superuser (needs a Service store; estimated 4–6 days frontend + 2–3 backend).
 - The co-analyst's real model given the matching manual sections as context.
+
+## Links and coverage sheets (2026-12-24)
+
+- **Links inside the manual** take three forms: `[text](#chapter-id)`, `[text](#section-id)` for a section of the same chapter, and `[text](#chapter-id/section-id)` for a section of another chapter. A chapter id wins over a section of the same name. In Help a link opens the chapter at that section; the web manual anchors sections as `chapter--section`. A link to a chapter or section the reader's account may not read becomes plain text. `npm run manual:check` fails on any link that leads nowhere.
+- **Coverage sheets** (`manual/coverage/<window>.md`) list everything a user can see or do in a window, written from the code, each marked Covered, Partial or Missing against the manual. Write or refresh the sheet before a window's chapter is reworked, and set its status line when the chapter is done. The Graph window's sheet is the model.
+- **The Graph window** is covered by four chapters: `graph` (the window, toolbar, saving, export, report), `graph-canvas` (working on the drawing and every right-click menu), `graph-panel` (the right panel's Info, Filter and Settings, layouts, Customize, conditional formatting, views) and `graph-timeline-map`. Its messages are in `messages#graph` and its limits in `reference`.

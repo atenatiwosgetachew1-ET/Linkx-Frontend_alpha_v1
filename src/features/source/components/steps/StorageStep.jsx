@@ -58,6 +58,20 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
   // The storage is chosen only while nothing of this window is going.
   const domainDiscarded = !clickHouse && storageUsesDefault;
   const kindLocked = storageBusy || searching || loadingMore || state.dataframeStatus === DATAFRAME_STATUSES.CREATING || isStreamActive(state);
+  // Without source:disconnect no Disconnect button is offered while
+  // connected (SourceWindowBody): the target and the storage stay as they are,
+  // and the greyed controls say so (2026-12-24).
+  const cannotDisconnect = storageConnected && !onSourceAction;
+  const targetLockedTitle = cannotDisconnect
+    ? 'Your account cannot disconnect. Open a new Source window to use another storage target.'
+    : 'Disconnect to change the storage target.';
+  // Why an HDFS / ClickHouse choice is greyed ('' = it is not).
+  const kindLockedReason = (kind) => {
+    if (!onStorageKindChange) return 'Your account cannot connect a storage.';
+    if (kindLocked) return 'The storage cannot change while this window is connecting, searching, making a dataframe or running.';
+    if (cannotDisconnect && kind !== (clickHouse ? STORAGE_KINDS.CLICKHOUSE : STORAGE_KINDS.HDFS)) return 'Your account cannot disconnect, so this window keeps its current storage. Open a new Source window to use another one.';
+    return '';
+  };
 
   const words = clickHouse ? 'clickhouse' : 'storage';
   const emptyMessage = !storageConnected
@@ -92,7 +106,8 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
               type="button"
               className={clickHouse ? '' : 'is-selected'}
               aria-pressed={!clickHouse}
-              disabled={kindLocked || !onStorageKindChange}
+              disabled={Boolean(kindLockedReason(STORAGE_KINDS.HDFS))}
+              title={kindLockedReason(STORAGE_KINDS.HDFS) || undefined}
               onClick={() => onStorageKindChange?.(STORAGE_KINDS.HDFS)}
             >
               <SourceModeIcon type="hadoop" />
@@ -107,8 +122,8 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
                 type="button"
                 className={clickHouse ? 'is-selected' : ''}
                 aria-pressed={clickHouse}
-                disabled={kindLocked || !onStorageKindChange}
-                title={storageConnected && !clickHouse ? 'Choosing ClickHouse closes the HDFS connection.' : undefined}
+                disabled={Boolean(kindLockedReason(STORAGE_KINDS.CLICKHOUSE))}
+                title={kindLockedReason(STORAGE_KINDS.CLICKHOUSE) || (storageConnected && !clickHouse ? 'Choosing ClickHouse closes the HDFS connection.' : undefined)}
                 onClick={() => onStorageKindChange?.(STORAGE_KINDS.CLICKHOUSE)}
               >
                 <SourceModeIcon type="clickhouse" />
@@ -134,7 +149,7 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
                   list={clickHouseDefaults.addresses?.length ? suggestionsId : undefined}
                   placeholder="ClickHouse host address"
                   disabled={storageBusy || storageConnected}
-                  title={storageConnected ? 'Disconnect to change the storage target.' : undefined}
+                  title={storageConnected ? targetLockedTitle : undefined}
                   onChange={(event) => onPatchModeState({ clickhouseAddress: sanitizeConnectionValue(event.target.value) })}
                 />
                 {clickHouseDefaults.addresses?.length ? (
@@ -163,7 +178,7 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
               type="checkbox"
               checked={storageUsesDefault}
               disabled={storageBusy || storageConnected}
-              title={storageConnected ? 'Disconnect to change the storage target.' : undefined}
+              title={storageConnected ? targetLockedTitle : undefined}
               onChange={(event) => onPatchModeState({
                 storageUseDefault: event.target.checked,
                 // Drop hidden prefilled defaults so a custom connection only
@@ -244,6 +259,9 @@ export function StorageStep({ state, defaults, windowId, validationMessage, tool
           queryPlaceholder={t(storageConnected ? `source.search.${words}.placeholder` : 'source.search.connectToSearch')}
           queryDisabled={!storageConnected}
           canSearch={canSearch}
+          disabledReason={storageConnected ? '' : t('source.search.storage.connectFirst')}
+          // HDFS needs a keyword; ClickHouse lists every table without one.
+          searchBlockedReason={storageConnected && !searching && !loadingMore && !clickHouse && !String(state.storageSearchQuery || '').trim() ? t('source.search.storage.emptyKeyword') : ''}
           onQueryChange={(value) => onPatchModeState({ storageSearchQuery: sanitizeText(value, { maxLength: 500 }) })}
           onSearch={onSearch}
           date={state.storageSearchDate}

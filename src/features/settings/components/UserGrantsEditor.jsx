@@ -51,6 +51,9 @@ export default function UserGrantsEditor({
   self = false,
   catalog = [],
   history = null,
+  // A failed read of the history (said, with Retry; 2026-12-25).
+  historyError = '',
+  onRetryHistory,
   disabled = false,
   children,
 }) {
@@ -107,6 +110,7 @@ export default function UserGrantsEditor({
             value={item.reason}
             maxLength={max}
             disabled={disabled || self}
+            title={self ? 'You cannot change your own privileges.' : undefined}
             placeholder={`Why, at least ${min} characters`}
             onChange={(event) => update(list, item.permission, { reason: sanitizeText(event.target.value, { maxLength: max }) })}
           />
@@ -118,6 +122,8 @@ export default function UserGrantsEditor({
   const row = (list, item) => {
     const saved = isSaved(item);
     const changeable = canChange(item.permission);
+    // A row this account may not change says why (2026-12-25).
+    const lock = disabled ? '' : grantLock(item.permission, { policy, actorPermissions, self });
     const missing = list === 'added' ? needs.get(item.permission) : null;
     const undo = list === 'added' ? { label: 'Withdraw', icon: ICONS.close } : { label: 'Give back', icon: ICONS.undo };
     return (
@@ -134,6 +140,8 @@ export default function UserGrantsEditor({
               <Glyph d={ICONS.clock} size={11} />until {dayText(item.expiresAt)}
             </span>
           ) : null}
+          {/* (For one's own account the line under the cards says it once.) */}
+          {lock && !self ? <small className="users_grant_lock">{lock}</small> : null}
           {changeable ? (
             <button type="button" className="users_grant_undo" disabled={!changeable} aria-label={`${undo.label} ${item.permission}`} onClick={() => drop(list, item.permission)}>
               <Glyph d={undo.icon} size={12} />{undo.label}
@@ -157,6 +165,7 @@ export default function UserGrantsEditor({
                   min={minDate}
                   max={maxDate || undefined}
                   disabled={!changeable}
+                  title={lock || undefined}
                   onChange={(event) => update('added', item.permission, { expiresAt: event.target.value })}
                 />
               </span>
@@ -260,6 +269,13 @@ export default function UserGrantsEditor({
               ))}
             </ol>
           ) : <p className="users_grant_empty">No changes by hand yet.</p>}
+        </section>
+      ) : historyError ? (
+        <section className="users_grant_card is-history" aria-label="Privilege history">
+          <p className="users_grant_empty" role="alert">
+            {historyError}{' '}
+            {onRetryHistory ? <button type="button" className="settings_link_button" onClick={onRetryHistory}>Retry</button> : null}
+          </p>
         </section>
       ) : null}
     </div>

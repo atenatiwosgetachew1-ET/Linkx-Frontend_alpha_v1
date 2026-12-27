@@ -40,6 +40,21 @@ function Harness({ onClose = vi.fn(), onMinimizeAll }) {
 const rows = () => within(screen.getByRole('listbox', { name: 'Open windows' })).getAllByRole('option').map((row) => row.querySelector('strong').textContent);
 
 describe('WindowSwitcher', () => {
+  it('lets go of the pointer\'s row when the pointer leaves the list (owner 2026-12-26)', async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'Switch window: 3 open' }));
+    const options = within(screen.getByRole('listbox', { name: 'Open windows' })).getAllByRole('option');
+    // Open: nothing shows highlighted, though Enter would go back.
+    expect(document.querySelector('.is-highlighted')).toBeNull();
+    fireEvent.pointerEnter(options[2]);
+    expect(options[2]).toHaveClass('is-highlighted');
+    fireEvent.pointerLeave(screen.getByRole('listbox', { name: 'Open windows' }));
+    expect(document.querySelector('.is-highlighted')).toBeNull();
+    // The arrow keys show it again.
+    fireEvent.keyDown(document.querySelector('.workspace_switcher_search'), { key: 'ArrowDown' });
+    expect(document.querySelector('.is-highlighted')).not.toBeNull();
+  });
+
   it('minimizes all windows with Ctrl+`, also while typing, without switching', () => {
     const onMinimizeAll = vi.fn();
     render(<><input aria-label="Notes" /><Harness onMinimizeAll={onMinimizeAll} /></>);
@@ -128,6 +143,29 @@ describe('WindowSwitcher', () => {
     );
     const field = screen.getByRole('textbox', { name: 'Field' });
     act(() => { fireEvent.keyDown(field, { key: '`', code: 'Backquote' }); });
+    expect(screen.getByTestId('active')).toHaveTextContent('table-3');
+  });
+
+  it("the open list's hint offers only the keys that work there, and Tab out closes it (workspace B gaps 1 and 11)", async () => {
+    render(<><Harness /><button type="button">After</button></>);
+    await userEvent.click(screen.getByRole('button', { name: /Switch window/ }));
+    expect(screen.getByText('↑ ↓ to choose · Enter to switch · Esc to close')).toBeInTheDocument();
+    const after = screen.getByRole('button', { name: 'After' });
+    fireEvent.blur(screen.getByRole('searchbox', { name: 'Find a window' }), { relatedTarget: after });
+    expect(screen.queryByRole('dialog', { name: 'Switch window' })).not.toBeInTheDocument();
+  });
+
+  it('releasing Alt after Alt+` does not reach the browser (workspace B gap 19)', () => {
+    render(<Harness />);
+    act(() => { fireEvent.keyDown(window, { key: '`', code: 'Backquote', altKey: true }); });
+    let notCancelled;
+    act(() => { notCancelled = fireEvent.keyUp(window, { key: 'Alt' }); });
+    expect(notCancelled).toBe(false);
+  });
+
+  it('leaves ` alone while a modal dialog is open, wherever the focus is (workspace B gap 3)', () => {
+    render(<><div role="dialog" aria-modal="true">Question</div><Harness /></>);
+    act(() => { fireEvent.keyDown(document.body, { key: '`', code: 'Backquote' }); });
     expect(screen.getByTestId('active')).toHaveTextContent('table-3');
   });
 });

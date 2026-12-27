@@ -14,6 +14,7 @@ import { readListAnswer } from '../../../services/listAnswer.js';
 
 export function createLiveAlertService({ apiFetch, socket } = {}) {
   let listener = null;
+  let dropped = false; // the socket was disconnected since start
   const handlers = [
     ...Object.entries(EVENTS).map(([reason, event]) => [event, (payload = {}) => {
       if (payload?.alert && typeof payload.alert === 'object') listener?.({ type: 'upsert', alert: payload.alert, reason });
@@ -21,6 +22,15 @@ export function createLiveAlertService({ apiFetch, socket } = {}) {
     // The alert's analysis run (to the assignee): { alert_id, task_id,
     // phase: 'progress' | 'completed' | 'failed', line?, flags?, verdict?,
     // message? }. parent_alert_updated follows every state change.
+    // Back after a lost connection: events sent meanwhile are not sent
+    // again, so the runtime reads the list again (alerts-B gap 5,
+    // 2026-12-25). The first connect is not a return.
+    ['disconnect', () => { dropped = true; }],
+    ['connect', () => {
+      if (!dropped) return;
+      dropped = false;
+      listener?.({ type: 'reconnected' });
+    }],
     ['parent_alert_analysis', (payload = {}) => {
       if (!payload?.alert_id || !['progress', 'completed', 'failed'].includes(payload.phase)) return;
       listener?.({

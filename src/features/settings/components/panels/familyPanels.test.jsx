@@ -19,23 +19,31 @@ afterEach(cleanup);
 describe('settings pages of the Vigilance family', () => {
   it('Preferences: every option is a switch and the header counts them', async () => {
     const setAnimations = vi.fn();
-    render(<PreferencesPanel areBackgroundAnimationsEnabled={false} setBackgroundAnimationsEnabled={setAnimations} />);
+    render(<NotificationProvider><PreferencesPanel areBackgroundAnimationsEnabled={false} setBackgroundAnimationsEnabled={setAnimations} /></NotificationProvider>);
     expect(screen.getByRole('heading', { name: 'Workspace behaviour' })).toBeInTheDocument();
     const options = within(screen.getByRole('group', { name: 'Preferences' })).getAllByRole('switch');
     expect(options).toHaveLength(4);
     await userEvent.click(screen.getByRole('switch', { name: /Enable background animations/ }));
     expect(setAnimations).toHaveBeenCalledWith(true);
+    // Turning it off asks first (settings-A G6).
     const remember = screen.getByRole('switch', { name: /Remember window layout/ });
-    const before = remember.checked;
+    if (!remember.checked) await userEvent.click(remember);
+    expect(remember).toBeChecked();
     await userEvent.click(remember);
-    expect(remember.checked).toBe(!before);
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep it' }));
+    expect(remember).toBeChecked();
+    await userEvent.click(remember);
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Forget it' }));
+    expect(remember).not.toBeChecked();
+    await userEvent.click(remember);
+    expect(remember).toBeChecked();
   });
 
-  it('Integration: the contract notes and the reference', () => {
+  it('Integration: the contract notes, and no link to a document that is not shipped (G14)', () => {
     render(<IntegrationPanel />);
     const notes = screen.getByLabelText('Contract notes');
     expect(within(notes).getByText('Socket auth').nextSibling).toHaveTextContent('io(API_URL, auth token)');
-    expect(screen.getByRole('link', { name: 'Open integration_contract.md' })).toHaveAttribute('href', 'docs/integration_contract.md');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('Service accounts: the header figures follow the loaded accounts', async () => {
@@ -110,8 +118,24 @@ describe('Preferences · Inactivity (2026-11-29)', () => {
     await userEvent.clear(lock);
     await userEvent.type(lock, '5{Enter}');
     expect(screen.getByLabelText('Lock after (min)')).toHaveValue(5);
+    // A blank field is not saved as the smallest time: it says why (G8).
+    await userEvent.clear(lock);
+    await userEvent.tab();
+    expect(readPersonalIdle('1|ana')).toEqual({ lockMs: 5 * 60000 });
+    expect(screen.getByRole('alert')).toHaveTextContent('Not saved: type a number of minutes, from 1 to 15.');
+    // Going back to the organisation's asks first (G9).
     await userEvent.click(screen.getByRole('button', { name: 'Use the organisation’s' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep mine' }));
+    expect(readPersonalIdle('1|ana')).toEqual({ lockMs: 5 * 60000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Use the organisation’s' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Use them' }));
     expect(readPersonalIdle('1|ana')).toBeNull();
     expect(screen.getByLabelText('Lock after (min)')).toHaveValue(15);
+  });
+
+  it('says "this browser" for the shared account’s times (G11)', () => {
+    const policy = normalizeIdleSettings({ warningMs: 14 * 60000, lockMs: 15 * 60000, timeoutMs: 60 * 60000 });
+    render(<NotificationProvider><PreferencesPanel areBackgroundAnimationsEnabled setBackgroundAnimationsEnabled={() => {}} idlePolicy={policy} owner="1|auto" sharedAccount /></NotificationProvider>);
+    expect(screen.getByLabelText('Preference figures')).toHaveTextContent('inactivity times: this browser');
   });
 });

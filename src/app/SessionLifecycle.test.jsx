@@ -12,10 +12,14 @@ const notify = vi.fn();
 vi.mock('../auth/useAuth.js', () => ({ useAuth: () => auth }));
 vi.mock('../shared/session/useSession.js', () => ({ useSession: () => session }));
 vi.mock('../shared/notifications/useNotifications.js', () => ({ useNotifications: () => ({ notify }) }));
-vi.mock('../workspace/hooks/useWorkspace.js', () => ({ useWorkspace: () => ({ windows: [] }) }));
+const workspace = { windows: [] };
+vi.mock('../workspace/hooks/useWorkspace.js', () => ({ useWorkspace: () => workspace }));
 vi.mock('../auth/WorkspaceLockOverlay.jsx', () => ({
-  default: ({ onUnlock, onLogout, isUnlocking }) => (
+  default: ({ onUnlock, onLogout, isUnlocking, unlockError, lockedBy, losses = [] }) => (
     <div role="dialog" aria-label="Workspace locked">
+      <p>locked by: {lockedBy}</p>
+      {unlockError ? <p role="alert">{unlockError}</p> : null}
+      <ul aria-label="Losses">{losses.map((item) => <li key={item}>{item}</li>)}</ul>
       <button type="button" disabled={isUnlocking} onClick={onUnlock}>Unlock Workspace</button>
       <button type="button" onClick={onLogout}>Sign Out</button>
     </div>
@@ -24,6 +28,8 @@ vi.mock('../auth/WorkspaceLockOverlay.jsx', () => ({
 
 const { applyServerTask, createTask, linkServerTask, resetTasks } = await import('../features/tasks/lib/taskRegistry.js');
 const { default: SessionLifecycle } = await import('./SessionLifecycle.jsx');
+const { getWorkspaceLockState, setSigningOut } = await import('../shared/session/workspaceLock.js');
+const { onSignOutRequest } = await import('../workspace/lib/signOutRequest.js');
 
 function Harness({ initiallyLocked = true }) {
   const [locked, setLocked] = useState(initiallyLocked);
@@ -64,12 +70,47 @@ describe('SessionLifecycle (production lock / unlock / logout flow)', () => {
     expect(auth.logout).not.toHaveBeenCalled();
   });
 
-  it('signs out when the backend refuses the unlock', async () => {
+  it('signs out when the backend refuses the unlock, after saying so on the lock screen', async () => {
     session.unlockBackendSession.mockRejectedValueOnce(Object.assign(new Error('nope'), { status: 401 }));
     render(<Harness />);
     await userEvent.click(screen.getByRole('button', { name: 'Unlock Workspace' }));
-    await waitFor(() => expect(auth.logout).toHaveBeenCalled());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unlock failed. Signing out for a fresh session.');
+    expect(auth.logout).not.toHaveBeenCalled();
+    await waitFor(() => expect(auth.logout).toHaveBeenCalled(), { timeout: 4000 });
     expect(session.notifyBackendLogout).toHaveBeenCalledWith('unlock_failed');
+    // As long as other warnings (no 2.5 s override).
+    expect(notify).toHaveBeenCalledWith(expect.not.objectContaining({ durationMs: 2500 }));
+  });
+
+  it('Sign out on the lock screen asks first, through the frame’s Sign out now?', async () => {
+    const asked = vi.fn();
+    const leave = onSignOutRequest(asked);
+    try {
+      render(<Harness />);
+      await userEvent.click(screen.getByRole('button', { name: 'Sign Out' }));
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(getWorkspaceLockState()).toMatchObject({ locked: true, signOutFromLock: true });
+      expect(auth.logout).not.toHaveBeenCalled();
+    } finally {
+      leave();
+    }
+  });
+
+  it('the page’s layers follow the lock; a lock that did not come from the idle clock is the Service’s', () => {
+    const { unmount } = render(<Harness />);
+    expect(getWorkspaceLockState().locked).toBe(true);
+    expect(screen.getByText('locked by: service')).toBeInTheDocument();
+    unmount();
+    expect(getWorkspaceLockState().locked).toBe(false);
+  });
+
+  it('Stop it and sign out: "Signing out…" shows until the page signs out', async () => {
+    render(<Harness initiallyLocked={false} />);
+    act(() => setSigningOut('stop'));
+    expect(screen.getByRole('alertdialog', { name: 'Signing out…' })).toHaveAttribute('aria-busy', 'true');
+    await act(async () => { await userEvent.click(screen.getByRole('button', { name: 'Menu sign out' })); });
+    await waitFor(() => expect(auth.logout).toHaveBeenCalled());
+    expect(screen.queryByRole('alertdialog', { name: 'Signing out…' })).not.toBeInTheDocument();
   });
 
   it('releases the backend lock before logging out from the lock screen', async () => {
@@ -108,9 +149,9 @@ describe('idle sign-out', () => {
   });
   it.each([
     ['no run', undefined, ''],
-    ['a run without a seat', false, 'Signing out stops your running analysis.'],
-    ['a run with a seat', true, ''],
-  ])('%s', async (_name, unattended, said) => {
+    ['a run without a seat', false, '1 running analysis will be stopped.'],
+    ['a run with a seat', true, '1 running analysis keeps running (it has a seat).'],
+  ])('%s: the warning says what a sign-out would mean (Sign out now?’s list)', async (_name, unattended, said) => {
     vi.useFakeTimers();
     if (unattended !== undefined) {
       const id = createTask({ windowId: 'w1', sourceSessionId: '1_9' });
@@ -121,8 +162,12 @@ describe('idle sign-out', () => {
     render(<Harness initiallyLocked={false} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
     const warning = notify.mock.calls.map(([notice]) => notice).find((notice) => notice.title === 'Inactivity warning').message;
-    expect(warning.includes('Signing out stops')).toBe(Boolean(said));
+    expect(warning.includes('If you are signed out:')).toBe(Boolean(said));
     if (said) expect(warning).toContain(said);
+    // Locked: no notice (they are held), the lock screen says it instead.
+    expect(notify).not.toHaveBeenCalledWith(expect.objectContaining({ title: 'Workspace locked' }));
+    expect(screen.getByText('locked by: idle')).toBeInTheDocument();
+    if (said) expect(screen.getByRole('list', { name: 'Losses' })).toHaveTextContent(said);
     await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
     expect(session.notifyIdleTimeout).toHaveBeenCalled();
   });
@@ -208,5 +253,20 @@ describe('SessionLifecycle: the workspace behind the lock', () => {
     unmount();
     render(<Harness initiallyLocked={false} />);
     expect(screen.getByText('Menu sign out').closest('.workspace_lock_scope')).not.toHaveAttribute('inert');
+  });
+});
+
+// Coverage D gap 8 (2026-12-26): a Source window's notice never shows a raw code.
+describe('Source window notices', () => {
+  afterEach(() => { workspace.windows = []; });
+  it('a code is not a title, nor the message', () => {
+    const handlers = {};
+    workspace.windows = [{ id: 'w1', type: 'source', sourceSessionId: '1_9' }];
+    Object.assign(session, { socket: { on: (name, handler) => { handlers[name] = handler; }, off: vi.fn(), emit: vi.fn(), connected: true } });
+    render(<Harness initiallyLocked={false} />);
+    act(() => handlers.notification({ session_id: '1_9', code: 'xyz_refresh_failed' }));
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Service Notice', message: 'The Service sent a notice about this session.' }));
+    act(() => handlers.notification({ session_id: '1_9', code: 'xyz', title: 'Data refreshed', message: 'The source was read again.' }));
+    expect(notify).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Data refreshed', message: 'The source was read again.' }));
   });
 });

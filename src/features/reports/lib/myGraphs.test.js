@@ -53,3 +53,36 @@ describe('My graphs: the Table and Chart windows linked to a graph (owner, 2026-
     expect(companionsFromView({ tables: Array(9).fill({}) })).toHaveLength(4);
   });
 });
+
+// reports-C gap 9 (2026-12-25): nothing of one account stays for the next.
+describe('My graphs: signed out', () => {
+  it('forgets the limits last answered and the graph bodies kept to be drawn', async () => {
+    const { rememberMyGraphLimits, resetMyGraphs } = await import('./myGraphs.js');
+    const { getGraphForRestore, keepGraphForRestore } = await import('../../graph/lib/graphRestore.js');
+    rememberMyGraphLimits({ versions_kept: 7 });
+    keepGraphForRestore('mine:g1:1:1', { nodes: [], edges: [] });
+    expect(myGraphVersionsKept()).toBe(7);
+    resetMyGraphs();
+    expect(myGraphVersionsKept()).toBeNull();
+    expect(getGraphForRestore('mine:g1:1:1')).toBeNull();
+  });
+});
+
+// table-A gap 9 (2026-12-25): a Table window saved with a graph keeps its
+// typed filter and its own title (kept by the Service with the version).
+describe('My graphs: a linked Table window’s filter and title', () => {
+  it('are saved with the graph and come back apart from the state', async () => {
+    const { companionsOf, companionsFromView } = await import('./myGraphs.js');
+    const windows = [
+      { id: 't1', type: 'table', title: 'Table 1', customTitle: 'Hub links', metadata: { tableGraph: 'g', tableState: { tab: 'links', filter: 'hub' } } },
+      { id: 't2', type: 'table', title: 'Table 2', customTitle: '', metadata: { tableGraph: 'g', tableState: { tab: 'nodes', filter: '' } } },
+    ];
+    const { tables } = companionsOf(windows, 'g');
+    expect(tables).toEqual([{ tab: 'links', filter: 'hub', title: 'Hub links' }, { tab: 'nodes' }]);
+    expect(companionsFromView({ tables })).toEqual([
+      { type: 'table', state: { tab: 'links', filter: 'hub' }, title: 'Hub links' },
+      { type: 'table', state: { tab: 'nodes' } },
+    ]);
+    expect(companionsFromView({ tables: [{ filter: 'x'.repeat(300), title: 7 }] })[0]).toEqual({ type: 'table', state: { filter: 'x'.repeat(200) } });
+  });
+});

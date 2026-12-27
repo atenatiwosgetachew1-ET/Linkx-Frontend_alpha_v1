@@ -131,10 +131,11 @@ const OPTION_ICONS = {
 
 // An option card: its glyph, what it does, its state and its switch. The
 // whole card is the switch's label.
-export function Option({ title, description, icon, checked, disabled = false, onChange }) {
+// `reason`: why it is greyed, shown as its tip while disabled (2026-12-25).
+export function Option({ title, description, icon, checked, disabled = false, reason = '', onChange }) {
   const glyph = OPTION_ICONS[icon];
   return (
-    <label className={`settings_option settings_switch${checked ? ' is-on' : ''}`}>
+    <label className={`settings_option settings_switch${checked ? ' is-on' : ''}`} title={disabled && reason ? reason : undefined}>
       {glyph ? (
         <span className="settings_option_icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={glyph} /></svg>

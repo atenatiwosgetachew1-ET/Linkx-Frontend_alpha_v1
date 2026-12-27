@@ -3026,3 +3026,12 @@
 .my_graph_save_fields .my_graph_save_check {
 	margin-top: 4px;
 }
+
+/* What the feedback leaves out (STR alerts, 2026-12-25): a short list of
+   hints under the extracted results. */
+.reports_alert_cuts {
+	margin: 6px 0 0;
+	padding-left: 16px;
+	display: grid;
+	gap: 2px;
+}

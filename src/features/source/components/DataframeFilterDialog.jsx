@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import {
-  FILTER_LIMITS, FILTER_OPERATORS, describeFilter, filterIsActive, filterPayload, filterProblems, newCondition, normalizeFilter, operatorById,
+  FILTER_LIMITS, FILTER_OPERATORS, IN_USE_REASONS, describeFilter, filterIsActive, filterPayload, filterProblems, newCondition, normalizeFilter, operatorById,
 } from '../lib/dataframeFilter.js';
 
 // Dataframe ▸ Filter dataframe… (analyst decisions 2026-11-19): strip
@@ -11,11 +11,11 @@ import {
 // area, and below it what is ingested, in plain words, with Count rows.
 //
 // columns: the dataframe's column names; totalRows: its row count (a number,
-// or text such as "Live"); used: columns the chosen action needs (cannot be
-// stripped); initial: the filter applied now (or null); onPreview(payload)
+// or text such as "Live"); used: columns the run needs (cannot be stripped;
+// columnsInUse), why: the reason of each (IN_USE_REASONS); initial: the filter applied now (or null); onPreview(payload)
 // -> Promise<{ available, totalRows, keptRows, keptColumns, message }> (the
 // Service's preview, B-28); onApply(filter | null); onCancel.
-export default function DataframeFilterDialog({ columns = [], totalRows = null, used = [], initial = null, onPreview, onApply, onCancel }) {
+export default function DataframeFilterDialog({ columns = [], totalRows = null, used = [], why = {}, initial = null, onPreview, onApply, onCancel }) {
   const [filter, setFilter] = useState(() => normalizeFilter(initial, columns));
   const [tab, setTab] = useState('columns');
   const [columnQuery, setColumnQuery] = useState('');
@@ -35,7 +35,7 @@ export default function DataframeFilterDialog({ columns = [], totalRows = null, 
     return () => document.removeEventListener('keydown', onKey);
   }, [onCancel]);
 
-  const problems = filterProblems(filter, { columns, used });
+  const problems = filterProblems(filter, { columns, used, why });
   const lines = describeFilter(filter);
   const active = filterIsActive(filter);
   const payload = useMemo(() => filterPayload(filter), [filter]);
@@ -155,7 +155,7 @@ export default function DataframeFilterDialog({ columns = [], totalRows = null, 
                   const kept = !filter.dropColumns.includes(column);
                   return (
                     <li key={column}>
-                      <label className={`source_window_df_filter_check${kept ? '' : ' is-stripped'}`} title={needed ? 'Used by the chosen action' : column}>
+                      <label className={`source_window_df_filter_check${kept ? '' : ' is-stripped'}`} title={needed ? (IN_USE_REASONS[why[column]] || IN_USE_REASONS.action).title : column}>
                         <input type="checkbox" checked={kept} disabled={needed && kept} onChange={() => toggleDrop(column)} />
                         <span>{column}</span>
                         {needed ? <small>In use</small> : null}
@@ -180,7 +180,14 @@ export default function DataframeFilterDialog({ columns = [], totalRows = null, 
                   <option value="all">all conditions</option>
                   <option value="any">any condition</option>
                 </select>
-                <button type="button" className="graph_customize_button" disabled={filter.rows.conditions.length >= FILTER_LIMITS.conditions || !columns.length} onClick={addCondition}>
+                <button
+                  type="button"
+                  className="graph_customize_button"
+                  disabled={filter.rows.conditions.length >= FILTER_LIMITS.conditions || !columns.length}
+                  // Greyed: why, in its title (2026-12-24).
+                  title={filter.rows.conditions.length >= FILTER_LIMITS.conditions ? `A filter takes up to ${FILTER_LIMITS.conditions} conditions.` : !columns.length ? 'The Service gave no column names for this dataframe' : undefined}
+                  onClick={addCondition}
+                >
                   Add condition
                 </button>
               </div>
@@ -277,7 +284,13 @@ export default function DataframeFilterDialog({ columns = [], totalRows = null, 
             <span><b>{count(keptColumns)}</b> of {count(columns.length)} columns</span>
             <span>Rows <b>{rowsText}</b></span>
             {onPreview ? (
-              <button type="button" className="graph_customize_button" disabled={!payload || problems.length > 0 || previewCurrent.state === 'busy'} onClick={runPreview}>
+              <button
+                type="button"
+                className="graph_customize_button"
+                disabled={!payload || problems.length > 0 || previewCurrent.state === 'busy'}
+                title={!payload ? 'Nothing is filtered yet, so there is nothing to count.' : problems.length ? problems[0] : undefined}
+                onClick={runPreview}
+              >
                 {previewCurrent.state === 'busy' ? 'Counting…' : 'Count rows'}
               </button>
             ) : null}

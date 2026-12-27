@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useCan } from '../../../auth/useCan.js';
+import { useViewOnly } from '../../../auth/useViewOnly.js';
 import { useSession } from '../../../shared/session/useSession.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
@@ -16,7 +17,6 @@ import { RULE_TEMPLATE_FILE, RULE_TEMPLATE_PATH,
   pickRuleKeys,
   rememberBuiltinRules,
 } from '../lib/rulesLibrary.js';
-import { Masthead, PageHero, Pill, SettingsPage } from '../../settings/components/SettingsPage.jsx';
 import RulesLibraryPanel from './RulesLibraryPanel.jsx';
 import GraphRenderingPanel from './GraphRenderingPanel.jsx';
 import ReportTemplatesPanel from './ReportTemplatesPanel.jsx';
@@ -25,21 +25,35 @@ import GraphDefaultsPanel from './GraphDefaultsPanel.jsx';
 import TableDefaultsPanel from './TableDefaultsPanel.jsx';
 import IconSetsPanel from './IconSetsPanel.jsx';
 
-// Sections of the Libraries window (docs/libraries-plan.md §3). Only Rules is
-// live; the others arrive with the Graph / Chart windows and are shown so the
-// analyst knows where those settings will be.
+// Sections of the Libraries window (docs/libraries-plan.md §3).
 // `permission`: shown only to an account that holds it (owner's rule
-// 2026-11-29: what cannot be used is hidden). The device sections are each
-// user's own, like the theme.
+// 2026-11-29: what cannot be used is hidden). 'Personal' sections are kept
+// per account in this browser (preferenceOwner.js, 2026-12-25); 'Device'
+// (Graph rendering) describes this computer, for every account.
+// `editsGraphs`: hidden from a view-only account (useViewOnly: no
+// graph:create), which the Graph window lets change no icon (2026-12-25).
+// `readOnly`: no one can change it, so the footer says read only for everyone.
+// `help`: the section of manual chapter 18 the window's Help opens at.
+// `title`: the window title a section gives (see sectionTitle below).
 const SECTIONS = [
-  { id: 'rules', label: 'Rules', scope: 'System', description: 'Rule sets available to this session.', permission: 'config:read' },
-  { id: 'graph_rendering', label: 'Graph rendering', scope: 'Device', description: 'GPU rendering for large graphs.' },
-  { id: 'graph_defaults', label: 'Graph defaults', scope: 'Device', description: 'Default graph settings.' },
-  { id: 'table_defaults', label: 'Table defaults', scope: 'Device', description: 'Default table settings.' },
-  { id: 'charts', label: 'Chart defaults', scope: 'Device', description: 'Default chart settings.' },
-  { id: 'icons', label: 'Icon sets', scope: 'Device', description: 'Node icons for graphs.' },
-  { id: 'templates', label: 'Report templates', scope: 'System', description: 'Report and chart snap layouts.' },
+  { id: 'rules', label: 'Rules', title: 'Rules library', help: 'rules', scope: 'System', description: 'Rule sets available to this session.', permission: 'config:read' },
+  { id: 'graph_rendering', label: 'Graph rendering', help: 'graph-rendering', scope: 'Device', description: 'GPU rendering for large graphs.' },
+  { id: 'graph_defaults', label: 'Graph defaults', help: 'graph-defaults', scope: 'Personal', description: 'Default graph settings.' },
+  { id: 'table_defaults', label: 'Table defaults', help: 'table-defaults', scope: 'Personal', description: 'Default table settings.' },
+  { id: 'charts', label: 'Chart defaults', help: 'chart-defaults', scope: 'Personal', description: 'Default chart settings.' },
+  { id: 'icons', label: 'Icon sets', help: 'icon-sets', scope: 'Personal', description: 'Node icons for graphs.', editsGraphs: true },
+  { id: 'templates', label: 'Report templates', help: 'report-templates', scope: 'System', description: 'Report and chart snap layouts.', readOnly: true },
 ];
+const sectionTitle = (section) => section.title || section.label;
+// Titles a section gave the window (Source ▸ "Rules library" opens it as
+// "Rules library"): such a title follows the section shown. A title the user
+// typed, or none (plain "Libraries"), is left alone (2026-12-25).
+const SECTION_TITLES = new Set(SECTIONS.map(sectionTitle));
+
+// Why a greyed Reload / Upload / Remove is greyed.
+const BUSY_REASON = 'Wait until the current rule action has finished.';
+const NO_SESSION_REASON = 'The analysis session is not initialized yet.';
+const STALE_LIST = 'but the list could not be read again: Reload to see it.';
 
 export default function LibrariesWindowBody({ windowItem }) {
   const workspace = useWorkspace();
@@ -49,10 +63,15 @@ export default function LibrariesWindowBody({ windowItem }) {
   // the shared configuration: the same privileges as Configuration's shared
   // writes, config:write and users:manage (owner, 2026-12-01: by weight).
   const canWrite = canAccess('config:write') && canAccess('users:manage');
+  // The Table window's Print and the Graph window's icons need graph:create
+  // (useViewOnly), so their Libraries parts do too.
+  const viewOnly = useViewOnly();
   const { apiFetch, mainSessionId, isSessionReady, configuration, setConfiguration } = useSession();
   const { notify } = useNotifications();
   const [activeTab, setActiveTab] = useState(() => windowItem?.metadata?.librariesUi?.activeTab || 'rules');
   const [busy, setBusy] = useState('');
+  const [templateBusy, setTemplateBusy] = useState(false);
+  const templateBusyRef = useRef(false);
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
 
@@ -64,11 +83,15 @@ export default function LibrariesWindowBody({ windowItem }) {
     if (!requestSeq || requestSeq === lastRequestSeq.current) return;
     lastRequestSeq.current = requestSeq;
     const tab = windowItem?.metadata?.librariesRequest?.tab;
-    if (SECTIONS.some((section) => section.id === tab && (!section.permission || canAccess(section.permission)))) setActiveTab(tab);
+    if (SECTIONS.some((section) => section.id === tab && isVisible(section))) setActiveTab(tab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestSeq]);
 
-  const visibleSections = SECTIONS.filter((section) => !section.permission || canAccess(section.permission));
+  function isVisible(section) {
+    if (section.permission && !canAccess(section.permission)) return false;
+    return !(section.editsGraphs && viewOnly);
+  }
+  const visibleSections = SECTIONS.filter(isVisible);
   // A kept section this account does not see: the first one it sees.
   const activeSection = visibleSections.find((section) => section.id === activeTab) || visibleSections[0];
   const selectTab = (tabId) => {
@@ -76,6 +99,15 @@ export default function LibrariesWindowBody({ windowItem }) {
     setActiveTab(tabId);
     workspace.updateWindowMetadata(windowItem.id, { metadata: { librariesUi: { activeTab: tabId } } });
   };
+
+  // A section's title on the window follows the section shown.
+  const shownTitle = sectionTitle(activeSection);
+  const customTitle = windowItem?.customTitle || '';
+  useEffect(() => {
+    if (!windowItem?.id || !SECTION_TITLES.has(customTitle) || customTitle === shownTitle) return;
+    workspace.updateWindowCustomTitle?.(windowItem.id, shownTitle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customTitle, shownTitle, windowItem?.id]);
 
   // Only the rule catalogue is taken from the server: other session settings
   // (and the Configuration window's unsaved draft) are left alone.
@@ -112,9 +144,11 @@ export default function LibrariesWindowBody({ windowItem }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSessionReady, mainSessionId, canRead]);
 
+  // -> the Service's result, with `stale` when the list could not be read
+  // again after a change (the list may then be out of date: said, not hidden).
   const runRuleChange = async (label, request) => {
     if (!mainSessionId) {
-      notify({ title: 'Session not ready', message: 'The analysis session is not initialized yet.', level: 'warning', source: 'Libraries' });
+      notify({ title: 'Session not ready', message: NO_SESSION_REASON, level: 'warning', source: 'Libraries' });
       return null;
     }
     setBusy(label);
@@ -122,7 +156,7 @@ export default function LibrariesWindowBody({ windowItem }) {
       const result = await request();
       if (result?.ok) {
         if (result.returned) adoptRules(result.configuration);
-        else await refreshRules();
+        else if (!(await refreshRules())) return { ...result, stale: true };
       }
       return result;
     } finally {
@@ -130,11 +164,10 @@ export default function LibrariesWindowBody({ windowItem }) {
     }
   };
 
+  // The upload and Remove are not shown without config:write and
+  // users:manage; kept off in code too (no notice: it cannot be reached).
   const handleUpload = async ({ file, ruleName }) => {
-    if (!canWrite) {
-      notify({ title: 'Permission denied', message: 'Uploading a rule needs config:write and users:manage.', level: 'warning', source: 'RBAC' });
-      return false;
-    }
+    if (!canWrite) return false;
     try {
       const result = await runRuleChange('Uploading rule…', () => uploadRule(apiFetch, mainSessionId, { file, ruleName, fields: buildRuleUploadFields(configuration) }));
       if (!result) return false;
@@ -142,7 +175,8 @@ export default function LibrariesWindowBody({ windowItem }) {
         notify({ title: 'Rule upload', message: result.message, level: 'warning', source: 'Libraries' });
         return false;
       }
-      notify({ title: 'Rule uploaded', message: 'Rule uploaded successfully.', level: 'success', source: 'Libraries' });
+      if (result.stale) notify({ title: 'Rule uploaded', message: `Rule uploaded, ${STALE_LIST}`, level: 'warning', source: 'Libraries' });
+      else notify({ title: 'Rule uploaded', message: 'Rule uploaded successfully.', level: 'success', source: 'Libraries' });
       return true;
     } catch (error) {
       // A built-in rule set's name or pattern is refused with its name (round 4 §6).
@@ -152,10 +186,7 @@ export default function LibrariesWindowBody({ windowItem }) {
   };
 
   const handleRemove = async (ruleName) => {
-    if (!canWrite) {
-      notify({ title: 'Permission denied', message: 'Removing a rule needs config:write and users:manage.', level: 'warning', source: 'RBAC' });
-      return;
-    }
+    if (!canWrite) return;
     const warn = (message) => {
       const builtin = /built-?in/i.test(message);
       if (builtin) rememberBuiltinRules(builtinNamesFromMessage(message, ruleName));
@@ -168,14 +199,19 @@ export default function LibrariesWindowBody({ windowItem }) {
         warn(result.message);
         return;
       }
-      notify({ title: 'Rule removed', message: `Rule “${ruleName}” was removed.`, level: 'success', source: 'Libraries' });
+      if (result.stale) notify({ title: 'Rule removed', message: `Rule “${ruleName}” was removed, ${STALE_LIST}`, level: 'warning', source: 'Libraries' });
+      else notify({ title: 'Rule removed', message: `Rule “${ruleName}” was removed.`, level: 'success', source: 'Libraries' });
     } catch (error) {
       warn(getConfigurationErrorMessage(error, 'Could not remove the selected rule. Try again.'));
     }
   };
 
-  // The Service's rule template (B-16).
+  // The Service's rule template (B-16): one download at a time, the link
+  // saying so meanwhile.
   const downloadTemplate = async () => {
+    if (!canWrite || templateBusyRef.current) return;
+    templateBusyRef.current = true;
+    setTemplateBusy(true);
     try {
       const blob = await apiFetch(RULE_TEMPLATE_PATH, { responseType: 'blob' });
       const url = URL.createObjectURL(blob);
@@ -186,6 +222,9 @@ export default function LibrariesWindowBody({ windowItem }) {
       URL.revokeObjectURL(url);
     } catch (error) {
       notify({ title: 'Rule template', message: error?.status === 404 ? 'The Service has no rule template.' : 'The rule template could not be downloaded.', level: 'warning', source: 'Libraries' });
+    } finally {
+      templateBusyRef.current = false;
+      if (mountedRef.current) setTemplateBusy(false);
     }
   };
   const openConfigurationRules = () => {
@@ -194,35 +233,13 @@ export default function LibrariesWindowBody({ windowItem }) {
     });
   };
 
-  const scopeNote = activeSection.scope === 'System' ? (canWrite ? 'Applies to the whole session.' : 'Applies to the whole session; read only.')
+  const scopeNote = activeSection.scope === 'System' ? (canWrite && !activeSection.readOnly ? 'Applies to the whole session.' : 'Applies to the whole session; read only.')
     : activeSection.scope === 'Device' ? 'Applies to this browser on this device only.'
+    : activeSection.scope === 'Personal' ? 'Applies to your account in this browser only.'
       : 'Applies to your account.';
 
   let content;
-  if (activeSection.pending) {
-    content = (
-      <SettingsPage className="config_page libraries_page">
-        <Masthead>
-          <PageHero
-            tone="inactive"
-            eyebrow={`${activeSection.scope} library`}
-            title={activeSection.label}
-            pill={<Pill tone="neutral">Coming soon</Pill>}
-            meta={activeSection.description}
-            media={(
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2" />
-              </svg>
-            )}
-          />
-        </Masthead>
-        <div className="libraries_pending" role="status">
-          <h4>Not here yet</h4>
-          <p>{activeSection.pending}</p>
-        </div>
-      </SettingsPage>
-    );
-  } else if (activeSection.id === 'graph_rendering') {
+  if (activeSection.id === 'graph_rendering') {
     content = <GraphRenderingPanel configuration={configuration} />;
   } else if (activeSection.id === 'templates') {
     content = <ReportTemplatesPanel />;
@@ -233,14 +250,17 @@ export default function LibrariesWindowBody({ windowItem }) {
   } else if (activeSection.id === 'icons') {
     content = <IconSetsPanel onNotice={notify} />;
   } else if (activeSection.id === 'table_defaults') {
-    content = <TableDefaultsPanel />;
+    // canPrint: the Print table part, hidden from a view-only account like the
+    // Table window's Print (2026-12-25).
+    content = <TableDefaultsPanel canPrint={!viewOnly} />;
   } else {
     content = (
       <RulesLibraryPanel
         configuration={configuration}
-        canRead={canRead}
         canWrite={canWrite}
         busy={busy}
+        busyReason={busy ? BUSY_REASON : ''}
+        templateBusy={templateBusy}
         onUpload={handleUpload}
         onRemove={handleRemove}
         onOpenConfiguration={openConfigurationRules}
@@ -251,7 +271,7 @@ export default function LibrariesWindowBody({ windowItem }) {
 
   return (
     <div className="workspace_window_body settings_window_body libraries_window_body">
-      <div className="settings_window_workspace libraries_theme_scope is-compact-header">
+      <div className="settings_window_workspace libraries_theme_scope is-compact-header" data-help-surface={'libraries/' + activeSection.help}>
         <header className="settings_window_choose_header">
           <svg className="source_window_mode_icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M8 14v3m4-3v3m4-3v3M3 21h18M3 10h18M3 7l9-4 9 4M4 10h16v11H4V10z" />
@@ -287,7 +307,7 @@ export default function LibrariesWindowBody({ windowItem }) {
                       <i className="source_window_timeline_marker_dot" />
                     </span>
                     <strong>{section.label}</strong>
-                    <small>{section.pending ? 'Coming soon' : `${section.scope} · ${section.description}`}</small>
+                    <small>{`${section.scope} · ${section.description}`}</small>
                   </button>
                 </React.Fragment>
               ))}
@@ -308,7 +328,15 @@ export default function LibrariesWindowBody({ windowItem }) {
           </span>
           <div className="settings_window_footer_actions">
             {activeSection.id === 'rules' ? (
-              <button type="button" className="settings_button" disabled={!canRead || Boolean(busy) || !mainSessionId} onClick={reloadRules}>Reload</button>
+              <button
+                type="button"
+                className="settings_button"
+                disabled={!canRead || Boolean(busy) || !mainSessionId}
+                title={busy ? BUSY_REASON : !mainSessionId ? NO_SESSION_REASON : undefined}
+                onClick={reloadRules}
+              >
+                Reload
+              </button>
             ) : null}
           </div>
         </footer>

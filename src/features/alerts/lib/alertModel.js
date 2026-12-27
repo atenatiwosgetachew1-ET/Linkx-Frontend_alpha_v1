@@ -127,8 +127,9 @@ export const canAnalyse = (alert, { supervisor = false } = {}) => Boolean(alert?
 export const canSendFeedback = (alert) => Boolean(alert?.isAlert) && Boolean(alert.mine) && [RESPONSE.ANALYSED, RESPONSE.FAILED].includes(alert.response);
 // Why an action is unavailable ('' when it is available).
 export const analyseBlocker = (alert, { supervisor = false } = {}) => {
-  if (!alert) return 'No alert.';
-  if (!alert.isAlert) return 'This report was imported without an alert; it cannot be analysed from here.';
+  // A report without an alert_id never shows the steps (ReportsWindowBody):
+  // one text for both (alerts-A gap 6, 2026-12-25).
+  if (!alert?.isAlert) return 'No alert.';
   if (!alert.mine && !supervisor) return alert.assigneeName ? `Assigned to ${alert.assigneeName}; only the assignee can analyse it.` : 'Not assigned to you.';
   if (alert.intake === INTAKE.RECEIVING) return 'Its data is still arriving from the parent service.';
   if (alert.intake === INTAKE.INCOMPLETE) return 'Its data arrived incomplete; the parent service has to send it again.';
@@ -139,6 +140,8 @@ export const analyseBlocker = (alert, { supervisor = false } = {}) => {
 
 // The notice for an alert event (the Notifications list and the toast).
 // -> { title, message, level }
+// A reason that already ends a sentence gets no second full stop (2026-12-25).
+const clause = (text) => String(text).trim().replace(/[.\s]+$/, '');
 export const alertNotice = (type, alert, extra = {}) => {
   const ref = alert?.reference || alert?.title || `alert ${alert?.id ?? ''}`;
   const flagText = (flags = {}) => {
@@ -151,7 +154,7 @@ export const alertNotice = (type, alert, extra = {}) => {
     case 'intake_complete':
       return { title: 'STR alert ready for analysis', message: `${ref}: all its data has arrived.`, level: 'success' };
     case 'intake_incomplete':
-      return { title: 'STR alert data incomplete', message: `${ref}: ${alert.intakeNote || 'part of its data did not arrive'}.`, level: 'warning' };
+      return { title: 'STR alert data incomplete', message: `${ref}: ${clause(alert.intakeNote || 'part of its data did not arrive')}.`, level: 'warning' };
     case 'assigned':
       return { title: 'STR alert assigned to you', message: `${ref}${alert.assignedBy ? `, by ${alert.assignedBy}` : ''}.`, level: 'info' };
     case 'reassigned_away':
@@ -160,14 +163,17 @@ export const alertNotice = (type, alert, extra = {}) => {
       return { title: 'STR analysis started', message: `${ref}: link analysis is running.`, level: 'info' };
     case 'analysis_completed':
       return { title: 'STR analysis finished', message: `${ref}: ${flagText(extra.flags)}. Extract the results and report them back.`, level: 'success' };
+    case 'analysis_refused':
+      // The start was refused: nothing ran (alerts-B gap 2, 2026-12-25).
+      return { title: 'STR analysis not started', message: `${ref}: ${clause(extra.message || 'the Service did not start it')}.`, level: 'error' };
     case 'analysis_failed':
-      return { title: 'STR analysis failed', message: `${ref}: ${extra.message || 'the analysis did not finish'}.`, level: 'error' };
+      return { title: 'STR analysis failed', message: `${ref}: ${clause(extra.message || 'the analysis did not finish')}.`, level: 'error' };
     case 'feedback_sent':
       return { title: 'STR feedback sent', message: `${ref}: delivered to the parent service, waiting for its acknowledgement.`, level: 'success' };
     case 'acknowledged':
       return { title: 'STR feedback acknowledged', message: `${ref}: the parent service confirmed it received the findings.`, level: 'success' };
     case 'feedback_failed':
-      return { title: 'STR feedback failed', message: `${ref}: ${extra.message || 'the parent service did not accept it'}. Retry from Reports.`, level: 'error' };
+      return { title: 'STR feedback failed', message: `${ref}: ${clause(extra.message || 'the parent service did not accept it')}. Retry from Reports.`, level: 'error' };
     default:
       return { title: 'STR alert', message: ref, level: 'info' };
   }
@@ -235,6 +241,54 @@ export const feedbackImage = (value) => {
   if (typeof value !== 'string' || !/^data:image\/(png|jpe?g);base64,/i.test(value)) return null;
   return dataUrlBytes(value) <= FEEDBACK_LIMITS.imageBytes ? value : null;
 };
+// What the feedback leaves out of the extracted results (the limits above,
+// pictures over 3 MB, a graph picture that could not be drawn), said with
+// numbers so nothing is cut without a word (alerts-A gap 3, owner
+// 2026-12-25). Only the parts that are included count. -> [text]
+export const feedbackCuts = (draft) => {
+  if (!draft) return [];
+  const n = (value) => Number(value || 0).toLocaleString('en-GB');
+  const cuts = [];
+  const findings = String(draft.findings || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean).length;
+  if (findings > FEEDBACK_LIMITS.findings) cuts.push(`Only the first ${n(FEEDBACK_LIMITS.findings)} of ${n(findings)} findings are sent.`);
+  const include = draft.include || {};
+  if (include.graph) {
+    if (!draft.graphImage) cuts.push('The graph picture could not be drawn; the feedback goes without it.');
+    else if (!feedbackImage(draft.graphImage)) cuts.push('The graph picture is over 3 MB (or not PNG or JPEG) and is left out.');
+  }
+  const tables = include.table ? draft.tables || [] : [];
+  if (tables.length > FEEDBACK_LIMITS.tables) cuts.push(`Only the first ${n(FEEDBACK_LIMITS.tables)} of ${n(tables.length)} tables are sent.`);
+  tables.slice(0, FEEDBACK_LIMITS.tables).forEach((table) => {
+    if (!Array.isArray(table.rows)) return;
+    const held = table.rows.length;
+    const sent = Math.min(held, FEEDBACK_LIMITS.rows);
+    const total = Math.max(Number(table.total) || 0, held);
+    if (sent < total) cuts.push(`Only the first ${n(sent)} of ${n(total)} rows of “${table.title}” are sent.`);
+  });
+  const charts = include.charts ? draft.charts || [] : [];
+  if (charts.length > FEEDBACK_LIMITS.charts) cuts.push(`Only the first ${n(FEEDBACK_LIMITS.charts)} of ${n(charts.length)} charts are sent.`);
+  const sentCharts = charts.slice(0, FEEDBACK_LIMITS.charts);
+  const undrawn = sentCharts.filter((chart) => !chart.image).length;
+  const big = sentCharts.filter((chart) => chart.image && !feedbackImage(chart.image)).length;
+  if (undrawn) cuts.push(`${n(undrawn)} ${undrawn === 1 ? 'chart picture' : 'chart pictures'} could not be drawn; the feedback goes without ${undrawn === 1 ? 'it' : 'them'}.`);
+  if (big) cuts.push(`${n(big)} ${big === 1 ? 'chart picture is' : 'chart pictures are'} over 3 MB (or not PNG or JPEG) and left out.`);
+  return cuts;
+};
+
+// What the feedback sends, for the send confirmation: the verdict, the
+// findings, tables and charts as sent (after the cuts), and whether the
+// graph picture goes. -> { verdict, findings, tables, charts, picture }
+export const feedbackContents = (alert, draft) => {
+  const payload = feedbackPayload(alert, draft);
+  return {
+    verdict: VERDICTS.find((entry) => entry.id === payload.verdict)?.label || 'none',
+    findings: payload.summary.findings.length,
+    tables: payload.tables.length,
+    charts: payload.charts.length,
+    picture: Boolean(payload.graph?.image),
+  };
+};
+
 // Why a feedback body would be refused for its size ('' when it fits).
 export const feedbackSizeProblem = (payload) => {
   const bytes = new Blob([JSON.stringify(payload)]).size;

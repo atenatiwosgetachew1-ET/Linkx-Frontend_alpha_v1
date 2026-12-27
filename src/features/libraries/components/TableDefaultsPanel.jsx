@@ -1,19 +1,22 @@
-import React, { useSyncExternalStore } from 'react';
+import React, { useRef, useSyncExternalStore } from 'react';
 
 import { Block, Masthead, Option, PageHero, Pill, SettingsPage, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
 import { Field } from '../../../shared/components/form/FormFields.jsx';
+import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { LINK_BUILT_INS, NODE_BUILT_INS, TABLE_SCOPES } from '../../table/lib/tableRows.js';
 import {
   getTableDefaults,
   isBuiltinTableDefaults,
   resetTableDefaults,
-  setTableDefaults,
+  setTableDefaults as saveTableDefaults,
   subscribeTableDefaults,
 } from '../../table/lib/tableDefaults.js';
 
 // Libraries ▸ Table defaults (analyst request 2026-11-23): how a new Table
-// window starts. Scope: this device (kept in this browser). A Table window
-// follows these until it has settings of its own.
+// window starts. Scope: this browser, per user (owner, 2026-12-25). A Table
+// window follows these until it has settings of its own. `canPrint`: false
+// for an account without Print table (view-only): that part is hidden, and
+// kept disabled.
 
 const TABS = [
   { id: 'nodes', label: 'Nodes', hint: 'The graph’s entities as rows.' },
@@ -34,9 +37,9 @@ const SORT_ICON = 'M3 6h18M6 12h12M10 18h4';
 const BUILT_INS = { nodes: NODE_BUILT_INS, links: LINK_BUILT_INS };
 
 // A choice among a few: pills, one filled.
-function Choice({ label, options, value, onChange, disabled = false }) {
+function Choice({ label, options, value, onChange, disabled = false, why = '' }) {
   return (
-    <div className="libraries_choices" role="radiogroup" aria-label={label}>
+    <div className="libraries_choices" role="radiogroup" aria-label={label} title={disabled && why ? why : undefined}>
       {options.map((option) => (
         <button
           key={option.id}
@@ -44,7 +47,7 @@ function Choice({ label, options, value, onChange, disabled = false }) {
           role="radio"
           aria-checked={option.id === value}
           className={`libraries_choice${option.id === value ? ' is-on' : ''}`}
-          title={option.hint}
+          title={disabled && why ? why : option.hint}
           disabled={disabled}
           onClick={() => onChange(option.id)}
         >
@@ -56,7 +59,7 @@ function Choice({ label, options, value, onChange, disabled = false }) {
 }
 
 // One tab's built-in columns (shown or not) and how its rows are sorted.
-function TabColumns({ tab, title, defaults }) {
+function TabColumns({ tab, title, defaults, setTableDefaults }) {
   const columns = BUILT_INS[tab];
   const hidden = defaults.hidden[tab];
   const shown = columns.length - hidden.length;
@@ -68,6 +71,7 @@ function TabColumns({ tab, title, defaults }) {
       <div className="libraries_choices" role="group" aria-label={`${title} columns`}>
         {columns.map((column) => {
           const on = !hidden.includes(column.key);
+          const last = on && shown === 1;
           return (
             <button
               key={column.key}
@@ -75,8 +79,8 @@ function TabColumns({ tab, title, defaults }) {
               aria-pressed={on}
               className={`libraries_choice${on ? ' is-on' : ''}`}
               // The last one shown cannot be hidden.
-              disabled={on && shown === 1}
-              title={on ? 'Shown: click to hide it by default' : 'Hidden: click to show it by default'}
+              disabled={last}
+              title={last ? 'At least one column stays shown.' : (on ? 'Shown: click to hide it by default' : 'Hidden: click to show it by default')}
               onClick={() => toggle(column.key)}
             >
               {column.label}
@@ -97,14 +101,33 @@ function TabColumns({ tab, title, defaults }) {
         </Field>
         <div className="config_window_field">
           <span className="config_window_field_label">Direction</span>
-          <Choice label={`${title} sort direction`} options={DIRECTIONS} value={sort?.dir || 'asc'} disabled={!sort} onChange={(dir) => setTableDefaults({ sort: { [tab]: { key: sort.key, dir } } })} />
+          <Choice label={`${title} sort direction`} options={DIRECTIONS} value={sort?.dir || 'asc'} disabled={!sort} why="Choose a column to sort by first." onChange={(dir) => setTableDefaults({ sort: { [tab]: { key: sort.key, dir } } })} />
         </div>
       </div>
     </>
   );
 }
 
-export default function TableDefaultsPanel() {
+export default function TableDefaultsPanel({ canPrint = true }) {
+  const { notify, requestConfirmation } = useNotifications();
+  // A choice the browser would not keep (storage full or blocked) is said,
+  // once while the page is open.
+  const warnedRef = useRef(false);
+  const setTableDefaults = (patch) => {
+    if (saveTableDefaults(patch) !== false || warnedRef.current) return;
+    warnedRef.current = true;
+    notify({ title: 'Defaults not kept', message: 'This browser would not keep the change (its storage is full or blocked). It applies until the page is reloaded.', level: 'warning', source: 'Libraries' });
+  };
+  const reset = async () => {
+    const ok = await requestConfirmation({
+      title: 'Reset table defaults?',
+      message: 'Every setting on this page goes back to how it was built in. This cannot be undone.',
+      confirmText: 'Reset',
+      cancelText: 'Cancel',
+      icon: 'warning',
+    });
+    if (ok) resetTableDefaults();
+  };
   const defaults = useSyncExternalStore(subscribeTableDefaults, getTableDefaults);
   const untouched = isBuiltinTableDefaults(defaults);
   const tab = TABS.find((entry) => entry.id === defaults.tab);
@@ -122,14 +145,14 @@ export default function TableDefaultsPanel() {
           eyebrow="Table defaults"
           title="Table window defaults"
           pill={<Pill tone={untouched ? 'neutral' : 'active'}>{untouched ? 'Built-in defaults' : 'Customised'}</Pill>}
-          meta="How a new Table window starts: the rows it opens on, its columns and their order, and how Print table begins."
+          meta={`How a new Table window starts: the rows it opens on${canPrint ? ', its columns and their order, and how Print table begins' : ', and its columns and their order'}.`}
           media={(
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14" />
             </svg>
           )}
         >
-          <button type="button" className="settings_button" disabled={untouched} onClick={resetTableDefaults} title="Put every setting on this page back as it was built in">Reset to built-in</button>
+          <button type="button" className="settings_button" disabled={untouched} onClick={reset} title={untouched ? 'Nothing on this page differs from the built-in values.' : 'Put every setting on this page back as it was built in'}>Reset to built-in</button>
         </PageHero>
         <Stats label="Table default figures" columns={4}>
           <Stat text icon="list" label="Opens on" value={tab?.label || '—'} note="first tab" />
@@ -139,7 +162,7 @@ export default function TableDefaultsPanel() {
         </Stats>
       </Masthead>
 
-      <p className="settings_hint">A Table window follows these until it has settings of its own (its first change); windows already set up keep what they have. Property columns come from each graph’s data and are shown or hidden in the window.</p>
+      <p className="settings_hint">A Table window follows these until it has settings of its own (its first change); windows already set up keep what they have. Print table is read at every Print, in every Table window. Property columns come from each graph’s data and are shown or hidden in the window.</p>
 
       <Block title="Starting point" description="Which rows a new Table window lists first.">
         <div className="config_card">
@@ -169,27 +192,30 @@ export default function TableDefaultsPanel() {
 
       <Block title="Columns and order" description="The built-in columns each tab shows first, and how its rows are sorted.">
         <div className="config_card">
-          <TabColumns tab="nodes" title="Nodes" defaults={defaults} />
-          <TabColumns tab="links" title="Links" defaults={defaults} />
+          <TabColumns tab="nodes" title="Nodes" defaults={defaults} setTableDefaults={setTableDefaults} />
+          <TabColumns tab="links" title="Links" defaults={defaults} setTableDefaults={setTableDefaults} />
         </div>
       </Block>
 
+      {/* Print table: only for accounts that have it (hidden and disabled otherwise). */}
+      {canPrint ? (
       <Block title="Print table" description="How Export ▸ Print table… starts. Both can still be changed in the dialog.">
         <div className="config_card">
           <div className="config_card_grid">
             <div className="config_window_field">
               <span className="config_window_field_label">Rows</span>
-              <Choice label="Rows to print" options={PRINT_ROWS} value={defaults.print.rows} onChange={(rows) => setTableDefaults({ print: { rows } })} />
+              <Choice label="Rows to print" options={PRINT_ROWS} value={defaults.print.rows} disabled={!canPrint} onChange={(rows) => setTableDefaults({ print: { rows } })} />
               <small className="config_window_field_hint">{PRINT_ROWS.find((entry) => entry.id === defaults.print.rows)?.hint}</small>
             </div>
             <div className="config_window_field">
               <span className="config_window_field_label">Page</span>
-              <Choice label="Page orientation" options={PRINT_PAGES} value={defaults.print.page} onChange={(page) => setTableDefaults({ print: { page } })} />
+              <Choice label="Page orientation" options={PRINT_PAGES} value={defaults.print.page} disabled={!canPrint} onChange={(page) => setTableDefaults({ print: { page } })} />
               <small className="config_window_field_hint">{PRINT_PAGES.find((entry) => entry.id === defaults.print.page)?.hint}</small>
             </div>
           </div>
         </div>
       </Block>
+      ) : null}
     </SettingsPage>
   );
 }

@@ -138,6 +138,18 @@ export const demoTasks = () => [
 // Reports as the Service lists them (same fields, invented values).
 const BANDS = [['critical', 92], ['high', 74], ['medium', 48], ['low', 18], ['fatal', 97], ['high', 66]];
 const RULES = ['FUND_FLOW', 'HUB_AND_SPOKE', 'SMURFING', 'CIRCULAR_FLOW', 'FUND_FLOW', 'HUB_AND_SPOKE'];
+// Statuses the Status options match (Success / Completed, Error / Failed,
+// Resolved), so each choice finds rows (reports-A gap 17, 2026-12-25).
+const STATUSES = ['completed', 'resolved', 'completed', 'failed', 'success', 'completed', 'succeeded', 'error'];
+// System reports: more than a page (50), so the pager can be shown.
+export const DEMO_SYSTEM_REPORT_COUNT = 60;
+// Service evidence: six from service accounts, then an analyst's saved run,
+// one without a graph, and one older than 180 days whose graph is archived.
+export const DEMO_EVIDENCE_COUNT = 9;
+export const DEMO_EVIDENCE_ANALYST = 6;
+export const DEMO_EVIDENCE_NO_GRAPH = 7;
+export const DEMO_EVIDENCE_ARCHIVED = 8;
+const DAY_MINUTES = 24 * 60;
 const base = (kind, index) => {
   const rule = RULES[index % RULES.length];
   return {
@@ -151,7 +163,7 @@ const base = (kind, index) => {
     include_graph: true,
     graph_archived: false,
     flags: { [rule]: 3 + index * 2 },
-    status: index === 1 ? 'reviewed' : 'open',
+    status: STATUSES[index % STATUSES.length],
     verdict: index === 3 ? 'clean' : 'suspicious',
     settings_used: null,
   };
@@ -161,15 +173,21 @@ const base = (kind, index) => {
 const DEMO_ALERTS = [
   { subject: 'Rapid transfers through a new account', reason: 'Several deposits collected in a newly opened account were moved on within hours.', response_status: 'awaiting_analysis' },
   { subject: 'Circular transfers between related accounts', reason: 'Funds returned to the first account after passing through three related accounts.', response_status: 'analysed', analysed_at: -150 },
-  { subject: 'Deposits just under the reporting limit', reason: 'Repeated cash deposits slightly below the reporting threshold across branches.', response_status: 'feedback_sent', analysed_at: -400, feedback_sent_at: -380 },
-  { subject: 'Payments to a flagged merchant', reason: 'Card payments to a merchant on the watch list.', response_status: 'acknowledged', analysed_at: -700, feedback_sent_at: -690, acknowledged_at: -640 },
+  { subject: 'Deposits just under the reporting limit', reason: 'Repeated cash deposits slightly below the reporting threshold across branches.', response_status: 'feedback_sent', analysed_at: -400, feedback_sent_at: -380, results_modified: true },
+  { subject: 'Payments to a flagged merchant', reason: 'Card payments to a merchant on the watch list.', response_status: 'acknowledged', analysed_at: -700, feedback_sent_at: -690, acknowledged_at: -640, results_modified: false },
   { subject: 'Structured withdrawals at ATMs', reason: 'Many small withdrawals at different ATMs on the same day.', response_status: 'feedback_failed', analysed_at: -900, response_note: 'The parent service could not be reached.' },
   { subject: 'Unusual cross-border remittances', reason: 'Remittances to several new beneficiaries abroad.', response_status: 'awaiting_analysis', intake_status: 'receiving', received: 120 },
   { subject: 'Cash deposits by many people into one account', reason: 'Deposits by twelve different people into one account within a week.', response_status: 'awaiting_analysis', assignee: 'manager' },
 ];
+// The alert assigned to the demo analyst a short while after the start
+// (parent_alert_assigned; demoService.js), numbered after the listed ones.
+const DEMO_ARRIVING_ALERT = { subject: 'Salary account receiving business payments', reason: 'A salary account received many payments from businesses within a month.', response_status: 'awaiting_analysis' };
+export const DEMO_ARRIVING_INDEX = 10;
+const alertOf = (index) => (index === DEMO_ARRIVING_INDEX ? DEMO_ARRIVING_ALERT : DEMO_ALERTS[index]);
+
 export const demoAlert = (index) => {
   const row = base('parent', index);
-  const alert = DEMO_ALERTS[index];
+  const alert = alertOf(index);
   const account = `DEMO-${String(100200 + index * 37).padStart(7, '0')}`;
   const assignee = PEOPLE[alert.assignee || 'analyst'];
   const done = !['awaiting_analysis'].includes(alert.response_status);
@@ -181,6 +199,9 @@ export const demoAlert = (index) => {
     assignee_username: assignee.username, assignee_user_id: String(assignee.id), assignee_name: assignee.display_name, assigned_by: 'Compliance desk', assigned_at: iso(-(index + 1) * 170 + 5),
     expected_records: expected, received_records: alert.received ?? expected,
     flags: done ? row.flags : {}, verdict: done ? 'suspicious' : '', task_id: done ? `demo-alert-task-${index}` : '', has_graph: done,
+    // B-68 (live 2026-12-03): every STR alert record names results_modified;
+    // null until a feedback is delivered.
+    results_modified: typeof alert.results_modified === 'boolean' ? alert.results_modified : null,
     ...(alert.analysed_at ? { analysed_at: iso(alert.analysed_at) } : {}),
     ...(alert.feedback_sent_at ? { feedback_sent_at: iso(alert.feedback_sent_at) } : {}),
     ...(alert.acknowledged_at ? { acknowledged_at: iso(alert.acknowledged_at) } : {}),
@@ -189,7 +210,8 @@ export const demoAlert = (index) => {
 };
 export const DEMO_ALERT_COUNT = DEMO_ALERTS.length;
 
-export const demoReports = (kind) => (kind === 'parent' ? Array.from({ length: DEMO_ALERT_COUNT }, (_, index) => demoAlert(index)) : Array.from({ length: 6 }, (_, index) => {
+const reportCount = (kind) => (kind === 'parent' ? DEMO_ALERT_COUNT : kind === 'xvigilance' ? DEMO_SYSTEM_REPORT_COUNT : DEMO_EVIDENCE_COUNT);
+export const demoReports = (kind) => (kind === 'parent' ? Array.from({ length: DEMO_ALERT_COUNT }, (_, index) => demoAlert(index)) : Array.from({ length: reportCount(kind) }, (_, index) => {
   const row = base(kind, index);
   const rule = Object.keys(row.flags)[0];
   const account = `DEMO-${String(100200 + index * 37).padStart(7, '0')}`;
@@ -201,14 +223,22 @@ export const demoReports = (kind) => (kind === 'parent' ? Array.from({ length: D
       payload: { anomaly_type: rule, entity_id: account, fraud_score: score, score_band: band, reason: `${rule.replace(/_/g, ' ').toLowerCase()} pattern across ${4 + index} linked accounts`, total_nodes: 18 + index * 3, total_edges: 24 + index * 4, top_5_accounts: [account], trace_id: row.trace_id },
     };
   }
+  const analyst = index === DEMO_EVIDENCE_ANALYST;
+  const archived = index === DEMO_EVIDENCE_ARCHIVED;
+  const graphless = index === DEMO_EVIDENCE_NO_GRAPH || archived;
+  const requester = analyst
+    ? { requester_type: 'analyst', requester_id: String(PEOPLE.analyst.id), requester_name: PEOPLE.analyst.username }
+    : { requester_type: 'service', requester_id: 'demo-service', requester_name: 'Demo service' };
   return {
-    ...row, report_type: 'evidence', source_system: 'demo-service', requester_type: 'service', requester_id: 'demo-service', requester_name: 'Demo service',
+    ...row, report_type: 'evidence', source_system: analyst ? 'linkx' : 'demo-service', ...requester,
+    ...(graphless ? { has_graph: false, include_graph: false } : {}),
+    ...(archived ? { graph_archived: true, created_at: iso(-200 * DAY_MINUTES), updated_at: iso(-200 * DAY_MINUTES + 30) } : {}),
     title: `Evidence for ${account}`, fraud_score: score, score_band: band, current_version: index === 0 ? 2 : 0, modified: index === 0,
     // What the run was made with (Reports ▸ Run settings): the domain's, or an analyst's own.
-    settings_used: index === 1 ? { domain: 'bank', versions: { thresholds: '4', preset: '2', mapping: '3', columns: '5' }, overridden: false }
+    settings_used: index === 1 || analyst ? { domain: 'bank', versions: { thresholds: '4', preset: '2', mapping: '3', columns: '5' }, overridden: false }
       : index === 2 ? { domain: 'bank', versions: { thresholds: '4', preset: '2', mapping: '3', columns: '5' }, overridden: true, overridden_by: 'demo.analyst', overrides: { dataframe_mapping: { SENDER_ACC: 'ACCOUNTNO', RECEIVER_ACC: 'BENACCOUNTNO' }, columns: { fetch_columns: { added: ['BRANCH'], removed: [] } } }, missing_fields: [] }
         : null,
-    payload: { account_no: account, entity_id: account, flagged_rules: [rule], is_flagged: true, linked_accounts_count: 6 + index, all_relationships: 20 + index * 3, domain: 'bank', resolved_domain: 'bank', requester_type: 'service', requester_name: 'Demo service', trace_id: row.trace_id },
+    payload: { account_no: account, entity_id: account, flagged_rules: [rule], is_flagged: true, linked_accounts_count: 6 + index, all_relationships: 20 + index * 3, domain: 'bank', resolved_domain: 'bank', requester_type: requester.requester_type, requester_name: requester.requester_name, trace_id: row.trace_id },
   };
 }));
 

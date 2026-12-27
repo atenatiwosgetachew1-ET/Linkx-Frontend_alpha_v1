@@ -14,9 +14,9 @@ import { SessionContext } from '../../../shared/session/sessionContext.js';
 import { NotificationProvider } from '../../../shared/notifications/NotificationContext.jsx';
 import { WorkspaceProvider } from '../../../workspace/state/WorkspaceContext.jsx';
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
-import { disposeAllSourceRuntimes } from '../lib/sourceRuntime.js';
+import { disposeAllSourceRuntimes, windowRef } from '../lib/sourceRuntime.js';
 import { disposeAllStreamLogs } from '../lib/streamLogs.js';
-import { applyServerTask, getTasks, resetTasks } from '../../tasks/lib/taskRegistry.js';
+import { applyServerTask, createTask, getTask, getTasks, markTaskRunning, resetTasks } from '../../tasks/lib/taskRegistry.js';
 
 globalThis.ResizeObserver ||= class { observe() {} unobserve() {} disconnect() {} };
 afterEach(() => {
@@ -38,7 +38,7 @@ const CONFIG = {
 };
 const CDR = { ...CONFIG, active_domain: 'cdr', domain: 'cdr' };
 const settle = (ms = 250) => act(async () => { await new Promise((resolve) => { setTimeout(resolve, ms); }); });
-const mount = async (sourceState, { configuration = CONFIG, dataframe = null, extra = null, can = () => true, stream = null } = {}) => {
+const mount = async (sourceState, { configuration = CONFIG, dataframe = null, extra = null, can = () => true, stream = null, end = null, domainMapping = null } = {}) => {
   const calls = [];
   const apiFetch = vi.fn(async (path, options = {}) => {
     calls.push([path, options.body]);
@@ -48,6 +48,8 @@ const mount = async (sourceState, { configuration = CONFIG, dataframe = null, ex
     if (options.body?.id === 'create_DF') return dataframe ? dataframe() : { message: 'success', results: { columns: ['A', 'B'], total_rows: 100, rules: ['R_FIRST', 'R_ACTIVE'], tool: 'neo4j' } };
     if (options.body?.id === 'stream' && stream) return stream();
     if (options.body?.id === 'stream') return { message: 'success', results: { log_file: 'x.log', task_id: 'T9' } };
+    if (options.body?.id === 'end_session' && end) return end();
+    if (path.startsWith('/domain-config') && path.includes('section=mapping') && domainMapping) return domainMapping;
     return { message: 'success' };
   });
   function App() {
@@ -99,11 +101,45 @@ describe('the run that is sent', () => {
     expect(state()).toMatchObject({ dataframeStatus: 'ready', dataframeDomain: 'bank', step: 'dataframe', dataframeFilter: FILTER });
     expect(screen.getByText(/made under Bank.*Switch back/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled();
+    // The footer says which domain the window still holds.
+    expect(screen.getByText('Window domain')).toBeInTheDocument();
+    expect(screen.getByText(/^Bank · session on /)).toBeInTheDocument();
     expect(service.streams()).toEqual([]);
     // Switched back: it can be analysed again, filter and all.
     act(() => setConfiguration({ ...CONFIG }));
     await settle();
     expect(screen.getByRole('button', { name: 'Analyze' })).toBeEnabled();
+  });
+
+  it('a connected window holding a dataframe does not reconnect on a domain change; one without does (owner 2026-12-24)', async () => {
+    const storage = { selectedConnectionType: 'storage', sourceAddressType: 'storage', sourceStatus: 'connected', connectedKind: 'storage', storageUseDefault: true };
+    const held = await mount(batch({ ...READY, ...storage, dataframeDomain: 'bank', step: 'dataframe' }));
+    act(() => setConfiguration(CDR));
+    await settle();
+    expect(held.of('/connect_to_source')).toEqual([]);
+    expect(state()).toMatchObject({ sourceStatus: 'connected', dataframeStatus: 'ready', dataframeDomain: 'bank' });
+  });
+
+  it('a connected window without a dataframe reconnects with the new domain', async () => {
+    const storage = { selectedConnectionType: 'storage', sourceAddressType: 'storage', sourceStatus: 'connected', connectedKind: 'storage', storageUseDefault: true };
+    const free = await mount(batch({ ...NEW, ...storage }));
+    act(() => setConfiguration(CDR));
+    await settle(400);
+    expect(free.of('/connect_to_source')).toHaveLength(1);
+  });
+
+  it('a connected window behind another reconnects only once it comes on top (owner 2026-12-24)', async () => {
+    const storage = { selectedConnectionType: 'storage', sourceAddressType: 'storage', sourceStatus: 'connected', connectedKind: 'storage', storageUseDefault: true };
+    const free = await mount(batch({ ...NEW, ...storage }));
+    const sourceId = ws.windows.find((item) => item.type === 'source').id;
+    act(() => ws.openWindow('tasks'));
+    await settle();
+    act(() => setConfiguration(CDR));
+    await settle(400);
+    expect(free.of('/connect_to_source')).toEqual([]);
+    act(() => ws.focusWindow(sourceId));
+    await settle(400);
+    expect(free.of('/connect_to_source')).toHaveLength(1);
   });
 
   it('a dataframe of another domain is made again from the input step', async () => {
@@ -151,9 +187,13 @@ describe('the run that is sent', () => {
     act(() => finishRun());
     await settle();
     expect(state()).toMatchObject({ step: 'stream', streamStatus: 'completed', dataframeStatus: 'ready', sourceStatus: 'connected' });
-    // Back to prepare the next one: now the new domain applies.
+    // Back on the Dataframe step it still holds its dataframe: no reconnect.
     await press('Back');
-    expect(state()).toMatchObject({ dataframeStatus: 'ready', step: 'dataframe' });
+    expect(state()).toMatchObject({ dataframeStatus: 'ready', step: 'dataframe', sourceStatus: 'connected' });
+    expect(service.of('/connect_to_source')).toEqual([]);
+    // Back to the input step: now the new domain applies.
+    await press('Back');
+    expect(state()).toMatchObject({ step: 'upload' });
     expect(service.of('/connect_to_source')).toHaveLength(1);
   });
 
@@ -201,7 +241,9 @@ describe('the run that is sent', () => {
   it('a realtime start saves no configuration (R2-18)', async () => {
     const service = await mount({ mode: 'realtime', autofillApplied: false, realtime: { sourceAddressType: 'broker', step: 'connect' } }, { configuration: { ...CONFIG, active_rule: 'R_ACTIVE', column_mapping: { OLD: 'X' } } });
     await press('Continue');
-    act(() => setConfiguration({ ...CONFIG, active_rule: 'R_ACTIVE', column_mapping: { NEW: 'X' } }));
+    // A configuration change that does not touch the dataframe (2026-12-24: a
+    // changed column mapping now blocks the run until it is made again).
+    act(() => setConfiguration({ ...CONFIG, active_rule: 'R_FIRST', column_mapping: { OLD: 'X' } }));
     await settle();
     await press('Analyze');
     expect(service.of('/configuration')).toEqual([]);
@@ -296,10 +338,29 @@ describe('a column mapping for one dataframe (B-41)', () => {
     expect(state()).toMatchObject({ step: 'dataframe', dataframeStatus: 'ready', dataframeFilter: FILTER });
   });
 
-  it('any other failure leaves no dataframe to analyse, back at the input', async () => {
+  it('any other failure keeps the dataframe there was, on its step, and says why (2026-12-24)', async () => {
     await mount(batch(AT), { dataframe: () => { throw new Error('boom'); } });
     await map('ACCOUNTNO', 'PAYER ACC');
+    expect(state()).toMatchObject({ step: 'dataframe', dataframeStatus: 'ready', dataframeFilter: FILTER, dataframeInfo: INFO });
+    expect(await screen.findByText('Dataframe not made again')).toBeInTheDocument();
+    expect(screen.getByText(/The dataframe you had is kept\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Analyze' })).toBeEnabled();
+  });
+
+  it('a failure the Service says ended the session drops it, back at the input', async () => {
+    await mount(batch(AT), { dataframe: () => { throw Object.assign(new Error('gone'), { data: { code: 'source_session_closed' } }); } });
+    await map('ACCOUNTNO', 'PAYER ACC');
     expect(state()).toMatchObject({ step: 'upload', dataframeStatus: 'failed' });
+  });
+
+  it('cancelled while it is made again: the dataframe there was is kept', async () => {
+    await mount(batch(AT), { dataframe: () => new Promise(() => {}) });
+    await map('ACCOUNTNO', 'PAYER ACC');
+    expect(state().dataframeStatus).toBe('creating');
+    await userEvent.click(document.querySelector('.linkx_window_loader_cancel'));
+    await settle();
+    expect(state()).toMatchObject({ step: 'dataframe', dataframeStatus: 'ready', dataframeInfo: INFO });
+    expect(screen.getByText('The dataframe was not made again; the one you had is kept.')).toBeInTheDocument();
   });
 
   it('one column fills one field; not offered without the permission, the columns, or for a live source', async () => {
@@ -355,5 +416,95 @@ describe('Restart a terminated stream (owner, 2026-12-01)', () => {
     disposeAllSourceRuntimes();
     await mount(batch({ ...READY, step: 'stream', streamStatus: 'terminated' }), { can: (permission) => permission !== 'analysis:run' });
     expect(screen.getByRole('button', { name: 'Restart' })).toBeDisabled();
+  });
+});
+
+describe('Terminate (owner, 2026-12-24)', () => {
+  const RUNNING = { ...READY, step: 'stream', streamStatus: 'running', streamLogFile: 'x.log' };
+  const withTask = () => {
+    const item = ws.windows.find((entry) => entry.type === 'source');
+    let id;
+    act(() => {
+      id = createTask({ title: 'Link Analysis', windowId: item.id, sourceSessionId: '5_9' });
+      markTaskRunning(id);
+      windowRef(item.id, 'streamTaskId').current = id;
+    });
+    return id;
+  };
+  const terminate = async () => {
+    await userEvent.click(screen.getByRole('button', { name: 'Terminate' }));
+    return screen.findByRole('dialog', { name: 'Terminate this run?' });
+  };
+
+  it('asks first: Keep running sends nothing, Terminate stops it', async () => {
+    const service = await mount(batch(RUNNING));
+    let dialog = await terminate();
+    expect(dialog).toHaveTextContent('The Service stops the run now. It cannot be resumed; Restart runs it again from the start.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep running' }));
+    await settle();
+    expect(service.of('end_session')).toEqual([]);
+    expect(state().streamStatus).toBe('running');
+    dialog = await terminate();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Terminate' }));
+    await settle();
+    expect(service.of('end_session')).toHaveLength(1);
+    expect(state().streamStatus).toBe('terminated');
+  });
+
+  it('a live run is told without Restart', async () => {
+    await mount({ mode: 'realtime', autofillApplied: true, realtime: { ...RUNNING, sourceAddressType: 'broker', sourceStatus: 'connected' } });
+    const dialog = await terminate();
+    expect(within(dialog).getByText('The Service stops the run now. It cannot be resumed.')).toBeInTheDocument();
+  });
+
+  it('a stop the Service did not confirm is not terminated: it says so, the task goes on, Terminate stays', async () => {
+    let answer = { message: 'No streaming found' };
+    const service = await mount(batch(RUNNING), { end: () => answer });
+    const taskId = withTask();
+    await userEvent.click(within(await terminate()).getByRole('button', { name: 'Terminate' }));
+    await settle();
+    expect(state().streamStatus).toBe('stop-unconfirmed');
+    expect(screen.getByText('Stop not confirmed: the run may still be going. Check it in Tasks.')).toBeInTheDocument();
+    expect(screen.getByText('stop not confirmed')).toBeInTheDocument();
+    expect(getTask(taskId).status).toBe('running');
+    // Tried again, and confirmed this time.
+    answer = { message: 'success' };
+    await userEvent.click(within(await terminate()).getByRole('button', { name: 'Terminate' }));
+    await settle();
+    expect(service.of('end_session')).toHaveLength(2);
+    expect(state().streamStatus).toBe('terminated');
+    expect(getTask(taskId).status).toBe('terminated');
+  });
+});
+
+describe('Filter: columns the run needs are In use (2026-12-24)', () => {
+  const INFO = { ...READY.dataframeInfo, columns: ['A', 'B', 'ACCOUNTNO', 'PAYER ACC'], totalColumns: 4, sourceColumns: ['A', 'B', 'PAYER ACC'], missingFields: [], ownMapping: { 'PAYER ACC': 'ACCOUNTNO' } };
+  const AT = { ...READY, dataframeInfo: INFO, dataframeFilter: null, step: 'dataframe', dataframeDomain: 'bank' };
+  const domainMapping = { column_mapping: {}, required_fields: [['B'], ['AMOUNTINBIRR', 'AMOUNT']] };
+  const box = (name) => within(screen.getByRole('list', { name: 'Columns to keep' })).getByRole('checkbox', { name: new RegExp(`^${name}( In use)?$`) });
+
+  it('marks the rule fields and the own mapping, and keeps them from being stripped', async () => {
+    await mount(batch(AT), { domainMapping });
+    await press(/^Filter dataframe/);
+    expect(box('A')).toBeEnabled();
+    expect(box('B')).toBeDisabled();
+    expect(box('B').closest('label')).toHaveAttribute('title', 'Read by the domain’s rules');
+    expect(box('ACCOUNTNO')).toBeDisabled();
+    expect(box('PAYER ACC').closest('label')).toHaveAttribute('title', 'Part of your column mapping');
+  });
+
+  it('a filter that strips one is refused at the start, saying why', async () => {
+    const service = await mount(batch({ ...AT, dataframeFilter: { ...FILTER, dropColumns: ['PAYER ACC'] } }), { domainMapping });
+    await press('Analyze');
+    expect(screen.getByText('Dataframe filter: "PAYER ACC" is part of your column mapping and cannot be stripped.')).toBeInTheDocument();
+    expect(service.streams()).toEqual([]);
+  });
+});
+
+describe('the graph tool shown is the one the connection uses (2026-12-24)', () => {
+  it('shows the session’s active_tool, not the first of the list', async () => {
+    await mount(batch({ ...READY, step: 'upload', dataframeStatus: 'none', dataframeInfo: null, toolStatus: 'failed' }), { configuration: { ...CONFIG, tools: ['neo4j', 'memgraph'], active_tool: 'memgraph' } });
+    expect(screen.getByRole('heading', { name: 'Tool integration · memgraph' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('memgraph')).toBeDisabled();
   });
 });

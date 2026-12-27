@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { Field } from '../../../shared/components/form/FormFields.jsx';
-import { Block, Masthead, PageHero, Pill, SettingsPage, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
+import { Block, Masthead, PageHero, SettingsPage, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
 import { sanitizeText } from '../../../utils/inputSecurity.js';
 import {
   describeRules,
@@ -10,6 +10,8 @@ import {
 } from '../lib/rulesLibrary.js';
 
 const EMPTY_UPLOAD = { file: null, name: '', inputKey: 0 };
+// A remove confirmation lapses (production: 6 s); the armed button counts down.
+const CONFIRM_SECONDS = 6;
 
 // Glyphs for the field labels (24px grid, stroked).
 const ICONS = {
@@ -18,12 +20,11 @@ const ICONS = {
   search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.35-4.35',
 };
 
-const hero = ({ title, tone, pill }) => (
+const hero = ({ title, tone }) => (
   <PageHero
     tone={tone}
     eyebrow="Rules library"
     title={title}
-    pill={pill}
     meta="The rule sets loaded for this session. The active one is chosen in Configuration → Rules."
     media={(
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -34,29 +35,26 @@ const hero = ({ title, tone, pill }) => (
 );
 
 // The rule sets loaded for this session (production Configuration > rules,
-// moved here). Choosing the *active* rule stays in Configuration.
-export default function RulesLibraryPanel({ configuration, canRead, canWrite, busy, onUpload, onRemove, onOpenConfiguration, onTemplate }) {
+// moved here). Choosing the *active* rule stays in Configuration. Shown only
+// with config:read (the Libraries window hides the section without it).
+export default function RulesLibraryPanel({ configuration, canWrite, busy, busyReason = '', templateBusy = false, onUpload, onRemove, onOpenConfiguration, onTemplate }) {
   const known = useSyncExternalStore(subscribeKnownBuiltinRules, getKnownBuiltinRules);
   const rules = useMemo(() => describeRules(configuration, known), [configuration, known]);
   const [filter, setFilter] = useState('');
   const [armed, setArmed] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(0);
   const [upload, setUpload] = useState(EMPTY_UPLOAD);
 
-  // A remove confirmation expires (production: 6 s).
+  // A remove confirmation expires (production: 6 s), counting down on the
+  // armed button so it does not lapse unseen (2026-12-25).
   useEffect(() => {
     if (!armed) return undefined;
-    const timer = setTimeout(() => setArmed(''), 6000);
-    return () => clearTimeout(timer);
+    const timer = setInterval(() => setSecondsLeft((left) => Math.max(0, left - 1)), 1000);
+    return () => clearInterval(timer);
   }, [armed]);
-
-  if (!canRead) {
-    return (
-      <SettingsPage className="config_page libraries_page">
-        <Masthead>{hero({ title: 'Rule sets', tone: 'locked', pill: <Pill tone="neutral">Requires config:read</Pill> })}</Masthead>
-        <p className="settings_hint">You need config:read to view the rules library.</p>
-      </SettingsPage>
-    );
-  }
+  useEffect(() => {
+    if (armed && secondsLeft <= 0) setArmed('');
+  }, [armed, secondsLeft]);
 
   const query = filter.trim().toLowerCase();
   const visible = query ? rules.filter((rule) => rule.name.toLowerCase().includes(query)) : rules;
@@ -66,6 +64,7 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
   const handleRemove = (name) => {
     if (armed !== name) {
       setArmed(name);
+      setSecondsLeft(CONFIRM_SECONDS);
       return;
     }
     setArmed('');
@@ -93,7 +92,7 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
       <Block
         title="Rule sets"
         description="Every rule set this session can apply."
-        // Configuration ▸ Rules is shown with config:write only (2026-11-29).
+        // Choosing the active rule needs config:write and users:manage (B-60).
         actions={canWrite ? (
           <button type="button" className="settings_button" disabled={!canWrite} onClick={onOpenConfiguration} title="Choose the active rule in Configuration → Rules">
             Choose active rule
@@ -124,18 +123,22 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
                   <td><strong>{rule.name}</strong></td>
                   <td><span className={`libraries_badge ${rule.builtin ? 'is-builtin' : 'is-custom'}`}>{rule.builtin ? 'Built-in' : 'Custom'}</span></td>
                   <td>{rule.active ? <span className="libraries_badge is-active">Active</span> : <span className="libraries_rule_available">Available</span>}</td>
-                  {/* Removing a rule needs config:write and users:manage: not offered without them. */}
+                  {/* Removing a rule needs config:write and users:manage: not offered
+                      without them, nor on a rule known to be built in (the Service
+                      keeps those; its refusal stays the final word, 2026-12-25). */}
                   {canWrite ? (
                   <td className="config_window_table_actions">
+                    {rule.builtin ? null : (
                     <button
                       type="button"
                       className={`settings_button is-danger libraries_remove${armed === rule.name ? ' is-armed' : ''}`}
                       disabled={!canWrite || Boolean(busy)}
-                      title={rule.builtin ? 'Built-in rules are kept by the Service; removal will be refused.' : `Remove ${rule.name}`}
+                      title={busy ? busyReason : armed === rule.name ? `Click again within ${secondsLeft} s to remove ${rule.name}` : `Remove ${rule.name}`}
                       onClick={() => handleRemove(rule.name)}
                     >
-                      {armed === rule.name ? 'Confirm remove' : 'Remove'}
+                      {armed === rule.name ? `Confirm remove (${secondsLeft} s)` : 'Remove'}
                     </button>
+                    )}
                   </td>
                   ) : null}
                 </tr>
@@ -143,7 +146,7 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
             </tbody>
           </table>
         </div>
-        {armed ? <p className="settings_hint" role="status">Click “Confirm remove” to permanently remove “{armed}”.</p> : null}
+        {armed ? <p className="settings_hint" role="status">Click “Confirm remove” within {CONFIRM_SECONDS} seconds to permanently remove “{armed}”.</p> : null}
       </Block>
 
       {/* Uploading a rule (and its template) needs config:write and users:manage. */}
@@ -151,7 +154,15 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
       <Block
         title="Upload a rule"
         description="A JSON rule file. It becomes available to every Source window of this session."
-        actions={<button type="button" className="settings_button settings_primary" disabled={!canWrite || !upload.file || Boolean(busy)} onClick={handleUpload}>Upload rule</button>}
+        actions={<button
+          type="button"
+          className="settings_button settings_primary"
+          disabled={!canWrite || !upload.file || Boolean(busy)}
+          title={busy ? busyReason : !upload.file ? 'Choose a rule file first.' : undefined}
+          onClick={handleUpload}
+        >
+          Upload rule
+        </button>}
       >
         <div className="config_card">
           <div className="config_card_grid">
@@ -176,7 +187,9 @@ export default function RulesLibraryPanel({ configuration, canRead, canWrite, bu
               />
             </Field>
           </div>
-          <button type="button" className="libraries_link settings_link_button" disabled={!canWrite} onClick={onTemplate}>Get the latest rule template</button>
+          <button type="button" className="libraries_link settings_link_button" disabled={!canWrite || templateBusy} aria-busy={templateBusy || undefined} onClick={onTemplate}>
+            {templateBusy ? 'Downloading…' : 'Get the latest rule template'}
+          </button>
         </div>
       </Block>
       ) : null}

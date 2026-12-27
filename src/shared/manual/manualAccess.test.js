@@ -43,4 +43,12 @@ describe('the manual an account may read (owner, 2026-12-24: strict)', () => {
   it('nothing permitted (no sign-in): only the open chapters', () => {
     expect(visibleManual(chapters, undefined).map((chapter) => chapter.id)).toEqual(['welcome', 'keys']);
   });
+
+  it('a link to a section the account may not read becomes plain text (2026-12-24)', () => {
+    const [chapter] = visibleManual(readChapters([
+      '---\nid: c\ntitle: C\n---\nSee [open](#open) and [admin](#admin).\n\n## Open {#open}\n\nA.\n\n## Admin {#admin requires=users:manage}\n\nB.',
+    ]), () => false);
+    expect(chapter.blocks[0].spans.map((span) => span.type)).toEqual(['text', 'link', 'text', 'text', 'text']);
+    expect(chapter.blocks[0].spans[1].href).toBe('#c/open');
+  });
 });

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AuthContext } from '../../../auth/authContext.js';
 import WindowLoadScreen from '../../../shared/components/WindowLoadScreen.jsx';
 import { useSession } from '../../../shared/session/useSession.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
@@ -7,12 +8,12 @@ import AlertResultsSaveButton from '../../alerts/components/AlertResultsSaveButt
 import EvidenceSaveButton from '../../reports/components/EvidenceSaveButton.jsx';
 import MyGraphSaveButton from '../../reports/components/MyGraphSaveButton.jsx';
 import MyGraphOpenButton from '../../reports/components/MyGraphOpenButton.jsx';
-import { evidenceWindowState, revertEvidenceToOriginal } from '../../reports/lib/evidenceVersions.js';
+import { EVIDENCE_EDIT_PERMISSION, evidenceWindowState, revertEvidenceToOriginal } from '../../reports/lib/evidenceVersions.js';
 import { isPresentationLoaded } from '../lib/domainPresentation.js';
 import { formatDomainPillarLabel, getActiveDomainKey } from '../../configuration/lib/configModel.js';
 import { markGpuFailed } from '../../../shared/device/gpuCapability.js';
 import { getTasksSnapshot, isTaskActive, subscribeTasks } from '../../tasks/lib/taskRegistry.js';
-import { getGraphStore } from '../lib/graphStore.js';
+import { HISTORY_ELEMENT_LIMIT, getGraphStore } from '../lib/graphStore.js';
 import { handleGraphActions, publishGraphState } from '../lib/graphLinkBus.js';
 import { CHART_ICON, TABLE_ICON, TIMELINE_ICON } from '../../../shared/icons/windowIcons.js';
 import { GRAPH_FILE_ACCEPT } from '../lib/graphFile.js';
@@ -25,7 +26,7 @@ import { getGraphDefaults, subscribeGraphDefaults } from '../lib/graphDefaults.j
 import { getGpuLimits, shouldPromptBenchmark, subscribeGpuBenchmark } from '../lib/gpuBenchmark.js';
 import { RENDERERS, markGpuSuggested, resolveRenderer, shouldSuggestGpu, subscribeRenderer } from '../lib/rendererPreference.js';
 import { WORKSPACE_WINDOW_TYPES, getWindowLimitBlock } from '../../../workspace/state/workspaceTypes.js';
-import { LINK_DIRECTIONS, READ_ONLY_BLOCKED, READ_ONLY_HINT, allPairsLinked, contextMenuItems } from '../lib/graphContextMenu.js';
+import { LINK_DIRECTIONS, MENU_HINTS, READ_ONLY_BLOCKED, READ_ONLY_HINT, allPairsLinked, contextMenuItems } from '../lib/graphContextMenu.js';
 import {
   ELEMENT_TYPES, applyElementFilters, applyRelationshipFilter, isThemeLineEdge, linkRelationship, relationshipNodes, relationshipsOf, degreeEncoding,
   inferNodeKeys, propertyEncoding,
@@ -173,6 +174,9 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
   // (READ_ONLY_BLOCKED; the toolbar's edit, import, export, link, history
   // and layout tools).
   const readOnly = useViewOnly();
+  // Back to the original evidence is saved as Save to evidence is: only with
+  // evidence:edit (B-53); without it the choice is not offered (2026-12-25).
+  const canEditEvidence = Boolean(useContext(AuthContext)?.hasPermission?.(EVIDENCE_EDIT_PERMISSION));
   const metadata = useMemo(() => windowItem.metadata || {}, [windowItem.metadata]);
   // The latest metadata, for handlers that must not be remade by it.
   const metadataRef = useRef(metadata);
@@ -300,6 +304,9 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
   const elementFilters = useMemo(() => metadata.graphElementFilters || readElementFilters(), [metadata.graphElementFilters]);
   // Timeline filter (i2 benchmark #1): open, date key, period, undated.
   // Window state kept in the store, applied after the other filters.
+  // The toolbar folds away to give the graph its room (owner, 2026-12-25);
+  // a small tab (three-line icon) on its lower edge brings it back.
+  const [toolbarFolded, setToolbarFolded] = useWindowUiState(store, 'toolbarFolded', false);
   const [timeline, setTimeline] = useWindowUiState(store, 'timeline', { collapsed: true, key: '', from: null, to: null, hideUndated: false, speed: 0.5, slice: 'auto', autoReset: true, autoplay: false, playing: false });
   const baseView = useMemo(
     () => applyRelationshipFilter(store.graph(), applyElementFilters(store.graph(), store.applyVisibility(store.searchView({
@@ -556,6 +563,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
       visualGroup: request.kind === 'node' && isVisualGroup(store.getNode(request.id)),
       canCreateGroupFrame: effective.layout.type !== 'timeline'
         && request.selection.filter((id) => visible.has(id) && !isVisualGroup(store.getNode(id))).length >= 2,
+      groupFrameHint: effective.layout.type === 'timeline' ? MENU_HINTS.frameTimeline : '',
       selection: request.selection,
       edge: request.kind === 'edge' ? store.getEdge(request.id) : null,
       isCdr,
@@ -626,7 +634,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
   const record = useCallback(() => {
     if (store.recordHistory(historyContext()) || warnedLargeHistory.current) return;
     warnedLargeHistory.current = true;
-    notify({ title: 'History', message: 'Undo/Redo is disabled for large graphs (more than 4,500 entities).', level: 'warning', source: windowItem.title });
+    notify({ title: 'History', message: `Undo and Redo are off for this graph: it holds more than ${HISTORY_ELEMENT_LIMIT.toLocaleString('en-US')} entities and links together.`, level: 'warning', source: windowItem.title });
   }, [historyContext, notify, store, windowItem.title]);
   const selectedForLayout = useMemo(() => {
     if (!snapshot.selection.length) return [];
@@ -709,14 +717,14 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
   // Service evidence (B-53): a choice, the view only or back to the
   // original evidence (drawn, not saved: Save to evidence keeps it).
   const resetGraph = useCallback(async () => {
-    if (evidenceWindowState(windowItem)) {
+    if (canEditEvidence && evidenceWindowState(windowItem)) {
       setDialog({
         title: 'Reset graph',
         description: 'View only: settings, formatting, filters, search, node styles and what is shown go back to the defaults; its entities and links stay. Back to the original evidence: the evidence as it first came, entities and links included. Either can be undone, and neither is saved until you save to evidence.',
         okText: 'Reset',
         fields: [{ name: 'what', label: 'Reset', type: 'select', value: 'view', options: [{ value: 'view', label: 'View only' }, { value: 'original', label: 'Back to the original evidence' }] }],
         onSubmit: async ({ what }) => {
-          if (what !== 'original') {
+          if (what !== 'original' || !canEditEvidence) {
             resetView();
             return;
           }
@@ -735,7 +743,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
     });
     if (ok) resetView();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiFetch, notify, record, requestConfirmation, windowItem]);
+  }, [apiFetch, canEditEvidence, notify, record, requestConfirmation, windowItem]);
   function resetView() {
     record();
     store.restoreNodePatches();
@@ -2239,7 +2247,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
       {/* One inner container: the workspace makes every direct child of a
           window body fill its full height (main.css .workspace_window_body > *). */}
       <div className="graph_window">
-        <div className={'graph_window_toolbar' + (runLive ? ' is-run-live' : '')}>
+        <div className={'graph_window_toolbar' + (runLive ? ' is-run-live' : '') + (toolbarFolded ? ' is-folded' : '')} inert={toolbarFolded || undefined} aria-hidden={toolbarFolded || undefined}>
           {/* Loaded mid-run (owner, 2026-12-04): a dot at the head of the
               toolbar, no words. While the run goes it ripples and a streak
               runs along the edge; once it has finished the dot holds still.
@@ -2427,6 +2435,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
             <GraphLayoutMenu icon={<Icon d={ICONS.layout} />} current={effective.layout.type} shownCount={view.nodeIds.length}
               selectionCount={selectedForLayout.length} hasActiveSelection={snapshot.selection.length > 0}
               fixedCount={fixedSelectionCount} disabled={readOnly || !hasData || busy || isLayingOut || isLayingOutSelection}
+              disabledHint={readOnly ? READ_ONLY_HINT : ''}
               onApply={applyToolbarLayout} onFix={setSelectedPositionsFixed} />
             <button
               type="button"
@@ -2445,7 +2454,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
               className="graph_window_icon_button linkx_tooltip_anchor"
               aria-label="Open as table"
               data-tooltip-placement="bottom"
-              data-tooltip="Open as table: this graph's nodes and links as rows, in their own window"
+              data-tooltip={hasData ? "Open as table: this graph's nodes and links as rows, in their own window" : 'Open as table: the graph has no data yet'}
               disabled={!hasData}
               onClick={openTable}
             >
@@ -2456,7 +2465,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
               className="graph_window_icon_button linkx_tooltip_anchor"
               aria-label="Open as chart"
               data-tooltip-placement="bottom"
-              data-tooltip="Open as chart: this graph's network metrics as charts, in their own window"
+              data-tooltip={hasData ? "Open as chart: this graph's network metrics as charts, in their own window" : 'Open as chart: the graph has no data yet'}
               disabled={!hasData}
               onClick={openChart}
             >
@@ -2464,6 +2473,22 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
             </button>
             <GraphOverlayMenu prefs={overlays} onToggle={toggleOverlay} grid={gridPrefs} onGrid={setGridPref} />
           </div>
+        </div>
+        {/* The fold tab hangs from the toolbar's lower edge; folded, it keeps
+            the counts in view (owner, 2026-12-25). */}
+        <div className={'graph_toolbar_fold_rail' + (toolbarFolded ? ' is-folded' : '')}>
+          <button
+            type="button"
+            className="graph_toolbar_fold linkx_tooltip_anchor"
+            aria-expanded={!toolbarFolded}
+            aria-label={toolbarFolded ? 'Show the toolbar' : 'Hide the toolbar'}
+            data-tooltip-placement="bottom"
+            data-tooltip={toolbarFolded ? 'Show the toolbar' : 'Hide the toolbar: more room for the graph'}
+            onClick={() => setToolbarFolded((folded) => !folded)}
+          >
+            {toolbarFolded && hasData ? <span className="graph_toolbar_fold_counts">{`${shownText}/${totalText}`}</span> : null}
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
+          </button>
         </div>
         {source.kind === 'session' ? (
           <GraphRelationshipTabs
@@ -2574,7 +2599,8 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
                 collapsed={combinedPanel.collapsed}
                 onToggleCollapsed={() => setCombinedPanel((current) => ({ ...current, collapsed: !current.collapsed }))}
                 onFocus={focusCombined}
-                onUngroup={(id) => runEditAction('ungroup', { id, selection: [id] })}
+                // View-only: no Ungroup (owner, 2026-12-24: hide what cannot be used).
+                onUngroup={readOnly ? undefined : (id) => runEditAction('ungroup', { id, selection: [id] })}
                 showOnly={showOnlyFor('combined')}
                 onRefresh={recheckCards}
                 front={frontCard === 'combined'}
@@ -2593,7 +2619,7 @@ export default function GraphWindowBody({ windowItem, presentationSource = false
                 collapsed={pinnedPanel.collapsed}
                 onToggleCollapsed={() => setPinnedPanel((current) => ({ ...current, collapsed: !current.collapsed }))}
                 onFocus={focusPinnedCard}
-                onUnpin={(item) => unpinEvidence([item])}
+                onUnpin={readOnly ? undefined : (item) => unpinEvidence([item])}
                 onShowAll={showPinnedCards}
                 showOnly={showOnlyFor('pinned')}
                 onRefresh={recheckCards}

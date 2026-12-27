@@ -40,6 +40,19 @@ export const openEvidenceGraph = async (page) => {
   await page.mouse.move(1300, 880);
   await settle(page, 5000);
 };
+// The demo evidence graph with a change not saved to evidence (its hub's
+// evidence pinned), so Sign out now?, the lock screen and the inactivity
+// warning list what a sign-out would lose. The hub as drawn when docked.
+export const changedEvidenceGraph = async (page) => {
+  await openEvidenceGraph(page);
+  await page.mouse.click(569, 491, { button: 'right' });
+  await settle(page, 600);
+  await page.getByRole('menuitem', { name: /Evidence/ }).first().hover();
+  await settle(page, 400);
+  await page.getByRole('menuitem', { name: 'Pin Evidence', exact: true }).last().click();
+  await page.mouse.move(1300, 880);
+  await settle(page, 1200);
+};
 // Settings ▸ a tab (Users, Service Accounts…), as an administrator.
 export const settingsTab = async (page, tab) => {
   await launch(page, 'Settings');

@@ -2,16 +2,15 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { THEME_COMPONENT_CATEGORIES } from './themeCategories.js';
 import { THEME_PRESETS } from './presets/index.js';
 import {
-  DEFAULT_THEME_ID,
-  OVERRIDES_STORAGE_KEY,
-  THEME_STORAGE_KEY,
   THEMES,
   isKnownTheme,
   readStoredOverrides,
+  readStoredTheme,
+  writeStoredOverrides,
+  writeStoredTheme,
 } from './themeRegistry.js';
-import { createLogger } from '../../shared/logger.js';
-
-const log = createLogger('theme');
+import { getPreferenceOwner, subscribePreferenceOwner } from '../session/preferenceOwner.js';
+import { refreshGlassEffectsPreference } from '../../utils/glassEffects.js';
 
 
 const ThemeContext = createContext();
@@ -32,9 +31,8 @@ const withoutSealedNbeOverrides = (themeId, overrides) => {
   return next;
 };
 
-const readSealedThemeOverrides = () => {
-  const currentTheme = localStorage.getItem(THEME_STORAGE_KEY);
-  const overridesByTheme = readStoredOverrides(isKnownTheme(currentTheme) ? currentTheme : DEFAULT_THEME_ID);
+const readSealedThemeOverrides = (currentTheme = readStoredTheme()) => {
+  const overridesByTheme = readStoredOverrides(currentTheme);
   const daylightOverrides = overridesByTheme['nbe-daylight'];
   if (!daylightOverrides) return overridesByTheme;
   const remaining = withoutSealedNbeOverrides('nbe-daylight', daylightOverrides);
@@ -47,13 +45,13 @@ const readSealedThemeOverrides = () => {
 };
 
 export function ThemeProvider({ children }) {
-  const [theme, setThemeState] = useState(() => {
-    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-    return isKnownTheme(savedTheme) ? savedTheme : DEFAULT_THEME_ID;
-  });
+  // Whose theme this is (settings-A G5, 2026-12-25): the signed-in account's,
+  // or the browser's while signed out (preferenceOwner.js).
+  const ownerRef = useRef(getPreferenceOwner());
+  const [theme, setThemeState] = useState(readStoredTheme);
 
   // Overrides are scoped per theme so tuning one theme never leaks into another.
-  const [overridesByTheme, setOverridesByTheme] = useState(readSealedThemeOverrides);
+  const [overridesByTheme, setOverridesByTheme] = useState(() => readSealedThemeOverrides());
   const customOverrides = useMemo(() => overridesByTheme[theme] || EMPTY_OVERRIDES, [overridesByTheme, theme]);
 
   const setThemeOverrides = useCallback((themeId, updater) => {
@@ -103,19 +101,13 @@ export function ThemeProvider({ children }) {
     []
   );
 
-  const importThemeConfig = useCallback((jsonString) => {
-    try {
-      const parsed = JSON.parse(jsonString);
-      const targetTheme = isKnownTheme(parsed.theme) ? parsed.theme : themeRef.current;
-      setThemeState(targetTheme);
-      if (parsed.customOverrides && typeof parsed.customOverrides === 'object') {
-        setThemeOverrides(targetTheme, withoutSealedNbeOverrides(targetTheme, { ...parsed.customOverrides }));
-      }
-      return true;
-    } catch (e) {
-      log.error('Failed to import theme configuration:', e);
-      return false;
-    }
+  // A configuration already checked by the Theme Studio (planThemeImport,
+  // settings-A G2): its theme, and its changes in place of that theme's.
+  const importThemeConfig = useCallback((plan) => {
+    if (!plan || !isKnownTheme(plan.theme) || !plan.overrides || typeof plan.overrides !== 'object') return false;
+    setThemeState(plan.theme);
+    setThemeOverrides(plan.theme, withoutSealedNbeOverrides(plan.theme, { ...plan.overrides }));
+    return true;
   }, [setThemeOverrides]);
 
   const toggleInspector = useCallback(() => setInspectorActive((prev) => !prev), []);
@@ -123,7 +115,7 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
+    writeStoredTheme(ownerRef.current, theme);
   }, [theme]);
 
   // Apply only the CSS variables that changed since the previous render.
@@ -152,8 +144,24 @@ export function ThemeProvider({ children }) {
 
   // Debounced persistence: color pickers fire many changes per second.
   const persistOverrides = useCallback(() => {
-    localStorage.setItem(OVERRIDES_STORAGE_KEY, JSON.stringify(overridesRef.current));
+    writeStoredOverrides(ownerRef.current, overridesRef.current);
   }, []);
+
+  // Another account signed in (or the account signed out): what was changed
+  // is kept for the one before, then the new one's theme, changes and glass
+  // switch apply.
+  useEffect(() => subscribePreferenceOwner(() => {
+    const next = getPreferenceOwner();
+    if (next === ownerRef.current) return;
+    persistOverrides();
+    ownerRef.current = next;
+    const nextTheme = readStoredTheme();
+    const nextOverrides = readSealedThemeOverrides(nextTheme);
+    overridesRef.current = nextOverrides;
+    setThemeState(nextTheme);
+    setOverridesByTheme(nextOverrides);
+    refreshGlassEffectsPreference();
+  }), [persistOverrides]);
 
   useEffect(() => {
     const timer = setTimeout(persistOverrides, 300);
@@ -174,6 +182,7 @@ export function ThemeProvider({ children }) {
     themes: THEMES,
     categories: THEME_COMPONENT_CATEGORIES,
     customOverrides,
+    overridesByTheme,
     setCustomVariable,
     resetCustomOverrides,
     presets: THEME_PRESETS,
@@ -183,7 +192,7 @@ export function ThemeProvider({ children }) {
     inspectorActive,
     toggleInspector,
   }), [
-    theme, setTheme, customOverrides, setCustomVariable, resetCustomOverrides, applyPreset,
+    theme, setTheme, customOverrides, overridesByTheme, setCustomVariable, resetCustomOverrides, applyPreset,
     exportThemeConfig, importThemeConfig, inspectorActive, toggleInspector,
   ]);
 

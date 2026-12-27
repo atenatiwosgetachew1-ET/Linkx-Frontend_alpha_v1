@@ -1672,6 +1672,21 @@
 	color: var(--settings-theme-studio-reset-btn-text);
 }
 
+/* Why a typed value was not taken (settings-A G4, 2026-12-25). */
+.theme_studio_field_error {
+	display: block;
+	color: var(--settings-theme-studio-field-error-text);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.35;
+	white-space: normal;
+}
+
+/* An inactivity time that was not saved, and why (settings-A G8). */
+.config_system_timeout .settings_hint.is-bad {
+	color: var(--settings-inactivity-error-text);
+}
+
 /* A section: what to do, then its content. */
 .theme_studio_step {
 	display: grid;
@@ -3241,6 +3256,19 @@
 	white-space: nowrap;
 }
 
+/* A crowded card (owner 2026-12-26: "demo.a…"): the name keeps room for
+   about 18 characters and the marks after it move to a second line, instead
+   of cutting the name. The full name is in its tooltip too. */
+.users_person:not(.has-brief) {
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	row-gap: 6px;
+}
+
+.users_person:not(.has-brief) .users_level_text {
+	flex: 1 1 150px;
+}
+
 /* A card with a brief: its row as before; a click on who it is opens a
    few quiet lines underneath (not the whole account). */
 .users_person.has-brief {
@@ -4795,6 +4823,12 @@ div.service_target_advanced_toggle {
 	border-style: dashed;
 }
 
+.users_grant_lock {
+	font-size: 11px;
+	line-height: 1.35;
+	color: var(--settings-users-grant-lock-text);
+}
+
 .users_grant_row_top {
 	display: flex;
 	flex-wrap: wrap;
@@ -5000,6 +5034,7 @@ div.service_target_advanced_toggle {
 }
 
 .users_person_grants,
+.users_person_new,
 .users_person_drift {
 	flex: none;
 	max-width: 180px;
@@ -5010,6 +5045,17 @@ div.service_target_advanced_toggle {
 	font-weight: 600;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.users_person.is-new {
+	border-color: var(--settings-users-new-border);
+	background: var(--settings-users-new-bg);
+}
+
+.users_person_new {
+	font-style: normal;
+	background: var(--settings-users-new-badge-bg);
+	color: var(--settings-users-new-badge-text);
 }
 
 .users_person_grants {

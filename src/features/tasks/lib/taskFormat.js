@@ -1,5 +1,5 @@
 import { markedFileName } from '../../../shared/exportMarking.js';
-import { TASK_ORIGINS, TASK_STATUSES, taskRemark } from './taskRegistry.js';
+import { TASK_ORIGINS, TASK_STATUSES, isTaskActive, taskRemark } from './taskRegistry.js';
 
 export const TASK_FILTERS = Object.freeze([
   { id: 'all', label: 'All' },
@@ -70,7 +70,9 @@ export const formatDuration = (ms) => {
   return `${seconds}s`;
 };
 
-export const taskDuration = (task, now = Date.now()) => formatDuration((task.endedAt || now) - task.startedAt);
+// No start time from the Service: no duration (not "since now"); a run that
+// has ended without an end time: none either, rather than one that grows.
+export const taskDuration = (task, now = Date.now()) => (!task.startedAt || (!task.endedAt && !isTaskActive(task)) ? '' : formatDuration((task.endedAt || now) - task.startedAt));
 
 const pad = (value) => String(value).padStart(2, '0');
 

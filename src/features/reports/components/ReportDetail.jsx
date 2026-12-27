@@ -426,7 +426,9 @@ export default function ReportDetail({ record, isCdr, graph, onClose, onCopyPayl
                   ) : null}
                 </dl>
               </section>
-              {history ? (
+              {/* Service evidence's versions draw their own History section,
+                  so an empty one shows no heading (EvidenceHistory). */}
+              {history?.type?.framesHistory ? history : history ? (
                 <section className="rdx_section" aria-label="History">
                   <h5 className="rdx_head_label">History</h5>
                   {history}

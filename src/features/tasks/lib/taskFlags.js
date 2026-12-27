@@ -230,12 +230,14 @@ const cleanLabel = ({ settingsUsed }) => {
 const serverVerdict = (task) => {
   const entries = task.flags && typeof task.flags === 'object' ? Object.entries(task.flags) : [];
   if (!task.verdict && !entries.length) return null;
-  // Counts are cumulative (the latest per rule); older records have none.
+  // Counts are cumulative (the latest per rule); older records have none:
+  // such a count stays unknown (null), never 0 (2026-12-25).
   const flags = entries
     .filter(([, value]) => value === null || Number(value) > 0)
-    .map(([name, value]) => ({ name, count: value === null ? 0 : Number(value) }))
-    .sort((a, b) => b.count - a.count);
-  const count = flags.reduce((sum, flag) => sum + flag.count, 0);
+    .map(([name, value]) => ({ name, count: value === null ? null : Number(value) }))
+    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0));
+  // The known counts only.
+  const count = flags.reduce((sum, flag) => sum + (flag.count ?? 0), 0);
   const isActive = task.status === TASK_STATUSES.STARTING || task.status === TASK_STATUSES.RUNNING;
   if (flags.length) return { state: FLAG_STATES.SUSPICIOUS, flags, count, label: 'Suspicious', detail: isActive ? 'Provisional' : '' };
   if (isActive) return { state: FLAG_STATES.PENDING, flags, count, label: 'Analysing', detail: 'No flags so far' };

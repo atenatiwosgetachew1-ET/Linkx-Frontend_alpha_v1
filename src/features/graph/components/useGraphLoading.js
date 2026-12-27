@@ -90,8 +90,10 @@ export function useGraphLoading(context) {
     const group = findWindowLimitGroup(WORKSPACE_WINDOW_TYPES.GRAPH);
     const room = group ? Math.max(0, group.limit - workspace.windows.filter((item) => group.types.includes(item.type)).length) : companions.length;
     const opened = companions.slice(0, room);
-    opened.forEach(({ type, state }) => openWindow(type, type === WORKSPACE_WINDOW_TYPES.TABLE
-      ? { title: 'Table', metadata: { tableGraph: windowId, tableState: state } }
+    // A Table window comes back with its own title and typed filter when it
+    // had them (table-A gap 9, 2026-12-25).
+    opened.forEach(({ type, state, title }) => openWindow(type, type === WORKSPACE_WINDOW_TYPES.TABLE
+      ? { title: 'Table', ...(title ? { customTitle: title } : {}), metadata: { tableGraph: windowId, tableState: state } }
       : { title: 'Chart', metadata: { chartGraph: windowId, chartState: state } }));
     if (opened.length) workspace.focusWindow(windowId);
     if (opened.length < companions.length) {

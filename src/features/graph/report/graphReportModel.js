@@ -407,7 +407,11 @@ const versionStamp = (version) => {
   if (version.drawn === 'original') return 'ORIGINAL · VERSION 0';
   return `${version.modified ? 'MODIFIED' : 'REVERTED'} · VERSION ${version.version}`;
 };
+// unread: the versions list could not be read (2026-12-25): the report does
+// not claim the graph was never changed, nor that it was.
+const UNREAD_PROVENANCE = 'Provenance: an Evidence Report of the evidence as the Service holds it now. Its version history could not be read, so it is not known whether an analyst changed its graph in LinkX.';
 const versionLines = (version, provenance) => {
+  if (version?.unread) return [UNREAD_PROVENANCE];
   if (!version?.version) return [provenance];
   const history = (version.history || []).slice(0, 50).map((item) => `version ${item.version}, ${VERSION_KINDS[item.kind] || item.kind}${item.savedBy ? ` by ${plainText(item.savedBy, 120)}` : ''}${item.savedAt ? ` (${reportDateTime(new Date(item.savedAt))})` : ''}${item.note ? `: ${plainText(item.note, 300)}` : ''}`);
   return [
@@ -416,6 +420,16 @@ const versionLines = (version, provenance) => {
       : `Provenance: an Evidence Report of version ${version.version} of the evidence, ${version.modified ? 'changed and saved in LinkX by its analysts' : 'saved back to the original in LinkX'}. The original (version 0) and every version are kept by the Service.`,
     ...(history.length ? [`Version history: ${history.join('; ')}.`] : []),
   ];
+};
+
+// The picture's caption. A saved version of evidence is not the graph "as
+// analysed" by the Service (2026-12-25).
+const snapshotCaption = (input) => {
+  if (input.kind !== 'evidence') return 'The graph as drawn when the report was generated.';
+  const version = input.evidenceVersion;
+  if (version?.unread) return 'The evidence graph as the Service holds it now, drawn for this report.';
+  if (version?.version && version.drawn !== 'original') return `Version ${version.version} of the evidence graph, drawn for this report.`;
+  return 'The evidence graph as analysed, drawn for this report.';
 };
 
 export const buildGraphReport = (input) => {
@@ -488,7 +502,7 @@ export const buildGraphReport = (input) => {
     eyebrow: 'Graph · What is shown',
     title: 'The graph',
     blocks: [
-      ...(input.hasSnapshot ? [{ type: 'image', key: 'snapshot', caption: input.kind === 'evidence' ? 'The evidence graph as analysed, drawn for this report.' : 'The graph as drawn when the report was generated.' }] : [{ type: 'paragraph', text: 'No picture of the graph was available.', tone: 'muted' }]),
+      ...(input.hasSnapshot ? [{ type: 'image', key: 'snapshot', caption: snapshotCaption(input) }] : [{ type: 'paragraph', text: 'No picture of the graph was available.', tone: 'muted' }]),
       { type: 'subheading', text: 'Entity types' },
       {
         type: 'table', head: ['Type', 'Entities', 'Share'], widths: [0.5, 0.25, 0.25],

@@ -1,7 +1,8 @@
-import React, { useSyncExternalStore } from 'react';
+import React, { useRef, useSyncExternalStore } from 'react';
 
 import { Block, Masthead, Option, PageHero, Pill, SettingsPage, Stat, Stats } from '../../settings/components/SettingsPage.jsx';
 import { Field } from '../../../shared/components/form/FormFields.jsx';
+import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { TABLE_SCOPES } from '../../table/lib/tableRows.js';
 import { COLOR_SCHEMAS, SCHEMA_NAMES } from '../../chart/lib/chartColors.js';
 import { CHART_METRICS, METRIC_GROUPS, isMetricAvailable } from '../../chart/lib/chartMetrics.js';
@@ -10,13 +11,13 @@ import {
   getChartDefaults,
   isBuiltinChartDefaults,
   resetChartDefaults,
-  setChartDefaults,
+  setChartDefaults as saveChartDefaults,
   subscribeChartDefaults,
 } from '../../chart/lib/chartDefaults.js';
 
 // Libraries ▸ Charts (analyst request 2026-11-23): how a new Chart window
-// starts. Scope: this device (kept in this browser). A Chart window follows
-// these until it has settings of its own.
+// starts. Scope: this browser, per user (owner, 2026-12-25). A Chart window
+// follows these until it has settings of its own.
 
 const MODES = [
   { id: 'auto', label: 'Automatic', hint: 'The starting charts come up by themselves once the window is linked to a graph.' },
@@ -47,7 +48,28 @@ function Choice({ label, options, value, onChange }) {
   );
 }
 
+const MANUAL_WHY = 'Generation is Manual, so no charts come up by themselves.';
+
 export default function ChartDefaultsPanel() {
+  const { notify, requestConfirmation } = useNotifications();
+  // A choice the browser would not keep (storage full or blocked) is said,
+  // once while the page is open.
+  const warnedRef = useRef(false);
+  const setChartDefaults = (patch) => {
+    if (saveChartDefaults(patch) !== false || warnedRef.current) return;
+    warnedRef.current = true;
+    notify({ title: 'Defaults not kept', message: 'This browser would not keep the change (its storage is full or blocked). It applies until the page is reloaded.', level: 'warning', source: 'Libraries' });
+  };
+  const reset = async () => {
+    const ok = await requestConfirmation({
+      title: 'Reset chart defaults?',
+      message: 'Every setting on this page goes back to how it was built in. This cannot be undone.',
+      confirmText: 'Reset',
+      cancelText: 'Cancel',
+      icon: 'warning',
+    });
+    if (ok) resetChartDefaults();
+  };
   const defaults = useSyncExternalStore(subscribeChartDefaults, getChartDefaults);
   const auto = defaults.mode === 'auto';
   const chosen = new Set(defaults.autoMetrics);
@@ -78,7 +100,7 @@ export default function ChartDefaultsPanel() {
             </svg>
           )}
         >
-          <button type="button" className="settings_button" disabled={untouched} onClick={resetChartDefaults} title="Put every setting on this page back as it was built in">Reset to built-in</button>
+          <button type="button" className="settings_button" disabled={untouched} onClick={reset} title={untouched ? 'Nothing on this page differs from the built-in values.' : 'Put every setting on this page back as it was built in'}>Reset to built-in</button>
         </PageHero>
         <Stats label="Chart default figures" columns={4}>
           <Stat text icon="layers" label="Scope" value={scope?.label || '—'} note="what a chart measures" />
@@ -112,8 +134,8 @@ export default function ChartDefaultsPanel() {
         description={auto ? 'The charts that come up by themselves once a Chart window is linked to a graph. Others are added in the window.' : 'Generation is Manual, so none come up by themselves. Switch to Automatic to choose them.'}
         actions={(
           <>
-            <button type="button" className="settings_button" disabled={!auto} onClick={() => setChartDefaults({ autoMetrics: builtinAutoMetrics() })}>Global only</button>
-            <button type="button" className="settings_button" disabled={!auto || defaults.autoMetrics.length === 0} onClick={() => setChartDefaults({ autoMetrics: [] })}>None</button>
+            <button type="button" className="settings_button" disabled={!auto} title={auto ? undefined : MANUAL_WHY} onClick={() => setChartDefaults({ autoMetrics: builtinAutoMetrics() })}>Global only</button>
+            <button type="button" className="settings_button" disabled={!auto || defaults.autoMetrics.length === 0} title={auto ? (defaults.autoMetrics.length ? undefined : 'No starting charts are chosen.') : MANUAL_WHY} onClick={() => setChartDefaults({ autoMetrics: [] })}>None</button>
           </>
         )}
       >
@@ -126,7 +148,7 @@ export default function ChartDefaultsPanel() {
                 <p className="config_card_label">
                   {group.label}
                   <span className="libraries_metrics_count">{on} of {ids.length}</span>
-                  <button type="button" className="libraries_metrics_all" disabled={!auto} onClick={() => setGroup(group.id, on !== ids.length)}>{on === ids.length ? 'Clear' : 'All'}</button>
+                  <button type="button" className="libraries_metrics_all" disabled={!auto} title={auto ? undefined : MANUAL_WHY} onClick={() => setGroup(group.id, on !== ids.length)}>{on === ids.length ? 'Clear' : 'All'}</button>
                 </p>
                 <div className="libraries_choices" role="group" aria-label={group.label}>
                   {available.filter((metric) => metric.group === group.id).map((metric) => (
@@ -135,7 +157,7 @@ export default function ChartDefaultsPanel() {
                       type="button"
                       aria-pressed={chosen.has(metric.id)}
                       className={`libraries_choice${chosen.has(metric.id) ? ' is-on' : ''}`}
-                      title={metric.hint}
+                      title={auto ? metric.hint : MANUAL_WHY}
                       disabled={!auto}
                       onClick={() => toggleMetric(metric.id)}
                     >

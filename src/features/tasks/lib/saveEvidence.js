@@ -7,7 +7,7 @@ import { getServiceRefusalCode, getServiceRefusalMessage } from '../../../servic
 import { saveTaskEvidence } from '../../../services/tasksApi.js';
 import { isUnreadableAnswer } from '../../../services/listAnswer.js';
 import { getGraphClaim } from '../../reports/lib/reportModel.js';
-import { TASK_LIFECYCLES, TASK_STATUSES, updateTask } from './taskRegistry.js';
+import { TASK_LIFECYCLES, TASK_STATUSES, getTask, updateTask } from './taskRegistry.js';
 
 const WHERE = 'Reports ▸ Service evidence ▸ Analysts';
 
@@ -27,7 +27,11 @@ export const saveRunAsEvidence = async (apiFetch, task, values, { includeGraph }
     if (evidence?.id) updateTask(task.id, { evidenceId: String(evidence.id) });
     // What the Service says it kept, not what was asked for.
     const graphKept = includeGraph ? getGraphClaim(evidence || {}) : false;
+    // Not said: a kept session is not freed (its graph may be needed still),
+    // and the text says so rather than implying it was (2026-12-25).
+    const held = Boolean(getTask(task.id)?.heldSession);
     const message = graphKept === true ? `Saved as evidence, with its graph (${WHERE}).`
+      : graphKept === null && held ? 'Saved as evidence. The Service did not say whether it kept the graph, so the run’s session is still held: release it when done.'
       : graphKept === null ? `Saved as evidence (${WHERE}).`
         : includeGraph ? `Saved as evidence, but the Service kept no graph with it (${WHERE}).`
           : `Saved as evidence, without its graph (${WHERE}).`;

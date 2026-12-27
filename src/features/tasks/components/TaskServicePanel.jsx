@@ -9,8 +9,19 @@ import { getServiceRefusalMessage } from '../../../services/apiErrors.js';
 import { reconfirmTask } from '../../../services/tasksApi.js';
 import TaskEvidenceDialog from './TaskEvidenceDialog.jsx';
 import { canSaveAsEvidence, saveRunAsEvidence } from '../lib/saveEvidence.js';
-import { TASK_LIFECYCLES, applyServerTask, releaseTaskSession, taskRemark } from '../lib/taskRegistry.js';
+import { TASK_LIFECYCLES, TASK_ORIGINS, applyServerTask, releaseTaskSession, taskRemark } from '../lib/taskRegistry.js';
+import { getReportTab, reportTabsFor } from '../../reports/lib/reportModel.js';
 import { formatDateTime } from '../lib/taskFormat.js';
+
+// "Reconfirmed." with how long the Service now keeps it, when its answer
+// has a new expiry date.
+const DAY_MS = 86400000;
+const reconfirmedText = (expiresAt, now = Date.now()) => {
+  const at = Date.parse(expiresAt || '');
+  if (!Number.isFinite(at) || at <= now) return 'Reconfirmed.';
+  const days = Math.max(1, Math.round((at - now) / DAY_MS));
+  return `Reconfirmed. The Service keeps this task for another ${days} ${days === 1 ? 'day' : 'days'}.`;
+};
 
 // A task's record on the Service (frontend alignment 2026-11-20): its
 // lifecycle (H-2: expiring, expired → Reconfirm, archived) and Save as
@@ -31,13 +42,24 @@ export default function TaskServicePanel({ task, dialogHost = null, graphMissing
 
   const expired = task.lifecycle === TASK_LIFECYCLES.EXPIRED || task.lifecycle === TASK_LIFECYCLES.ARCHIVED;
   const canSave = canSaveAsEvidence(task, can);
+  // Open in Reports only for an account the Reports window shows Service
+  // evidence to (reports:read or reports:read_evidence; B-60). Hidden
+  // otherwise, as the rule is (2026-12-25).
+  const canOpenEvidence = reportTabsFor(can, [getReportTab('evidence')]).length > 0;
 
   const reconfirm = async () => {
     setBusy('reconfirm');
     setMessage('');
     try {
       const raw = await reconfirmTask(apiFetch, task.serverId);
-      if (raw) applyServerTask(raw);
+      // Said either way (2026-12-25): a change of row alone was easy to miss,
+      // and an answer without the task confirms nothing.
+      if (!raw || typeof raw !== 'object' || !raw.task_id) {
+        setMessage('The Service did not confirm the reconfirm.');
+        return;
+      }
+      applyServerTask(raw);
+      setMessage(reconfirmedText(raw.expires_at));
     } catch (error) {
       setMessage(getServiceRefusalMessage(error) || 'The task could not be reconfirmed.');
     } finally {
@@ -60,6 +82,7 @@ export default function TaskServicePanel({ task, dialogHost = null, graphMissing
     <TaskEvidenceDialog
       initial={{ title: `${task.title} #${task.number}`, summary: '', includeGraph: true }}
       graphMissing={graphMissing}
+      graphFromService={task.origin === TASK_ORIGINS.PARENT}
       remark={taskRemark(task)}
       taskLabel={`${task.title} #${task.number}`}
       onSave={save}
@@ -100,7 +123,7 @@ export default function TaskServicePanel({ task, dialogHost = null, graphMissing
       {task.evidenceId ? row(
         'saved',
         <span className="tasks_evidence_badge">Saved as evidence</span>,
-        <button type="button" className="tasks_action" onClick={openEvidence}>Open in Reports</button>,
+        canOpenEvidence ? <button type="button" className="tasks_action" disabled={!canOpenEvidence} onClick={openEvidence}>Open in Reports</button> : null,
       ) : canSave ? row(
         'save',
         'Keep this run as a permanent record in Reports.',

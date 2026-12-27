@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createGraphStore } from '../../graph/lib/graphStore.js';
 import {
-  arrangeColumns, buildLinkRows, buildNodeRows, filterRows, normalizeTableState, sortRows,
+  arrangeColumns, buildLinkRows, buildNodeRows, filterRows, normalizeTableState, rowLinkKeys, rowNodeIds, sortRows,
 } from './tableRows.js';
 
 const storeOf = () => {
@@ -78,4 +78,18 @@ describe('tableRows', () => {
     });
     expect(normalizeTableState({ filter: 'Abebe' }).filter).toBe('Abebe');
   });
+});
+
+// table-A gap 7 (2026-12-25): what is counted is what the rows show.
+it('rowNodeIds / rowLinkKeys: no text notes, no theme lines, nothing gone', () => {
+  const store = createGraphStore();
+  store.replace({
+    nodes: [{ id: 'a' }, { id: 'b' }, { id: 'n', annotationType: 'text' }],
+    edges: [{ id: 'e1', from: 'a', to: 'b' }, { id: 't1', from: 'a', to: 'b', edge_kind: 'theme_line' }],
+  });
+  const graph = store.graph();
+  expect(rowNodeIds(graph, ['a', 'n', 'gone'])).toEqual(['a']);
+  const keys = graph.edges();
+  expect(rowLinkKeys(graph, [...keys, 'gone'])).toHaveLength(1);
+  expect(buildLinkRows(graph, keys).rows).toHaveLength(1);
 });

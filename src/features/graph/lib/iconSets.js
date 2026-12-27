@@ -1,10 +1,11 @@
 import { ICON_ALBUM, albumIconPath } from './graphEditing.js';
+import { getPreferenceOwner, subscribePreferenceOwner, userPreference } from '../../../shared/session/preferenceOwner.js';
 
 // Icon sets (Libraries ▸ Icon sets; analyst request 2026-11-23): the icons
 // a node can be given in a Graph window. One built-in set (production's
 // album, public/graph_icons), organised by category, plus the sets the
-// analyst makes: uploaded images, kept in this browser (localStorage) and
-// offered in the Graph window's icon album beside the built-in ones.
+// analyst makes: uploaded images, kept in this browser (localStorage) per
+// user (owner, 2026-12-25), and offered in the Graph window's icon album beside the built-in ones.
 //
 // A custom icon is put on a node as a data image (as "Upload an image"
 // always did), so a graph that uses one stays whole when it is saved,
@@ -13,7 +14,13 @@ import { ICON_ALBUM, albumIconPath } from './graphEditing.js';
 // Sharing sets between people or devices needs the Service (backend request
 // B-34); until then a set travels as a file (exportIconSet / importIconSet).
 
-export const ICON_SETS_KEY = 'linkx.graph.icon_sets.v1';
+// Per user: `linkx.graph.icon_sets.v2|<owner>`; the browser-wide v1 is adopted
+// once by the first account that reads it (preferenceOwner.js).
+export const ICON_SETS_LEGACY_KEY = 'linkx.graph.icon_sets.v1';
+export const ICON_SETS_BASE = 'linkx.graph.icon_sets.v2';
+const stored = userPreference(ICON_SETS_BASE, ICON_SETS_LEGACY_KEY);
+// The key the signed-in user's sets are kept under.
+export const iconSetsKey = () => stored.key();
 export const BUILTIN_SET_ID = 'builtin';
 export const ICON_SET_FILE_KIND = 'linkx-icon-set';
 
@@ -155,7 +162,7 @@ export const customBytes = (state) => state.sets.reduce((sum, set) => sum + set.
 
 const read = () => {
   try {
-    const raw = localStorage.getItem(ICON_SETS_KEY);
+    const raw = stored.read();
     return normalizeIconSets(raw ? JSON.parse(raw) : null);
   } catch {
     return normalizeIconSets(null);
@@ -163,11 +170,17 @@ const read = () => {
 };
 
 // One snapshot object until something changes (useSyncExternalStore).
+// Read again for another user.
 let snapshot = null;
+let snapshotOwner = '';
 const listeners = new Set();
+subscribePreferenceOwner(() => listeners.forEach((listener) => listener()));
 
 export const getIconSets = () => {
-  if (!snapshot) snapshot = read();
+  if (!snapshot || snapshotOwner !== getPreferenceOwner()) {
+    snapshotOwner = getPreferenceOwner();
+    snapshot = read();
+  }
   return snapshot;
 };
 
@@ -177,12 +190,9 @@ const commit = (next) => {
   if (customBytes(state) > ICON_LIMITS.TOTAL_BYTES) {
     return { ok: false, reason: `The icon library is full (${Math.round(ICON_LIMITS.TOTAL_BYTES / 1024 / 1024)} MB in this browser). Remove some icons first.` };
   }
-  try {
-    localStorage.setItem(ICON_SETS_KEY, JSON.stringify(state));
-  } catch {
-    return { ok: false, reason: 'This browser has no room left to keep the icons.' };
-  }
+  if (!stored.write(JSON.stringify(state))) return { ok: false, reason: 'This browser has no room left to keep the icons.' };
   snapshot = state;
+  snapshotOwner = getPreferenceOwner();
   listeners.forEach((listener) => listener());
   return { ok: true };
 };
@@ -191,8 +201,9 @@ export const subscribeIconSets = (listener) => {
   listeners.add(listener);
   // Another tab changed them.
   const onStorage = (event) => {
-    if (event.key !== ICON_SETS_KEY) return;
+    if (!stored.isKey(event.key)) return;
     snapshot = read();
+    snapshotOwner = getPreferenceOwner();
     listener();
   };
   if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
@@ -245,7 +256,45 @@ export const exportIconSet = (id) => {
   return JSON.stringify({ kind: ICON_SET_FILE_KIND, version: 1, name: set.name, description: set.description, icons: set.icons.map(({ name, src }) => ({ name, src })) }, null, 2);
 };
 
-// -> { ok: true, id, added } or { ok: false, reason }.
+// An icon from a file as an upload would give it: an SVG cleaned again
+// (sanitizeSvg), the same size cap as an uploaded image (the image's own
+// bytes, not its text). -> { src } or { reason }.
+const decodeBase64 = (text) => new TextDecoder().decode(Uint8Array.from(atob(text), (char) => char.charCodeAt(0)));
+const imageBytes = (src) => {
+  const body = src.slice(src.indexOf(',') + 1);
+  if (/^[^,]*;base64,/i.test(src)) return Math.floor((body.replace(/=+$/, '').length * 3) / 4);
+  try {
+    return new Blob([decodeURIComponent(body)]).size;
+  } catch {
+    return body.length;
+  }
+};
+const IMPORT_REASONS = Object.freeze({
+  type: 'not an SVG, PNG, JPEG or WebP image',
+  size: `larger than ${Math.round(ICON_LIMITS.FILE_BYTES / 1024)} KB`,
+  svg: 'not a valid SVG image',
+  room: `over the ${ICON_LIMITS.SET_ICONS} icons a set holds`,
+});
+export const importedIcon = (icon) => {
+  const src = typeof icon?.src === 'string' ? icon.src : '';
+  if (!isIconSource(src)) return { reason: IMPORT_REASONS.type };
+  if (imageBytes(src) > ICON_LIMITS.FILE_BYTES) return { reason: IMPORT_REASONS.size };
+  if (!/^data:image\/svg\+xml/i.test(src)) return { src };
+  let svg = '';
+  try {
+    const body = src.slice(src.indexOf(',') + 1);
+    svg = sanitizeSvg(/^[^,]*;base64,/i.test(src) ? decodeBase64(body) : decodeURIComponent(body));
+  } catch {
+    svg = '';
+  }
+  return svg ? { src: svgDataUrl(svg) } : { reason: IMPORT_REASONS.svg };
+};
+
+// "2 larger than 100 KB, 1 not a valid SVG image"
+const leftOutText = (counts) => Object.entries(counts).map(([reason, count]) => `${count} ${reason}`).join(', ');
+
+// -> { ok: true, id, added, leftOut, leftOutText } or { ok: false, reason }.
+// leftOut: how many icons of the file were not taken; leftOutText: why.
 export const importIconSet = (text) => {
   let parsed;
   try {
@@ -254,10 +303,20 @@ export const importIconSet = (text) => {
     return { ok: false, reason: 'That is not an icon set file.' };
   }
   if (parsed?.kind !== ICON_SET_FILE_KIND || !Array.isArray(parsed.icons)) return { ok: false, reason: 'That is not an icon set file.' };
-  const icons = normalizeIcons(parsed.icons.filter((icon) => iconBytes(icon?.src) <= ICON_LIMITS.FILE_BYTES * 1.5));
-  if (!icons.length) return { ok: false, reason: 'The file holds no usable icons.' };
+  const counts = {};
+  const leave = (reason) => { counts[reason] = (counts[reason] || 0) + 1; };
+  const taken = [];
+  parsed.icons.forEach((icon) => {
+    const result = importedIcon(icon);
+    if (result.reason) leave(result.reason);
+    else if (taken.length >= ICON_LIMITS.SET_ICONS) leave(IMPORT_REASONS.room);
+    else taken.push({ name: icon.name, src: result.src });
+  });
+  const icons = normalizeIcons(taken);
+  const leftOut = parsed.icons.length - icons.length;
+  if (!icons.length) return { ok: false, reason: `The file holds no usable icons${leftOut ? `: ${leftOutText(counts)}` : ''}.` };
   const result = createIconSet({ name: parsed.name, description: parsed.description, icons });
-  return result.ok ? { ...result, added: icons.length } : result;
+  return result.ok ? { ...result, added: icons.length, leftOut, leftOutText: leftOutText(counts) } : result;
 };
 
 // What the Graph window's icon album offers: the sets turned on, in order.

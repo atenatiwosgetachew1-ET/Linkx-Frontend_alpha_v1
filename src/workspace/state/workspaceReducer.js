@@ -92,6 +92,25 @@ export function workspaceReducer(state, action) {
   return { ...next, focusOrder };
 }
 
+// A new open request for the Reports window (2026-12-25): what it is for
+// replaces the last request's, never merges with it, so a Vigilance run's
+// dates or a selected record do not come back with a request that does not
+// name them (absent = cleared). Its title (e.g. "Vigilance findings") is
+// taken when given; a title a request gave earlier goes with the next
+// request that gives none, while a name the user typed stays.
+const REPORTS_REQUEST_KEYS = ['vigilanceRun', 'reportsSelect', 'reportsRequester'];
+const reportsOpenRequest = (windowItem, metadata, customTitle) => {
+  const kept = { ...windowItem.metadata };
+  REPORTS_REQUEST_KEYS.forEach((key) => { delete kept[key]; });
+  const title = String(customTitle || '').slice(0, 120);
+  const requestTitle = kept.reportsRequestTitle || '';
+  delete kept.reportsRequestTitle;
+  const next = { ...windowItem, metadata: { ...kept, ...metadata, ...(title ? { reportsRequestTitle: title } : {}) } };
+  if (title) return { ...next, customTitle: title };
+  if (requestTitle && windowItem.customTitle === requestTitle) return { ...next, customTitle: '' };
+  return next;
+};
+
 function reduceWorkspace(state, action) {
   switch (action.type) {
     case WORKSPACE_ACTIONS.OPEN_WINDOW: {
@@ -104,11 +123,14 @@ function reduceWorkspace(state, action) {
         // Single windows are focused; a request's metadata (e.g. Reports
         // opened for a Vigilance run) is merged into the open window.
         const metadata = action.payload?.metadata;
+        const isRequest = metadata && typeof metadata === 'object';
         return {
           ...state,
-          windows: unminimize(metadata && typeof metadata === 'object'
+          windows: unminimize(isRequest
             ? state.windows.map((windowItem) => (windowItem.id === existingWindow.id
-              ? { ...windowItem, metadata: { ...windowItem.metadata, ...metadata } }
+              ? (windowType === WORKSPACE_WINDOW_TYPES.REPORTS
+                ? reportsOpenRequest(windowItem, metadata, action.payload?.customTitle)
+                : { ...windowItem, metadata: { ...windowItem.metadata, ...metadata } })
               : windowItem))
             : state.windows, existingWindow.id),
           activeWindowId: existingWindow.id,
@@ -126,7 +148,12 @@ function reduceWorkspace(state, action) {
       }
 
       const instanceNumber = state.windows.filter((windowItem) => windowItem.type === windowType).length + 1;
-      const nextWindow = createWindow(windowType, state.nextWindowIndex, action.payload, instanceNumber);
+      const created = createWindow(windowType, state.nextWindowIndex, action.payload, instanceNumber);
+      // A Reports title given by its request goes with the next request that
+      // gives none (reportsOpenRequest).
+      const nextWindow = windowType === WORKSPACE_WINDOW_TYPES.REPORTS && created.customTitle
+        ? { ...created, metadata: { ...created.metadata, reportsRequestTitle: created.customTitle } }
+        : created;
       return {
         ...state,
         windows: [...state.windows, nextWindow],

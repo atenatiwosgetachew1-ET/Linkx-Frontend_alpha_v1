@@ -252,6 +252,18 @@
   margin: 0;
 }
 
+/* "Replace the saved board?" (2026-12-26): layout only, colours from the popover. */
+.presentation_board_confirm {
+  display: grid;
+  gap: 6px;
+}
+
+.presentation_board_confirm_actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .presentation_notice_info {
   position: relative;
   z-index: 13;

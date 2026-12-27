@@ -78,7 +78,16 @@ function CoAnalystCard({ windowItem, canOpen, onAsk }) {
           ) : null}
           <small>{hint}</small>
         </div>
-        <button type="button" className="right_assist_open" disabled={!canOpen} onClick={() => onAsk(question)}>Open co-analyst</button>
+        {/* Greyed: says why (owner, 2026-12-26). */}
+        <button
+          type="button"
+          className="right_assist_open"
+          disabled={!canOpen}
+          title={canOpen ? undefined : 'Bring a Graph, Chart or Table window to the front.'}
+          onClick={() => onAsk(question)}
+        >
+          Open co-analyst
+        </button>
       </div>
     </PanelBlock>
   );

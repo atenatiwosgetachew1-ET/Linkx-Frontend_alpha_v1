@@ -13,6 +13,8 @@ import {
 import { getSecret, setSecret } from '../../lib/sourceRuntime.js';
 import { Field, SourceModeIcon, StatusPill } from '../sourceUi.jsx';
 
+// toolOptions: the tools of the configuration, the one the connection uses
+// (the session's active_tool) first; that first one is what is shown.
 export function ToolConnectionPanel({ state, windowId, mode, toolOptions = ['neo4j'], validationMessage, onPatchModeState, onToolAction }) {
   const toolConnected = state.toolStatus === TOOL_STATUSES.CONNECTED;
   const toolDisabled = isToolBusy(state) || !isSourceReady(state) || state.streamStatus === STREAM_STATUSES.RUNNING;
@@ -41,7 +43,9 @@ export function ToolConnectionPanel({ state, windowId, mode, toolOptions = ['neo
       )}
       <div className="source_window_form_grid">
         <Field label="Tool">
-          <select value={toolOptions[0] || 'neo4j'} disabled>
+          {/* Always greyed: the connection uses the session's configured graph
+              tool (active_tool), so it is shown, not chosen here (2026-12-24). */}
+          <select value={toolOptions[0] || 'neo4j'} disabled title="The graph tool comes from the session configuration and cannot be changed here.">
             {toolOptions.map((tool) => <option key={tool} value={tool}>{tool === 'neo4j' ? 'Neo4j' : tool}</option>)}
           </select>
         </Field>

@@ -54,19 +54,86 @@ export function releaseNotesFor(version) {
   return (version === APP_VERSION ? buildNotes : null) ?? unavailableNotes;
 }
 
-// Keep one flag per announced version and account. A rollback leaves the flag
-// for the newer version intact, so returning to it does not show it again.
-const seenKey = (version, owner) => `linkx_release_seen:${version}:${owner}`;
+// The versions each account has seen announced, newest few only, under the
+// usual per-user key (`linkx.release.seen.v1|<owner>`, preferenceOwner.js), so
+// an owner who falls out of the newest 20 is cleaned with the rest (coverage
+// D gap 18, 2026-12-26). A rollback keeps the newer version's mark, so
+// returning to it does not show it again.
+// Before: one key per version per account, never removed
+// (`linkx_release_seen:<version>:<owner>` = "1"); taken over once, then removed.
+export const RELEASE_SEEN_BASE = 'linkx.release.seen.v1';
+const LEGACY_PREFIX = 'linkx_release_seen:';
+export const RELEASE_SEEN_KEEP = 5;
 const seenThisVisit = new Set();
 
+const seenKey = (owner) => `${RELEASE_SEEN_BASE}|${owner}`;
+
+// Newest first, by the numbers in the version ("1.10.0" after "1.9.2").
+const byNewest = (a, b) => {
+  const pa = String(a).split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0);
+  const pb = String(b).split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0);
+  for (let index = 0; index < Math.max(pa.length, pb.length); index += 1) {
+    const diff = (pb[index] || 0) - (pa[index] || 0);
+    if (diff) return diff;
+  }
+  return 0;
+};
+const keepNewest = (versions) => [...new Set(versions.filter((item) => typeof item === 'string' && item).map((item) => item.slice(0, 40)))].sort(byNewest).slice(0, RELEASE_SEEN_KEEP);
+
+const readSeen = (owner) => {
+  try {
+    const value = JSON.parse(localStorage.getItem(seenKey(owner)) || '[]');
+    return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+const writeSeen = (owner, versions) => {
+  try { localStorage.setItem(seenKey(owner), JSON.stringify(keepNewest(versions))); } catch { /* kept for this visit */ }
+};
+
+// The old one-key-per-version marks, every account's, become the new lists.
+let legacyTaken = false;
+const takeLegacyMarks = () => {
+  if (legacyTaken) return;
+  legacyTaken = true;
+  try {
+    const found = {};
+    const keys = [];
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key || !key.startsWith(LEGACY_PREFIX)) continue;
+      keys.push(key);
+      // <version>:<owner>, the version perhaps "preview:<version>" (dev).
+      const rest = key.slice(LEGACY_PREFIX.length);
+      const preview = rest.startsWith('preview:') ? 'preview:' : '';
+      const body = rest.slice(preview.length);
+      const cut = body.indexOf(':');
+      if (cut <= 0 || localStorage.getItem(key) !== '1') continue;
+      const who = body.slice(cut + 1);
+      if (who) (found[who] ||= []).push(preview + body.slice(0, cut));
+    }
+    Object.entries(found).forEach(([who, versions]) => writeSeen(who, [...readSeen(who), ...versions]));
+    keys.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Storage blocked: nothing to take over.
+  }
+};
+
 export function hasSeenRelease(version, owner) {
-  const key = seenKey(version, owner);
-  if (seenThisVisit.has(key)) return true;
-  try { return localStorage.getItem(key) === '1'; } catch { return false; }
+  if (seenThisVisit.has(`${version}|${owner}`)) return true;
+  takeLegacyMarks();
+  return readSeen(owner).includes(version);
 }
 
 export function markReleaseSeen(version, owner) {
-  const key = seenKey(version, owner);
-  seenThisVisit.add(key);
-  try { localStorage.setItem(key, '1'); } catch { /* Dismissal still lasts for this visit. */ }
+  seenThisVisit.add(`${version}|${owner}`);
+  takeLegacyMarks();
+  writeSeen(owner, [version, ...readSeen(owner)]);
 }
+
+// Tests only: the old marks are looked for again.
+export const resetReleaseSeenForTests = () => {
+  legacyTaken = false;
+  seenThisVisit.clear();
+};

@@ -19,17 +19,32 @@ export const getGpuPreference = () => {
   }
 };
 
+// -> false when the browser would not keep the choice (storage full or
+// blocked): it then stays standard drawing, and the caller says so.
 export const setGpuPreference = (enabled) => {
+  let kept = true;
   try {
     if (enabled) localStorage.setItem(STORAGE_KEY, RENDERERS.WEBGL);
     else localStorage.removeItem(STORAGE_KEY);
-  } catch { /* storage unavailable: stays canvas */ }
+  } catch {
+    kept = false; // storage unavailable: stays canvas
+  }
   listeners.forEach((listener) => listener());
+  return kept;
 };
 
+// Per device (it describes this computer), and followed in every tab of
+// this browser.
 export const subscribeGpuPreference = (listener) => {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  const onStorage = (event) => {
+    if (event.key === STORAGE_KEY) listener();
+  };
+  if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
+  };
 };
 
 // Pure decision (unit-tested).

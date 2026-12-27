@@ -19,7 +19,11 @@ export const MY_GRAPH_SORTS = Object.freeze([
 ]);
 
 const ROUTE = '/api/v1/graphs/mine';
-const OPTIONS = { suppressForbiddenHandler: true };
+// A refusal is said where the action was asked (the list, the popup), once:
+// not also as the general "Not allowed" or "Upload too large" notice
+// (reports-C gaps 2 and 4, 2026-12-25). A dead sign-in is still noticed
+// (apiClient reports a quiet 403 to the session).
+const OPTIONS = { suppressForbiddenHandler: true, suppressPayloadTooLargeHandler: true };
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const text = (value, max) => (typeof value === 'string' || typeof value === 'number' ? String(value).slice(0, max) : '');
 const whole = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
@@ -136,20 +140,37 @@ export const myGraphConflictOf = (error) => (Number(error?.status) === 409 && er
 
 const megabytes = (bytes) => `${Math.max(1, Math.round(Number(bytes) / 1048576)).toLocaleString('en-GB')} MB`;
 
+// What was asked, for a 403 to say what was refused (reports-C gap 2,
+// 2026-12-25): loading the list must not say the account may not save.
+const REFUSED_ACTIONS = Object.freeze({
+  list: 'see My graphs',
+  open: 'open saved graphs',
+  save: 'save graphs',
+  rename: 'rename saved graphs',
+  delete: 'delete saved graphs',
+  versions: 'see the versions of saved graphs',
+});
+
 // The Service's refusals in plain words. '' when it is none of these.
-export const myGraphRefusal = (error) => {
+// action: one of REFUSED_ACTIONS (save when not given).
+export const myGraphRefusal = (error, action = 'save') => {
   const status = Number(error?.status);
   const data = error?.data || {};
+  const asked = REFUSED_ACTIONS[action] ? action : 'save';
   if (data.code === 'graph_limit') return `You have reached the number of saved graphs allowed${whole(data.limit) ? ` (${data.limit})` : ''}. Delete one in Reports ▸ My graphs, then save again.`;
   if (data.code === 'storage_limit') return `Your saved graphs have used the space allowed${whole(data.limit) ? ` (${megabytes(data.limit)})` : ''}. Delete one in Reports ▸ My graphs, then save again.`;
   if (data.code === 'graph_too_large') return 'This graph has more entities or links than a saved graph may hold. Save it as a file instead (Export).';
   if (status === 413) return 'This graph is larger than a saved graph may be. Save it as a file instead (Export).';
   if (data.code === 'invalid_graph') return 'The Service could not read this graph, so it was not saved. Save it as a file instead (Export).';
   if (data.code === 'rate_limited' || status === 429) return 'Too many saves in a short time. Wait a minute, then save again.';
-  if (data.code === 'users_only') return 'A service account cannot save graphs.';
+  if (data.code === 'users_only') return asked === 'save' ? 'A service account cannot save graphs.' : 'A service account cannot use My graphs.';
   if (data.code === 'version_not_found') return 'That version is no longer kept: only the newest versions of a graph are.';
-  if (status === 404) return 'This graph is no longer in My graphs. It may have been deleted.';
-  if (status === 403) return 'Your account may not save graphs (it lacks the “graph:create” permission).';
+  // The list route itself not found (an older Service): not a deleted graph.
+  if (status === 404) return asked === 'list' ? 'The Service did not find the My graphs list, so it could not be loaded.' : 'This graph is no longer in My graphs. It may have been deleted.';
+  if (status === 403) {
+    const permission = text(data.permission, 60) || MY_GRAPHS_PERMISSION;
+    return `Your account may not ${REFUSED_ACTIONS[asked]} (it lacks the “${permission}” permission).`;
+  }
   if (data.code === 'invalid_field') return 'The Service refused the name or the note. Use a name of 1 to 120 characters.';
   return '';
 };

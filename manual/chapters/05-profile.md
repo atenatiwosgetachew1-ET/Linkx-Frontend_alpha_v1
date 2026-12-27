@@ -11,33 +11,42 @@ Settings ▸ **Profile** shows the account you are signed in with: your name, yo
 
 The profile is read-only. Your administrator changes your account; see [Users and privileges](#users).
 
-## Who can use it
+## Who can use it {#who-can-use-it}
 
 Everyone, including view-only accounts. It needs no special access.
 
-## The Settings window
+## The Settings window {#settings-window}
 
-The Settings window holds your profile, your preferences and, for administrators, the workspace's administration. Open it with **Settings** on the launcher. It opens on **Profile**. A Settings window brought back with your last workspace opens on the tab it showed.
+The Settings window holds your profile, your preferences and, for administrators, the workspace's administration. Open it with **Settings** on the launcher. Its header reads **Settings**, with the line *Your profile, preferences and workspace administration.*
 
-| Tab | Shown to | Contents |
-| --- | --- | --- |
-| **Profile** | Everyone | This chapter |
-| **Preferences** | Everyone | Your own choices. See [Your preferences](#preferences) |
-| **Linkx Vigilance** | Every account except view-only | The xVigilance engine's health, audit runs and findings |
-| **Users** | Accounts that manage users | See [Users and privileges](#users) |
-| **Service Accounts** | Accounts that manage users | See [Service accounts](#service-accounts) |
-| **Integration** | Accounts that manage users | Notes on how the interface and the Service work together |
+It opens on **Profile**. A Settings window brought back with your last workspace opens on the tab it showed; if your account may no longer see that tab, it opens on **Profile** instead.
+
+The tabs run down the left. Each shows its name and, under it, a short line on what it is for:
+
+| Tab | Line under the tab | Shown to | Contents |
+| --- | --- | --- | --- |
+| **Profile** | *Review identity, access, and current session details.* | Everyone | This chapter |
+| **Preferences** | *Adjust local workspace behaviour and visual motion.* | Everyone | Your own choices. See [Your preferences](#preferences) |
+| **Linkx Vigilance** | *xVigilance engine health, audit runs and findings.* | Every account except view-only | See [Linkx Vigilance](#linkx-vigilance) |
+| **Users** | *Manage analyst accounts, roles, and permissions.* | Accounts that manage users | See [Users and privileges](#users) |
+| **Service Accounts** | *Control service clients and generated secrets.* | Accounts that manage users | See [Service accounts](#service-accounts) |
+| **Integration** | *Keep the interface and Service contract notes in view.* | Accounts that manage users | See [Integration notes](#integration) |
+
+A tab your account cannot use is not shown at all; it is never shown greyed out.
 
 Other parts of the window:
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| **Session** | Top right | The number of your current analysis session, or **Not started** |
-| Footer line | Bottom left | What the open tab is for |
-| **Refresh** | Bottom right | Reads the session number again and, on the administration tabs, their lists |
-| **Log out** | Bottom right | Signs you out, as **Sign out** on the launcher does. See [Locking and signing out](#lock-and-sign-out) |
+| **Session** | Top right | The number of the analysis session this window belongs to. Point at it to read the whole number. **Not started** means this window has no session yet |
+| Help button (**Help for this window**) | Window header, or the dock bar when docked | Opens Help at the chapter of the tab you are on, for example this one on **Profile** |
+| Footer line | Bottom left | The line of the open tab, as under its name |
+| **Refresh** | Bottom right | Reads this window's session number again and, on the administration tabs, reloads their lists |
+| **Log out** | Bottom right | Signs you out, as **Sign out** on the launcher does: Linkx asks first when analyses are still running. See [Locking and signing out](#lock-and-sign-out) |
 
-## Reading your profile
+The **Session** chip shows only this window's own session. Another browser tab, or another account signed in on this computer, never changes it.
+
+## Reading your profile {#reading-your-profile}
 
 ![Settings, Profile](images/profile.png "Your profile, with the permissions opened")
 
@@ -46,7 +55,7 @@ Other parts of the window:
 | Part | What it shows |
 | --- | --- |
 | The initial | The first letter of your display name |
-| Name | Your display name |
+| Name | Your display name. Without one, your username (or the client ID of a service account); **unknown** when Linkx has neither |
 | Under the name | Your username and the account type (**user**, or **service** for a service account) |
 | Status | **Active**, **Locked** or **Inactive** |
 | **Authenticated** | You are signed in with a valid sign-in. **No token** means the sign-in is missing |
@@ -56,9 +65,9 @@ Other parts of the window:
 | Figure | Meaning |
 | --- | --- |
 | **Permissions** | How many permissions your account holds, of all the permissions there are |
-| **Roles** | How many access levels (roles) your account has, and their names |
+| **Roles** | How many access levels (roles) your account has, and their names; **none assigned** when it has none |
 | **Areas** | How many areas you have at least some access to, of all areas |
-| **Domain pillar** | The domain your session works in, for example **Bank Transactions** |
+| **Domain pillar** | The domain your session works in, for example **Bank Transactions**. **Not known yet** means neither the session nor your account names a domain yet |
 
 ### Account
 
@@ -66,7 +75,7 @@ The **Account** block shows your **Email**, **Locale** and **Time zone**. A valu
 
 ### Permissions
 
-The **Permissions** card starts folded. Folded, it sums up your access in one sentence, for example "Full access to 7 areas, partial access to 2 areas, no access to 3 areas.", and lists each area with how many of its permissions you hold.
+The **Permissions** card starts folded, every time you open the tab. Folded, it sums up your access in one sentence, for example "Full access to 7 areas, partial access to 2 areas, no access to 3 areas.", and lists each area with how many of its permissions you hold. Point at an area to read its standing, for example "Graph: full access". When your account holds no permission at all, the card says "No permissions to show."
 
 ![The permissions summary](images/profile-summary.png "Folded: one line per area, with how many of its permissions you hold")
 
@@ -95,7 +104,7 @@ To see every permission:
 
 An area's colour says whether you have full, partial or no access to it. Permissions your account holds that are not in this list appear under an area of their own, such as **Evidence** in the picture above.
 
-## Checking whether you can do something
+## Checking whether you can do something {#check-access}
 
 To find out why a window or button is missing:
 
@@ -107,10 +116,13 @@ To find out why a window or button is missing:
 
 If a change your administrator made does not show yet, sign out and sign in again.
 
-## Troubleshooting
+## Troubleshooting {#troubleshooting}
 
 | Symptom | Cause | What to do |
 | --- | --- | --- |
+| **Domain pillar** shows **Not known yet** | No domain is set for your session or your account yet | Nothing is wrong with your account. If you expect a domain, ask your administrator which one your session should use |
+| **Session** shows **Not started** | This window has no analysis session yet | Nothing to do; it shows the number once a session starts. Choose **Refresh** to read it again |
+| The name reads **unknown** | Your account has no display name, username or client ID that Linkx could read | Sign out and sign in again; if it stays, ask your administrator |
 | **Email**, **Locale** or **Time zone** shows **Not provided** | Your account does not hold that detail | Ask your administrator if it should |
 | A window is missing from the launcher, but the permission is ticked | The window needs more than one permission, or your account is view-only | Check the other permissions of the area; see [The workspace](#workspace) |
 | The status shows **Locked** or **Inactive** | Your account was locked or turned off | Ask your administrator |
@@ -118,9 +130,10 @@ If a change your administrator made does not show yet, sign out and sign in agai
 | **Users**, **Service Accounts** and **Integration** tabs are missing | Your account does not manage users | This is expected for non-administrators |
 | **Linkx Vigilance** is missing | Your account is view-only | This is expected for view-only accounts |
 
-## Related
+## Related {#related}
 
 - [Your preferences](#preferences)
+- [Integration notes](#integration)
 - [The workspace](#workspace)
 - [Users and privileges](#users)
 - [Locking and signing out](#lock-and-sign-out)

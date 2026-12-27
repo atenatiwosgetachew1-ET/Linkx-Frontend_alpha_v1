@@ -45,10 +45,10 @@ export const CHART_METRICS = Object.freeze([
   { id: 'globalMetrics', label: 'Global Metrics', group: 'global', slice: 'G5.4', form: 'figures', maxNodes: 5000, hint: 'The network as a whole: size, density, distances, clustering, assortativity, reciprocity.' },
   { id: 'cohesion', label: 'Cohesion Metrics', group: 'global', slice: 'G5.4', form: 'figures', hint: 'How the network holds together: parts, bridges and cut points, communities (as Analyze \u25b8 Detect Communities finds them), centralization.' },
   { id: 'temporal', label: 'Temporal Metrics', group: 'global', slice: 'G5.5', form: 'time', hint: 'The network period by period (the Graph window\u2019s timeline date field and slicing): churn, density, centralization, modularity, links.' },
-  { id: 'heatMatrix', label: 'Heat Matrix (Day \u00d7 Hour)', group: 'global', slice: 'G6.0', form: 'heatmap', hint: 'Links by weekday and hour of day, from the timeline date field (as i2\u2019s Heat Matrix); a cell selects its links. Dates without a time of day show the weekday only.' },
-  { id: 'histogram', label: 'Histogram', group: 'global', slice: 'G6.0', form: 'bins', param: true, hint: 'Entities or links counted by a property you choose (as i2\u2019s Histogram): numbers in ranges, dates by period, text by value; a bar selects its items.' },
+  { id: 'heatMatrix', label: 'Heat Matrix (Day \u00d7 Hour)', group: 'global', slice: 'G6.0', form: 'heatmap', hint: 'Links by weekday and hour of day, from the timeline date field; a cell selects its links. Dates without a time of day show the weekday only.' },
+  { id: 'histogram', label: 'Histogram', group: 'global', slice: 'G6.0', form: 'bins', param: true, hint: 'Entities or links counted by a property you choose: numbers in ranges, dates by period, text by value; a bar selects its items.' },
   { id: 'degreeDistribution', label: 'Degree Distribution', group: 'global', slice: 'G6.0', form: 'bins', hint: 'How many entities have 1, 2, 3\u2026 links; a long tail shows hubs. A bar selects its entities.' },
-  { id: 'communitySizes', label: 'Community Sizes', group: 'global', slice: 'G6.0', form: 'bins', hint: 'The communities Analyze \u25b8 Detect Communities finds over the scope, largest first (as i2\u2019s Find Clusters); a bar selects its members.' },
+  { id: 'communitySizes', label: 'Community Sizes', group: 'global', slice: 'G6.0', form: 'bins', hint: 'The communities Analyze \u25b8 Detect Communities finds over the scope, largest first; a bar selects its members.' },
   { id: 'degree', label: 'Degree Centrality', group: 'node', slice: 'G5.1', form: 'bar', hint: 'Links each entity has in the scope (parallel links each count).' },
   { id: 'inOut', label: 'In / Out Degree', group: 'node', slice: 'G5.1', form: 'dualbar', hint: 'Links arriving at and leaving each entity.' },
   { id: 'moneyFlow', label: 'Flow In / Out / Net', group: 'node', slice: 'G6.0', form: 'dualbar', hint: 'Amount arriving at and leaving each entity, and the difference, from the links\u2019 weight (the Graph window\u2019s weight key, else weight or value). In \u2248 out with a small net: a pass-through.' },
@@ -61,7 +61,7 @@ export const CHART_METRICS = Object.freeze([
   { id: 'hits', label: 'HITS (Authority / Hub Scores)', group: 'node', slice: 'G5.2', form: 'dualbar', advanced: true, hint: 'Authorities receive links from good hubs; hubs link to good authorities (each sums to 1).' },
   { id: 'constraint', label: 'Constraint (Structural Holes)', group: 'node', slice: 'G5.2', form: 'scatter', advanced: true, hint: 'Burt\u2019s constraint: low for brokers between unconnected neighbours (entities without links have none).' },
   { id: 'ego', label: 'Ego Network Size / Density', group: 'node', slice: 'G5.2', form: 'dualbar', hint: 'An entity with its neighbours: how many they are (with the entity) and how densely linked.' },
-  { id: 'kcore', label: 'K-Core Number', group: 'node', slice: 'G5.2', form: 'bar', hint: 'The deepest core an entity belongs to (every member has at least k links in it). In production\u2019s code, not its menu.' },
+  { id: 'kcore', label: 'K-Core Number', group: 'node', slice: 'G5.2', form: 'bar', hint: 'The deepest core an entity belongs to (every member has at least k links in it).' },
   { id: 'edgeBetweenness', label: 'Edge Betweenness', group: 'edge', slice: 'G5.3', form: 'bar', maxNodes: 5000, hint: 'How often a link lies on the shortest paths between entities (bridges); normalized. Parallel links share their pair\u2019s value.' },
   { id: 'edgeWeight', label: 'Edge Weight', group: 'edge', slice: 'G5.3', form: 'bar', hint: 'Each link\u2019s weight from the Graph window\u2019s weight key (link aggregation total, else edge weight); else its weight or value field.' },
 ]);
@@ -947,7 +947,12 @@ export const computeChartMetric = (metricId, input) => {
   if (!metric || !run) throw new Error(`${metric?.label || metricId} is not available yet.`);
   const nodeIds = (input?.nodeIds || []).map(String);
   if (metric.maxNodes && nodeIds.length > metric.maxNodes) {
-    throw new Error(`${metric.label} is limited to ${metric.maxNodes.toLocaleString('en-GB')} entities; this scope has ${nodeIds.length.toLocaleString('en-GB')}. Draw fewer, or choose Drawn or Selected.`);
+    // The advice names only the scopes not chosen already (input.scope:
+    // 'drawn' | 'selected' | 'all'; unknown: both).
+    const advice = input?.scope === 'selected' ? 'Select fewer on the graph.'
+      : input?.scope === 'drawn' ? 'Draw fewer, or choose Selected.'
+        : 'Draw fewer, or choose Drawn or Selected.';
+    throw new Error(`${metric.label} is limited to ${metric.maxNodes.toLocaleString('en-GB')} entities; this scope has ${nodeIds.length.toLocaleString('en-GB')}. ${advice}`);
   }
   const edges = (input?.edges || []).map((edge) => ({
     key: String(edge.key),

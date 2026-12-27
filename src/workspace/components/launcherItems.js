@@ -89,6 +89,13 @@ export const launcherItems = [
 export const canUse = (can, permission) => !permission || (Array.isArray(permission) ? permission.some((key) => can(key)) : can(permission));
 export const permissionText = (permission) => (Array.isArray(permission) ? permission.join(' or ') : permission);
 
+// Who may start an analysis (a Source window's run, a quick analysis):
+// analysis:run and source:create, and not view-only. The quick analysis
+// panel and the System panel's Analysis sessions and Unattended runs cards
+// follow it (hide what cannot be used, 2026-12-26).
+export const canStartAnalysis = (can, viewOnly = false) => !viewOnly
+  && [SOURCE_PERMISSIONS.ANALYSIS_RUN, SOURCE_PERMISSIONS.SOURCE_CREATE].every((key) => can(key));
+
 // Who may have a window of each type open (a restored workspace, a graph
 // opened from Reports or Tasks): a Graph window is viewed with graph:read
 // too (read-only without graph:create), though only graph:create starts a

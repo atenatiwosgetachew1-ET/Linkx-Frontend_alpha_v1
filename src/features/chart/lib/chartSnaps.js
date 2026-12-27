@@ -358,13 +358,16 @@ export const framePicture = async (url, {
 // cells: [{ url }] (cell pictures, drawn at the layout's cell size);
 // title: the right-hand heading ("LINK ANALYSIS · CHART SNAP"); source /
 // details: the lines under it; logoUrl: the NBE logo (an SVG data URL);
-// layout: 'group' | 'single'. -> [PNG data URL], a page each (empty when
-// nothing could be drawn).
+// layout: 'group' | 'single'; onMissing(cells): told of the cells whose
+// picture did not load (in time), left off the pages. -> [PNG data URL], a
+// page each (empty when nothing could be drawn).
 export const framePages = async (cells, {
-  title = 'LINK ANALYSIS \u00b7 CHART SNAP', source = '', details = '', remark = '', logoUrl = '', layout = 'group',
+  title = 'LINK ANALYSIS \u00b7 CHART SNAP', source = '', details = '', remark = '', logoUrl = '', layout = 'group', onMissing = null,
 } = {}) => {
   const [logo, ...images] = await Promise.all([loadImage(logoUrl), ...cells.map((cell) => loadImage(cell.url))]);
   const pictures = images.filter(Boolean);
+  const missing = cells.filter((cell, index) => !images[index]);
+  if (missing.length) onMissing?.(missing);
   if (!pictures.length) return [];
   const place = pageLayout(layout);
   const pages = Math.ceil(pictures.length / place.perPage);

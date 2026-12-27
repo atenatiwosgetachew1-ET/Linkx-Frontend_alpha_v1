@@ -20,7 +20,6 @@ import LxacDialog from './LxacDialog.jsx';
 import {
   applyConfigurationChange,
   buildConfigurationSavePayload,
-  withoutAdminKeys,
   withoutColumnLists,
   formatDomainPillarLabel,
   getActiveDomainKey,
@@ -31,6 +30,7 @@ import {
 } from '../lib/configModel.js';
 import { keepDomainsView } from '../lib/domainDrafts.js';
 import { getConfigurationDraft, keepConfigurationDraft, rebaseConfigurationDraft } from '../lib/configDraft.js';
+import { isConfigDirty, setConfigDirty, subscribeConfigDirty } from '../lib/configDirty.js';
 import { getKnownBuiltinRules, subscribeKnownBuiltinRules } from '../../libraries/lib/rulesLibrary.js';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import {
@@ -57,6 +57,14 @@ const payloadKey = (config) => {
 
 const isAbort = (error) => error?.name === 'AbortError';
 
+// Import, Reset and the domain switch answered without the configuration and
+// the load after them failed too (B-10): the current one is kept, as Save does.
+const NOT_SENT_BACK = 'The Service did not send the configuration back; nothing was changed here. Reload to see what it holds.';
+
+// Unsaved parts of Domains (configDirty.js), for the footer.
+const domainsDirtySnapshot = () => isConfigDirty('domains:');
+const ownDirtySnapshot = () => isConfigDirty('own:');
+
 export default function ConfigurationWindowBody({ windowItem }) {
   const canAccess = useCan();
   const {
@@ -78,6 +86,8 @@ export default function ConfigurationWindowBody({ windowItem }) {
   // change is offered for change.
   const access = configurationAccess(canAccess);
   const { canRead, canWrite, canManageUsers, canSwitchDomain } = access;
+  const domainsDirty = useSyncExternalStore(subscribeConfigDirty, domainsDirtySnapshot);
+  const ownDirty = useSyncExternalStore(subscribeConfigDirty, ownDirtySnapshot);
   const visibleTabs = visibleConfigurationTabs(access);
   // 'sensitivity': what this tab was called in a kept workspace.
   const keptTab = windowItem?.metadata?.configurationUi?.activeTab;
@@ -115,8 +125,12 @@ export default function ConfigurationWindowBody({ windowItem }) {
 
   // Keep (or forget) the unsaved draft for this window. Module memory only:
   // it can hold a typed password, so it never goes into workspace metadata.
+  // The mark (configDirty.js) is what Reload, closing the window, the page
+  // leave and Sign out ask about; it stays while a docked body is unmounted
+  // and goes when the window closes (WorkspaceFrame) or at sign-out.
   useEffect(() => {
     keepConfigurationDraft(windowId, isDirty ? { draft, base: baseRef.current, sessionId: mainSessionId } : null);
+    setConfigDirty('window', isDirty);
   }, [windowId, draft, isDirty, mainSessionId]);
 
   const [busy, setBusy] = useState(null); // { label, cancellable }
@@ -126,6 +140,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
   // learned about are shared so the active-rule picker marks them too.
   const knownBuiltinRules = useSyncExternalStore(subscribeKnownBuiltinRules, getKnownBuiltinRules);
   const [lxac, setLxac] = useState(null); // { mode, file }
+  const [checkingFile, setCheckingFile] = useState(false);
   const importInputRef = useRef(null);
   const controllerRef = useRef(null);
   const mountedRef = useRef(true);
@@ -225,14 +240,25 @@ export default function ConfigurationWindowBody({ windowItem }) {
     return false;
   }, [mainSessionId, notify]);
 
-  const requirePermission = useCallback((permission, actionName) => {
-    if (canAccess(permission)) return true;
-    notify({ title: 'Permission denied', message: `You need ${permission} to use ${actionName}.`, level: 'warning', source: 'RBAC' });
+  // Only reached in a race (the controls are hidden without it). Changing the
+  // shared configuration needs config:write and users:manage (B-56).
+  const requireAccess = useCallback((allowed, message = 'Your account lacks the “config:write” and “users:manage” permissions.') => {
+    if (allowed) return true;
+    notify({ title: 'Permission denied', message, level: 'warning', source: 'RBAC' });
     return false;
-  }, [canAccess, notify]);
+  }, [notify]);
 
-  const reload = useCallback(async ({ quiet = false } = {}) => {
+  const reload = useCallback(async ({ quiet = false, ask = false } = {}) => {
     if (!mainSessionId) return;
+    // Reload replaces the window's draft, so unsaved edits are asked about
+    // first, as Reset, Import and the domain switch do. Domains keeps its
+    // own drafts through a reload, so they are not asked about here.
+    if (ask && dirtyRef.current && !(await requestConfirmation({
+      title: 'Discard unsaved changes?',
+      message: 'Reloading discards your unsaved configuration changes. Continue?',
+      confirmText: 'Reload',
+      icon: 'warning',
+    }))) return;
     try {
       const result = await runBusy('Loading configuration…', (signal) => loadConfiguration(apiFetch, mainSessionId, { signal }));
       if (!result) return;
@@ -246,7 +272,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
     } catch (error) {
       notify({ title: 'Configuration error', message: getConfigurationErrorMessage(error, 'Could not load configuration. Try again.'), level: 'error', source: 'Configuration' });
     }
-  }, [adoptConfiguration, apiFetch, mainSessionId, notify, runBusy]);
+  }, [adoptConfiguration, apiFetch, mainSessionId, notify, requestConfirmation, runBusy]);
 
   useEffect(() => {
     if (isSessionReady && mainSessionId && canRead && !isLoaded) reload({ quiet: true });
@@ -303,22 +329,17 @@ export default function ConfigurationWindowBody({ windowItem }) {
   }, [apiFetch, notify, requestConfirmation, runBusy]);
 
   const handleSave = useCallback(async () => {
-    if (!requirePermission('config:write', 'configuration changes') || !requireSession()) return;
+    if (!requireAccess(canWrite) || !requireSession()) return;
     // Nothing was loaded: the form's empty lists would replace the real ones.
     if (!isLoaded && !Object.keys(configurationRef.current || {}).length) {
       notify({ title: 'Configuration notice', message: 'The configuration has not been loaded, so it cannot be saved. Reload it first.', level: 'warning', source: 'Configuration' });
       return;
     }
     try {
-      const built = buildConfigurationSavePayload(draftRef.current);
-      const savedPayload = buildConfigurationSavePayload(baseRef.current || {});
-      // Columns are saved apart (Own columns), so an old copy never becomes one's own.
-      const payload = withoutColumnLists(canManageUsers ? built : withoutAdminKeys(built));
-      // Never left out in silence: what was edited and only an administrator may save.
-      if (!canManageUsers) {
-        const refused = Object.keys(built).filter((key) => !(key in payload) && JSON.stringify(built[key]) !== JSON.stringify(savedPayload[key]));
-        if (refused.length) notify({ title: 'Not all of it can be saved', message: `Only an administrator can change: ${refused.map((key) => key.replace(/_/g, ' ')).join(', ')}. The rest is saved.`, level: 'warning', source: 'Configuration' });
-      }
+      // Columns are saved apart (Own columns), so an old copy never becomes
+      // one's own. Save is offered only with config:write and users:manage
+      // (configAccess.js), so every key may be sent.
+      const payload = withoutColumnLists(buildConfigurationSavePayload(draftRef.current));
       // The session domain is switched by its own request; a save never
       // sends an older domain back.
       const sessionConfig = normalizeLoadedConfiguration(configurationRef.current);
@@ -372,11 +393,11 @@ export default function ConfigurationWindowBody({ windowItem }) {
     } catch (error) {
       notify({ title: 'Configuration error', message: getConfigurationErrorMessage(error), level: 'error', source: 'Configuration' });
     }
-  }, [adoptConfiguration, apiFetch, mainSessionId, mutateAndLoad, notify, requirePermission, requireSession, runBusy, isLoaded, canManageUsers, savePresentationEdits]);
+  }, [adoptConfiguration, apiFetch, mainSessionId, mutateAndLoad, notify, requireAccess, requireSession, runBusy, isLoaded, canWrite, savePresentationEdits]);
 
   const handleReset = useCallback(async () => {
     // Reset replaces the session configuration every Source window uses.
-    if (!requirePermission('config:write', 'configuration reset') || !requireSession()) return;
+    if (!requireAccess(canWrite) || !requireSession()) return;
     const confirmed = await requestConfirmation({
       title: 'Reset to defaults?',
       message: `Load the default configuration for this session? It replaces the current settings for every Source window${dirtyRef.current ? ' and discards your unsaved changes' : ''}.`,
@@ -385,10 +406,14 @@ export default function ConfigurationWindowBody({ windowItem }) {
     });
     if (!confirmed) return;
     try {
-      const result = await runBusy('Loading default configuration…', (signal) => loadDefaultConfiguration(apiFetch, mainSessionId, { signal }), { cancellable: false });
+      const result = await runBusy('Loading default configuration…', (signal) => mutateAndLoad(signal, () => loadDefaultConfiguration(apiFetch, mainSessionId, { signal })), { cancellable: false });
       if (!result) return;
       if (!result.ok) {
         notify({ title: 'Configuration notice', message: result.message, level: 'warning', source: 'Configuration' });
+        return;
+      }
+      if (!result.returned) {
+        notify({ title: 'Configuration notice', message: NOT_SENT_BACK, level: 'warning', source: 'Configuration' });
         return;
       }
       adoptConfiguration(result.configuration);
@@ -396,12 +421,12 @@ export default function ConfigurationWindowBody({ windowItem }) {
     } catch (error) {
       notify({ title: 'Configuration error', message: getConfigurationErrorMessage(error, 'Could not reset configuration. Try again.'), level: 'error', source: 'Configuration' });
     }
-  }, [adoptConfiguration, apiFetch, mainSessionId, notify, requestConfirmation, requirePermission, requireSession, runBusy]);
+  }, [adoptConfiguration, apiFetch, canWrite, mainSessionId, mutateAndLoad, notify, requestConfirmation, requireAccess, requireSession, runBusy]);
 
   const handleSwitchDomain = useCallback(async (domain) => {
     const current = getActiveDomainKey(draftRef.current);
     if (!domain || domain === current) return;
-    if (!canSwitchDomain && !requirePermission('config:write', 'domain switching')) return;
+    if (!requireAccess(canSwitchDomain, 'Your account lacks the “analysis:run” permission.')) return;
     if (!requireSession()) return;
     if (dirtyRef.current && !(await requestConfirmation({
       title: 'Discard unsaved changes?',
@@ -411,7 +436,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
     }))) return;
     const label = formatDomainPillarLabel(domain);
     try {
-      const result = await runBusy(`Switching domain to ${label}…`, (signal) => switchDomain(apiFetch, mainSessionId, domain, { signal }), { cancellable: false });
+      const result = await runBusy(`Switching domain to ${label}…`, (signal) => mutateAndLoad(signal, () => switchDomain(apiFetch, mainSessionId, domain, { signal })), { cancellable: false });
       if (!result) {
         // Cancelled: the backend may already have switched (no job cancel
         // yet, backend request B-7), so reload to match the session.
@@ -420,6 +445,10 @@ export default function ConfigurationWindowBody({ windowItem }) {
       }
       if (!result.ok) {
         notify({ title: 'Domain switch failed', message: result.message || `Could not switch to ${label}.`, level: 'warning', source: 'Configuration' });
+        return;
+      }
+      if (!result.returned) {
+        notify({ title: 'Configuration notice', message: NOT_SENT_BACK, level: 'warning', source: 'Configuration' });
         return;
       }
       const next = { ...result.configuration };
@@ -437,7 +466,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
     } catch (error) {
       notify({ title: 'Domain switch error', message: getConfigurationErrorMessage(error, 'Failed to switch domain pillar.'), level: 'error', source: 'Configuration' });
     }
-  }, [adoptConfiguration, apiFetch, mainSessionId, notify, reload, canSwitchDomain, requestConfirmation, requirePermission, requireSession, runBusy]);
+  }, [adoptConfiguration, apiFetch, mainSessionId, mutateAndLoad, notify, reload, canSwitchDomain, requestConfirmation, requireAccess, requireSession, runBusy]);
 
   // The session's configuration with the new columns; unsaved edits of the form
   // stay (they are rebased onto it).
@@ -457,13 +486,13 @@ export default function ConfigurationWindowBody({ windowItem }) {
   /* ── Encrypted export / import ── */
 
   const openExport = () => {
-    if (!requirePermission('config:write', 'configuration export') || !requireSession()) return;
+    if (!requireAccess(canWrite) || !requireSession()) return;
     if (dirtyRef.current) notify({ title: 'Unsaved changes', message: 'Export uses the saved session configuration. Save first to include your edits.', level: 'info', source: 'Configuration' });
     setLxac({ mode: 'export', file: null });
   };
 
   const pickImportFile = async () => {
-    if (!requirePermission('config:write', 'configuration import') || !requireSession()) return;
+    if (!requireAccess(canWrite) || !requireSession()) return;
     if (dirtyRef.current && !(await requestConfirmation({
       title: 'Discard unsaved changes?',
       message: 'Importing a configuration replaces the current settings and discards your unsaved changes. Continue?',
@@ -481,7 +510,16 @@ export default function ConfigurationWindowBody({ windowItem }) {
       notify({ title: 'Invalid file type', message: 'Only LinkX encrypted configuration files (.lxac) are supported.', level: 'warning', source: 'Configuration' });
       return;
     }
-    const verdict = await verifyLxacFile(apiFetch, file);
+    // The Service checks the file first: busy meanwhile, in the open dialog
+    // (choosing again) or over the window.
+    setCheckingFile(true);
+    let verdict;
+    try {
+      verdict = await runBusy('Checking the file…', () => verifyLxacFile(apiFetch, file), { cancellable: false });
+    } finally {
+      if (mountedRef.current) setCheckingFile(false);
+    }
+    if (!verdict) return;
     if (!verdict.ok) {
       notify({ title: 'Invalid file format', message: verdict.message, level: 'error', source: 'Configuration' });
       return;
@@ -502,11 +540,16 @@ export default function ConfigurationWindowBody({ windowItem }) {
     }
     let result;
     try {
-      result = await importEncryptedConfiguration(apiFetch, mainSessionId, lxac.file, password);
+      result = await mutateAndLoad(undefined, () => importEncryptedConfiguration(apiFetch, mainSessionId, lxac.file, password));
     } catch (error) {
       throw new Error(getLxacErrorMessage(error, 'Could not decrypt configuration file. Try again.'));
     }
     if (!result.ok) throw new Error(result.message);
+    if (!result.returned) {
+      setLxac(null);
+      notify({ title: 'Configuration notice', message: NOT_SENT_BACK, level: 'warning', source: 'Configuration' });
+      return;
+    }
     adoptConfiguration(result.configuration);
     notify({ title: 'Configuration imported', message: 'Configuration decrypted and imported. Multi-domain settings applied.', level: 'success', source: 'Configuration' });
     setLxac(null);
@@ -514,8 +557,23 @@ export default function ConfigurationWindowBody({ windowItem }) {
 
   /* ── Render ── */
 
-  // Save and its notes: only for an account that may save (config:write).
+  // Save and its notes: only for an account that may save (config:write and
+  // users:manage).
   const showDraftActions = canWrite && DRAFT_TABS.has(activeTab);
+
+  // The footer counts every unsaved part, Domains included (configDirty.js).
+  // On System the session timeout policy is saved at once, not by Save.
+  const windowNote = isDirty && canWrite
+    ? (showDraftActions
+      ? 'Unsaved changes. Save to apply them to the session and new Source windows.'
+      : 'Unsaved changes in System, Connections, Tools or Rules: Save them there.')
+    : '';
+  const domainsNote = domainsDirty ? 'Domains has changes that are not saved.' : '';
+  const ownNote = ownDirty ? 'Your own columns have changes that are not saved.' : '';
+  const footerNote = [windowNote, domainsNote, ownNote].filter(Boolean).join(' ')
+    || (showDraftActions
+      ? (activeTab === 'system' ? 'Changes apply to the session after Save; the session timeout policy is saved at once.' : 'Changes apply to the session after Save.')
+      : activeTabMeta?.description);
 
   let content = null;
   if (!canRead) {
@@ -558,7 +616,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
       />
     );
   } else if (activeTab === 'tools') {
-    content = <ToolsPanel draft={draft} onChange={handleChange} canWrite={canWrite} canEditSecrets={canManageUsers} />;
+    content = <ToolsPanel draft={draft} onChange={handleChange} canWrite={canWrite} />;
   } else if (activeTab === 'rules') {
     content = (
       <RulesPanel
@@ -635,20 +693,16 @@ export default function ConfigurationWindowBody({ windowItem }) {
               <line x1="12" y1="16" x2="12" y2="12" />
               <line x1="12" y1="8" x2="12.01" y2="8" />
             </svg>
-            {isDirty && showDraftActions
-              ? 'Unsaved changes. Save to apply them to the session and new Source windows.'
-              : showDraftActions
-                ? 'Changes apply to the session after Save.'
-                : activeTabMeta?.description}
+            {footerNote}
           </span>
           <div className="settings_window_footer_actions">
-            <button type="button" className="settings_button" disabled={!canRead || Boolean(busy)} onClick={() => reload()} title="Reload the saved session configuration">Reload</button>
+            <button type="button" className="settings_button" disabled={!canRead || Boolean(busy)} onClick={() => reload({ ask: true })} title="Reload the saved session configuration">Reload</button>
             {/* Reset, Export and Import change or carry out the whole
-                configuration: offered only with config:write. */}
+                configuration: offered only with config:write and users:manage. */}
             {canWrite ? (
               <>
                 <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={handleReset} title="Load the default configuration">Reset</button>
-                <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={openExport} title={canWrite ? 'Export an encrypted configuration file' : 'You need config:write to export the configuration.'}>Export</button>
+                <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={openExport} title="Export an encrypted configuration file">Export</button>
                 <button type="button" className="settings_button" disabled={!canWrite || Boolean(busy)} onClick={pickImportFile} title="Import an encrypted configuration file">Import</button>
               </>
             ) : null}
@@ -664,6 +718,7 @@ export default function ConfigurationWindowBody({ windowItem }) {
         <LxacDialog
           mode={lxac.mode}
           file={lxac.file}
+          checking={checkingFile}
           onSelectFile={() => importInputRef.current?.click()}
           onDropFile={() => setLxac((current) => ({ ...current, file: null }))}
           onSubmit={submitLxac}

@@ -42,7 +42,7 @@ describe('sourceNeeds', () => {
   it('describes the files an upload takes', () => {
     const upload = needs('upload');
     expect(row(upload, 'types').value).toMatch(/CSV/);
-    expect(row(upload, 'limit').value).toMatch(/each$/);
+    expect(row(upload, 'limit').value).toMatch(/50 MB each, 50 MB in all$/);
     expect(upload.missing).toBe(0);
   });
 });

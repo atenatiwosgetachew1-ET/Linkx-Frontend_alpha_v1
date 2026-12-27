@@ -1,7 +1,9 @@
 // The Analyst note on the Service (B-52, owner's decision 2026-11-27):
-// one private note per user, for that user only. PROPOSED routes, not built
-// on the Service yet; a Service without them answers 404 and the note stays
-// in the browser tab (lib/analystNote.js).
+// one private note per user, for that user only. Built by the Service and
+// answered on 2026-11-27 (live test still owed). An older deployment without
+// these routes (404), or an account the Service keeps no note for (403
+// note_not_available), leaves the note in this browser tab only
+// (lib/analystNote.js).
 //   GET    /api/v1/me/analyst-note
 //          -> { text, version, updated_at, expires_at } (none: text "", version 0)
 //   PUT    /api/v1/me/analyst-note { text, version }

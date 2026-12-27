@@ -5,6 +5,7 @@ import { getUserAdminErrorMessage } from '../../../services/apiErrors.js';
 import { DEFAULT_REGISTERED_DOMAINS, formatDomainPillarLabel } from '../../configuration/lib/configModel.js';
 import { loadDomainRegistry, useDomainRegistry } from '../../../shared/domains/domainRegistry.js';
 import { readUserDomains } from '../lib/userDomains.js';
+import { readFailureText } from '../lib/userRules.js';
 import { SettingsPopup } from './SettingsPage.jsx';
 
 const path = (user) => `/auth/admin/users/${encodeURIComponent(user.id)}/domains`;
@@ -16,6 +17,8 @@ export default function UserDomainsPopup({ apiFetch, user, onClose, onSaved }) {
   const [info, setInfo] = useState(null);
   const [all, setAll] = useState(true);
   const [picked, setPicked] = useState([]);
+  // Retry after a failed read reads again (2026-12-25).
+  const [attempt, setAttempt] = useState(0);
   // Every domain the Service has (GET /domains), the ones created by a
   // superuser too; the built-in list only while the Service offers none.
   const registry = useDomainRegistry();
@@ -23,21 +26,28 @@ export default function UserDomainsPopup({ apiFetch, user, onClose, onSaved }) {
 
   useEffect(() => {
     let current = true;
-    apiFetch(path(user), { method: 'GET', suppressForbiddenHandler: true }).then((data) => {
+    setStatus('loading');
+    setError('');
+    Promise.resolve(apiFetch(path(user), { method: 'GET', suppressForbiddenHandler: true })).then((data) => {
       if (!current) return;
       const read = readUserDomains(data);
-      if (!read) throw new Error('The Service’s answer could not be read.');
+      if (!read) {
+        setError('The Service’s answer could not be read.');
+        setStatus('error');
+        return;
+      }
       setInfo(read);
       setAll(read.domains === null);
       setPicked(read.domains || []);
       setStatus('ready');
     }).catch((failure) => {
       if (!current) return;
-      setError(getUserAdminErrorMessage(failure, failure?.message || 'The domains could not be loaded.'));
+      // The app's refusal wording, never the raw error.
+      setError(readFailureText(failure, 'The domains could not be read.'));
       setStatus('error');
     });
     return () => { current = false; };
-  }, [apiFetch, user]);
+  }, [apiFetch, user, attempt]);
 
   const roles = user.roles || [];
   // Admins are never restricted (C10, 7).
@@ -51,6 +61,12 @@ export default function UserDomainsPopup({ apiFetch, user, onClose, onSaved }) {
   const changed = JSON.stringify(next) !== JSON.stringify(before);
   const empty = Array.isArray(next) && !next.length;
   const busy = status === 'saving';
+  // Why Save domains is greyed, when it is (2026-12-25).
+  const saveLock = status === 'loading' ? 'The domains are still being read.'
+    : status === 'error' ? 'The domains could not be read.'
+      : exempt ? 'Administrators always have every domain.'
+        : empty ? 'Choose at least one domain.'
+          : !changed ? 'Nothing changed.' : '';
 
   const save = async () => {
     setStatus('saving');
@@ -76,12 +92,17 @@ export default function UserDomainsPopup({ apiFetch, user, onClose, onSaved }) {
       footer={(
         <>
           <button type="button" className="graph_customize_button" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="graph_customize_button is-primary" disabled={status !== 'ready' || exempt || !changed || empty} onClick={save}>{busy ? 'Saving…' : 'Save domains'}</button>
+          <button type="button" className="graph_customize_button is-primary" disabled={status !== 'ready' || exempt || !changed || empty} title={busy ? undefined : saveLock || undefined} onClick={save}>{busy ? 'Saving…' : 'Save domains'}</button>
         </>
       )}
     >
       <div className="users_make users_domains_popup">
-        {error ? <div className="settings_error users_popup_error" role="alert">{error}</div> : null}
+        {error ? (
+          <div className="settings_error users_popup_error" role="alert">
+            {error}
+            {status === 'error' ? <>{' '}<button type="button" className="settings_link_button" onClick={() => setAttempt((count) => count + 1)}>Retry</button></> : null}
+          </div>
+        ) : null}
         {status === 'loading' ? <WindowLoadScreen className="is-block" label="Loading the domains…" /> : null}
         {info ? (
           <>

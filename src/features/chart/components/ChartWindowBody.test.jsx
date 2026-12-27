@@ -47,6 +47,7 @@ vi.mock('../lib/echarts.js', () => ({
 const { default: ChartWindowBody } = await import('./ChartWindowBody.jsx');
 const { COLOR_SCHEMAS } = await import('../lib/chartColors.js');
 const { toneStep } = await import('../lib/chartState.js');
+const { VIEW_ONLY_HINT } = await import('../../../auth/useViewOnly.js');
 
 afterEach(() => {
   cleanup();
@@ -101,6 +102,11 @@ const setup = ({ drawn = ['a', 'b', 'c', 'd', 'e'], selection = { nodes: [], edg
   return { store, actions, setHidden: (hidden) => view.rerender(tree(hidden)) };
 };
 
+// Answers the app's confirmation (requestConfirmation) by its title.
+const answer = async (title, button) => {
+  const dialog = await screen.findByRole('dialog', { name: title });
+  await userEvent.click(within(dialog).getByRole('button', { name: button }));
+};
 const addChart = async (label) => {
   await userEvent.click(screen.getByRole('button', { name: 'New chart' }));
   await userEvent.click(within(screen.getByRole('menu', { name: 'New chart' })).getByRole('menuitem', { name: label }));
@@ -114,11 +120,45 @@ const lastChart = () => charts.filter((chart) => !chart.disposed).at(-1);
 const barsOf = (chart, index = 0) => chart.option.series[index].data.map((point) => [point.name, point.value]);
 
 describe('ChartWindowBody view only (the Viewer role)', () => {
+  it('unlinked: no tip and no context menu for a view-only account (2026-12-25)', async () => {
+    setup({ chartMetadata: {}, auth: { hasPermission: (key) => key === 'graph:read' } });
+    await screen.findByText('Link a Graph window');
+    expect(screen.queryByText(/open the context menu/)).not.toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByRole('status'));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('adds no chart: New chart, Colours and Reset are off; Export is not shown', async () => {
     setup({ auth: { hasPermission: (key) => key === 'graph:read' } });
     expect(await screen.findByRole('button', { name: 'New chart' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
+  });
+
+  it('Generation is hidden; Colours and the cards colour controls are greyed and say why; Scope and Follow selection stay usable', async () => {
+    setup({
+      auth: { hasPermission: (key) => key === 'graph:read' },
+      chartMetadata: { chartGraph: 'graph-1', chartState: { v: 2, mode: 'manual', cards: [{ id: 'degree-1', metric: 'degree' }, { id: 'histogram-1', metric: 'histogram' }] } },
+    });
+    const card = await screen.findByRole('article', { name: 'Degree Centrality' });
+    expect(screen.queryByRole('button', { name: 'Generation' })).toBeNull();
+    const colours = screen.getByRole('button', { name: 'Colours' });
+    expect(colours).toBeDisabled();
+    expect(colours).toHaveAttribute('data-tooltip', VIEW_ONLY_HINT);
+    const colourSwitch = within(card).getByRole('checkbox', { name: 'Colour Degree Centrality' });
+    expect(colourSwitch).toBeDisabled();
+    expect(colourSwitch.closest('label')).toHaveAttribute('data-tooltip', VIEW_ONLY_HINT);
+    const schema = within(card).getByRole('combobox', { name: 'Colour schema of Degree Centrality' });
+    expect(schema).toBeDisabled();
+    expect(schema).toHaveAttribute('title', VIEW_ONLY_HINT);
+    const countBy = within(screen.getByRole('article', { name: 'Histogram' })).getByRole('combobox', { name: 'Histogram: count by' });
+    expect(countBy).toBeDisabled();
+    expect(countBy).toHaveAttribute('title', VIEW_ONLY_HINT);
+    // A chart is not closed by a viewer.
+    expect(within(card).queryByRole('button', { name: 'Close Degree Centrality' })).toBeNull();
+    // Viewing settings stay open.
+    expect(screen.getByRole('button', { name: 'Scope' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Follow selection' })).toBeEnabled();
   });
 });
 
@@ -175,6 +215,7 @@ describe('ChartWindowBody', () => {
     expect(screen.getByRole('button', { name: 'Generation' })).toHaveTextContent('Automatic');
     // Closed charts stay closed (no refilling).
     await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    await answer('Remove every chart?', 'Remove');
     expect(await screen.findByText('No charts yet')).toBeInTheDocument();
     // Manual leaves the board alone; back to Automatic fills it again.
     await userEvent.click(screen.getByRole('button', { name: 'Generation' }));
@@ -195,10 +236,19 @@ describe('ChartWindowBody', () => {
     await userEvent.click(nodeLevel);
     expect(screen.getAllByRole('article')).toHaveLength(13);
     expect(nodeLevel).toHaveAttribute('aria-checked', 'true');
+    // Unticking removes charts: asked first; Keep leaves them.
     await userEvent.click(nodeLevel);
+    const asked = await screen.findByRole('dialog', { name: 'Remove every node-level chart?' });
+    expect(asked).toHaveTextContent('The 13 node-level charts on this board are removed. This cannot be undone.');
+    await userEvent.click(within(asked).getByRole('button', { name: 'Keep' }));
+    expect(screen.getAllByRole('article')).toHaveLength(13);
+    await userEvent.click(screen.getByRole('button', { name: 'New chart' }));
+    await userEvent.click(within(screen.getByRole('menu', { name: 'New chart' })).getByRole('menuitemcheckbox', { name: /Node-Level Charts/ }));
+    await answer('Remove every node-level chart?', 'Remove');
     expect(screen.queryAllByRole('article')).toHaveLength(0);
     // One chart: the category is partly shown.
-    await userEvent.click(within(menu).getByRole('menuitem', { name: /Edge Weight/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'New chart' }));
+    await userEvent.click(within(screen.getByRole('menu', { name: 'New chart' })).getByRole('menuitem', { name: /Edge Weight/ }));
     await userEvent.click(screen.getByRole('button', { name: 'New chart' }));
     expect(within(screen.getByRole('menu', { name: 'New chart' })).getByRole('menuitemcheckbox', { name: /Edge-Level Charts/ })).toHaveAttribute('aria-checked', 'mixed');
   });
@@ -398,7 +448,14 @@ describe('ChartWindowBody', () => {
     expect(screen.getByRole('article', { name: 'Closeness Centrality' })).not.toHaveClass('is-full');
     await userEvent.click(screen.getByRole('button', { name: 'Close Betweenness Centrality' }));
     expect(saved().cards.map((card) => card.metric)).toEqual(['closeness']);
+    // Reset asks first: Keep leaves the board, Remove empties it.
     await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    const asked = await screen.findByRole('dialog', { name: 'Remove every chart?' });
+    expect(asked).toHaveTextContent('The 1 chart on this board is removed. This cannot be undone.');
+    await userEvent.click(within(asked).getByRole('button', { name: 'Keep' }));
+    expect(saved().cards.map((card) => card.metric)).toEqual(['closeness']);
+    await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    await answer('Remove every chart?', 'Remove');
     expect(saved().cards).toEqual([]);
     expect(screen.getByText('No charts yet')).toBeInTheDocument();
   });
@@ -769,6 +826,105 @@ describe('ChartWindowBody', () => {
     expect(screen.queryByRole('dialog', { name: 'Take snaps' })).not.toBeInTheDocument();
     clicked.mockRestore();
     grouped.mockRestore();
+  });
+
+  it('greyed controls say why: New chart while the graph loads; Export, Colours and Reset with no charts', async () => {
+    const { store } = setup();
+    await screen.findByText('No charts yet');
+    const exportButton = screen.getByRole('button', { name: 'Export' });
+    expect(exportButton).toBeDisabled();
+    expect(exportButton).toHaveAttribute('data-tooltip', 'Export: no charts yet. Add one with New chart.');
+    expect(screen.getByRole('button', { name: 'Colours' })).toHaveAttribute('data-tooltip', 'Colours: no charts yet. Add one with New chart.');
+    expect(screen.getByRole('button', { name: 'Reset' })).toHaveAttribute('data-tooltip', 'Reset: no charts to remove.');
+    act(() => {
+      store.replace({ nodes: [], edges: [] });
+      store.setStatus({ state: 'loading' });
+    });
+    await screen.findByText('Loading the graph…');
+    const newChart = screen.getByRole('button', { name: 'New chart' });
+    expect(newChart).toBeDisabled();
+    expect(newChart).toHaveAttribute('title', 'New chart: the graph is still loading. Charts can be added once it has loaded.');
+  });
+
+  it('the New chart menu by keyboard: the first entry focused, Up / Down round, Home / End, Enter adds, Escape closes back on the button', async () => {
+    setup();
+    const button = await screen.findByRole('button', { name: 'New chart' });
+    await userEvent.click(button);
+    const menu = screen.getByRole('menu', { name: 'New chart' });
+    const entries = [...menu.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]')];
+    await waitFor(() => expect(entries[0]).toHaveFocus());
+    expect(entries[0]).toHaveTextContent('Global-Level Charts');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(within(menu).getByRole('menuitem', { name: /Assortativity/ })).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(entries.at(-1)).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(entries[0]).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(entries.at(-1)).toHaveFocus();
+    await userEvent.keyboard('{Home}');
+    expect(entries[0]).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu', { name: 'New chart' })).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+    // Enter on a chart adds it (and closes the menu).
+    await userEvent.click(button);
+    await waitFor(() => expect(within(screen.getByRole('menu', { name: 'New chart' })).getByRole('menuitemcheckbox', { name: /Global-Level Charts/ })).toHaveFocus());
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(await screen.findByRole('article', { name: 'Assortativity' })).toBeInTheDocument();
+  });
+
+  it('scope Selected with nothing selected says so once, and New chart stays open', async () => {
+    setup({ chartMetadata: { chartGraph: 'graph-1', chartState: { v: 2, mode: 'manual', scope: 'selected', cards: [{ id: 'degree-1', metric: 'degree' }] } } });
+    expect(await screen.findByText('Nothing selected on the graph. Select entities there, or switch the scope.')).toBeInTheDocument();
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.getByRole('button', { name: 'New chart' })).toBeEnabled();
+    act(() => reselect({ nodes: ['a', 'b'], edges: [] }));
+    expect(await screen.findByRole('article', { name: 'Degree Centrality' })).toBeInTheDocument();
+  });
+
+  it('export failures are said: the PDF step with its reason; pictures late are named; an unframed page is never the bare chart', async () => {
+    setup();
+    await addChart('Degree Centrality');
+    await addChart('PageRank');
+    await waitFor(() => expect(charts.filter((chart) => !chart.disposed && chart.option)).toHaveLength(2));
+    const snaps = await import('../lib/chartSnaps.js');
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    // Group: one picture did not come in time (named), the page still made.
+    const framed = vi.spyOn(snaps, 'framePages').mockImplementation(async (cells, options) => {
+      if (cells.length > 1 && options.onMissing) options.onMissing([cells[1]]);
+      return ['data:image/png;base64,GROUP'];
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Take snaps…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Take snaps' });
+    await waitFor(() => expect(within(dialog).getByRole('img')).toBeInTheDocument(), { timeout: 4000 });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Take snap' }));
+    expect(await screen.findByText('1 chart could not be drawn in time and is not in the snap: Degree Centrality.')).toBeInTheDocument();
+    expect(clicked).toHaveBeenCalledTimes(1);
+    // Individual: a page that cannot be framed is left out, never the bare chart.
+    framed.mockResolvedValue([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Take snaps…' }));
+    const single = screen.getByRole('dialog', { name: 'Take snaps' });
+    await userEvent.click(within(single).getByRole('radio', { name: /Individual/ }));
+    await userEvent.click(within(single).getByRole('button', { name: 'Take 2 snaps' }));
+    expect(await screen.findByText('The charts could not be drawn on a page.')).toBeInTheDocument();
+    expect(clicked).toHaveBeenCalledTimes(1);
+    await userEvent.click(within(single).getByRole('button', { name: 'Cancel' }));
+    // Print ▸ Download PDF: the PDF library fails; the reason is said.
+    framed.mockResolvedValue(['data:image/png;base64,P1']);
+    const pdf = vi.spyOn(snaps, 'pagesToPdf').mockRejectedValue(new Error('Failed to fetch dynamically imported module'));
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Print charts…' }));
+    const print = screen.getByRole('dialog', { name: 'Print charts' });
+    await userEvent.click(within(print).getByRole('button', { name: 'Download PDF' }));
+    expect(await screen.findByText('The PDF could not be made: failed to fetch dynamically imported module.')).toBeInTheDocument();
+    // The popup stays, no longer busy.
+    await waitFor(() => expect(within(print).getByRole('button', { name: 'Download PDF' })).toBeEnabled());
+    pdf.mockRestore();
+    framed.mockRestore();
+    clicked.mockRestore();
   });
 
 });

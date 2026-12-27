@@ -11,6 +11,7 @@
  */
 :root {
   /* Shared scales for window content (type, radius). */
+  --fs-2xs: 10px;
   --fs-xs: 11px;
   --fs-sm: 12px;
   --fs-md: 13px;
@@ -191,6 +192,19 @@
   --graph-text: var(--app-text);
   --graph-muted-text: var(--muted-text);
   --graph-toolbar-bg: var(--input-bg);
+  /* The toolbar's fold tab (owner, 2026-12-25). */
+  --graph-fold-bg: var(--graph-toolbar-bg);
+  --graph-fold-border: var(--graph-border);
+  --graph-fold-arrow: var(--graph-muted-text);
+  --graph-fold-arrow-active: var(--graph-accent);
+  --graph-fold-counts: var(--graph-accent);
+  --graph-fold-counts-size: 10px;
+  --graph-fold-shadow: 0 2px 4px rgba(19, 30, 42, 0.12);
+  --graph-fold-hover-bg: var(--graph-fold-bg);
+  --graph-fold-hover-border: var(--graph-fold-arrow-active);
+  --graph-fold-hover-shadow: 0 3px 8px rgba(19, 30, 42, 0.18);
+  --graph-fold-hover-icon: var(--graph-fold-arrow-active);
+  --graph-fold-hover-counts: var(--graph-fold-counts);
   --graph-run-settings-info-text: var(--graph-warning-text);
   --graph-run-settings-info-ring: var(--graph-warning-text);
   --graph-node-fill: transparent;
@@ -241,7 +255,7 @@
   --window-body-border: var(--linkx-window-border);
   --window-body-border-active: var(--linkx-window-border-active);
   --window-header-text: var(--accent);
-  --window-header-title-size: 14px;
+  --window-header-title-size: 13px; /* 14px until 2026-12-26 (owner: a bit smaller) */
   --window-header-title-weight: 700;
   --window-subtitle-text: #8896a6;
   --window-subtitle-hover-text: var(--accent);
@@ -1325,6 +1339,10 @@
   --dock-tab-icon: var(--linkx-text-muted);
   --dock-tab-active-text: var(--linkx-text-primary);
   --dock-tab-active-icon: var(--linkx-text-primary);
+  /* The floating window header's kind icon (2026-12-26): the idle tab's
+     colour, and the title's colour on the window in front. */
+  --window-header-icon: var(--dock-tab-icon);
+  --window-header-active-icon: var(--window-header-text, var(--accent));
   --dock-tab-subtitle: var(--linkx-text-subtle);
   --dock-tab-active-subtitle: var(--linkx-text-secondary);
   --dock-tab-subtitle-focus: var(--linkx-text-secondary);
@@ -1363,6 +1381,20 @@
   --dock-menu-item-active-border: var(--linkx-card-bg);
   --dock-menu-item-active-text: var(--linkx-text-primary);
   --dock-menu-item-active-icon: var(--linkx-text-primary);
+  /* Show windows (n), after Ctrl+` hid them (2026-12-26): like the Windows
+     list unless set. */
+  --dock-show-btn-bg: var(--dock-menu-bg);
+  --dock-show-btn-border: var(--dock-menu-border);
+  --dock-show-btn-text: var(--dock-menu-item-text);
+  --dock-show-btn-hover-bg: var(--dock-menu-item-hover-bg);
+  --dock-show-btn-hover-border: var(--dock-menu-item-hover-border);
+  --dock-show-btn-hover-text: var(--dock-menu-item-hover-text);
+  --dock-show-btn-icon: var(--dock-menu-item-icon);
+  --dock-show-btn-count-bg: var(--dock-menu-item-hover-bg);
+  --dock-show-btn-count-text: var(--dock-menu-item-hover-text);
+  --dock-show-btn-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+  --dock-show-btn-hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  --dock-show-btn-radius: 999px;
   --dock-panel-border: var(--panel-border);
   --dock-panel-separator: var(--linkx-separator);
   --source-cta-bg: var(--linkx-cta-bg);
@@ -1415,6 +1447,24 @@
   --launcher-badge-dot: #AE874F;
   --launcher-badge-dot-glow: rgba(174, 135, 79, 0.7);
   --launcher-badge-count-text: #FFFFFF;
+  /* The line above the foot of the launcher (2026-12-26). */
+  --launcher-separator: color-mix(in srgb, var(--launcher-text-secondary, #9aa6b2) 30%, transparent);
+  --launcher-separator-width: 22px;
+  /* The notification list (2026-12-26): like the Windows list unless set. */
+  --notices-badge-dot: var(--launcher-badge-dot);
+  --notices-badge-glow: var(--launcher-badge-dot-glow);
+  --notices-badge-count-text: var(--launcher-badge-count-text);
+  --notices-panel-bg: var(--dock-menu-bg);
+  --notices-panel-border: var(--dock-menu-border);
+  --notices-panel-shadow: var(--window-switcher-shadow);
+  --notices-panel-radius: 6px;
+  --notices-item-bg: transparent;
+  --notices-item-hover-bg: var(--dock-menu-item-hover-bg);
+  --notices-item-new-bg: var(--dock-menu-item-active-bg);
+  --notices-title-text: var(--dock-menu-item-hover-text);
+  --notices-body-text: var(--dock-menu-item-text);
+  --notices-meta-text: var(--dock-menu-item-subtext);
+  --notices-action-text: var(--dock-menu-item-text);
   /* Window frame. */
   --linkx-window-shadow-idle: 0 4px 16px rgba(0, 0, 0, 0.08);
   --window-switcher-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);

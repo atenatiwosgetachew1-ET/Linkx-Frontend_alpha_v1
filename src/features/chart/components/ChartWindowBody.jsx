@@ -20,6 +20,7 @@ import { resultCache } from '../lib/chartResultCache.js';
 import { normalizeChartState, scopeInput, toneStep } from '../lib/chartState.js';
 import { getChartDefaults, subscribeChartDefaults } from '../lib/chartDefaults.js';
 import { histogramKeys, histogramValues } from '../lib/chartHistogram.js';
+import { chartErrorText } from '../lib/chartErrors.js';
 import ChartCard from './ChartCard.jsx';
 import ChartSnapDialog from './ChartSnapDialog.jsx';
 import { CELLS, SNAP_THEME, chartCell, chartsPdfFileName, figuresCell, framePages, pagesToPdf, snapFileName } from '../lib/chartSnaps.js';
@@ -54,6 +55,14 @@ const NO_COLORS = Object.freeze({});
 const LEVEL_LABEL = { global: 'Global', node: 'Node', edge: 'Link' };
 // The NBE logo for the snaps' header (the report's, as a data URL).
 const NBE_LOGO_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(nbeLogoSvg)}`;
+// Why New chart is greyed, by the board's state message.
+const NEW_CHART_BLOCKED = {
+  'Loading the graph…': 'New chart: the graph is still loading. Charts can be added once it has loaded.',
+  'The linked graph could not be loaded.': 'New chart: the linked graph could not be loaded, so there is nothing to chart.',
+  'The linked graph has no data yet.': 'New chart: the linked graph has no data yet, so there is nothing to chart.',
+  'Waiting for the Graph window…': 'New chart: waiting for the Graph window. Charts can be added once it is shown.',
+};
+const NO_CHARTS_YET = 'no charts yet. Add one with New chart.';
 
 // Theme colours for the charts, read from the window (ECharts cannot read
 // CSS variables).
@@ -75,7 +84,7 @@ const useFrozenWhile = (frozen, value) => {
 
 // Generation (analyst decision 2026-11-18).
 const CHART_MODE_OPTIONS = Object.freeze([
-  { id: 'auto', label: 'Automatic', hint: 'The starting charts (Libraries ▸ Charts) come up by themselves once linked' },
+  { id: 'auto', label: 'Automatic', hint: 'The starting charts (Libraries ▸ Chart defaults) come up by themselves once linked' },
   { id: 'manual', label: 'Manual', hint: 'You choose: a whole category, or one chart at a time (New chart)' },
 ]);
 
@@ -89,10 +98,11 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
   // selecting on them included; none is added, changed or removed, and
   // none is exported.
   const viewOnly = useViewOnly();
-  const { notify } = useNotifications();
+  const { notify, requestConfirmation } = useNotifications();
   const windowId = windowItem.id;
   const metadata = useMemo(() => windowItem.metadata || {}, [windowItem.metadata]);
-  // A window without a state of its own starts from Libraries ▸ Charts.
+  // A window without a state of its own starts from Libraries ▸ Chart
+  // defaults.
   const defaults = useSyncExternalStore(subscribeChartDefaults, getChartDefaults);
   const state = useMemo(() => {
     const normalized = normalizeChartState(metadata.chartState, defaults);
@@ -284,7 +294,9 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
   // What a metric is asked with: the scope; the Histogram, the chosen
   // property's values over the scope instead.
   const requestInput = (card) => {
-    if (card.metric !== 'histogram' || !store) return input;
+    // The scope goes along: a refusal (the 5,000-entity limit) names only
+    // the scopes not chosen already.
+    if (card.metric !== 'histogram' || !store) return { ...input, scope: state.scope };
     const graph = store.graph();
     return {
       nodeIds: [],
@@ -317,7 +329,7 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
       const latest = () => runRef.current === run && requestedRef.current[metric] === param;
       requestChartMetric(metric, requestInput(card))
         .then((result) => { if (latest()) setResults((now) => ({ ...now, [metric]: { status: 'ready', result, param } })); })
-        .catch((error) => { if (latest()) setResults((now) => ({ ...now, [metric]: { status: 'error', error: error?.message || String(error), param } })); });
+        .catch((error) => { if (latest()) setResults((now) => ({ ...now, [metric]: { status: 'error', error: chartErrorText(error), param } })); });
     });
     return undefined;
     // When the scope's data or the set of metrics changes.
@@ -371,17 +383,30 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
     const shown = ids.filter((id) => state.cards.some((card) => card.metric === id)).length;
     return shown === 0 ? 'false' : shown === ids.length ? 'true' : 'mixed';
   };
-  const toggleGroup = (groupId) => {
+  // Unticking removes charts: asked first (owner, 2026-12-25).
+  const toggleGroup = async (groupId) => {
+    if (viewOnly) return;
     const ids = groupMetrics(groupId);
     if (groupState(groupId) === 'true') {
-      if (fullCard && state.cards.some((card) => card.id === fullCard && ids.includes(card.metric))) setFullCard(null);
-      setState({ cards: state.cards.filter((card) => !ids.includes(card.metric)) });
+      const group = METRIC_GROUPS.find((entry) => entry.id === groupId);
+      const level = (group?.label || '').replace(/ Charts$/, '').toLowerCase();
+      const count = state.cards.filter((card) => ids.includes(card.metric)).length;
+      const confirmed = await requestConfirmation({
+        title: `Remove every ${level} chart?`,
+        message: `The ${count.toLocaleString()} ${level} ${count === 1 ? 'chart on this board is' : 'charts on this board are'} removed. This cannot be undone.`,
+        confirmText: 'Remove',
+        cancelText: 'Keep',
+        icon: 'warning',
+      });
+      if (!confirmed) return;
+      // The board as it is now (it may have changed while asking).
+      handlersRef.current.removeCards((card) => ids.includes(card.metric));
     } else {
       setState(withNewCards(missing(ids)));
     }
   };
   // Automatic: once linked to a graph, the starting charts (Libraries ▸
-  // Charts; the Global-level ones unless chosen otherwise) come up by
+  // Chart defaults; the Global-level ones unless chosen otherwise) come up by
   // themselves (once per graph: charts closed afterwards stay closed).
   useEffect(() => {
     if (previewId || !graphWindow || state.mode !== 'auto' || state.seeded === graphId) return;
@@ -391,8 +416,15 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
   }, [graphWindow, graphId, previewId, state.mode, state.seeded]);
   // Switching to Automatic fills the board at once (the global charts
   // missing); to Manual, the board is left as it is.
-  const setMode = (mode) => setState({ mode, seeded: mode === 'auto' ? '' : state.seeded });
+  // Not for a view-only account (Automatic would add charts): hidden, and
+  // refused here too.
+  const setMode = (mode) => { if (!viewOnly) setState({ mode, seeded: mode === 'auto' ? '' : state.seeded }); };
   const changeCard = (cardId, patch) => setState({ cards: state.cards.map((card) => (card.id === cardId ? { ...card, ...patch } : card)) });
+  // Removes the cards that match, from the board as it is now.
+  const removeCards = (match) => {
+    if (fullCard && state.cards.some((card) => card.id === fullCard && match(card))) setFullCard(null);
+    setState({ cards: state.cards.filter((card) => !match(card)) });
+  };
   const closeCard = (cardId) => {
     setState({ cards: state.cards.filter((card) => card.id !== cardId) });
     if (fullCard === cardId) setFullCard(null);
@@ -416,7 +448,12 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
   useEffect(() => {
     if (!menuOpen) return undefined;
     const close = (event) => {
-      if (event.type === 'keydown' ? event.key === 'Escape' : !menuRef.current?.contains(event.target)) setMenuOpen(false);
+      if (event.type === 'keydown') {
+        // An Escape a confirmation answered already is not the menu's.
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      } else if (!menuRef.current?.contains(event.target)) setMenuOpen(false);
     };
     document.addEventListener('pointerdown', close, true);
     document.addEventListener('keydown', close);
@@ -425,6 +462,27 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
       document.removeEventListener('keydown', close);
     };
   }, [menuOpen]);
+  // Keyboard (as the Graph window's context menu): Up / Down move through
+  // the headings and charts (round), Home / End to the first / last, Enter
+  // or Space ticks (each is a button); Escape closes; Tab leaves it.
+  const menuEntries = () => [...(menuListRef.current?.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]') || [])];
+  const onMenuKeyDown = (event) => {
+    if (event.key === 'Tab') {
+      setMenuOpen(false);
+      return;
+    }
+    const list = menuEntries();
+    if (!list.length) return;
+    const index = list.indexOf(document.activeElement);
+    const next = event.key === 'ArrowDown' ? (index + 1) % list.length
+      : event.key === 'ArrowUp' ? (index <= 0 ? list.length - 1 : index - 1)
+        : event.key === 'Home' ? 0
+          : event.key === 'End' ? list.length - 1
+            : null;
+    if (next === null) return;
+    event.preventDefault();
+    list[next].focus();
+  };
   // The menu is placed in the Chart window itself, kept inside it (it was
   // cropped by the window's edge when it hung off its button): under the
   // button, moved left to fit, as wide as the window allows (its columns
@@ -466,6 +524,12 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
       window.removeEventListener('resize', place);
     };
   }, [menuOpen]);
+  // Opened: the first entry takes the focus once the menu is placed (shown).
+  useEffect(() => {
+    const list = menuListRef.current;
+    if (!menuOpen || !menuBox || !list || list.contains(document.activeElement)) return;
+    list.querySelector('[role="menuitem"], [role="menuitemcheckbox"]')?.focus();
+  }, [menuOpen, menuBox]);
 
   /* ── Chart <-> graph ── */
   // kind: 'node' | 'edge' (the card's metric).
@@ -495,7 +559,7 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
   // Stable handlers for the cards (memoized: a card re-renders only when
   // its own props change, not on every render of the window).
   const handlersRef = useRef({});
-  handlersRef.current = { changeCard, closeCard, select, focus };
+  handlersRef.current = { changeCard, closeCard, select, focus, removeCards };
   const onCardChange = useCallback((...args) => handlersRef.current.changeCard(...args), []);
   const onCardClose = useCallback((...args) => handlersRef.current.closeCard(...args), []);
   const onCardSelect = useCallback((...args) => handlersRef.current.select(...args), []);
@@ -515,7 +579,10 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
   const pictures = async (ids = null, size = CELLS.group, nameKey = '') => {
     const named = nameKey ? namesBy(nameKey) : names;
     // The ECharts module (loaded already: the cards draw with it).
-    const engine = await import('../lib/echarts.js').then((module) => module.default).catch(() => null);
+    // Not loaded: said, not passed by as "nothing to capture".
+    const engine = await import('../lib/echarts.js').then((module) => module.default).catch(() => {
+      throw new Error('The chart drawing library could not be loaded.');
+    });
     const list = await Promise.all(state.cards.filter((card) => !ids || ids.includes(card.id)).map(async (card) => {
       const entry = results[card.metric];
       if (entry?.status !== 'ready') return null;
@@ -575,25 +642,48 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
     details: `${windowItem.title} \u00b7 ${count} ${count === 1 ? 'chart' : 'charts'} \u00b7 ${new Date().toLocaleString('en-GB')}`,
   });
   // Group: the chosen charts two across A4 pages. -> [page data URL]
-  const groupPages = async (ids, nameKey = '') => {
+  // onMissing(cells): the charts whose picture did not load in time.
+  const groupPages = async (ids, nameKey = '', onMissing = null) => {
     const byId = await cellsFor(nameKey);
     const chosen = ids.map((id) => byId[id]).filter(Boolean);
-    return chosen.length ? framePages(chosen, { ...snapFrame(chosen.length), layout: 'group' }) : [];
+    return chosen.length ? framePages(chosen, { ...snapFrame(chosen.length), layout: 'group', onMissing }) : [];
   };
   // Individual: each chart on its own A4 page, at the page's full width.
-  // -> [{ title, page }]
+  // -> [{ id, title, page }]; page null when it could not be framed: never
+  // the bare chart, every page is marked (owner, 2026-12-25).
   const singlePages = async (ids, nameKey = '') => {
     const cells = await pictures(ids, CELLS.single, nameKey);
-    return Promise.all(cells.map(async (cell) => ({ title: cell.title, page: (await framePages([cell], { ...snapFrame(1), layout: 'single' }))[0] || (remark?.marked ? null : cell.url) }))); // never without the frame that says it
+    return Promise.all(cells.map(async (cell) => ({ id: cell.id, title: cell.title, page: (await framePages([cell], { ...snapFrame(1), layout: 'single' }))[0] || null })));
   };
   const previewTiles = async (nameKey) => Object.fromEntries(Object.values(await cellsFor(nameKey)).map((picture) => [picture.id, picture.url]));
+  const titleOf = (id) => exportCharts.find((chart) => chart.id === id)?.title || id;
+  // Charts chosen that are not on the pages (their picture did not come in
+  // time), named.
+  const missingWarning = (titles, noun) => {
+    if (!titles.length) return;
+    const count = titles.length;
+    exportWarning(`${count === 1 ? '1 chart' : `${count.toLocaleString()} charts`} could not be drawn in time and ${count === 1 ? 'is' : 'are'} not in the ${noun}: ${titles.join(', ')}.`);
+  };
   const exportWarning = (message) => notify({ title: exportPopup === 'print' ? 'Print charts' : 'Take snaps', message, level: 'warning', source: windowItem.title });
   // Print ▸ Download PDF: the pages as one PDF.
   const downloadPagesPdf = async (pages, now) => {
     const doc = await pagesToPdf(pages, { title: `${windowItem.title} \u00b7 charts` });
     downloadBlob(chartsPdfFileName(windowItem.title, now), doc.output('blob'));
   };
-  const submitExport = async ({ ids, mode, nameKey, action = 'take' }) => {
+  // A failure (the PDF library, a canvas step) is said, with its reason.
+  const submitExport = async (request) => {
+    const pdf = exportPopup === 'print' && request.action === 'download';
+    const noun = pdf ? 'PDF' : exportPopup === 'print' ? 'print' : 'snap';
+    try {
+      await makeExport(request, noun);
+    } catch (error) {
+      const raw = String(error?.message || error || '').trim().replace(/\.$/, '');
+      // "…could not be made: the chart drawing library…" (no capital after the colon).
+      const reason = /^[A-Z][a-z]/.test(raw) ? raw[0].toLowerCase() + raw.slice(1) : raw;
+      exportWarning(`The ${noun} could not be made${reason ? `: ${reason}` : ''}.`);
+    }
+  };
+  const makeExport = async ({ ids, mode, nameKey, action = 'take' }, noun) => {
     const byId = await cellsFor(nameKey);
     if (!ids.some((id) => byId[id])) {
       exportWarning('No chart to capture yet.');
@@ -601,11 +691,13 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
     }
     const now = new Date();
     if (mode === 'group') {
-      const pages = await groupPages(ids, nameKey);
+      const late = ids.filter((id) => !byId[id]);
+      const pages = await groupPages(ids, nameKey, (cells) => late.push(...cells.map((cell) => cell.id)));
       if (!pages.length) {
         exportWarning('The charts could not be drawn on a page. Try Individual.');
         return;
       }
+      missingWarning(late.map(titleOf), noun);
       recordExport({ kind: 'snap', rows: pages.length }); // B-64: snaps, a print or its PDF
       if (exportPopup === 'print' && action === 'download') await downloadPagesPdf(pages, now);
       else if (exportPopup === 'print') printImage(pages, { pages: true });
@@ -616,6 +708,7 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
         exportWarning('The charts could not be drawn on a page.');
         return;
       }
+      missingWarning(ids.filter((id) => !pages.some((entry) => entry.id === id)).map(titleOf), noun);
       recordExport({ kind: 'snap', rows: pages.length }); // B-64
       if (exportPopup === 'print' && action === 'download') await downloadPagesPdf(pages.map((entry) => entry.page), now);
       else if (exportPopup === 'print') printImage(pages.map((entry) => entry.page), { pages: true });
@@ -623,9 +716,20 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
     }
     setExportPopup(null);
   };
-  const resetCharts = () => {
+  // Asked first (owner, 2026-12-25): a hand-built board cannot be undone.
+  const resetCharts = async () => {
+    if (viewOnly || !state.cards.length) return;
+    const count = state.cards.length;
+    const confirmed = await requestConfirmation({
+      title: 'Remove every chart?',
+      message: `The ${count.toLocaleString()} ${count === 1 ? 'chart on this board is' : 'charts on this board are'} removed. This cannot be undone.`,
+      confirmText: 'Remove',
+      cancelText: 'Keep',
+      icon: 'warning',
+    });
+    if (!confirmed) return;
     setFullCard(null);
-    setState({ cards: [] });
+    handlersRef.current.removeCards(() => true);
   };
 
   // Nothing drawn yet: the Graph window may still be fetching, or have failed.
@@ -638,6 +742,9 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
   else if (graphStatus.state === 'error') empty = 'The linked graph could not be loaded.';
   else if (!store || !snapshot.nodes) empty = 'The linked graph has no data yet.';
   else if (!link.live && state.scope !== 'all') empty = 'Waiting for the Graph window…';
+  // Selected with nothing selected: said once for the board (as the Table
+  // window), not "Nothing to chart" on every card. New chart stays open.
+  const nothingSelected = !empty && state.scope === 'selected' && !input.nodeIds.length;
 
   const [previewHasCard, setPreviewHasCard] = useState(false);
   const markPreviewCardReady = useCallback(() => setPreviewHasCard(true), []);
@@ -663,6 +770,9 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
           className="chart_window"
           onContextMenu={(event) => {
             event.preventDefault();
+            // Hidden for a view-only account, as in the Table window (owner
+            // rule: hide what cannot be used; the item stays disabled too).
+            if (viewOnly) return;
             const box = rootRef.current?.getBoundingClientRect();
             setMenu({ x: event.clientX - (box?.left || 0), y: event.clientY - (box?.top || 0) });
           }}
@@ -680,7 +790,9 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
               </ul>
             ) : null}
           </div>
-          <p className="chart_state_tip"><strong>Tip:</strong> To start a new graph from here, open the context menu.</p>
+          {viewOnly ? null : limitBlock
+            ? <p className="chart_state_tip">{`You can have up to ${limitBlock.limit} ${limitBlock.label} windows open at a time. Close one to open another.`}</p>
+            : <p className="chart_state_tip"><strong>Tip:</strong> To start a new graph from here, open the context menu.</p>}
           {menu ? (
             <div className="graph_context_menu chart_context_menu" role="menu" aria-label="Chart actions" style={{ left: menu.x, top: menu.y }} onContextMenu={(event) => event.preventDefault()}>
               <button
@@ -714,31 +826,35 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
           {dataNotice ? <span className="graph_window_flag is-warning linkx_tooltip_anchor" role="status" data-tooltip-placement="bottom" data-tooltip={dataNotice.detail}>{dataNotice.label}</span> : null}
           <LinkedGraphMenu icon={CHART_ICON} graphs={graphs} graphId={graphId} onLink={linkTo} onShow={() => focusWindow(graphId)} />
           <ScopeMenu scopes={TABLE_SCOPES} scope={state.scope} onScope={(scope) => setState({ scope })} />
-          <GraphToolbarPopover label="Generation" tooltip={`Generation: ${CHART_MODE_OPTIONS.find((entry) => entry.id === state.mode).hint}`} icon={<StrokeIcon d={TOOL_ICONS.generation} />} text={CHART_MODE_OPTIONS.find((entry) => entry.id === state.mode).label}>
-            {(close) => (
-              <>
-                <strong>Generation</strong>
-                {CHART_MODE_OPTIONS.map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={entry.id === state.mode}
-                    className="graph_overlay_menu_item is-described"
-                    onClick={() => { close(); if (entry.id !== state.mode) setMode(entry.id); }}
-                  >
-                    <span className="graph_overlay_menu_check" aria-hidden="true">{entry.id === state.mode ? '✓' : ''}</span>
-                    <span>
-                      {entry.label}
-                      <small>{entry.hint}</small>
-                    </span>
-                  </button>
-                ))}
-              </>
-            )}
-          </GraphToolbarPopover>
+          {/* Hidden for a view-only account (Automatic would add charts;
+              owner, 2026-12-25), and disabled as well. */}
+          {viewOnly ? null : (
+            <GraphToolbarPopover label="Generation" tooltip={`Generation: ${CHART_MODE_OPTIONS.find((entry) => entry.id === state.mode).hint}`} icon={<StrokeIcon d={TOOL_ICONS.generation} />} text={CHART_MODE_OPTIONS.find((entry) => entry.id === state.mode).label} disabled={viewOnly}>
+              {(close) => (
+                <>
+                  <strong>Generation</strong>
+                  {CHART_MODE_OPTIONS.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={entry.id === state.mode}
+                      className="graph_overlay_menu_item is-described"
+                      onClick={() => { close(); if (entry.id !== state.mode) setMode(entry.id); }}
+                    >
+                      <span className="graph_overlay_menu_check" aria-hidden="true">{entry.id === state.mode ? '✓' : ''}</span>
+                      <span>
+                        {entry.label}
+                        <small>{entry.hint}</small>
+                      </span>
+                    </button>
+                  ))}
+                </>
+              )}
+            </GraphToolbarPopover>
+          )}
           <div ref={menuRef} className="chart_new">
-            <button ref={menuButtonRef} type="button" className="graph_window_button is-compact chart_new_button" aria-haspopup="menu" aria-expanded={menuOpen} disabled={viewOnly || Boolean(empty)} title={viewOnly ? VIEW_ONLY_HINT : undefined} onClick={() => setMenuOpen((open) => !open)}>
+            <button ref={menuButtonRef} type="button" className="graph_window_button is-compact chart_new_button" aria-haspopup="menu" aria-expanded={menuOpen} disabled={viewOnly || Boolean(empty)} title={viewOnly ? VIEW_ONLY_HINT : empty ? NEW_CHART_BLOCKED[empty] || `New chart: ${empty}` : undefined} onClick={() => setMenuOpen((open) => !open)}>
               <StrokeIcon d={TOOL_ICONS.plus} /> New chart
             </button>
             {menuOpen ? (
@@ -747,6 +863,7 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
                 className="chart_menu"
                 role="menu"
                 aria-label="New chart"
+                onKeyDown={onMenuKeyDown}
                 style={menuBox ? { top: menuBox.top, left: menuBox.left, maxWidth: menuBox.width, maxHeight: menuBox.maxHeight } : { visibility: 'hidden' }}
               >
                 {METRIC_GROUPS.map((group) => (
@@ -795,7 +912,7 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
             {/* An STR alert's linked window: its results saved from here. */}
             <AlertResultsSaveButton windowItem={windowItem} />
             {/* The global control (production's top bar), in a panel. */}
-            <GraphToolbarPopover label="Colours" tooltip="Colours: the global control, for every chart" role="dialog" icon={<StrokeIcon d={TOOL_ICONS.colours} />} active={state.global.colorful} disabled={viewOnly || !state.cards.length}>
+            <GraphToolbarPopover label="Colours" tooltip={viewOnly ? VIEW_ONLY_HINT : state.cards.length ? 'Colours: the global control, for every chart' : `Colours: ${NO_CHARTS_YET}`} role="dialog" icon={<StrokeIcon d={TOOL_ICONS.colours} />} active={state.global.colorful} disabled={viewOnly || !state.cards.length}>
               {() => (
                 <div className="chart_colours">
                   <strong>Global control</strong>
@@ -829,17 +946,24 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
             </button>
             {/* Hidden for a view-only account (owner, 2026-12-03: hide what
                 cannot be used), as in the Table window. */}
-            {viewOnly ? null : <GraphFileMenu
+            {/* No charts: greyed, saying why (the menu's own tooltip is its
+                name). */}
+            {viewOnly ? null : !state.cards.length ? (
+              <div className="graph_overlay_menu">
+                <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Export" aria-haspopup="menu" data-tooltip-placement="bottom" data-tooltip={`Export: ${NO_CHARTS_YET}`} disabled>
+                  <StrokeIcon d={TOOL_ICONS.export} />
+                </button>
+              </div>
+            ) : <GraphFileMenu
               label="Export"
               icon={<StrokeIcon d={TOOL_ICONS.export} />}
-              disabled={!state.cards.length}
               onPick={(id) => openExport(id === 'snaps' ? 'snap' : 'print')}
               items={[
                 { id: 'snaps', label: 'Take snaps…', hint: 'A4 PNG pages: all or some charts, two across or one each' },
                 { id: 'print', label: 'Print charts…', hint: 'A4 pages: all or some charts, two across or one each' },
               ]}
             />}
-            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Reset" data-tooltip-placement="bottom" data-tooltip={viewOnly ? VIEW_ONLY_HINT : 'Reset: remove every chart'} disabled={viewOnly || !state.cards.length} onClick={resetCharts}>
+            <button type="button" className="graph_window_icon_button linkx_tooltip_anchor" aria-label="Reset" data-tooltip-placement="bottom" data-tooltip={viewOnly ? VIEW_ONLY_HINT : state.cards.length ? 'Reset: remove every chart' : 'Reset: no charts to remove.'} disabled={viewOnly || !state.cards.length} onClick={resetCharts}>
               <StrokeIcon d={TOOL_ICONS.reset} />
             </button>
           </div>
@@ -848,6 +972,10 @@ export default function ChartWindowBody({ windowItem, hidden = false, previewId,
           previewId ? null : <WindowLoadScreen className="is-block" label="Loading the graph…" />
         ) : empty ? (
           <div className="chart_state" role="status"><p>{empty}</p>{graphError ? <p>{graphError}</p> : null}</div>
+        ) : nothingSelected && state.cards.length ? (
+          <div className="chart_state" role="status">
+            <p>{previewId ? 'Nothing selected on the linked graph.' : 'Nothing selected on the graph. Select entities there, or switch the scope.'}</p>
+          </div>
         ) : state.cards.length ? (
           <div
             ref={gridRef}

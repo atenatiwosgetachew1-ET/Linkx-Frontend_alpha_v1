@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   BUILTIN_CHART_DEFAULTS,
-  CHART_DEFAULTS_KEY,
   builtinAutoMetrics,
+  chartDefaultsKey,
   forgetChartDefaults,
   getChartDefaults,
   isBuiltinChartDefaults,
@@ -39,7 +39,7 @@ describe('chart window defaults', () => {
     const stop = subscribeChartDefaults(listener);
     setChartDefaults({ scope: 'all', autoMetrics: ['degree'] });
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(localStorage.getItem(CHART_DEFAULTS_KEY))).toMatchObject({ scope: 'all', autoMetrics: ['degree'] });
+    expect(JSON.parse(localStorage.getItem(chartDefaultsKey()))).toMatchObject({ scope: 'all', autoMetrics: ['degree'] });
     expect(isBuiltinChartDefaults(getChartDefaults())).toBe(false);
     // The same again changes nothing.
     setChartDefaults({ scope: 'all' });
@@ -48,9 +48,22 @@ describe('chart window defaults', () => {
     forgetChartDefaults();
     expect(getChartDefaults().scope).toBe('all');
     resetChartDefaults();
-    expect(localStorage.getItem(CHART_DEFAULTS_KEY)).toBeNull();
+    expect(localStorage.getItem(chartDefaultsKey())).toBeNull();
     expect(getChartDefaults()).toEqual({ ...BUILTIN_CHART_DEFAULTS, autoMetrics: [...BUILTIN_CHART_DEFAULTS.autoMetrics] });
     stop();
+  });
+
+  it('keeps following other tabs after a subscriber leaves (libraries-B gap 14)', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const stopFirst = subscribeChartDefaults(first);
+    const stopSecond = subscribeChartDefaults(second);
+    stopFirst();
+    localStorage.setItem(chartDefaultsKey(), JSON.stringify({ scope: 'selected' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: chartDefaultsKey() }));
+    expect(second).toHaveBeenCalled();
+    expect(getChartDefaults().scope).toBe('selected');
+    stopSecond();
   });
 
   it('is what a Chart window without a state of its own starts from, and only that', () => {

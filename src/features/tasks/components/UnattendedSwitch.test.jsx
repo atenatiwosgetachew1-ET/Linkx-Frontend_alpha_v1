@@ -9,7 +9,7 @@ import '@testing-library/jest-dom/vitest';
 import UnattendedSwitch from './UnattendedSwitch.jsx';
 import { SessionContext } from '../../../shared/session/sessionContext.js';
 import { applyServerTask, createTask, finishTask, getTask, linkServerTask, markTaskRunning, resetTasks, setServerTaskOwner, updateTask } from '../lib/taskRegistry.js';
-import { isTaskUnattended, resetSeats } from '../lib/unattendedSeats.js';
+import { handleSeatsUpdated, isTaskUnattended, resetSeats } from '../lib/unattendedSeats.js';
 
 afterEach(() => {
   cleanup();
@@ -108,18 +108,35 @@ describe('Keep running while I’m away', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
-  it('realtime, quick and waiting runs get none', async () => {
-    const texts = [];
-    for (const fields of [{ mode: 'realtime' }, { quick: true }, { status: 'starting' }]) {
+  it('is hidden for live and quick runs, which can never have a seat (2026-12-25)', async () => {
+    for (const fields of [{ mode: 'realtime' }, { quick: true }, { origin: 'quick' }]) {
       const id = start();
       act(() => { updateTask(id, fields); });
-      await show(id);
-      expect(toggle()).toBeDisabled();
-      texts.push(screen.getByRole('status').textContent);
+      const { apiFetch } = await show(id);
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+      expect(apiFetch).not.toHaveBeenCalled();
       cleanup();
       resetTasks();
     }
-    expect(texts).toEqual(['Only a batch run can keep going without you.', 'Only a batch run can keep going without you.', 'Available once the run has started.']);
+  });
+
+  it('a batch run waiting for a worker is greyed, with the reason', async () => {
+    const id = start();
+    act(() => { updateTask(id, { status: 'starting' }); });
+    await show(id);
+    expect(toggle()).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Available once the run has started.');
+  });
+
+  it('a refusal goes once the seats change, and the live hint comes back (2026-12-25)', async () => {
+    const id = start();
+    await show(id, { post: () => { throw refuse(409, { code: 'unattended_no_seat' }); } });
+    await userEvent.click(toggle());
+    expect(await screen.findByText(/No seat is free now/)).toHaveClass('is-problem');
+    act(() => { handleSeatsUpdated({ seats: { total: 4, available: 3 } }); });
+    expect(screen.getByRole('status')).toHaveTextContent('Off: it stops about 2 minutes after your last browser is gone. 3 of 4 seats free.');
+    expect(screen.getByRole('status')).not.toHaveClass('is-problem');
+    expect(toggle()).toBeEnabled();
   });
 
   it('says until when', async () => {

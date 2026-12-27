@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { buildWorkspaceCopy, isRememberingWorkspace, readTabCopy, readWorkspaceCopy, setRememberingWorkspace, windowOutcome, workspaceOwnerKey, writeTabCopy, writeWorkspaceCopy } from './workspaceCopy.js';
+import { buildWorkspaceCopy, isRememberingWorkspace, planRestore, readTabCopy, readWorkspaceCopy, setRememberingWorkspace, windowOutcome, workspaceOwnerKey, writeTabCopy, writeWorkspaceCopy } from './workspaceCopy.js';
 import { resolveSourceDefaults } from '../../features/source/lib/sourceConfig.js';
 import { leaveReasons } from './leaveReasons.js';
 
@@ -115,6 +115,26 @@ describe('where it is kept', () => {
     expect(readWorkspaceCopy('a')).toBeNull();
   });
 
+  it('is remembered per account; off forgets only that account’s copy (settings-A G5, G6)', () => {
+    localStorage.setItem('linkx_settings_remember_layout', 'false');
+    // The first account adopts the browser-wide choice, and it is removed.
+    expect(isRememberingWorkspace('a')).toBe(false);
+    expect(localStorage.getItem('linkx_settings_remember_layout')).toBeNull();
+    expect(isRememberingWorkspace('b')).toBe(true);
+    setRememberingWorkspace(true, 'a');
+    writeWorkspaceCopy('a', copy());
+    writeWorkspaceCopy('b', copy());
+    writeTabCopy('b', copy());
+    setRememberingWorkspace(false, 'a');
+    expect(readWorkspaceCopy('a')).toBeNull();
+    expect(readWorkspaceCopy('b').windows).toHaveLength(1);
+    expect(readTabCopy('b').windows).toHaveLength(1);
+    expect(isRememberingWorkspace('b')).toBe(true);
+    setRememberingWorkspace(false, 'b');
+    expect(readTabCopy('b')).toBeNull();
+    expect(localStorage.getItem('linkx.workspace.last.v1')).toBeNull();
+  });
+
   it('a tab keeps its own, for the same user only', () => {
     writeTabCopy('a', copy());
     expect(readTabCopy('a').windows).toHaveLength(1);
@@ -143,6 +163,99 @@ describe('leaveReasons', () => {
       '1 running analysis keeps running (it has a seat).',
       '1 finished background run keeps its session: its graph will be lost.',
       '1 graph was drawn or changed here: those changes will be lost.',
+    ]);
+  });
+});
+
+// table-A gap 9 (2026-12-25): the last workspace keeps a Table window's own
+// title (as for every window) but never its typed filter.
+it('a Table window keeps its title, not its typed filter', () => {
+  const copy = buildWorkspaceCopy({ windows: [{ id: 'table-1', type: 'table', customTitle: 'Hub links', metadata: { tableGraph: 'graph-1', tableState: { tab: 'links', filter: '1000123456' } } }] });
+  expect(copy.windows[0]).toMatchObject({ customTitle: 'Hub links', metadata: { tableGraph: 'graph-1', tableState: { tab: 'links' } } });
+  expect(JSON.stringify(copy)).not.toContain('1000123456');
+});
+
+// alerts-B gap 15 (2026-12-25): an alert's Graph window keeps its alert link
+// only beside the evidence it reloads from. One drawn from the run's session
+// comes back empty ("session has ended") and unbound, so the alert's Open
+// graph opens its graph again instead of focusing an empty window.
+it("an alert graph keeps its alert with its evidence, not when it showed the run's session", () => {
+  // Its id only: the alert's reference is not kept (workspace B gap 15, 2026-12-26).
+  const alert = { id: 'ALERT-1' };
+  const copy = buildWorkspaceCopy(workspace([
+    { id: 'g-evidence', type: 'graph', customTitle: 'STR STR-0001', metadata: { evidence: { traceId: 't1' }, alert: { id: 'ALERT-1', reference: 'STR-0001' } } },
+    { id: 'g-session', type: 'graph', customTitle: 'STR STR-0002', metadata: { graphLinkSource: '1_9', graphFinishedRun: true, alert: { id: 'ALERT-2', reference: 'STR-0002' } } },
+  ]));
+  const [evidence, session] = copy.windows;
+  expect(evidence.metadata.alert).toEqual(alert);
+  expect(session.graph).toBe('session');
+  expect(session.metadata).not.toHaveProperty('alert');
+  expect(session.metadata).not.toHaveProperty('graphLinkSource');
+  expect(windowOutcome(session, copy).state).toBe('lost');
+  // Read back, the same.
+  expect(buildWorkspaceCopy(JSON.parse(JSON.stringify(copy))).windows.map((item) => item.metadata.alert)).toEqual([alert, undefined]);
+});
+
+
+// Workspace B gap 15 (2026-12-26): no typed filter text, no record details.
+describe('what is kept of records', () => {
+  it('Reports keeps its list choices, page and selected record, never typed text', () => {
+    const copy = buildWorkspaceCopy(workspace([{
+      id: 'reports-1', type: 'reports',
+      metadata: { reportsUi: { tabId: 'evidence', offset: 50, selectedId: 'r-9', filters: { search: 'ACC-1000123', from: '2026-12-01T10:00', to: '2026-12-02T10:00', requester: 'analyst', status: 'open', band: 'fatal', sort: 'newest', alertStatus: '<b>ACC-1000123</b> and a very long text that is no choice at all' } } },
+    }]));
+    const { reportsUi } = copy.windows[0].metadata;
+    expect(reportsUi).toMatchObject({ tabId: 'evidence', offset: 50, selectedId: 'r-9' });
+    expect(reportsUi.filters).toEqual({ requester: 'analyst', status: 'open', band: 'fatal', sort: 'newest' });
+    expect(JSON.stringify(copy)).not.toMatch(/ACC-1000123|2026-12-0/);
+  });
+
+  it('an evidence graph keeps only the ids it is read again with: no reference, score, cover data or alert text', () => {
+    const copy = buildWorkspaceCopy(workspace([{
+      id: 'graph-1', type: 'graph',
+      metadata: {
+        evidence: { traceId: 't1', reportId: 7, versioned: true, externalReferenceId: 'EXT-555', domain: 'banking', domainDistribution: [{ domain: 'banking', share: 1 }], score: { value: 93 }, systemRules: ['FUND_FLOW'] },
+        alert: { id: 'A-1', reference: 'STR-555' },
+      },
+    }]));
+    expect(copy.windows[0].metadata.evidence).toEqual({ traceId: 't1', reportId: 7, versioned: true });
+    expect(copy.windows[0].metadata.alert).toEqual({ id: 'A-1' });
+    expect(JSON.stringify(copy)).not.toMatch(/EXT-555|STR-555|banking|93|FUND_FLOW/);
+  });
+});
+
+// Workspace B gap 14 (2026-12-26).
+it('a maximized window is kept maximized, with the layout it had before', () => {
+  const copy = buildWorkspaceCopy(workspace([
+    { id: 'graph-1', type: 'graph', metadata: { windowPosition: { x: 0, y: 0 }, windowSize: { width: 1600, height: 900 }, windowMaximized: true, windowRestoreLayout: { position: { x: 40, y: 30 }, size: { width: 900, height: 600 } } } },
+    { id: 'graph-2', type: 'graph', metadata: { windowMaximized: false, windowRestoreLayout: { position: { x: 1, y: 1 }, size: { width: 1, height: 1 } } } },
+  ]));
+  expect(copy.windows[0].metadata).toMatchObject({ windowMaximized: true, windowRestoreLayout: { position: { x: 40, y: 30 }, size: { width: 900, height: 600 } } });
+  expect(copy.windows[1].metadata).toEqual({});
+  expect(buildWorkspaceCopy(JSON.parse(JSON.stringify(copy))).windows[0].metadata.windowMaximized).toBe(true);
+});
+
+// Workspace B gaps 6 and 7 (2026-12-26): what will open, and why not.
+describe('planRestore', () => {
+  const copy = { windows: [
+    { id: 's1', type: 'source' }, { id: 's2', type: 'source' },
+    { id: 'c1', type: 'configuration' },
+    { id: 'g1', type: 'graph' }, { id: 'g2', type: 'graph' },
+    { id: 't1', type: 'tasks' },
+  ] };
+  it('opens everything the account may, while sessions and limits allow', () => {
+    const { opens, refused } = planRestore(copy);
+    expect(opens.map((item) => item.id)).toEqual(['s1', 's2', 'c1', 'g1', 'g2', 't1']);
+    expect(refused).toEqual([]);
+  });
+  it('lists apart, with the reason, what has no permission, no free session or is over a limit', () => {
+    const open = [{ type: 'graph' }, { type: 'graph' }, { type: 'chart' }, { type: 'table' }];
+    const { opens, refused } = planRestore(copy, { canOpen: (type) => type !== 'configuration', sessionsAvailable: 1, openWindows: open });
+    expect(opens.map((item) => item.id)).toEqual(['s1', 'g1', 't1']);
+    expect(refused.map(({ item, reason }) => [item.id, reason])).toEqual([
+      ['s2', 'All analysis sessions are in use.'],
+      ['c1', 'Your account cannot open this window now.'],
+      ['g2', 'Over the limit: up to 5 Graph, Chart and Table windows can be open at a time.'],
     ]);
   });
 });

@@ -6,9 +6,45 @@ import { Block, Masthead, PageHero, Pill, SettingsPage, Stat, Stats } from '../.
 import { fetchCleanupAudit, requestSessionCleanup } from '../../../services/configurationApi.js';
 import { sanitizeText } from '../../../utils/inputSecurity.js';
 import { useNotifications } from '../../../shared/notifications/useNotifications.js';
+import { getServiceRefusalMessage } from '../../../services/apiErrors.js';
 
-const ID_PATTERN = /[^A-Za-z0-9_.:-]/g;
-const sanitizeId = (value, maxLength) => String(value || '').replace(ID_PATTERN, '').slice(0, maxLength);
+// What an id may hold. One that holds more is refused with the reason, not
+// changed before it is sent (configuration-C gap 22, 2026-12-25).
+const ID_CHARS = /^[A-Za-z0-9_.:-]*$/;
+const ID_MAX = 128;
+const idProblem = (label, value) => {
+  if (!ID_CHARS.test(value)) return `${label}: only letters, digits and _ . : - are accepted.`;
+  return value.length > ID_MAX ? `${label}: at most ${ID_MAX} characters.` : '';
+};
+// Rows per page: a whole number from 1 to 100; empty is the default, 20.
+// Outside that it is said, not quietly changed (gap 21).
+const LIMIT_DEFAULT = 20;
+const readLimit = (text) => {
+  const value = String(text ?? '').trim();
+  if (!value) return LIMIT_DEFAULT;
+  const number = Number(value);
+  return Number.isInteger(number) && number >= 1 && number <= 100 ? number : null;
+};
+// The app's wording of a refusal, else the plain fallback; never the
+// Service's raw message (gap 12).
+const refusal = (error, fallback) => getServiceRefusalMessage(error) || fallback;
+
+// What a cleanup's answer says it removes, or would remove: { count, items }
+// from `artifacts` (a list, or { count, items }); null when it carries none.
+const readCleanupArtifacts = (answer) => {
+  const value = answer?.artifacts;
+  const list = Array.isArray(value) ? value : Array.isArray(value?.items) ? value.items : null;
+  const count = Number.isFinite(value?.count) ? value.count : list ? list.length : null;
+  if (count === null && !list) return null;
+  const items = (list || []).slice(0, 50).map((item) => {
+    if (typeof item === 'string') return { kind: '', name: item.slice(0, 160) };
+    if (!item || typeof item !== 'object') return null;
+    const name = [item.name, item.id, item.path, item.artifact_id].find((part) => typeof part === 'string' || typeof part === 'number');
+    const kind = [item.kind, item.type, item.artifact_type].find((part) => typeof part === 'string') || '';
+    return name === undefined && !kind ? null : { kind: kind.slice(0, 40), name: name === undefined ? '' : String(name).slice(0, 160) };
+  }).filter(Boolean);
+  return { count, items, more: Math.max(0, (list ? list.length : 0) - items.length) };
+};
 const CLEANUP_TYPES = ['session', 'session_tree', 'window', 'run', 'neo4j_session'];
 
 // Glyphs for the field labels (24px grid, stroked).
@@ -56,25 +92,36 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
   const [cleanupMessage, setCleanupMessage] = useState('');
   const [cleanupBusy, setCleanupBusy] = useState(false);
   const [audit, setAudit] = useState({ items: [], total: 0, limit: 20, offset: 0 });
+  // The filters of the rows shown: Prev and Next page through those, not
+  // through what is typed since (gap 20).
+  const [applied, setApplied] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // The Manual cleanup form's own errors, shown under it (gap 19).
+  const [cleanupError, setCleanupError] = useState('');
   const loadedRef = useRef(false);
 
   const loadAudit = useCallback(async (offset = 0, activeFilters = filters) => {
     if (!canManage) return;
+    const limit = readLimit(activeFilters.limit);
+    if (limit === null) {
+      setError('Limit: a whole number from 1 to 100.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       setAudit(await fetchCleanupAudit(apiFetch, {
-        limit: Math.max(1, Math.min(Number.parseInt(activeFilters.limit, 10) || 20, 100)),
+        limit,
         offset: Math.max(0, offset),
         sessionId: activeFilters.session_id.trim(),
         cleanupType: activeFilters.cleanup_type.trim(),
         status: activeFilters.status.trim(),
       }));
+      setApplied(activeFilters);
       loadedRef.current = true;
     } catch (err) {
-      setError(err?.message || 'Could not load cleanup activity logs.');
+      setError(refusal(err, 'Could not load cleanup activity logs.'));
     } finally {
       setLoading(false);
     }
@@ -85,14 +132,19 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
   }, [canManage, loadAudit]);
 
   const submitCleanup = async (dryRun) => {
-    const sessionId = sanitizeId(draft.session_id, 128);
-    const runId = sanitizeId(draft.run_id, 128);
+    const sessionId = String(draft.session_id || '').trim();
+    const runId = String(draft.run_id || '').trim();
     if (!sessionId) {
-      setError('Provide a valid session ID before cleanup.');
+      setCleanupError('Provide a valid session ID before cleanup.');
+      return;
+    }
+    const idError = idProblem('Session ID', sessionId) || idProblem('Run ID', runId);
+    if (idError) {
+      setCleanupError(idError);
       return;
     }
     if (draft.cleanup_type && !CLEANUP_TYPES.includes(draft.cleanup_type)) {
-      setError('Cleanup type is not valid.');
+      setCleanupError('Cleanup type is not valid.');
       return;
     }
     if (!dryRun && !(await requestConfirmation({
@@ -111,7 +163,7 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
       ...(runId ? { run_id: runId } : {}),
     };
     setCleanupBusy(true);
-    setError('');
+    setCleanupError('');
     setCleanupMessage('');
     try {
       setPreview(await requestSessionCleanup(apiFetch, payload));
@@ -120,7 +172,7 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
       setFilters(nextFilters);
       await loadAudit(0, nextFilters);
     } catch (err) {
-      setError(err?.message || 'Cleanup request failed.');
+      setCleanupError(refusal(err, 'Cleanup request failed.'));
     } finally {
       setCleanupBusy(false);
     }
@@ -141,7 +193,11 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
   const updateDraft = (name) => (event) => {
     setDraft((prev) => ({ ...prev, [name]: name === 'preserve_session_config' ? event.target.checked : sanitizeText(event.target.value, { maxLength: 160 }) }));
     setCleanupMessage('');
+    setCleanupError('');
   };
+  const pageFilters = applied || filters;
+  const limitBad = readLimit(filters.limit) === null;
+  const artifacts = preview ? readCleanupArtifacts(preview) : null;
 
   // The page's figures: the whole log's size, then what this page of it holds.
   const succeeded = audit.items.filter((item) => OK_STATUSES.includes(String(item.status || '').toLowerCase())).length;
@@ -195,6 +251,7 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
             <span>Preserve session configuration<InfoTip text="Keep the session's saved configuration; only its artifacts are removed." /></span>
             <input type="checkbox" role="switch" checked={draft.preserve_session_config !== false} onChange={updateDraft('preserve_session_config')} />
           </label>
+          {cleanupError ? <div className="settings_error" role="alert">{cleanupError}</div> : null}
           {cleanupMessage ? <p className="settings_hint" role="status">{cleanupMessage}</p> : null}
           {preview ? (
             <dl className="config_result" aria-label="Cleanup result">
@@ -202,7 +259,15 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
               <div><dt>Status</dt><dd>{preview.status || 'unknown'}</dd></div>
               <div><dt>Dry run</dt><dd>{preview.dry_run ? 'yes' : 'no'}</dd></div>
               {preview.cleanup_id ? <div><dt>Cleanup ID</dt><dd title={preview.cleanup_id}>{preview.cleanup_id}</dd></div> : null}
+              {artifacts?.count != null ? <div><dt>Artifacts</dt><dd>{Number(artifacts.count).toLocaleString()}</dd></div> : null}
             </dl>
+          ) : null}
+          {/* What the answer lists it removes (a preview: would remove), as sent. */}
+          {artifacts?.items.length ? (
+            <ul className="config_profile_patterns" aria-label={preview.dry_run ? 'Artifacts it would remove' : 'Artifacts it removes'}>
+              {artifacts.items.map((item, index) => <li key={`${item.kind}-${item.name}-${index}`}>{[item.kind, item.name].filter(Boolean).join(' · ')}</li>)}
+              {artifacts.more ? <li>and {artifacts.more.toLocaleString()} more</li> : null}
+            </ul>
           ) : null}
         </div>
       </Block>
@@ -213,8 +278,8 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
         actions={(
           <>
             <span className="config_table_range">{first.toLocaleString()}–{last.toLocaleString()} of {Number(audit.total || 0).toLocaleString()}</span>
-            <button type="button" className="settings_button" disabled={!canPrev} onClick={() => loadAudit(Math.max(0, audit.offset - audit.limit))}>Prev</button>
-            <button type="button" className="settings_button" disabled={!canNext} onClick={() => loadAudit(audit.offset + audit.limit)}>Next</button>
+            <button type="button" className="settings_button" disabled={!canPrev} onClick={() => loadAudit(Math.max(0, audit.offset - audit.limit), pageFilters)}>Prev</button>
+            <button type="button" className="settings_button" disabled={!canNext} onClick={() => loadAudit(audit.offset + audit.limit, pageFilters)}>Next</button>
             <button type="button" className="settings_button settings_primary" disabled={loading} onClick={() => loadAudit(0)}>{loading ? 'Loading…' : 'Refresh'}</button>
           </>
         )}
@@ -231,7 +296,7 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
               <input className="settings_input" value={filters.status} placeholder="succeeded" onChange={updateFilter('status')} />
             </Field>
             <Field icon={ICONS.limit} label={<>Limit<InfoTip text="Rows per page. Range 1 to 100 · Default 20" /></>}>
-              <input className="settings_input" type="number" min="1" max="100" value={filters.limit} onChange={updateFilter('limit')} />
+              <input className="settings_input" type="number" min="1" max="100" value={filters.limit} aria-invalid={limitBad ? true : undefined} onChange={updateFilter('limit')} />
             </Field>
           </div>
         </div>

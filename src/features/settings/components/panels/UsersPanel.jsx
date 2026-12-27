@@ -5,13 +5,11 @@ import { usePermissionCatalog } from '../../../../auth/permissions.js';
 import { getUserAdminErrorMessage } from '../../../../services/apiErrors.js';
 import {
   compactValidationErrors,
-  sanitizeIdentifier,
   sanitizePermissionList,
   sanitizeSecret,
   sanitizeText,
   validateDisplayName,
   validateNewPassword,
-  validateRequiredIdentifier,
 } from '../../../../utils/inputSecurity.js';
 import {
   isUserDraftModified,
@@ -19,7 +17,7 @@ import {
   sameList,
   userDraftFrom,
 } from '../../lib/settingsModel.js';
-import { normalizeUserRules } from '../../lib/userRules.js';
+import { USERNAME_MAX, USERNAME_RULE, normalizeUserRules, readFailureText, sanitizeUsername, usernameProblem } from '../../lib/userRules.js';
 import { userDomainsText } from '../../lib/userDomains.js';
 import {
   effectivePermissions,
@@ -47,7 +45,9 @@ const SHOW_PRIVILEGES = false;
 // Service allows them by hand (B-57), additions and removals on top of the
 // role are sent apart from it, as grants (lib/userGrants.js).
 const ACCESS_LEVELS = [
-  { role: 'viewer', label: 'Viewer', note: 'Reads graphs and reports; changes nothing.' },
+  // (Viewer as the manual words it, 15:66, true since B-60: reports:read_system,
+  // reports:read_evidence and graph:read; its exports are hidden here.)
+  { role: 'viewer', label: 'Viewer', note: 'Reads System reports, Service evidence and their graphs; changes and exports nothing.' },
   { role: 'analyst', label: 'Analyst', note: 'Connects sources, runs analyses, builds graphs and evidence.' },
   { role: 'manager', label: 'Manager', note: 'Defined by the Service; its privileges show once chosen.' },
   { role: 'admin', label: 'Admin', note: 'Everything an analyst does, plus configuration and user management.' },
@@ -334,6 +334,9 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
   // The two popups always start closed (never reopened from saved UI state).
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isExistingOpen, setIsExistingOpen] = useState(false);
+  // The account just created: Existing users opens on it, marked New (2026-12-26).
+  const [justCreated, setJustCreated] = useState('');
+  const showJustCreated = useCallback((row) => { row?.scrollIntoView?.({ block: 'nearest' }); }, []);
   // Create user runs in steps: 0 account, 1 access level, 2 privileges.
   const [createStep, setCreateStep] = useState(0);
   // Once Next / Create has been refused, empty required fields say so too.
@@ -377,6 +380,13 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
   const [roleChangeChoice, setRoleChangeChoice] = useState('');
   // The modified account's grant history, when the Service keeps one.
   const [grantHistory, setGrantHistory] = useState(null);
+  // A failed read of the history is said, with Retry (2026-12-25).
+  const [grantHistoryError, setGrantHistoryError] = useState('');
+  // A failed read of the rules is said, with Retry, not passed over
+  // (2026-12-25): without them the levels are a guess and privileges by hand
+  // are not offered. rulesAttempt: Retry reads them again.
+  const [rulesError, setRulesError] = useState('');
+  const [rulesAttempt, setRulesAttempt] = useState(0);
   const actorPermissions = useMemo(() => (Array.isArray(currentActor?.permissions) ? currentActor.permissions : []), [currentActor]);
   useEffect(() => {
     if (!canManageUsers) return undefined;
@@ -384,6 +394,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
     Promise.resolve(apiFetch('/auth/admin/user-rules', { method: 'GET', suppressForbiddenHandler: true }))
       .then((data) => {
         if (!current) return;
+        setRulesError('');
         const rules = normalizeUserRules(data);
         setRolePermissions(rules.permissions);
         setGrantPolicy(normalizeGrantPolicy(data));
@@ -391,9 +402,11 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
         const known = (rules.assignable || []).filter((role) => ACCESS_LEVELS.some((item) => item.role === role));
         setAssignableRoles(known.length ? known : null);
       })
-      .catch(() => {});
+      .catch((failure) => {
+        if (current) setRulesError(readFailureText(failure, 'The role and privilege rules could not be read.'));
+      });
     return () => { current = false; };
-  }, [apiFetch, canManageUsers, refreshSignal]);
+  }, [apiFetch, canManageUsers, refreshSignal, rulesAttempt]);
   const permissionsOf = (roles = []) => {
     const known = roles.filter((role) => rolePermissions?.[role]);
     return known.length ? [...new Set(known.flatMap((role) => rolePermissions[role]))].sort() : null;
@@ -431,7 +444,8 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
       // Reloading always discards local edits: drafts mirror the server.
       setEditDrafts(Object.fromEntries(mergedUsers.map((user) => [String(user.id), userDraftFrom(user)])));
     } catch (err) {
-      setError(err?.message || 'Failed to load users.');
+      // The app's refusal wording, never the raw error (2026-12-25).
+      setError(readFailureText(err, 'The users could not be read.'));
     } finally {
       setUsersLoading(false);
     }
@@ -469,16 +483,76 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
     setGrantsDraft(emptyGrants());
     setRoleChangeChoice('');
     setGrantHistory(null);
+    setGrantHistoryError('');
     setPasswordConfirm('');
     setExpandedUserId('');
     setIsExistingOpen(true);
   };
-  const closeCreate = () => {
+  // Leaving the form as it is (Cancel, or once a question was answered).
+  const leaveCreate = () => {
     setPrivilegesOpen(false);
     setIsCreateOpen(false);
     setCreateStep(0);
     setError('');
     if (modifying) leaveModify();
+  };
+  // What would be lost: Modify User's changes to the saved account; Create
+  // user's typed account. (Cancel says it drops them, and does not ask.)
+  const formChanged = () => {
+    if (modifying) {
+      const { user, initialRole } = modifying;
+      return draft.display_name !== (user.display_name || '')
+        || Boolean(draft.password) || Boolean(passwordConfirm)
+        || draft.is_active !== (user.is_active !== false)
+        || (draft.roles || [])[0] !== initialRole
+        || Boolean(roleChangeChoice)
+        || !sameGrants(grantsDraft, normalizeUserGrants(user));
+    }
+    return Boolean(draft.username || draft.display_name || draft.password || passwordConfirm)
+      || !draft.is_active || (draft.roles || [])[0] !== defaultRole || hasGrants(grantsDraft);
+  };
+  // ×, Esc or a click outside with unsaved changes asks first (2026-12-25);
+  // a discarded Create user form starts empty next time (its password too).
+  const askingRef = useRef(false);
+  const closeCreate = async () => {
+    if (askingRef.current) return;
+    if (formChanged()) {
+      askingRef.current = true;
+      const discard = await requestConfirmation(modifying ? {
+        title: `Discard the changes to ${modifying.user.username}?`,
+        icon: 'warning',
+        message: 'What you changed in Modify User is not saved.',
+        confirmText: 'Discard',
+        cancelText: 'Keep editing',
+      } : {
+        title: 'Discard the new account?',
+        icon: 'warning',
+        message: 'What you typed is not kept, and no account is created.',
+        confirmText: 'Discard',
+        cancelText: 'Keep editing',
+      });
+      askingRef.current = false;
+      if (!discard) return;
+      if (!modifying) {
+        setDraft({ username: '', password: '', display_name: '', roles: [defaultRole], is_active: true });
+        setPasswordConfirm('');
+        setGrantsDraft(emptyGrants());
+      }
+    }
+    leaveCreate();
+  };
+  // The modified account's privilege history, when the Service keeps one; a
+  // failed read is said, with Retry.
+  const loadGrantHistory = (user) => {
+    setGrantHistory(null);
+    setGrantHistoryError('');
+    if (!grantPolicy?.history) return;
+    Promise.resolve(apiFetch('/auth/admin/users/' + encodeURIComponent(user.id) + '/grants/history', { method: 'GET', suppressForbiddenHandler: true }))
+      .then((data) => setGrantHistory(normalizeGrantHistory(data)))
+      .catch((failure) => {
+        setGrantHistory(null);
+        setGrantHistoryError(readFailureText(failure, 'The privilege history could not be read.'));
+      });
   };
   // Edit on an account's card: the Create user form, filled with the account.
   const openModify = (user) => {
@@ -489,12 +563,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
     setModifying({ user, initialRole });
     setGrantsDraft(normalizeUserGrants(user));
     setRoleChangeChoice('');
-    setGrantHistory(null);
-    if (grantPolicy?.history) {
-      Promise.resolve(apiFetch('/auth/admin/users/' + encodeURIComponent(user.id) + '/grants/history', { method: 'GET', suppressForbiddenHandler: true }))
-        .then((data) => setGrantHistory(normalizeGrantHistory(data)))
-        .catch(() => setGrantHistory(null));
-    }
+    loadGrantHistory(user);
     setError('');
     setCreateStep(0);
     setAccountChecked(false);
@@ -506,7 +575,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
   // Step one's own checks (the same ones Create runs), so Next stops on them.
   const accountError = () => compactValidationErrors(
     // (A modified account keeps its username, and its password unless a new one is typed.)
-    modifying ? '' : validateRequiredIdentifier(sanitizeIdentifier(draft.username, { maxLength: 120 }).trim(), 'Username', { minLength: 3, maxLength: 120 }),
+    modifying ? '' : usernameProblem(draft.username),
     validateNewPassword(sanitizeSecret(draft.password, { maxLength: 256 }), { required: !modifying }),
     validateDisplayName(sanitizeText(draft.display_name, { maxLength: 120 }).trim()),
     confirmProblem,
@@ -602,6 +671,19 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
       return;
     }
     const next = user.is_active === false;
+    // Switching off asks first (2026-12-25): the Service ends the account's
+    // sign-in (its tokens are refused, token_invalid), stops its runs and
+    // deletes its analyst note (B-52). Switching on needs no question.
+    if (!next) {
+      const confirmed = await requestConfirmation({
+        title: `Switch off ${user.username}?`,
+        icon: 'warning',
+        message: 'They are signed out and cannot sign in until an administrator switches the account on again. Their runs stop and their analyst note is deleted.',
+        confirmText: 'Switch off',
+        cancelText: 'Cancel',
+      });
+      if (!confirmed) return;
+    }
     setSaving(true);
     setError('');
     try {
@@ -719,7 +801,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
   };
   const createUser = async () => {
     const payload = {
-      username: sanitizeIdentifier(draft.username, { maxLength: 120 }).trim(),
+      username: sanitizeUsername(draft.username).trim(),
       password: sanitizeSecret(draft.password, { maxLength: 256 }),
       display_name: sanitizeText(draft.display_name, { maxLength: 120 }).trim(),
       roles: Array.from(new Set((draft.roles || []).filter((role) => creatableRoles.includes(role)))),
@@ -730,7 +812,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
     const newGrants = grantPolicy ? grantsFor(payload.roles, grantsDraft) : emptyGrants();
     if (hasGrants(newGrants)) payload.grants = grantsPayload(newGrants);
     const validationError = compactValidationErrors(
-      validateRequiredIdentifier(payload.username, 'Username', { minLength: 3, maxLength: 120 }),
+      usernameProblem(payload.username),
       validateNewPassword(payload.password, { required: true }),
       validateDisplayName(payload.display_name),
       confirmProblem,
@@ -754,10 +836,15 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
       await apiFetch('/auth/admin/users', { method: 'POST', body: payload });
       setDraft({ username: '', password: '', display_name: '', roles: [defaultRole], is_active: true });
       setPasswordConfirm('');
-      onNotice?.({ title: 'User created', message: payload.username + ' was created.', source: 'Admin', level: 'success' });
+      onNotice?.({ title: 'User created', message: payload.username + ' was created. It is shown in Existing users.', source: 'Admin', level: 'success', routine: false });
       await loadUsers();
       setIsCreateOpen(false);
       setCreateStep(0);
+      // Show what was created: Existing users, unfiltered, at the new account.
+      setUserSearchQuery('');
+      setUserStatusFilter('all');
+      setJustCreated(payload.username);
+      setIsExistingOpen(true);
     } catch (err) {
       onNotice?.({ title: 'User not created', message: getUserAdminErrorMessage(err, 'The user could not be created.'), source: 'Admin', level: 'error' });
     } finally {
@@ -861,7 +948,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
           </span>
           <span className="settings_launch_text">
             <strong>Existing users</strong>
-            <small>Review, search, update, or remove current user accounts.</small>
+            <small>Review, search and update accounts.</small>
           </span>
         </button>
       </div>
@@ -909,9 +996,10 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                 label: 'Username',
                 value: draft.username,
                 locked: Boolean(modifying),
-                problem: modifying ? '' : validateRequiredIdentifier(draft.username.trim(), 'Username', { minLength: 3, maxLength: 120 }),
-                hint: modifying ? 'Usernames cannot be changed.' : 'At least 3 characters. It cannot be changed later.',
-                input: { disabled: Boolean(modifying), autoComplete: 'off', maxLength: 120, placeholder: 'e.g. a.kebede', onChange: (event) => setDraft((current) => ({ ...current, username: sanitizeIdentifier(event.target.value, { maxLength: 120 }) })) },
+                problem: modifying ? '' : usernameProblem(draft.username),
+                // One rule, the Service's, in the filter, the check and here.
+                hint: modifying ? 'Usernames cannot be changed.' : `${USERNAME_RULE}. It cannot be changed later.`,
+                input: { disabled: Boolean(modifying), autoComplete: 'off', maxLength: USERNAME_MAX, placeholder: 'e.g. a.kebede', onChange: (event) => setDraft((current) => ({ ...current, username: sanitizeUsername(event.target.value) })) },
               },
               {
                 label: 'Display name',
@@ -960,13 +1048,17 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                 </label>
               );
             })}
-            <label className={'users_input_field settings_switch users_wizard_switch' + (modifyingSelf ? ' is-restricted' : '')} title={modifyingSelf ? 'You cannot deactivate yourself.' : undefined}>
+            {/* One's own Active switch is not shown (owner's rule: hide what
+                cannot be used, 2026-12-25); the change stays refused below. */}
+            {modifyingSelf ? null : (
+            <label className="users_input_field settings_switch users_wizard_switch">
               <span className="users_input_label"><span className="users_input_name"><LevelIcon d={FIELD_ICONS.Active} size={13} />Active</span></span>
               <span className="users_wizard_switch_row">
-                <input type="checkbox" role="switch" aria-disabled={modifyingSelf || undefined} checked={draft.is_active} onChange={(event) => (modifyingSelf ? refuseSelfDeactivation() : setDraft((current) => ({ ...current, is_active: event.target.checked })))} />
+                <input type="checkbox" role="switch" checked={draft.is_active} onChange={(event) => setDraft((current) => ({ ...current, is_active: event.target.checked }))} />
                 <span className="graph_customize_hint">{modifying ? (draft.is_active ? 'Can sign in.' : 'Cannot sign in.') : draft.is_active ? 'Can sign in once created.' : 'Created switched off.'}</span>
               </span>
             </label>
+            )}
           </div>,
           <div key="level">
           <div className="users_levels" role="radiogroup" aria-label="Access level">
@@ -978,7 +1070,10 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
               const fixed = modifyingSelf;
               const isCurrent = modifying ? role === item.role : creatableRoles.includes(item.role) && role === item.role;
               const allowed = fixed ? isCurrent : creatableRoles.includes(item.role) || (Boolean(modifying) && item.role === modifying.initialRole);
-              const why = fixed ? 'You cannot change your own access level.' : 'Assigning this level needs the superuser:manage permission.';
+              // Why a level is locked (2026-12-25): superuser:manage only while
+              // the levels are this screen's guess; once the Service has listed
+              // the assignable ones, its list is the reason.
+              const why = fixed ? 'You cannot change your own access level.' : assignableRoles ? 'The Service does not let your account assign this level.' : 'Needs superuser:manage to assign.';
               // A level this account may not give is not offered (owner's rule
               // 2026-11-29); the current one is shown, as it is.
               if (!allowed && !isCurrent) return null;
@@ -992,7 +1087,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                   <span className="users_level_icon"><LevelIcon d={allowed ? LEVEL_ICONS[item.role] : LOCK_ICON} /></span>
                   <span className="users_level_text">
                     <strong>{item.label}</strong>
-                    <small>{allowed ? item.note : fixed ? 'Not your level.' : 'Needs superuser:manage to assign.'}</small>
+                    <small>{allowed ? item.note : fixed ? 'Not your level.' : why}</small>
                   </span>
                   <span className="users_level_count" title={fixed || !preset ? undefined : preset.join(', ')}>{fixed ? (isCurrent ? 'Current' : 'Locked') : modifying && item.role === modifying.initialRole ? 'Current' : allowed ? (preset ? `${preset.length} privileges` : '') : 'Locked'}</span>
                   <span className="users_level_mark" aria-hidden="true"><LevelIcon d="M5 12l5 5L20 7" size={11} /></span>
@@ -1039,7 +1134,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                 {/* Once a level is chosen the account can be created. */}
                 {/* A modified account can be saved from any step; Cancel goes
                     back to Existing users. */}
-                {modifying ? <button type="button" className="graph_customize_button" disabled={saving} onClick={closeCreate}>Cancel</button> : null}
+                {modifying ? <button type="button" className="graph_customize_button" disabled={saving} onClick={leaveCreate}>Cancel</button> : null}
                 {createStep === 0 ? (
                   <button type="button" className={'graph_customize_button' + (modifying ? '' : ' is-primary')} disabled={saving} onClick={() => goToCreateStep(1)}>Next</button>
                 ) : null}
@@ -1053,6 +1148,12 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
           >
             <div className="users_make">
               {error ? <div className="settings_error users_popup_error">{error}</div> : null}
+              {rulesError ? (
+                <div className="settings_error users_popup_error" role="alert">
+                  {rulesError} Until they are read, the levels offered are a guess and privileges by hand are not offered.{' '}
+                  <button type="button" className="settings_link_button" onClick={() => setRulesAttempt((count) => count + 1)}>Retry</button>
+                </div>
+              ) : null}
               {/* The steps, a page each, in one strip that slides to the
                   current one; under the access level the header of the
                   optional privileges step shows too. */}
@@ -1082,7 +1183,8 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                             {opensPopup ? <span className="users_wizard_open" aria-hidden="true"><LevelIcon d="M9 6l6 6-6 6" size={13} /></span> : null}
                           </button>
                           {step.reset ? (
-                            <button type="button" className="users_wizard_reset linkx_tooltip_anchor" data-tooltip={step.reset} aria-label={step.reset} disabled={saving || (modifyingSelf && index === 1)} onClick={resetCreateStep[index]}>
+                            // (Greyed on one's own level, and says why.)
+                            <button type="button" className="users_wizard_reset linkx_tooltip_anchor" data-tooltip={modifyingSelf && index === 1 ? 'You cannot change your own access level.' : step.reset} aria-label={modifyingSelf && index === 1 ? 'You cannot change your own access level.' : step.reset} disabled={saving || (modifyingSelf && index === 1)} onClick={resetCreateStep[index]}>
                               <LevelIcon d="M1 4v6h6M3.51 15a9 9 0 1 0 2.13-9.36L1 10" size={13} />
                             </button>
                           ) : null}
@@ -1119,6 +1221,8 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                 self={modifyingSelf}
                 catalog={allPermissions}
                 history={grantHistory}
+                historyError={grantHistoryError}
+                onRetryHistory={modifying ? () => loadGrantHistory(modifying.user) : undefined}
                 disabled={saving || (mustChoose && !roleChangeChoice)}
               >
                 <PrivilegePicker readOnly groups={userPermissionDisplayGroups} all={allPermissions} value={given} />
@@ -1126,6 +1230,11 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
               </UserGrantsEditor>
             ) : given ? (
               <PrivilegePicker readOnly groups={userPermissionDisplayGroups} all={allPermissions} value={given} />
+            ) : rulesError ? (
+              <p className="users_empty" role="alert">
+                {rulesError}{' '}
+                <button type="button" className="settings_link_button" onClick={() => setRulesAttempt((count) => count + 1)}>Retry</button>
+              </p>
             ) : (
               <p className="users_empty" role="status">The Service has not said which privileges this role gives.</p>
             )}
@@ -1161,7 +1270,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
               subtitle={`${users.length} ${users.length === 1 ? 'account' : 'accounts'}`}
               hint={filteredUsers.length === users.length ? 'Every account in this workspace.' : `Showing ${filteredUsers.length} of ${users.length}.`}
               busy={saving}
-              onClose={() => setIsExistingOpen(false)}
+              onClose={() => { setIsExistingOpen(false); setJustCreated(''); }}
             >
               {/* The list only, in the Create user popup's parts: a labelled
                   field, pills, and one card per account. */}
@@ -1198,13 +1307,15 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                       const userGrants = normalizeUserGrants(user);
                       // Privileges neither its role nor its grants explain (B-56).
                       const drift = permissionDrift(user, permissionsOf(user.roles || []));
+                      const fresh = Boolean(justCreated) && user.username === justCreated;
                       return (
-                        <li key={user.id} className={'users_person' + (active ? '' : ' is-off')}>
+                        <li key={user.id} className={'users_person' + (active ? '' : ' is-off') + (fresh ? ' is-new' : '')} ref={fresh ? showJustCreated : undefined}>
                           <span className="users_level_icon users_person_initial" aria-hidden="true">{String(user.username || '?').trim().charAt(0).toUpperCase() || '?'}</span>
                           <span className="users_level_text">
-                            <strong>{user.username}</strong>
-                            <small>{[user.display_name, (user.roles || []).join(', ') || 'no role'].filter(Boolean).join(' · ')}</small>
+                            <strong title={user.username}>{user.username}</strong>
+                            <small title={[user.display_name, (user.roles || []).join(', ') || 'no role'].filter(Boolean).join(' · ')}>{[user.display_name, (user.roles || []).join(', ') || 'no role'].filter(Boolean).join(' · ')}</small>
                           </span>
+                          {fresh ? <em className="users_person_new" title="Just created">New</em> : null}
                           {modified ? <em className="users_row_modified" title="This user has unsaved changes">modified</em> : null}
                           {user.is_locked ? <span className="users_row_status"><i aria-hidden="true" />Locked</span> : null}
                           <span className="users_level_count" title="Privileges granted">{permissionCount} of {allPermissions.length}</span>
@@ -1237,10 +1348,14 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                           <button type="button" className="users_person_edit linkx_tooltip_anchor" data-tooltip="Edit" aria-label={'Edit ' + user.username} disabled={saving || above} onClick={() => openModify(user)}>
                             <LevelIcon d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z" size={14} />
                           </button>
-                          <label className={'settings_switch users_person_toggle' + (self ? ' is-restricted' : '')} title={self ? 'You cannot deactivate yourself.' : active ? 'Active: switch off to deactivate' : 'Inactive: switch on to activate'}>
-                            <input type="checkbox" role="switch" aria-label={(active ? 'Deactivate ' : 'Activate ') + user.username} aria-disabled={self || undefined} checked={active} disabled={saving || above} onChange={() => toggleUserActive(user)} />
+                          {/* One's own switch is not shown (owner's rule: hide what cannot
+                              be used, 2026-12-25); toggleUserActive still refuses it. */}
+                          {self ? null : (
+                          <label className={'settings_switch users_person_toggle'} title={active ? 'Active: switch off to deactivate' : 'Inactive: switch on to activate'}>
+                            <input type="checkbox" role="switch" aria-label={(active ? 'Deactivate ' : 'Activate ') + user.username} checked={active} disabled={saving || above} onChange={() => toggleUserActive(user)} />
                             <span aria-hidden="true">{active ? 'Active' : 'Inactive'}</span>
                           </label>
+                          )}
                           </>
                           )}
                         </li>

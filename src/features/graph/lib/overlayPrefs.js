@@ -1,10 +1,19 @@
 // Which on-graph components the Graph windows show (not in production;
 // analyst decision 2026-11-15): the minimap, the relationship legend and the
 // Graph Alerts / Pinned Evidence cards, and the grid lines (off until
-// chosen; owner, 2026-12-07). Kept on the device and shared by
-// every Graph window, which follow changes at once.
+// chosen; owner, 2026-12-07). Kept in this browser per user (owner,
+// 2026-12-25) and shared by that user's Graph windows, which follow changes
+// at once.
 
+import { getPreferenceOwner, subscribePreferenceOwner, userPreference } from '../../../shared/session/preferenceOwner.js';
+
+// The browser-wide key (used while no one is signed in, and adopted once by
+// the first account that reads it); per user: `linkx.graph.overlays.v2|<owner>`.
 export const OVERLAY_PREFS_KEY = 'linkx_graph_overlays_v1';
+export const OVERLAY_PREFS_BASE = 'linkx.graph.overlays.v2';
+const stored = userPreference(OVERLAY_PREFS_BASE, OVERLAY_PREFS_KEY);
+// The key the signed-in user's choices are kept under.
+export const overlayPrefsKey = () => stored.key();
 
 export const OVERLAY_COMPONENTS = Object.freeze([
   { key: 'minimap', label: 'Minimap', hint: 'Shown while part of the graph is outside the view' },
@@ -26,43 +35,49 @@ export const normalizeOverlayPrefs = (value) => {
   return Object.fromEntries(Object.entries(DEFAULT_OVERLAY_PREFS).map(([key, shown]) => [key, typeof source[key] === 'boolean' ? source[key] : shown]));
 };
 
+// Read again for another user.
 let cache = null;
+let cacheOwner = '';
 const listeners = new Set();
+subscribePreferenceOwner(() => listeners.forEach((listener) => listener()));
 
 const read = () => {
   try {
-    return normalizeOverlayPrefs(JSON.parse(localStorage.getItem(OVERLAY_PREFS_KEY) || 'null'));
+    return normalizeOverlayPrefs(JSON.parse(stored.read() || 'null'));
   } catch {
     return normalizeOverlayPrefs(null);
   }
 };
 
 export const getOverlayPrefs = () => {
-  if (!cache) cache = read();
+  if (!cache || cacheOwner !== getPreferenceOwner()) {
+    cacheOwner = getPreferenceOwner();
+    cache = read();
+  }
   return cache;
 };
 
+// -> false when the browser would not keep it (the choice then applies to
+// this visit only, and the caller may say so).
 const publish = (next) => {
   cache = next;
-  try {
-    localStorage.setItem(OVERLAY_PREFS_KEY, JSON.stringify(next));
-  } catch {
-    // Storage unavailable: the choice applies to this session only.
-  }
+  cacheOwner = getPreferenceOwner();
+  const kept = stored.write(JSON.stringify(next));
   listeners.forEach((listener) => listener());
+  return kept;
 };
 
 export const setOverlayPref = (key, on) => {
   const current = getOverlayPrefs();
-  if (!(key in current) || current[key] === Boolean(on)) return;
-  publish({ ...current, [key]: Boolean(on) });
+  if (!(key in current) || current[key] === Boolean(on)) return true;
+  return publish({ ...current, [key]: Boolean(on) });
 };
 
 export const subscribeOverlayPrefs = (listener) => {
   listeners.add(listener);
   // Other browser tabs.
   const onStorage = (event) => {
-    if (event.key !== OVERLAY_PREFS_KEY) return;
+    if (!stored.isKey(event.key)) return;
     cache = read();
     listener();
   };

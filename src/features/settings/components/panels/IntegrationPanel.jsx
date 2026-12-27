@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { Block, Masthead, PageHero, SettingsPage, Stat, Stats } from '../SettingsPage.jsx';
+import { Masthead, PageHero, SettingsPage, Stat, Stats } from '../SettingsPage.jsx';
 
 const CONTRACT_NOTES = [
   ['Auth token', 'Kept in the page’s memory only, never in browser storage; open tabs share it', 'lock'],
@@ -29,9 +29,10 @@ export function IntegrationPanel() {
         </Stats>
       </Masthead>
 
-      <Block title="Reference" description="Service account API details are documented for sibling-service developers.">
-        <a className="settings_link" href="docs/integration_contract.md" target="_blank" rel="noreferrer">Open integration_contract.md</a>
-      </Block>
+      {/* The Reference link to docs/integration_contract.md was removed
+          (settings-A G14, 2026-12-25): no such document is shipped, so it
+          opened a 404. Its Help opens at 'settings/integration' (the window
+          body's data-help-surface). */}
     </SettingsPage>
   );
 }

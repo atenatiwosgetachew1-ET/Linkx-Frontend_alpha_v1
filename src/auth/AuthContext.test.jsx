@@ -318,3 +318,32 @@ describe('auth · the refresh cookie (B-69, Service answer 2026-12-04)', () => {
     expect(calls('/auth/auto-login')).toBe(0);
   });
 });
+
+// Coverage D gaps 11-12 (2026-12-26): stuck or silent sign-in states are said.
+describe('auth · what the sign-in could not do is said (AuthNotices)', () => {
+  it('a failed auto-login leaves a notice with Try again, never the sign-in page', async () => {
+    let fail = true;
+    const plain = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, options) => (String(url).endsWith('/auth/auto-login') && fail ? { ok: false, status: 503, text: async () => '' } : plain(url, options)));
+    render(<AuthProvider apiUrl="http://s" autoLogin><Probe /></AuthProvider>);
+    await waitFor(() => expect(auth.authNotice).toMatchObject({ title: 'Not signed in', retry: true }));
+    expect(screen.getByText('nobody|auto|no-page')).toBeInTheDocument();
+    fail = false;
+    await act(async () => { await auth.retryAutoLogin(); });
+    await screen.findByText('admin|auto|no-page');
+  });
+
+  it('a person’s sign-in the Service will not renew is said before the sign-out', async () => {
+    const before = jwt('su', 60);
+    otherTab({ token: before, user: { username: 'su' }, method: 'password' });
+    globalThis.fetch = vi.fn(async (url, options = {}) => {
+      if (String(url).endsWith('/auth/refresh')) return { ok: false, status: 401, text: async () => JSON.stringify({ code: 'reauth_required' }) };
+      const sentToken = String(options.headers?.Authorization || '').split('.')[1] || '';
+      return answer({ actor: { username: sentToken ? JSON.parse(atob(sentToken)).name : 'nobody' } });
+    });
+    render(<AuthProvider apiUrl="http://s"><Probe /></AuthProvider>);
+    await waitFor(() => expect(calls('/auth/refresh')).toBe(1));
+    await waitFor(() => expect(auth.token).toBe(''));
+    expect(auth.authNotice).toMatchObject({ title: 'Session expired', message: 'Your sign-in ended. Please sign in again.' });
+  });
+});

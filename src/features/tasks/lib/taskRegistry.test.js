@@ -9,6 +9,7 @@ import {
   countDetachedSessions,
   createTask,
   finishTask,
+  appendTaskLog,
   freezeWindowTaskLogs,
   getActiveTaskForWindow,
   getSessionUsage,
@@ -25,6 +26,7 @@ import {
   subscribeTasks,
   terminateTask,
 } from './taskRegistry.js';
+import { appendStreamLog, disposeStreamLog } from '../../source/lib/streamLogs.js';
 import { formatDuration, matchesTaskFilter, taskParameters, taskStatusLabel } from './taskFormat.js';
 
 afterEach(() => resetTasks());
@@ -82,6 +84,29 @@ describe('taskRegistry', () => {
     freezeWindowTaskLogs('w1', [{ message: 'a' }]);
     freezeWindowTaskLogs('w1', [{ message: 'b' }]);
     expect(getTask(id).frozenLog).toEqual([{ message: 'a' }]);
+    expect(getTask(id).frozenLogDropped).toBe(0);
+  });
+
+  it('the copy keeps how many lines the window log had dropped', () => {
+    vi.useFakeTimers();
+    try {
+      for (let index = 0; index < 5004; index += 1) appendStreamLog('w5', `line ${index}`);
+      vi.advanceTimersByTime(250);
+      const id = createTask({ windowId: 'w5' });
+      freezeWindowTaskLogs('w5', []);
+      expect(getTask(id).frozenLogDropped).toBe(4);
+    } finally {
+      disposeStreamLog('w5');
+      vi.useRealTimers();
+    }
+  });
+
+  it('a task’s own log keeps its newest 500 lines and counts the rest', () => {
+    const id = createTask({ origin: TASK_ORIGINS.QUICK });
+    for (let index = 0; index < 502; index += 1) appendTaskLog(id, `line ${index}`);
+    expect(getTask(id).log).toHaveLength(500);
+    expect(getTask(id).log[0].message).toBe('line 2');
+    expect(getTask(id).logDropped).toBe(2);
   });
 
   it('carries focus requests for the Tasks window', () => {
@@ -144,5 +169,17 @@ describe('taskFormat', () => {
     expect(taskParameters({ rule: 'R1' })).toEqual([['Rule', 'R1']]);
     expect(taskParameters({ sourceColumn: 'from', targetColumn: 'to', relationship: 'PAYS' }))
       .toEqual([['Columns', 'from → to'], ['Relationship', 'PAYS']]);
+  });
+});
+
+describe('Service task times (2026-12-25)', () => {
+  it('no started_at: no start (not "now"); a finished task without ended_at: no end', async () => {
+    const { applyServerTask: apply } = await import('./taskRegistry.js');
+    const id = apply({ task_id: 'S-times', status: 'completed' });
+    expect(getTask(id).startedAt).toBeNull();
+    expect(getTask(id).endedAt).toBeNull();
+    apply({ task_id: 'S-times', status: 'completed', started_at: '2026-12-01T10:00:00Z' });
+    expect(getTask(id).startedAt).toBe(Date.parse('2026-12-01T10:00:00Z'));
+    expect(getTask(id).endedAt).toBeNull();
   });
 });

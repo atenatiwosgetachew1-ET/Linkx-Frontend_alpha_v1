@@ -17,11 +17,11 @@ afterEach(() => {
   resetTasks();
 });
 
-const show = (apiFetch, props = {}) => {
+const show = (apiFetch, props = {}, { permissions = ['evidence:create'], fields = {} } = {}) => {
   const id = createTask({ title: 'Link Analysis' });
   linkServerTask(id, 'T1');
-  updateTask(id, { status: 'completed' });
-  const auth = { hasPermission: (permission) => permission === 'evidence:create' };
+  updateTask(id, { status: 'completed', ...fields });
+  const auth = { hasPermission: (permission) => permissions.includes(permission) };
   render(
     <AuthContext.Provider value={auth}>
       <SessionContext.Provider value={{ apiFetch }}>
@@ -87,5 +87,60 @@ describe('Save as evidence (H-6)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByRole('status');
     expect(release).toHaveBeenCalledTimes(times);
+  });
+});
+
+describe('Saved evidence and the kept session (2026-12-25)', () => {
+  it('says the session is still held when the Service does not say whether it kept the graph', async () => {
+    const release = vi.fn();
+    const id = show(vi.fn().mockResolvedValue({ evidence: { id: 'E1' } }));
+    holdTaskSession(id, release);
+    await userEvent.click(screen.getByRole('button', { name: 'Save as evidence' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved as evidence. The Service did not say whether it kept the graph, so the run’s session is still held: release it when done.');
+    expect(release).not.toHaveBeenCalled();
+  });
+});
+
+describe('Open in Reports (2026-12-25)', () => {
+  it.each([
+    [['reports:read'], true],
+    [['reports:read_evidence'], true],
+    [['evidence:create'], false],
+    [[], false],
+  ])('with %j: shown %s', (permissions, shown) => {
+    show(vi.fn(), {}, { permissions, fields: { evidenceId: 'E1' } });
+    expect(screen.getByText('Saved as evidence')).toBeInTheDocument();
+    if (shown) expect(screen.getByRole('button', { name: 'Open in Reports' })).toBeEnabled();
+    else expect(screen.queryByRole('button', { name: 'Open in Reports' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Reconfirm (2026-12-25)', () => {
+  const expired = (answer) => {
+    const apiFetch = vi.fn().mockResolvedValue(answer);
+    const id = show(apiFetch, {}, { fields: { lifecycle: 'expired' } });
+    return { apiFetch, id };
+  };
+
+  it('says for how long the Service keeps it now', async () => {
+    const { apiFetch, id } = expired({ task: { task_id: 'T1', status: 'completed', lifecycle: 'active', expires_at: new Date(Date.now() + 7 * 86400000).toISOString() } });
+    await userEvent.click(screen.getByRole('button', { name: 'Reconfirm' }));
+    expect(apiFetch).toHaveBeenCalledWith('/api/v1/tasks/T1/reconfirm', expect.objectContaining({ method: 'POST' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Reconfirmed. The Service keeps this task for another 7 days.');
+    expect(getTask(id).lifecycle).toBe('active');
+  });
+
+  it('says "Reconfirmed." when the answer has no new date', async () => {
+    expired({ task: { task_id: 'T1', status: 'completed', lifecycle: 'active' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Reconfirm' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/^Reconfirmed\.$/);
+  });
+
+  it('says so when the answer has no task, and changes nothing', async () => {
+    const { id } = expired({ message: 'success' });
+    await userEvent.click(screen.getByRole('button', { name: 'Reconfirm' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('The Service did not confirm the reconfirm.');
+    expect(getTask(id).lifecycle).toBe('expired');
   });
 });

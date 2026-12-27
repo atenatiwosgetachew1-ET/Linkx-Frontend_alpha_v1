@@ -4,11 +4,12 @@ import WindowDock from './WindowDock.jsx';
 import WorkspaceWindow from './WorkspaceWindow.jsx';
 import { WORKSPACE_ORIENTATIONS } from '../state/workspaceTypes.js';
 
-function WindowManager({ workspace, presentationGraphIds }) {
+// presenting: Presentation is open; the docked window keys are off then.
+function WindowManager({ workspace, presentationGraphIds, presenting = false }) {
   if (workspace.windows.length === 0) return null;
 
   if (workspace.orientation === WORKSPACE_ORIENTATIONS.DOCKED) {
-    return <WindowDock workspace={workspace} presentationGraphIds={presentationGraphIds} />;
+    return <WindowDock workspace={workspace} presentationGraphIds={presentationGraphIds} keysOff={presenting} />;
   }
 
   return (

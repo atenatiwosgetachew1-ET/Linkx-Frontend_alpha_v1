@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { BenchmarkCard, BenchmarkFrame } from '../../graph/components/BenchmarkFrame.jsx';
 import { BENCH_OUTCOMES, BENCH_SIZES, SMOOTH_FPS, USABLE_FPS, clearBenchmarkRunning, saveGpuBenchmark } from '../../graph/lib/gpuBenchmark.js';
 import { setGpuPreference } from '../../graph/lib/rendererPreference.js';
+import { useNotifications } from '../../../shared/notifications/useNotifications.js';
 import { benchStepVerdict } from '../lib/benchmarkView.js';
 import { gpuNameOf } from '../../../shared/device/gpuCapability.js';
 
@@ -21,6 +22,7 @@ const STOPPED = {
 const format = (value) => value.toLocaleString();
 
 export default function GpuBenchmarkPage({ capability, turnOn = false, onClose }) {
+  const { notify } = useNotifications();
   const titleId = useId();
   const stageRef = useRef(null);
   const overlayRef = useRef(null);
@@ -73,7 +75,10 @@ export default function GpuBenchmarkPage({ capability, turnOn = false, onClose }
       if (controllerRef.current !== controller) return;
       controllerRef.current = null;
       if (measured.outcome !== BENCH_OUTCOMES.FAILED) saveGpuBenchmark(measured);
-      if (measured.outcome === BENCH_OUTCOMES.OK && turnOn) setGpuPreference(true);
+      // A refused store is said, as on the switch (2026-12-25).
+      if (measured.outcome === BENCH_OUTCOMES.OK && turnOn && !setGpuPreference(true)) {
+        notify({ title: 'Choice not kept', message: 'This browser would not keep the GPU drawing choice (its storage is full or blocked), so graphs stay with standard drawing.', level: 'warning', source: 'Libraries' });
+      }
       if (measured.outcome === BENCH_OUTCOMES.UNSUITABLE) setGpuPreference(false);
       setResult(measured);
       setPhase('done');
@@ -83,7 +88,7 @@ export default function GpuBenchmarkPage({ capability, turnOn = false, onClose }
       setStopReason(STOPPED[error?.reason] ? error.reason : 'error');
       setPhase('stopped');
     }
-  }, [name, turnOn]);
+  }, [name, turnOn, notify]);
 
   // The button just used is gone after a step: keys stay in the page.
   useEffect(() => {

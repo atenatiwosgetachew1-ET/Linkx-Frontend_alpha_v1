@@ -32,7 +32,9 @@ describe('AnalystNote', () => {
     act(() => toggleAnalystNote());
     const clear = screen.getByRole('button', { name: 'Clear the note' });
     expect(clear).toBeDisabled();
+    expect(clear).toHaveAttribute('data-tooltip', 'Nothing to clear');
     fireEvent.change(screen.getByRole('textbox', { name: 'Note text' }), { target: { value: 'keep me' } });
+    expect(clear).toHaveAttribute('data-tooltip', 'Clear');
     fireEvent.click(clear);
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
     expect(getAnalystNote().text).toBe('keep me');

@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom/vitest';
 
 import { ThemeProvider } from '../../../../shared/theme/ThemeContext.jsx';
+import { NotificationProvider } from '../../../../shared/notifications/NotificationContext.jsx';
 import { LiveThemeCustomizerStudio } from './ThemeStudio.jsx';
 
 afterEach(() => {
@@ -14,7 +15,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('style');
 });
 
-const renderStudio = () => render(<ThemeProvider><LiveThemeCustomizerStudio /></ThemeProvider>);
+const renderStudio = () => render(<NotificationProvider><ThemeProvider><LiveThemeCustomizerStudio /></ThemeProvider></NotificationProvider>);
 const pane = () => screen.getByRole('region', { name: 'Settings to change' });
 const rows = () => pane().querySelectorAll('.theme_studio_token_row');
 // A part is chosen from its area's menu.
@@ -98,16 +99,101 @@ describe('Theme Studio', () => {
     expect(pane()).toHaveTextContent('Nothing changed yet.');
   });
 
-  it('keeps the import box closed until it is asked for', async () => {
+  // Import (settings-A G2): checked first, asked, then applied.
+  const pasteImport = async (text) => {
+    if (!screen.queryByRole('textbox', { name: 'Theme configuration JSON' })) await userEvent.click(screen.getByRole('button', { name: /Import/ }));
+    const box = screen.getByRole('textbox', { name: 'Theme configuration JSON' });
+    await userEvent.clear(box);
+    await userEvent.click(box);
+    await userEvent.paste(text);
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+  };
+  const notice = () => screen.getByRole('region', { name: 'Theme Studio' }).querySelector('.theme_studio_notice');
+
+  it('keeps the import box closed until it is asked for, and imports only after a yes', async () => {
     renderStudio();
     expect(screen.queryByRole('textbox', { name: 'Theme configuration JSON' })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Import/ }));
-    const box = screen.getByRole('textbox', { name: 'Theme configuration JSON' });
-    await userEvent.click(box);
-    await userEvent.paste('{"theme":"nbe-daylight","customOverrides":{"--app-bg":"#010203"}}');
+    await pasteImport('{"theme":"nbe-daylight","customOverrides":{"--app-bg":"#010203","--not-a-token":"#fff","--central-overlay-angle":"url(https://x.test/a.png)"}}');
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('It applies 1 setting from the configuration to NBE Daylight. Left out 2: 1 is not a theme setting, 1 has a value of the wrong kind or one that is not allowed.');
+    await userEvent.click(within(dialog).getAllByRole('button', { name: 'Cancel' })[0]);
+    expect(screen.getByRole('region', { name: 'Theme Studio' })).toHaveTextContent('No changes yet');
     await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Theme configuration imported.');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Import' }));
+    expect(notice()).toHaveTextContent('Imported 1 setting into NBE Daylight. Left out 2:');
     expect(screen.getByRole('region', { name: 'Theme Studio' })).toHaveTextContent('1 change');
+    expect(document.documentElement.style.getPropertyValue('--central-overlay-angle')).toBe('');
     expect(screen.queryByRole('textbox', { name: 'Theme configuration JSON' })).not.toBeInTheDocument();
+  });
+
+  it('refuses a configuration with nothing usable in it, without asking', async () => {
+    renderStudio();
+    await pasteImport('{}');
+    expect(notice()).toHaveTextContent('Nothing in it is a theme setting.');
+    await pasteImport('{"customOverrides":{"--app-bg":"url(https://x.test/a.png)"}}');
+    expect(notice()).toHaveTextContent('Nothing in it is a theme setting.');
+    await pasteImport('null');
+    expect(notice()).toHaveTextContent('Nothing in it is a theme setting.');
+    await pasteImport('{broken');
+    expect(notice()).toHaveTextContent('That is not a theme configuration: check the text and try again.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says it copied only when the browser copied; otherwise shows the text to copy (G1)', async () => {
+    renderStudio();
+    await openPart('Notices & tooltips', 'Global Tooltips & Badges');
+    const text = pane().querySelector('.theme_studio_token_row input[type="text"]');
+    await userEvent.clear(text);
+    await userEvent.type(text, '#123456');
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('denied')) } });
+    await userEvent.click(screen.getByRole('button', { name: /Copy configuration/ }));
+    expect(notice()).toHaveTextContent('The browser did not allow copying here (it needs a secure page). Select the text and copy it yourself.');
+    expect(screen.getByRole('textbox', { name: 'Theme configuration to copy' }).value).toContain('#123456');
+    let written = '';
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value) => { written = value; } } });
+    await userEvent.click(screen.getByRole('button', { name: /Copy configuration/ }));
+    expect(notice()).toHaveTextContent('Copied to the clipboard.');
+    expect(written).toContain('#123456');
+    expect(screen.queryByRole('textbox', { name: 'Theme configuration to copy' })).not.toBeInTheDocument();
+    if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+    else delete navigator.clipboard;
+  });
+
+  it('does not apply or keep a typed value that is wrong, and says why (G4)', async () => {
+    renderStudio();
+    const studio = screen.getByRole('region', { name: 'Theme Studio' });
+    await openPart('Notices & tooltips', 'Global Tooltips & Badges');
+    const text = pane().querySelector('.theme_studio_token_row input[type="text"]');
+    await userEvent.clear(text);
+    await userEvent.type(text, '#12');
+    expect(within(pane()).getByRole('alert')).toHaveTextContent('That is not a colour');
+    expect(studio).toHaveTextContent('No changes yet');
+    await userEvent.clear(text);
+    await userEvent.click(text);
+    await userEvent.paste('url(https://x.test/a.png)');
+    expect(within(pane()).getByRole('alert')).toHaveTextContent('Links, expressions');
+    expect(studio).toHaveTextContent('No changes yet');
+    await userEvent.clear(text);
+    await userEvent.type(text, '#abcdef');
+    expect(within(pane()).queryByRole('alert')).not.toBeInTheDocument();
+    expect(studio).toHaveTextContent('1 change');
+  });
+
+  it('resets a part only after a yes (G3)', async () => {
+    renderStudio();
+    const studio = screen.getByRole('region', { name: 'Theme Studio' });
+    await openPart('Notices & tooltips', 'Global Tooltips & Badges');
+    const text = pane().querySelector('.theme_studio_token_row input[type="text"]');
+    await userEvent.clear(text);
+    await userEvent.type(text, '#123456');
+    await userEvent.click(within(pane()).getByRole('button', { name: 'Reset this part' }));
+    const confirm = within(pane()).getByRole('group', { name: 'Confirm part reset' });
+    expect(confirm).toHaveTextContent('Remove the 1 change in this part?');
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Keep them' }));
+    expect(studio).toHaveTextContent('1 change');
+    await userEvent.click(within(pane()).getByRole('button', { name: 'Reset this part' }));
+    await userEvent.click(within(pane()).getByRole('button', { name: 'Yes, reset' }));
+    expect(studio).toHaveTextContent('No changes yet');
   });
 });

@@ -25,6 +25,7 @@ import '../styles/features/analyst-note.css';
 import { AuthProvider } from '../auth/AuthContext.jsx';
 import { useAuth } from '../auth/useAuth.js';
 import LoginPage from '../auth/LoginPage.jsx';
+import AuthNotices from '../auth/AuthNotices.jsx';
 import WorkspaceFrame from '../workspace/components/WorkspaceFrame.jsx';
 import { WorkspaceProvider } from '../workspace/state/WorkspaceContext.jsx';
 import { SessionProvider } from '../shared/session/SessionProvider.jsx';
@@ -146,6 +147,7 @@ export default function App() {
     <ThemeProvider>
       <AuthProvider apiUrl={appConfig.apiUrl} allowedSsoOrigins={appConfig.allowedSsoOrigins} autoLogin={appConfig.authDisabled} refreshCookie={appConfig.refreshCookie}>
         <NotificationProvider>
+          <AuthNotices />
           <IncubationApp />
         </NotificationProvider>
       </AuthProvider>

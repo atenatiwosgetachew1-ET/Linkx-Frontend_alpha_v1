@@ -86,7 +86,7 @@ export function SourceStartFlow({ connections, inputMode, connectionType, modes 
             {connections.map((option) => {
               const on = connectionType === option.id;
               return (
-                <button key={option.id} type="button" className={'source_window_flow_connection' + (on ? ' is-selected' : '')} aria-pressed={on} disabled={option.disabled} onClick={() => onConnection(option.id)}>
+                <button key={option.id} type="button" className={'source_window_flow_connection' + (on ? ' is-selected' : '')} aria-pressed={on} disabled={option.disabled} title={option.lockReason || undefined} onClick={() => onConnection(option.id)}>
                   <SourceModeIcon type={option.icon} />
                   <strong className="source_window_flow_connection_title">{option.label}</strong>
                   {option.badge && <small className="source_window_flow_connection_note">{option.badge}</small>}
@@ -96,12 +96,15 @@ export function SourceStartFlow({ connections, inputMode, connectionType, modes 
           </div>
         </section>
 
+        {/* Not shown to an account that cannot open Configuration (config:read). */}
+        {onOpenConfiguration ? (
         <button type="button" className="source_window_flow_configure" onClick={onOpenConfiguration}>
           <SourceModeIcon type="configure" />
           <strong className="source_window_flow_configure_title">Open configuration</strong>
           <small className="source_window_flow_configure_note">Optional. Saved settings prefill the connection fields.</small>
           <svg className="source_window_flow_arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
         </button>
+        ) : null}
       </div>
       {defaults ? <SourceNeeds connection={connection} inputMode={inputMode} defaults={defaults} capacity={capacity} onSetUp={onSetUpConnection} /> : null}
     </div>

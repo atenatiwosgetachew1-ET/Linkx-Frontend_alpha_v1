@@ -258,7 +258,7 @@ const USER_DETAIL_MESSAGES = [
   [/password/, 'The password does not meet the Service’s password rules.'],
   [/^(invalid|unknown|unsupported)_roles?$|^roles?_/, 'A selected role is not accepted by the Service.'],
   [/^(invalid|unknown|unsupported)_permissions?$|^permissions?_/, 'A selected permission is not accepted by the Service.'],
-  [/^(invalid_)?username|^username_/, 'The username is not accepted (3–120 letters, digits, dots, dashes or underscores).'],
+  [/^(invalid_)?username|^username_/, 'The username is not accepted (3 to 120 letters, digits, or . _ @ : -).'],
   [/display_name/, 'The display name is not accepted.'],
   [/^(cannot|forbidden_to)_.*(superuser|privilege|permission)|escalat/, 'Your account cannot grant that role or those permissions.'],
 ];
@@ -307,7 +307,11 @@ const USER_CODES = {
   grants_on_role_change: { text: 'The level changes: say whether to keep or drop the privileges by hand.' },
 };
 
-export const getUserAdminErrorMessage = (input, fallback = 'The user could not be saved.') => {
+// conflictText: what an uncoded 409 means where it is asked. The Users panel
+// keeps the username wording; Service accounts pass the client ID's
+// (settings-C G6, 2026-12-25): the Service answers a duplicate client_id with
+// 409 (service-response-2026-11-25.md).
+export const getUserAdminErrorMessage = (input, fallback = 'The user could not be saved.', { conflictText = 'That username is already taken.' } = {}) => {
   const payload = getApiProblemPayload(input);
   const status = getApiProblemStatus(input);
   const known = USER_CODES[String(payload?.code || '').trim()];
@@ -317,7 +321,7 @@ export const getUserAdminErrorMessage = (input, fallback = 'The user could not b
   }
   const refusal = getServiceRefusalMessage(input);
   if (refusal && status !== 400) return refusal;
-  if (status === 409) return 'That username is already taken.';
+  if (status === 409) return conflictText;
   const detail = payload?.detail;
   const lists = [payload?.invalid_fields, payload?.fields, payload?.errors, Array.isArray(detail) ? detail : null].filter(Array.isArray);
   const names = [...new Set(lists.flat().map(fieldName).filter(Boolean))].slice(0, 6);

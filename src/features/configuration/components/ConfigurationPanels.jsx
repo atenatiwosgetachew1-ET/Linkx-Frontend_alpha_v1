@@ -43,6 +43,12 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
   const editable = Array.isArray(idlePolicyMeta?.editableFields) ? idlePolicyMeta.editableFields : [];
   const policyBusy = idlePolicyMeta?.isLoading || idlePolicyMeta?.isSaving;
   const canEditPolicy = (field) => !policyBusy && editable.includes(field);
+  // A greyed timeout field says why.
+  const policyReason = (field) => {
+    if (idlePolicyMeta?.isSaving) return 'Saving session policy…';
+    if (idlePolicyMeta?.isLoading) return 'Reading session policy…';
+    return editable.includes(field) ? undefined : 'The Service does not let this be changed.';
+  };
   const minutes = (ms, min) => Math.max(min, Math.round((Number(ms) || 0) / 60000));
   const updateMinutes = (key, value) => {
     const min = key === 'warningMs' ? 0 : 1;
@@ -131,20 +137,20 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
       ) : null}
 
       {/* The timeout policy, the services and the notes on saving: for an
-          account that may change them (config:write) only. */}
+          account that may change them (config:write and users:manage) only. */}
       {canWrite ? (
       <>
       <fieldset className="config_window_write_gate" disabled={!canWrite}>
         <Block
           title="Session timeout policy"
-          description={`The organisation’s limits: each user may choose shorter times for themselves in Settings ▸ Preferences. Saved to the Service session policy. Source: ${idlePolicyMeta?.source || 'session'}.`}
+          description={`The organisation’s limits: each user may choose shorter times for themselves in Settings ▸ Preferences. Saved to the Service session policy at once, without Save. Source: ${idlePolicyMeta?.source || 'session'}.`}
         >
           <div className="config_system_timeouts">
             {timeouts.map(([name, label, min, max, field, info]) => (
               <label key={name} className="config_system_timeout">
                 <span className="config_system_timeout_label">{label}<InfoTip text={info} /></span>
                 <span className="config_system_timeout_value">
-                  <DraftInput name={name} type="number" min={min} max={max} aria-label={`${label} (min)`} value={minutes(idleSettings?.[name], min)} disabled={!canWrite || !canEditPolicy(field)} onCommit={updateMinutes} />
+                  <DraftInput name={name} type="number" min={min} max={max} aria-label={`${label} (min)`} value={minutes(idleSettings?.[name], min)} disabled={!canWrite || !canEditPolicy(field)} title={canEditPolicy(field) ? undefined : policyReason(field)} onCommit={updateMinutes} />
                   <small>min</small>
                 </span>
               </label>
@@ -171,8 +177,7 @@ export function SystemPanel({ draft, onChange, onSwitchDomain, isSwitchingDomain
       <Block title="Notes">
         <ul className="config_window_notes config_system_notes">
           <li>Modifications apply to the next instances (new connections and Source windows).</li>
-          <li>Removing a rule deletes it permanently.</li>
-          <li>Saving is required to add new rules.</li>
+          <li>Rule sets are uploaded and removed in Libraries ▸ Rules.</li>
           <li>Remember to back up (Export).</li>
         </ul>
       </Block>
@@ -355,6 +360,7 @@ export function ConnectionsPanel({ draft, onChange, canWrite, columns = null }) 
                   step="1000"
                   value={normalizeElasticScrollLimit(draft?.elastic_scroll_limit)}
                   disabled={largeSearchBackend !== 'elastic_scroll'}
+                  title={largeSearchBackend !== 'elastic_scroll' ? 'Used only with Elasticsearch scroll.' : undefined}
                   onCommit={onChange}
                 />
               </Field>
@@ -380,25 +386,14 @@ const toolPasswordSaved = (draft) => {
   return isMasked || Boolean(draft?.active_tool_password_set ?? Boolean(draft?.active_tool_password_ref));
 };
 
-function ToolPasswordField({ draft, onChange, canEdit = true }) {
+function ToolPasswordField({ draft, onChange }) {
   const raw = String(draft?.active_tool_password || '');
   const isMasked = /^\*+$/.test(raw.trim());
   const isSaved = toolPasswordSaved(draft);
   const clearing = Boolean(draft?.active_tool_password_clear);
-  // Only an administrator (users:manage) may change a password (Service,
-  // `sensitive_keys`): others see whether one is saved, nothing to type.
-  if (!canEdit) {
-    return (
-      <div className="config_window_field">
-        <span className="config_window_field_label">
-          <svg className="config_window_field_icon" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={FIELD_ICONS.lock} /></svg>
-          Password
-        </span>
-        <input className="settings_input" type="text" aria-label="Tool password" value={isSaved ? 'Saved' : 'Not saved'} disabled readOnly />
-        <small className="config_window_field_hint">Changed by an administrator.</small>
-      </div>
-    );
-  }
+  // Only an administrator (config:write and users:manage, Service
+  // `sensitive_keys`) may change a password; the Tools tab is shown to no one
+  // else (configAccess.js).
   return (
     <div className="config_window_field">
       <span className="config_window_field_label">
@@ -430,7 +425,7 @@ function ToolPasswordField({ draft, onChange, canEdit = true }) {
   );
 }
 
-export function ToolsPanel({ draft, onChange, canWrite, canEditSecrets = canWrite }) {
+export function ToolsPanel({ draft, onChange, canWrite }) {
   const databaseOptions = draft?.active_tool_database ? [draft.active_tool_database] : [];
   const rawPassword = String(draft?.active_tool_password || '');
   const typedPassword = Boolean(rawPassword) && !/^\*+$/.test(rawPassword.trim());
@@ -444,7 +439,6 @@ export function ToolsPanel({ draft, onChange, canWrite, canEditSecrets = canWrit
         <PageHero
           eyebrow="Tools"
           title={draft?.active_tool ? String(draft.active_tool) : 'Analysis tool'}
-          pill={canWrite ? null : <Pill tone="neutral">Read-only</Pill>}
           meta="Graph tool (Neo4j) defaults used when Source windows connect a tool."
           media={(
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -460,9 +454,8 @@ export function ToolsPanel({ draft, onChange, canWrite, canEditSecrets = canWrit
         </Stats>
       </Masthead>
 
+      {/* Shown only with config:write and users:manage; still disabled without. */}
       <fieldset className="config_window_write_gate" disabled={!canWrite}>
-        {!canWrite ? <p className="settings_hint config_window_readonly_hint">Read-only: you need config:write to change these settings.</p> : null}
-
         <Block title="Connection" description="Which tool, and where it is reached.">
           <div className="config_card">
             <div className="config_card_grid">
@@ -493,7 +486,7 @@ export function ToolsPanel({ draft, onChange, canWrite, canEditSecrets = canWrit
               <Field icon={FIELD_ICONS.user} label="Username">
                 <DraftInput name="active_tool_username" value={draft?.active_tool_username || ''} placeholder="Username" autoComplete="off" onCommit={onChange} />
               </Field>
-              <ToolPasswordField draft={draft} onChange={onChange} canEdit={canWrite && canEditSecrets} />
+              <ToolPasswordField draft={draft} onChange={onChange} />
             </div>
           </div>
         </Block>
@@ -576,6 +569,9 @@ export function RulesPanel({
   const domain = getActiveDomainKey(draft);
   const activeRuleItem = ruleNames.find((ruleItem) => getRuleItemName(ruleItem) === activeRule);
   const activeIsBuiltin = Boolean(activeRuleItem) && checkIsBuiltinRule(activeRuleItem, draft, knownBuiltinRules);
+  const activeKnown = Boolean(activeRule) && Boolean(activeRuleItem);
+  // Rows without a Key are left out on Save (configModel.js): said before it.
+  const keylessRows = entities.map((entry, index) => (String(entry.key || '').trim() ? 0 : index + 1)).filter(Boolean);
   const mappedCount = columnMapping.filter((entry) => String(entry.key || '').trim() && String(entry.value || '').trim()).length;
   const passes = (entry) => entry.pass_through === true && !isRiskCategory(entry.category);
   const passingCount = entities.filter(passes).length;
@@ -594,7 +590,6 @@ export function RulesPanel({
           pill={(
             <>
               {activeIsBuiltin ? <Pill tone="neutral">Built-in</Pill> : null}
-              {canWrite ? null : <Pill tone="neutral">Read-only</Pill>}
             </>
           )}
           meta="The rule this session applies by default, and how its data is mapped, classified and drawn."
@@ -613,9 +608,8 @@ export function RulesPanel({
         </Stats>
       </Masthead>
 
+      {/* Shown only with config:write and users:manage; still disabled without. */}
       <fieldset className="config_window_write_gate" disabled={!canWrite}>
-        {!canWrite ? <p className="settings_hint config_window_readonly_hint">Read-only: you need config:write to change these settings.</p> : null}
-
       <Block
         title="Active rule"
         description={`The rule this session applies by default. ${ruleNames.length} rule${ruleNames.length === 1 ? '' : 's'} loaded.`}
@@ -643,17 +637,21 @@ export function RulesPanel({
             <select
               className="settings_input"
               aria-label="Active rule"
-              value={activeRule}
+              value={activeKnown ? activeRule : ''}
               onChange={(event) => onChange('active_rule', sanitizeText(event.target.value, { maxLength: 120 }))}
             >
               {ruleNames.length === 0 ? <option value="">No rules loaded</option> : null}
+              {/* No (or an unknown) active rule: a placeholder, so the browser
+                  does not show the first rule as chosen and every rule can be
+                  picked. */}
+              {ruleNames.length > 0 && !activeKnown ? <option value="" disabled>Choose a rule</option> : null}
               {ruleNames.map((ruleItem) => {
                 const name = getRuleItemName(ruleItem);
                 const builtin = checkIsBuiltinRule(ruleItem, draft, knownBuiltinRules);
                 return <option key={name} value={name}>{builtin && !/\(built-in\)$/i.test(name) ? `${name} (Built-in)` : name}</option>;
               })}
             </select>
-            <small className="config_window_field_hint">Rule sets are uploaded and removed in Libraries → Rules.</small>
+            <small className="config_window_field_hint">Rule sets are uploaded and removed in Libraries ▸ Rules.</small>
           </div>
         </div>
       </Block>
@@ -688,7 +686,7 @@ export function RulesPanel({
 
       <Block
         title={isCdr ? 'Classified entities (telecom whitelist / watchlist)' : 'Classified entities'}
-        description={canEditEntities ? 'The category decides the list: one that names a risk (Risk, PEP, Sanction, SIM_BOX, WANGIRI…) is a risk, any other is trusted. A trusted entry is passed through when its switch is on.' : 'Only an administrator (users:manage) can edit classified entities.'}
+        description="The category decides the list: one that names a risk (Risk, PEP, Sanction, SIM_BOX, WANGIRI…) is a risk, any other is trusted. A trusted entry is passed through when its switch is on."
         actions={canEditEntities ? (
           <>
             {isCdr ? <button type="button" className="settings_button" onClick={addEmergencyPresets}>Load emergency presets</button> : null}
@@ -735,6 +733,13 @@ export function RulesPanel({
             </tbody>
           </table>
         </div>
+        {keylessRows.length ? (
+          <p className="settings_hint" role="status">
+            {keylessRows.length === 1
+              ? `Row ${keylessRows[0]} has no ${isCdr ? 'Identifier' : 'Key'}: it is left out when you save.`
+              : `Rows ${keylessRows.join(', ')} have no ${isCdr ? 'Identifier' : 'Key'}: they are left out when you save.`}
+          </p>
+        ) : null}
       </Block>
 
       <ProfileMappingSection draft={draft} onChange={onChange} />
@@ -843,6 +848,8 @@ function ProfileMappingSection({ draft, onChange }) {
   const update = (next) => onChange(CONFIG_PROFILE_KEY, profileToConfiguration(next));
   const setField = (key, patch) => update({ ...profile, fields: profile.fields.map((field) => (field.key === key ? { ...field, ...patch } : field)) });
   const property = (value) => sanitizeText(value, { maxLength: 120 });
+  // Greyed while the card is off: they say why.
+  const offReason = profile.enabled ? undefined : 'Turn on Show the actor profile on node click first.';
   return (
     <Block
       title="Profile mapping fields"
@@ -873,6 +880,7 @@ function ProfileMappingSection({ draft, onChange }) {
                   value={profile.portraitKey}
                   placeholder="An image link property, e.g. PHOTO_URL (empty: no portrait)"
                   disabled={!profile.enabled}
+                  title={offReason}
                   onChange={(event) => update({ ...profile, portraitKey: property(event.target.value) })}
                 />
               </td>
@@ -891,11 +899,12 @@ function ProfileMappingSection({ draft, onChange }) {
                       value={field.source}
                       placeholder="Node property (empty: —)"
                       disabled={!profile.enabled}
+                      title={offReason}
                       onChange={(event) => setField(field.key, { source: property(event.target.value) })}
                     />
                   </td>
                   <td>
-                    <label className="settings_switch">
+                    <label className="settings_switch" title={offReason}>
                       <input type="checkbox" role="switch" aria-label={`Show ${label}`} checked={field.shown} disabled={!profile.enabled} onChange={(event) => setField(field.key, { shown: event.target.checked })} />
                     </label>
                   </td>

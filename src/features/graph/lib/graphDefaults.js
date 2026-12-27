@@ -1,17 +1,24 @@
 import { DEFAULT_GRAPH_SETTINGS, GRAPH_LIMITS, normalizeGraphSettings } from './graphSettings.js';
+import { getPreferenceOwner, subscribePreferenceOwner, userPreference } from '../../../shared/session/preferenceOwner.js';
 
 // How a Graph window starts (Libraries ▸ Graph defaults; analyst request
 // 2026-11-23): how many nodes it shows first, its layout, what it draws
 // (labels, titles, link weights), which of its helpers are on, and how the
 // geo location halo is shown. Kept in
-// this browser (localStorage). A Graph window reads them until it has
+// this browser (localStorage), per user (owner, 2026-12-25). A Graph window reads them until it has
 // settings of its own (its first change); from then on it keeps what it has.
 //
 // Only what makes sense before a graph is loaded can be set here. What
 // depends on the data (the property a limit sorts by, a label's property,
 // link aggregation, formatting rules) stays with each graph.
 
-export const GRAPH_DEFAULTS_KEY = 'linkx.graph.defaults.v1';
+// Per user: `linkx.graph.defaults.v2|<owner>`; the browser-wide v1 is adopted
+// once by the first account that reads it (preferenceOwner.js).
+export const GRAPH_DEFAULTS_LEGACY_KEY = 'linkx.graph.defaults.v1';
+export const GRAPH_DEFAULTS_BASE = 'linkx.graph.defaults.v2';
+const stored = userPreference(GRAPH_DEFAULTS_BASE, GRAPH_DEFAULTS_LEGACY_KEY);
+// The key the signed-in user's defaults are kept under.
+export const graphDefaultsKey = () => stored.key();
 // The most nodes a new graph may show first: the standard renderer's cap.
 export const GRAPH_DEFAULT_LIMIT_MAX = GRAPH_LIMITS.CANVAS_HARD_CAP;
 
@@ -57,7 +64,7 @@ export const isBuiltinGraphDefaults = (settings) => signature(settings) === sign
 
 const read = () => {
   try {
-    const raw = localStorage.getItem(GRAPH_DEFAULTS_KEY);
+    const raw = stored.read();
     return normalizeGraphDefaults(raw ? JSON.parse(raw) : null);
   } catch {
     return normalizeGraphDefaults(null);
@@ -65,19 +72,28 @@ const read = () => {
 };
 
 // One snapshot object until something changes (useSyncExternalStore).
+// Read again for another user.
 let snapshot = null;
+let snapshotOwner = '';
 const listeners = new Set();
 const publish = (next) => {
   snapshot = next;
+  snapshotOwner = getPreferenceOwner();
   listeners.forEach((listener) => listener());
 };
+subscribePreferenceOwner(() => listeners.forEach((listener) => listener()));
 
 export const getGraphDefaults = () => {
-  if (!snapshot) snapshot = read();
+  if (!snapshot || snapshotOwner !== getPreferenceOwner()) {
+    snapshotOwner = getPreferenceOwner();
+    snapshot = read();
+  }
   return snapshot;
 };
 
 // patch: top-level keys; `limit`, `layout` and `geo` are merged into what is there.
+// -> false when the browser would not keep them (full or blocked): they then
+// hold for this visit only, and the caller says so.
 export const setGraphDefaults = (patch = {}) => {
   const current = getGraphDefaults();
   const next = normalizeGraphDefaults({
@@ -87,17 +103,14 @@ export const setGraphDefaults = (patch = {}) => {
     layout: { ...current.layout, ...(patch.layout || {}) },
     geo: { ...current.geo, ...(patch.geo || {}) },
   });
-  if (signature(next) === signature(current)) return;
-  try {
-    localStorage.setItem(GRAPH_DEFAULTS_KEY, JSON.stringify(next));
-  } catch { /* storage full or blocked: kept for this visit only */ }
+  if (signature(next) === signature(current)) return true;
+  const kept = stored.write(JSON.stringify(next));
   publish(next);
+  return kept;
 };
 
 export const resetGraphDefaults = () => {
-  try {
-    localStorage.removeItem(GRAPH_DEFAULTS_KEY);
-  } catch { /* nothing to remove */ }
+  stored.remove();
   publish(normalizeGraphDefaults(null));
 };
 
@@ -105,7 +118,7 @@ export const subscribeGraphDefaults = (listener) => {
   listeners.add(listener);
   // Another tab changed them.
   const onStorage = (event) => {
-    if (event.key === GRAPH_DEFAULTS_KEY) publish(read());
+    if (stored.isKey(event.key)) publish(read());
   };
   if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
   return () => {

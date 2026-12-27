@@ -103,7 +103,9 @@ export const readVersionDrawing = (data) => {
   const tables = Array.isArray(body.view?.tables) ? body.view.tables.slice(0, 10) : [];
   const charts = Array.isArray(body.view?.charts) ? body.view.charts.slice(0, 10) : [];
   if (tables.length || charts.length) drawing.linked = { tables, charts };
-  return drawing.positions || drawing.linked || Object.keys(drawing.view).length ? drawing : null;
+  // Run settings alone count too: a version saved without a layout still
+  // says what it was made with (2026-12-25).
+  return drawing.positions || drawing.linked || (Array.isArray(drawing.runSettings) ? drawing.runSettings.length : drawing.runSettings) || Object.keys(drawing.view).length ? drawing : null;
 };
 
 // What the person is told when the Service refused a save for its size.

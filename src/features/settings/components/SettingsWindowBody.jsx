@@ -14,20 +14,23 @@ import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.
 import { requestWorkspaceSignOut } from '../../../workspace/lib/signOutRequest.js';
 import { workspaceOwnerKey } from '../../../workspace/lib/workspaceCopy.js';
 import { getActiveDomainKey } from '../../configuration/lib/configModel.js';
-import { SESSION_STORAGE_KEY, settingsTabDescriptions, settingsTabs, settingsTabsFor } from '../lib/settingsModel.js';
+import { settingsTabDescriptions, settingsTabs, settingsTabsFor } from '../lib/settingsModel.js';
 import { IntegrationPanel } from './panels/IntegrationPanel.jsx';
 import { PreferencesPanel } from './panels/PreferencesPanel.jsx';
 import { ProfilePanel } from './panels/ProfilePanel.jsx';
 import { UsersPanel } from './panels/UsersPanel.jsx';
 
 export default function SettingsWindowBody({ windowItem }) {
-  const { user, token, logout } = useAuth();
+  const { user, token, logout, authMethod } = useAuth();
   const { notify, requestConfirmation } = useNotifications();
   const { areBackgroundAnimationsEnabled, setBackgroundAnimationsEnabled } = useBackgroundAnimations();
   const workspace = useWorkspaceActions();
   const storedSettingsUi = windowItem?.metadata?.settingsUi;
   const settingsUiState = useMemo(() => storedSettingsUi || {}, [storedSettingsUi]);
-  const [activeTab, setActiveTab] = useState(() => settingsUiState.activeTab || 'profile');
+  // A tab asked for from elsewhere (the System panel's Open Settings,
+  // 2026-12-26): { tab, at }, applied once, then forgotten.
+  const tabRequest = windowItem?.metadata?.settingsTabRequest;
+  const [activeTab, setActiveTab] = useState(() => tabRequest?.tab || settingsUiState.activeTab || 'profile');
   const [sessionId, setSessionId] = useState('');
   const [refreshSignal, setRefreshSignal] = useState(0);
   // Production canAccess: admins pass every permission check.
@@ -61,10 +64,13 @@ export default function SettingsWindowBody({ windowItem }) {
   const visibleTabs = settingsTabsFor(useViewOnly(), canAccess);
   const activeTabMeta = visibleTabs.find((tab) => tab.id === activeTab) || visibleTabs[0] || settingsTabs[0];
 
+  // This tab's own session (settings-A G12): the window's, else this tab's
+  // main session. Never the browser-wide 'session' key, which another tab
+  // or account may have written.
+  const readSessionId = useCallback(() => String(windowItem?.metadata?.sessionId || mainSessionId || ''), [mainSessionId, windowItem?.metadata?.sessionId]);
   useEffect(() => {
-    const storedSession = windowItem?.metadata?.sessionId || mainSessionId || localStorage.getItem(SESSION_STORAGE_KEY) || sessionStorage.getItem(SESSION_STORAGE_KEY) || '';
-    setSessionId(String(storedSession || ''));
-  }, [mainSessionId, windowItem?.metadata?.sessionId]);
+    setSessionId(readSessionId());
+  }, [readSessionId]);
 
   const persistSettingsUi = useCallback((patch) => {
     workspace.updateWindowMetadata(windowItem.id, {
@@ -77,6 +83,14 @@ export default function SettingsWindowBody({ windowItem }) {
     });
   }, [settingsUiState, workspace, windowItem.id]);
 
+  useEffect(() => {
+    if (!tabRequest?.tab) return;
+    setActiveTab(tabRequest.tab);
+    workspace.updateWindowMetadata(windowItem.id, { metadata: { settingsTabRequest: null, settingsUi: { ...settingsUiState, activeTab: tabRequest.tab } } });
+  // Only a new request counts, not every change of the window's metadata.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tabRequest?.at]);
+
 
 
   // The launcher's sign-out (asks about running runs); logout() only when no
@@ -86,19 +100,19 @@ export default function SettingsWindowBody({ windowItem }) {
   }, [logout]);
 
   const handleRefresh = useCallback(() => {
-    setSessionId(String(windowItem?.metadata?.sessionId || localStorage.getItem(SESSION_STORAGE_KEY) || sessionStorage.getItem(SESSION_STORAGE_KEY) || ''));
+    setSessionId(readSessionId());
     setRefreshSignal((current) => current + 1);
-  }, [windowItem?.metadata?.sessionId]);
+  }, [readSessionId]);
 
   const tabContent = useMemo(() => {
     switch (activeTabMeta.id) {
       case 'profile':
         return <ProfilePanel actor={user} token={token} sessionId={sessionId} roles={user?.roles || []} permissions={user?.permissions || []} activeDomain={activeDomain} />;
       case 'preferences':
-        return <PreferencesPanel areBackgroundAnimationsEnabled={areBackgroundAnimationsEnabled} setBackgroundAnimationsEnabled={setBackgroundAnimationsEnabled} idlePolicy={idleSettings} owner={workspaceOwnerKey(user)} />;
+        return <PreferencesPanel areBackgroundAnimationsEnabled={areBackgroundAnimationsEnabled} setBackgroundAnimationsEnabled={setBackgroundAnimationsEnabled} idlePolicy={idleSettings} owner={workspaceOwnerKey(user)} sharedAccount={authMethod === 'auto'} />;
       case 'vigilance':
         // Findings open in Reports: offered only to an account that may open it.
-        return <VigilancePanel apiFetch={apiFetch} canManage={canManageUsers} isCdr={isCdr} notify={notify} onOpenFindings={canOpenReports ? openFindings : null} />;
+        return <VigilancePanel apiFetch={apiFetch} canManage={canManageUsers} isCdr={isCdr} notify={notify} onOpenFindings={canOpenReports ? openFindings : null} refreshSignal={refreshSignal} requestConfirmation={requestConfirmation} />;
       case 'users':
         return <UsersPanel apiFetch={apiFetch} canManageUsers={canManageUsers} canManageSuperusers={canManageSuperusers} currentActor={user} onNotice={notify} requestConfirmation={requestConfirmation} refreshSignal={refreshSignal} initialUiState={settingsUiState.users || {}} onUiStateChange={(uiState) => persistSettingsUi({ activeTab, users: uiState })} />;
       case 'service_accounts':
@@ -108,7 +122,7 @@ export default function SettingsWindowBody({ windowItem }) {
       default:
         return null;
     }
-  }, [activeDomain, activeTab, activeTabMeta.id, apiFetch, areBackgroundAnimationsEnabled, canManageSuperusers, canOpenReports, canManageUsers, isCdr, notify, openFindings, persistSettingsUi, refreshSignal, requestConfirmation, sessionId, settingsUiState, setBackgroundAnimationsEnabled, token, user, idleSettings]);
+  }, [activeDomain, activeTab, activeTabMeta.id, apiFetch, areBackgroundAnimationsEnabled, canManageSuperusers, canOpenReports, canManageUsers, isCdr, notify, openFindings, persistSettingsUi, refreshSignal, requestConfirmation, sessionId, settingsUiState, setBackgroundAnimationsEnabled, token, user, idleSettings, authMethod]);
 
   return (
     <div className="workspace_window_body settings_window_body">

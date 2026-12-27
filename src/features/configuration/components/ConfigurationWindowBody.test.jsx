@@ -11,6 +11,7 @@ import { SessionContext } from '../../../shared/session/sessionContext.js';
 import { WorkspaceProvider } from '../../../workspace/state/WorkspaceContext.jsx';
 import { WORKSPACE_WINDOW_TYPES } from '../../../workspace/state/workspaceTypes.js';
 import { clearConfigurationDrafts } from '../lib/configDraft.js';
+import { isConfigDirty, setConfigDirty } from '../lib/configDirty.js';
 import ConfigurationWindowBody from './ConfigurationWindowBody.jsx';
 import { adoptPresentation, getPresentationVersion, resetPresentation } from '../../graph/lib/domainPresentation.js';
 import { getProfileSettings, resetProfileSettingsCache } from '../../graph/lib/nodeProfile.js';
@@ -319,5 +320,52 @@ describe('config:write without users:manage, as the Service gives analysts (B-56
     render(<Harness apiFetch={vi.fn(async () => ({ message: 'success' }))} />);
     ['Reset', 'Export', 'Import', 'Save'].forEach((name) => expect(screen.queryByRole('button', { name })).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+  });
+});
+
+describe('unsaved changes and answers without the configuration (part A, 2026-12-25)', () => {
+  it('marks the window unsaved, and Reload asks before discarding the edits', async () => {
+    const apiFetch = vi.fn(async () => ({ status: 'success', configuration: BANK }));
+    render(<Harness apiFetch={apiFetch} />);
+    await editToolUrl('bolt://edited');
+    expect(isConfigDirty('window')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(await screen.findByText('Reloading discards your unsaved configuration changes. Continue?')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Cancel' }).at(-1));
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('URL address')).toHaveValue('bolt://edited');
+  });
+
+  it('Reset answered without the configuration keeps the current one and says so', async () => {
+    const apiFetch = vi.fn(async (path, options) => (options?.body?.id === 'load' ? { status: 'failed', message: 'x' } : { status: 'success' }));
+    render(<Harness apiFetch={apiFetch} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    const dialog = await screen.findByText(/Load the default configuration for this session/);
+    await userEvent.click(within(dialog.closest('[role="dialog"], [role="alertdialog"]') || document.body).getAllByRole('button', { name: 'Reset' }).at(-1));
+    expect(await screen.findByText('The Service did not send the configuration back; nothing was changed here. Reload to see what it holds.')).toBeInTheDocument();
+    expect(screen.getByLabelText('URL address')).toHaveValue('bolt://bank');
+    expect(sessionApi.configuration.active_tool_url).toBe('bolt://bank');
+  });
+
+  it('the footer counts unsaved Domains parts too', () => {
+    render(<Harness apiFetch={vi.fn()} />);
+    act(() => setConfigDirty('domains:mapping', true));
+    expect(screen.getByText('Domains has changes that are not saved.')).toBeInTheDocument();
+  });
+
+  it('on System the footer says the timeout policy is saved at once', () => {
+    render(<Harness apiFetch={vi.fn()} item={{ ...windowItem, metadata: { configurationUi: { activeTab: 'system' } } }} />);
+    expect(screen.getByText('Changes apply to the session after Save; the session timeout policy is saved at once.')).toBeInTheDocument();
+  });
+
+  it('Rules: rows without a Key are named, and with no active rule every rule can be picked', async () => {
+    const initial = { ...BANK, rules: ['alpha', 'beta'], active_rule: '', classified_entities: [{ name: 'Acme', key: '', value: '42', category: 'Trusted' }] };
+    render(<Harness apiFetch={vi.fn()} initial={initial} item={{ ...windowItem, metadata: { configurationUi: { activeTab: 'rules' } } }} />);
+    expect(screen.getByText('Row 1 has no Key: it is left out when you save.')).toBeInTheDocument();
+    const picker = screen.getByRole('combobox', { name: 'Active rule' });
+    expect(picker).toHaveValue('');
+    expect(within(picker).getByRole('option', { name: 'Choose a rule' })).toBeDisabled();
+    await userEvent.selectOptions(picker, 'alpha');
+    expect(picker).toHaveValue('alpha');
   });
 });

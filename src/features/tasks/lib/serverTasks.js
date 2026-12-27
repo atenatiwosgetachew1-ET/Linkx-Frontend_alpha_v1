@@ -32,6 +32,8 @@ export const resetServerTaskLoad = () => setLoadState({ loading: false, loaded: 
 // -> { ok, count, message? }
 export const loadServerTasks = async (apiFetch, { scope = 'mine', archived = false } = {}) => {
   if (!apiFetch) return { ok: false, count: 0 };
+  // Kept only once it loads: a refused scope is not reloaded on reconnect.
+  const previous = current;
   current = { scope, archived };
   lastLoad?.abort();
   const controller = new AbortController();
@@ -50,8 +52,9 @@ export const loadServerTasks = async (apiFetch, { scope = 'mine', archived = fal
     // Aborted: a newer load is on its way and settles the state.
     if (error?.name === 'AbortError' || controller.signal.aborted) return { ok: false, count: 0 };
     const message = error?.status === 403 ? 'Your account cannot see every analyst’s tasks.' : 'The task list could not be loaded from the Service.';
+    current = previous;
     setLoadState({ loading: false, error: message });
-    return { ok: false, count: 0, message };
+    return { ok: false, count: 0, message, status: error?.status ?? null };
   } finally {
     if (lastLoad === controller) lastLoad = null;
   }

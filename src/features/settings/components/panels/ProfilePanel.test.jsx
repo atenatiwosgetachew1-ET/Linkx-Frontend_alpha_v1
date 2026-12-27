@@ -62,4 +62,9 @@ describe('ProfilePanel', () => {
     expect(within(screen.getByLabelText('Access figures')).getByText('Roles').parentElement).toHaveTextContent('0none assigned');
     expect(screen.getByLabelText('Access figures')).toHaveTextContent(/Permissions0of \d+ granted/);
   });
+
+  it('says the domain is not known yet when none is (settings-A G13)', () => {
+    render(<ProfilePanel actor={{ username: 'u1' }} token="t" />);
+    expect(screen.getByLabelText('Access figures')).toHaveTextContent('Not known yet');
+  });
 });

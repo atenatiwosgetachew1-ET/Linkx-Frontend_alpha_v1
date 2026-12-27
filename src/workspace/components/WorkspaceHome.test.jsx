@@ -7,7 +7,7 @@ import '@testing-library/jest-dom/vitest';
 
 import WorkspaceHome from './WorkspaceHome.jsx';
 import { NotificationProvider } from '../../shared/notifications/NotificationContext.jsx';
-import { applyServerTask, getTasks, markTaskRunning, resetTasks } from '../../features/tasks/lib/taskRegistry.js';
+import { applyServerTask, getTasks, markTaskRunning, resetTasks, setTaskHandlers } from '../../features/tasks/lib/taskRegistry.js';
 import { WORKSPACE_WINDOW_TYPES } from '../state/workspaceTypes.js';
 import { resetQuickRun, startQuickRun } from '../../features/quick/lib/quickRun.js';
 import { quickReview } from '../lib/quickReview.js';
@@ -59,7 +59,8 @@ describe('Quick analysis panel', () => {
     permissions.denied = ['batch:upload'];
     await userEvent.upload(input, new File(['a,b'], 'rows.csv', { type: 'text/csv' }));
     rerender(<WorkspaceHome signedIn sessionsFull="" />);
-    expect(within(panel).getByRole('status')).toHaveTextContent('needs batch:upload');
+    // In words, not permission keys (2026-12-26).
+    expect(within(panel).getByRole('status')).toHaveTextContent('Your account cannot upload files.');
   });
 
   it('offers only Kafka for the last hour', async () => {
@@ -217,6 +218,81 @@ describe('Quick analysis panel', () => {
     render(<WorkspaceHome onOpenWindow={onOpenWindow} />);
     await userEvent.click(screen.getByText('Reports'));
     expect(onOpenWindow).toHaveBeenCalledWith(WORKSPACE_WINDOW_TYPES.REPORTS);
+  });
+
+  it('no Reports option for an account the launcher hides Reports from (2026-12-25)', () => {
+    permissions.denied = ['graph:create', 'reports:read', 'reports:read_system', 'reports:read_evidence'];
+    render(<WorkspaceHome onOpenWindow={vi.fn()} />);
+    expect(screen.queryByRole('radio', { name: /Reports/ })).not.toBeInTheDocument();
+    cleanup();
+    // Any one of them is enough, as on the launcher.
+    permissions.denied = ['graph:create', 'reports:read', 'reports:read_system'];
+    render(<WorkspaceHome onOpenWindow={vi.fn()} />);
+    expect(screen.getByRole('radio', { name: /Reports/ })).toBeEnabled();
+  });
+
+  it('a greyed Tasks says why: there are no tasks yet (2026-12-25)', () => {
+    render(<WorkspaceHome onOpenWindow={vi.fn()} />);
+    const tasks = screen.getByRole('radio', { name: 'Tasks' });
+    expect(tasks).toBeDisabled();
+    expect(tasks.closest('label')).toHaveAttribute('title', 'No tasks yet: runs you start appear here.');
+    cleanup();
+    applyServerTask({ task_id: 'T1', status: 'completed' });
+    render(<WorkspaceHome onOpenWindow={vi.fn()} />);
+    expect(screen.getByRole('radio', { name: 'Tasks' }).closest('label')).not.toHaveAttribute('title');
+  });
+
+  it('hidden from an account that cannot run an analysis; refused in code (2026-12-26)', async () => {
+    permissions.denied = ['analysis:run'];
+    const apiFetch = vi.fn();
+    render(<WorkspaceHome signedIn apiFetch={apiFetch} onOpenWindow={vi.fn()} />);
+    const panel = screen.getByRole('region', { name: 'Quick analysis' });
+    expect(panel).toHaveTextContent('Your account cannot run analyses, so the quick analysis is not offered here.');
+    expect(panel.querySelector('input[type="file"]')).toBeNull();
+    expect(within(panel).queryByRole('radio', { name: 'Real-time Source' })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /Analyze/ })).not.toBeInTheDocument();
+    // The shortcuts stay.
+    expect(within(panel).getByRole('radio', { name: /Reports/ })).toBeInTheDocument();
+    expect(panel).not.toHaveTextContent(/analysis:run|source:create/);
+    expect(apiFetch).not.toHaveBeenCalled();
+  });
+
+  it('Stop asks first, shows that it is stopping, and says a stop the Service did not confirm (2026-12-26)', async () => {
+    const answers = {
+      '/init_source': { message: 'success', results: { source_id: '7_main', window_id: 7, session_id: 'main', chosen_by_service: true } },
+      '/connect_to_source': { message: 'Connection established!' },
+      '/connect_to_tool': { message: 'Connected!' },
+      '/live_batch_files': { message: 'success', results: { task_id: 'T9' } },
+    };
+    const defaults = resolveSourceDefaults({ ...configuration, active_tool_username: 'neo' });
+    render(<NotificationProvider><WorkspaceHome signedIn /></NotificationProvider>);
+    const panel = screen.getByRole('region', { name: 'Quick analysis' });
+    await act(() => startQuickRun({ apiFetch: async (path) => answers[path] || { message: 'success' }, socket: null, mainSessionId: 'main', defaults, input: 'kafka' }));
+    act(() => { applyServerTask({ task_id: 'T9', status: 'running', rows_done: 10 }); });
+    let finish;
+    const terminate = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    act(() => { setTaskHandlers(getTasks()[0].id, { terminate }); });
+    // Asked first: Keep running leaves it.
+    await userEvent.click(within(panel).getByRole('button', { name: 'Stop' }));
+    const ask = await screen.findByRole('dialog', { name: /Stop the quick analysis\?/ });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep running' }));
+    expect(terminate).not.toHaveBeenCalled();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Stop' }));
+    await userEvent.click(within(await screen.findByRole('dialog', { name: /Stop the quick analysis\?/ })).getByRole('button', { name: 'Stop' }));
+    expect(terminate).toHaveBeenCalledTimes(1);
+    expect(within(panel).getByRole('button', { name: 'Stopping…' })).toBeDisabled();
+    await act(async () => { finish(false); });
+    expect(within(panel).getByRole('status')).toHaveTextContent('Stop not confirmed: the run may still be going. Check it in Tasks.');
+    expect(within(panel).getByRole('button', { name: 'Stop' })).toBeEnabled();
+  });
+
+  it('the storage card names no request number; the windows line counts in plural (2026-12-26)', async () => {
+    render(<WorkspaceHome signedIn openWindowsCount={2} />);
+    const panel = screen.getByRole('region', { name: 'Quick analysis' });
+    expect(panel).toHaveTextContent('2 workspace windows open.');
+    await userEvent.click(within(panel).getByText('Batch Source (1hr)'));
+    const hadoop = within(panel).getByRole('button', { name: /Hadoop/ });
+    expect(hadoop.getAttribute('title')).not.toMatch(/B-\d|requested|yet/);
   });
 });
 

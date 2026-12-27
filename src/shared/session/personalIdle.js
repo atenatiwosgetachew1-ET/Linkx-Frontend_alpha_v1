@@ -11,6 +11,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { normalizeIdleSettings } from './idlePolicy.js';
+import { getServiceRefusalMessage } from '../../services/apiErrors.js';
 
 const KEY = 'linkx.idle.personal.v1';
 const MAX_OWNERS = 20;
@@ -122,7 +123,8 @@ const refusalText = (error) => {
   const body = error?.data || error?.response?.data || {};
   if (body.code === 'above_policy' && Number.isFinite(body.max)) return `That is longer than your organisation allows: at most ${Math.round(body.max / 60000)} minutes.`;
   if (body.code === 'above_policy') return 'That is longer than your organisation allows.';
-  return body.detail || body.message || 'Your times could not be saved. Try again.';
+  // The app's refusal wording, never the Service's raw text (settings-A G7).
+  return getServiceRefusalMessage(error) || 'Your times could not be saved. Try again.';
 };
 
 // A change from Settings ▸ Preferences: kept here at once (the idle timer

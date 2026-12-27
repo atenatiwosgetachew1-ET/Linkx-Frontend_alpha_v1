@@ -33,6 +33,9 @@ export default function MyGraphSaveDialog({ tied = null, initialName = '', windo
   }, [busy, onCancel]);
 
   const named = !naming || Boolean(cleanMyGraphName(name));
+  // Why Save, Cancel or the name are greyed (reports-C gap 8, 2026-12-25).
+  const WAIT = 'Wait for the save to finish.';
+  const saveWhy = busy ? WAIT : saveBlocked || (!named ? 'Give the graph a name.' : '');
   const submit = async (event) => {
     event.preventDefault();
     if (busy || !named || saveBlocked) return;
@@ -54,7 +57,7 @@ export default function MyGraphSaveDialog({ tied = null, initialName = '', windo
             <strong id={`${idBase}-title`}>Save to My graphs</strong>
             <span>{windowLabel}</span>
           </div>
-          <button type="button" className="graph_customize_close" aria-label="Close" title="Close (Esc)" disabled={busy} onClick={onCancel}>×</button>
+          <button type="button" className="graph_customize_close" aria-label="Close" title={busy ? WAIT : 'Close (Esc)'} disabled={busy} onClick={onCancel}>×</button>
         </header>
         <div className="graph_customize_body tasks_evidence_body">
           <div className="graph_customize_options">
@@ -80,13 +83,17 @@ export default function MyGraphSaveDialog({ tied = null, initialName = '', windo
                 <div className="graph_report_row">
                   <label className="graph_report_area">
                     <span className="graph_customize_field_label">Name</span>
-                    <input className="graph_customize_input" type="text" maxLength={MY_GRAPH_NAME_MAX} value={naming ? name : tied.name} disabled={!naming} placeholder="For example: Hub accounts, first pass" onChange={(event) => setName(event.target.value)} />
+                    <input className="graph_customize_input" type="text" maxLength={MY_GRAPH_NAME_MAX} value={naming ? name : tied.name} disabled={!naming} title={naming ? undefined : 'The name of the graph this version is saved to. To use another name, tick “Save as a new graph instead”.'} placeholder="For example: Hub accounts, first pass" onChange={(event) => setName(event.target.value)} />
                   </label>
-                  {tied ? (
-                    <small className="graph_customize_hint graph_report_hint">
-                      {asNew ? 'Kept as a separate graph; this window then follows the new one.' : `Saved as version ${tied.version + 1} of this graph. Its earlier versions stay in its history.`}
-                    </small>
-                  ) : null}
+                  {/* A window not tied to a saved graph (also one brought back
+                      after a reload: the tie is not kept in the browser)
+                      makes a new graph: said before the save (reports-C
+                      gap 10, 2026-12-25). */}
+                  <small className="graph_customize_hint graph_report_hint">
+                    {!tied
+                      ? 'Saved as a new graph. To save a new version of a graph already in My graphs, open it from Reports ▸ My graphs first.'
+                      : asNew ? 'Kept as a separate graph; this window then follows the new one.' : `Saved as version ${tied.version + 1} of this graph. Its earlier versions stay in its history.`}
+                  </small>
                   {tied ? (
                     <label className="tasks_evidence_check my_graph_save_check">
                       <input type="checkbox" checked={asNew} onChange={(event) => { setAsNew(event.target.checked); if (event.target.checked && name === tied.name) setName(`${tied.name} (copy)`); }} />
@@ -107,8 +114,8 @@ export default function MyGraphSaveDialog({ tied = null, initialName = '', windo
         </div>
         <footer className="graph_customize_footer">
           <span className="graph_customize_hint">{busy ? 'Saving…' : 'Reports ▸ My graphs'}</span>
-          <button type="button" className="graph_customize_button" disabled={busy} onClick={onCancel}>Cancel</button>
-          <button type="submit" className="graph_customize_button is-primary tasks_evidence_button" disabled={busy || !named || Boolean(saveBlocked)}>{busy ? 'Saving…' : 'Save'}</button>
+          <button type="button" className="graph_customize_button" disabled={busy} title={busy ? WAIT : undefined} onClick={onCancel}>Cancel</button>
+          <button type="submit" className="graph_customize_button is-primary tasks_evidence_button" disabled={busy || !named || Boolean(saveBlocked)} title={saveWhy || undefined}>{busy ? 'Saving…' : 'Save'}</button>
         </footer>
       </form>
     </div>

@@ -200,3 +200,95 @@ describe('Configuration · Domain profiles', () => {
     await waitFor(() => expect(writes()).toEqual([['/domains/bank/deactivate', 'POST', { reason: 'Merged into retail' }]]));
   });
 });
+
+// configuration-C gaps 9-13, 15, 18 (2026-12-25).
+describe('Configuration · Domain profiles: nothing lost unasked, no raw texts', () => {
+  const renderWith = (handler) => {
+    const apiFetch = vi.fn(async (url, options = {}) => {
+      const answer = handler?.(url, options);
+      if (answer !== undefined) return answer;
+      if (options.method) return {};
+      if (url === '/domains') return { results: DOMAINS };
+      if (url === '/rule-sets') return { results: [{ name: 'bank_rules' }, { name: 'cdr_rules' }] };
+      if (url.endsWith('/history?limit=50')) return { results: [] };
+      if (url.endsWith('/profile')) return { results: PROFILE };
+      return {};
+    });
+    const notify = vi.fn();
+    const requestConfirmation = vi.fn(async () => true);
+    const view = <div className="settings_window_workspace"><DomainProfilesPanel apiFetch={apiFetch} canManage activeDomain="bank" notify={notify} requestConfirmation={requestConfirmation} /></div>;
+    const result = render(view);
+    return { apiFetch, notify, requestConfirmation, view, ...result };
+  };
+  const typeRelationship = async (text) => {
+    const input = await screen.findByRole('textbox', { name: 'Relationship name' });
+    await userEvent.clear(input);
+    await userEvent.type(input, text);
+    return input;
+  };
+
+  it('asks before Discard changes drops them', async () => {
+    const { requestConfirmation } = renderWith();
+    const input = await typeRelationship('PAID');
+    requestConfirmation.mockResolvedValueOnce(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(requestConfirmation.mock.calls[0][0]).toMatchObject({ title: 'Discard your changes?', confirmText: 'Discard changes' });
+    expect(requestConfirmation.mock.calls[0][0].message).toMatch(/One unsaved change to the profile of Banking will be dropped: Relationship name: SENT → PAID/);
+    expect(input).toHaveValue('PAID');
+    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Relationship name' })).toHaveValue('SENT'));
+  });
+
+  it('asks before another domain drops unsaved changes, and keeps them across a tab change', async () => {
+    const { requestConfirmation, unmount, view } = renderWith();
+    await typeRelationship('PAID');
+    // Another tab unmounts the page: the changes are there when it comes back.
+    unmount();
+    render(view);
+    expect(await screen.findByRole('textbox', { name: 'Relationship name' })).toHaveValue('PAID');
+    requestConfirmation.mockResolvedValueOnce(false);
+    await userEvent.click(screen.getByRole('radio', { name: /Calls/ }));
+    expect(requestConfirmation.mock.calls.at(-1)[0].title).toBe('Leave the unsaved changes?');
+    expect(screen.getByRole('radio', { name: /Banking/ })).toHaveAttribute('aria-checked', 'true');
+    await userEvent.click(screen.getByRole('radio', { name: /Calls/ }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Calls/ })).toHaveAttribute('aria-checked', 'true'));
+    await userEvent.click(screen.getByRole('radio', { name: /Banking/ }));
+    expect(await screen.findByRole('textbox', { name: 'Relationship name' })).toHaveValue('SENT');
+  });
+
+  it('asks before the New domain form closes on Escape or Cancel once something is typed', async () => {
+    const { requestConfirmation } = renderWith();
+    await userEvent.click(await screen.findByRole('button', { name: 'New domain' }));
+    const dialog = screen.getByRole('dialog', { name: 'New domain' });
+    await userEvent.type(within(dialog).getAllByRole('textbox')[0], 'retail');
+    requestConfirmation.mockResolvedValueOnce(false);
+    await userEvent.keyboard('{Escape}');
+    expect(requestConfirmation.mock.calls.at(-1)[0].title).toBe('Close the new domain form?');
+    expect(screen.getByRole('dialog', { name: 'New domain' })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New domain' })).not.toBeInTheDocument());
+    expect(requestConfirmation).toHaveBeenCalledTimes(2);
+  });
+
+  it('greys New domain with the true reason when the rule sets could not be read', async () => {
+    renderWith((url) => {
+      if (url === '/rule-sets') throw Object.assign(new Error('boom'), { status: 403, data: { code: 'forbidden', permission: 'config:read' } });
+      return undefined;
+    });
+    const button = await screen.findByRole('button', { name: 'New domain' });
+    await waitFor(() => expect(button).toHaveAttribute('title', 'The rule sets could not be read: Your account lacks the “config:read” permission. Reload to try again.'));
+    expect(button).toBeDisabled();
+  });
+
+  it('never shows the Service’s raw message, and says when the history could not be read', async () => {
+    const { notify } = renderWith((url, options) => {
+      if (options.method) throw Object.assign(new Error('validation_error'), { status: 400, data: { message: 'validation_error' } });
+      if (url.endsWith('/history?limit=50')) throw Object.assign(new Error('Request failed with status 500.'), { status: 500, data: {} });
+      return undefined;
+    });
+    expect(await screen.findByText('The history could not be read: the Service gave no reason.')).toBeInTheDocument();
+    await typeRelationship('PAID');
+    await userEvent.click(screen.getByRole('button', { name: /Save 1 changed/ }));
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Profile not saved', message: 'The profile could not be saved.' })));
+  });
+});

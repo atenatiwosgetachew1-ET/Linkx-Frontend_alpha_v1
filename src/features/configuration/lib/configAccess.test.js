@@ -38,6 +38,13 @@ describe('Configuration tabs by what the account may do (2026-11-29)', () => {
     expect(tabsOf('viewer')).toEqual([]);
   });
 
+  it('users:manage without config:write edits Domains, so Domains is not described as to read (2026-12-25)', () => {
+    const access = configurationAccess((key) => ['config:read', 'users:manage'].includes(key));
+    const domains = visibleConfigurationTabs(access).find((tab) => tab.id === 'domains');
+    expect(domains.description).not.toMatch(/to read\.$/);
+    expect(tabsOf('reader').find((tab) => tab.id === 'domains').description).toMatch(/to read\.$/);
+  });
+
   it('config:write without config:read grants nothing here', () => {
     const access = configurationAccess((key) => key === 'config:write');
     expect(access.canWrite).toBe(false);

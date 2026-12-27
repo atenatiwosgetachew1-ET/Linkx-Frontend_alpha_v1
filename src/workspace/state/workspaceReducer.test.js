@@ -22,6 +22,29 @@ describe('workspaceReducer: single windows', () => {
     expect(again.windows).toBe(first.windows);
   });
 
+  it('Reports: a new request replaces the last one\'s run, record and requester (absent = cleared; 2026-12-25)', () => {
+    let state = open(initialWorkspaceState, WORKSPACE_WINDOW_TYPES.REPORTS, { metadata: { reportsTab: 'xvigilance', vigilanceRun: { run_id: 'r1' }, reportsSelect: 5, reportsRequester: 'analyst', openSeq: 1, reportsUi: { tabId: 'x' } } });
+    state = open(state, WORKSPACE_WINDOW_TYPES.REPORTS, { metadata: { reportsTab: 'evidence', reportsSelect: 9, openSeq: 2 } });
+    const [reports] = state.windows;
+    expect(reports.metadata).toMatchObject({ reportsTab: 'evidence', reportsSelect: 9, openSeq: 2, reportsUi: { tabId: 'x' } });
+    expect(reports.metadata).not.toHaveProperty('vigilanceRun');
+    expect(reports.metadata).not.toHaveProperty('reportsRequester');
+  });
+
+  it('Reports: a request\'s title is taken when given, and goes with the next request that gives none; a name the user gave stays', () => {
+    let state = open(initialWorkspaceState, WORKSPACE_WINDOW_TYPES.REPORTS, { metadata: { reportsTab: 'evidence', openSeq: 1 } });
+    state = open(state, WORKSPACE_WINDOW_TYPES.REPORTS, { customTitle: 'Vigilance findings', metadata: { reportsTab: 'xvigilance', openSeq: 2 } });
+    expect(state.windows[0].customTitle).toBe('Vigilance findings');
+    state = open(state, WORKSPACE_WINDOW_TYPES.REPORTS, { metadata: { reportsTab: 'evidence', openSeq: 3 } });
+    expect(state.windows[0].customTitle).toBe('');
+    // Opened with the title at once, then renamed by the user: kept.
+    let named = open(initialWorkspaceState, WORKSPACE_WINDOW_TYPES.REPORTS, { customTitle: 'Vigilance findings', metadata: { reportsTab: 'xvigilance', openSeq: 1 } });
+    expect(named.windows[0].customTitle).toBe('Vigilance findings');
+    named = workspaceReducer(named, { type: WORKSPACE_ACTIONS.UPDATE_WINDOW_CUSTOM_TITLE, payload: { id: named.windows[0].id, customTitle: 'My findings' } });
+    named = open(named, WORKSPACE_WINDOW_TYPES.REPORTS, { metadata: { reportsTab: 'evidence', openSeq: 2 } });
+    expect(named.windows[0].customTitle).toBe('My findings');
+  });
+
   it('opens a window with an empty custom title unless one is given', () => {
     const state = open(open(initialWorkspaceState, WORKSPACE_WINDOW_TYPES.REPORTS), WORKSPACE_WINDOW_TYPES.SETTINGS, { customTitle: 'Mine' });
     expect(state.windows.map((windowItem) => windowItem.customTitle)).toEqual(['', 'Mine']);

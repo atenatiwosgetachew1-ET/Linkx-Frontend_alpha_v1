@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { requestHelpTopic } from '../state/helpRequests.js';
 import { endWalkthrough, stepWalkthrough, useWalkthrough } from '../lib/walkthrough.js';
+import { useWorkspaceLockState } from '../../shared/session/workspaceLock.js';
 
 // The guided tour's spotlight and card (lib/walkthrough.js). The page is
 // dimmed except the part a step is about; the card sits beside it, where
@@ -29,7 +30,10 @@ const placeCard = (rect, card, view) => {
 
 export default function Walkthrough() {
   const tour = useWalkthrough();
-  const step = tour ? tour.steps[tour.index] : null;
+  // Held while the lock screen is up (owner, 2026-12-26): not shown and its
+  // keys do nothing; it goes on at the same step after the unlock.
+  const { locked } = useWorkspaceLockState();
+  const step = tour && !locked ? tour.steps[tour.index] : null;
   const cardRef = useRef(null);
   const [rect, setRect] = useState(null);
   const [place, setPlace] = useState({ left: -9999, top: -9999 });

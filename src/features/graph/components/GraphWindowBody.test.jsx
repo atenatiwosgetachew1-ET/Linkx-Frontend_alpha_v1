@@ -184,6 +184,21 @@ describe('GraphWindowBody', () => {
     expect(apiFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('folds the toolbar away and back, keeping the counts on the tab (owner 2026-12-25)', async () => {
+    getGraphStore('graph-8').replace(graphOf(5));
+    renderGraph({ id: 'graph-8' });
+    const toolbar = document.querySelector('.graph_window_toolbar');
+    expect(toolbar).not.toHaveClass('is-folded');
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the toolbar' }));
+    expect(toolbar).toHaveClass('is-folded');
+    expect(toolbar).toHaveAttribute('inert');
+    const tab = screen.getByRole('button', { name: 'Show the toolbar' });
+    expect(tab).toHaveAttribute('aria-expanded', 'false');
+    expect(tab).toHaveTextContent('5/5');
+    await userEvent.click(tab);
+    expect(toolbar).not.toHaveClass('is-folded');
+  });
+
   it('caps the view for the standard renderer and says so', () => {
     getGraphStore('graph-9').replace(graphOf(2500));
     renderGraph({ id: 'graph-9', metadata: { graphSettings: { limit: { min: 0, max: 3000 } } } });
@@ -1470,7 +1485,7 @@ describe('GraphWindowBody undo / redo (G2.4d)', () => {
     await open(2300);
     rightClick({ kind: 'node', id: '1', selection: ['1'] });
     await userEvent.click(screen.getByRole('menuitem', { name: 'Collapse Neighborhood' }));
-    expect(await screen.findByText('Undo/Redo is disabled for large graphs (more than 4,500 entities).')).toBeInTheDocument();
+    expect(await screen.findByText('Undo and Redo are off for this graph: it holds more than 4,500 entities and links together.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
   });
 });
@@ -3298,6 +3313,8 @@ describe('GraphWindowBody view only (no graph:create: the Viewer role)', () => {
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Fit graph' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Layout' })).toBeDisabled();
+    // The greyed Layout button says why (owner, 2026-12-24).
+    expect(screen.getByRole('button', { name: 'Layout' })).toHaveAttribute('data-tooltip', 'Your account can view this graph, not change or export it.');
     expect(screen.queryByRole('button', { name: 'Export' })).toBeNull();
     expect(screen.queryByRole('form', { name: 'Link to a source' })).not.toBeInTheDocument();
   });

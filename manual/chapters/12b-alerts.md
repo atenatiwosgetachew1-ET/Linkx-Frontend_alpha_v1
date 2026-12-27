@@ -3,252 +3,327 @@ id: alerts
 title: STR alerts
 part: Analysts
 order: 25
-summary: Answering a suspicious transaction report forwarded by the parent case system: assignment, data, analysis, results, feedback and delivery.
+summary: STR alerts forwarded by the parent case system — who may work on them, how they reach you, the Alert reports list, an alert's details, analysing it, extracting its results and working on its graph.
 requires: graph:create
 ---
 
-The parent case system forwards suspicious transaction reports (STR alerts) to Linkx for link analysis. Each alert is assigned to an analyst, who analyses the alert's data, gathers the results (graph, tables, charts and a summary of findings) and sends them back to the case system. This chapter follows one alert from arrival to acknowledgement.
+The parent case system forwards suspicious transaction reports (STR alerts) to Linkx for link analysis. Each alert is assigned to one analyst, who analyses the alert's data, gathers the results (a picture of the graph, tables, charts and a summary of findings) and reports them back to the case system. This chapter follows an alert from its arrival to its extracted results. Sending the feedback, and what happens after, is in [Reporting back](#alerts-feedback).
 
 ![Alert reports](images/alerts-list.png "Your STR alerts, each with where its answer stands")
 
-## Who can use it
+## Who can use it {#who}
 
 | Account | What it can do |
 | --- | --- |
-| The assignee | Sees the alert under **Assigned to me**, analyses it, extracts the results and sends the feedback. |
-| A supervisor (allowed to read every alert) | Also sees **All alerts**, and may analyse any alert. Only the assignee can send its feedback. |
-| An account without the right to run analyses | Sees its alerts, but **Run link analysis** is disabled: "Your account cannot run analyses (analysis:run)." |
-| An account without the right to report back | Can analyse, but **Send feedback** is disabled: "Your account cannot report findings back (alerts:feedback)." |
+| The assignee (the analyst the alert is assigned to) | Sees the alert under **Assigned to me**, analyses it, extracts the results, works on its graph and sends the feedback. |
+| A supervisor (`alerts:read_all`) | Also sees **All alerts**, and may run the analysis of any alert (with `analysis:run`). On an alert assigned to someone else, everything else is read-only (see below). |
+| An account without `analysis:run` | Sees its alerts, but **Run link analysis** is greyed: *Your account cannot run analyses (analysis:run).* |
+| An account without `alerts:feedback` | Can analyse and extract, but **Send feedback** is greyed: *Your account cannot report findings back (alerts:feedback).* |
 | A view-only account | Does not see **Alert reports**. |
 
 The parent case system owns the assignment: Linkx shows who an alert is assigned to, but does not change it.
 
+### When you are not the assignee {#not-assignee}
+
+On an alert assigned to someone else, the **Analysis** tab says under its chips: *Only the analyst the alert is assigned to can work on it.* What you see then:
+
+- **Run link analysis** works only if you are a supervisor (`alerts:read_all`). Without that right, it is greyed with *Assigned to …; only the assignee can analyse it.* (or *Not assigned to you.* when the Service names no assignee).
+- **Extract results** and **Extract again** are not shown, and step 2 stays **Waiting**.
+- **Result**, when results were extracted in this page, shows them read-only: *Verdict: …*, *Key findings: …* and *Analyst comments: …* (or *not chosen* and *none*). The **Include in the feedback** switches are greyed with the same sentence.
+- **Send feedback** is greyed: *Only the assignee can send the feedback.*
+- There is no **Save to STR results** in the alert's windows, no **Remember to save to the STR results** notice, and closing them asks nothing.
+
 > **Note:** STR alerts always use the domain's settings. An analyst's own columns or column mapping are not used for them, because their findings go to the parent service. The **Alert reports** tab says so above the list.
 
-## How an alert reaches you
+## How an alert reaches you {#arrival}
 
-When an alert is assigned to you, Linkx tells you with a notice, wherever you are working. Each notice has **Open in Reports**, which opens the alert's details.
+Linkx tells you about your alerts with notices, wherever you are working. They come from the source **STR alerts**, and each has **Open in Reports**, which opens **Reports** on **Alert reports** with the alert chosen. A new or newly assigned alert also adds one to the **Reports** badge in the launcher, unless Reports is the window in front.
 
-| Notice | When |
-| --- | --- |
-| **New STR alert** | A new alert assigned to you arrives (it may say its data is still arriving). |
-| **STR alert assigned to you** | An existing alert is assigned to you. |
-| **STR alert ready for analysis** | All its data has arrived. |
-| **STR alert data incomplete** | Part of its data did not arrive. |
-| **STR alert reassigned** | It is now assigned to someone else; you can no longer send its feedback. |
-| **n STR alerts need your analysis** | At sign-in: the alerts waiting for you. |
+| Notice | Text | When |
+| --- | --- | --- |
+| **New STR alert** | *…: subject.* (with *(its data is still arriving)* when it is) | A new alert assigned to you arrives. |
+| **STR alert assigned to you** | *…, by ….* | An existing alert is assigned to you. |
+| **STR alert reassigned** | *… is now assigned to …; you can no longer send its feedback.* | An alert of yours was given to someone else. |
+| **STR alert ready for analysis** | *…: all its data has arrived.* | All its data has come. |
+| **STR alert data incomplete** | *…:* and the case system's note, or *part of its data did not arrive.* | Part of its data did not arrive. |
+| **n STR alerts need your analysis** | The references, separated by commas. **Open in Reports** opens the first. | Each time the alert service starts: when you sign in, after a reload, and when your session's connection is renewed. It counts only your alerts that are **Awaiting analysis** with their data complete. |
+
+The notices about the analysis are under [Step 1: Analyse](#analyse); those about the feedback are in [Reporting back](#alerts-feedback).
+
+Alerts arrive while your page is connected to the Service. When the connection drops and comes back, Linkx reads the list again, so nothing that changed meanwhile is missed. **Refresh** in the footer of Reports also reads it again.
 
 The **Your STR alerts** card on the system panel (see [The workspace](#workspace)) counts your alerts awaiting analysis, data arriving, feedback to send and feedback failed.
 
-## The list
+## The list {#list}
 
-Open **Reports** and the **Alert reports** tab (it is the first tab).
+Open **Reports** and the **Alert reports** tab (the first tab).
 
 | Column | Meaning |
 | --- | --- |
 | **Type** | **STR**. |
 | **Source** | The system that sent it. |
-| **Status** | Where the answer stands (see below). |
+| **Status** | Where its answer stands (see below). |
 | **Date** | When it arrived. |
+
+The list has no column for the assignee; search for an analyst's name to find their alerts.
 
 | Status | Meaning |
 | --- | --- |
 | **Awaiting analysis** | Not analysed yet. |
 | **Analysing** | The link analysis is running. |
-| **Suspicious**, **Clean** or **Undetermined** | Analysed; the verdict so far. Feedback not sent yet. |
+| **Suspicious**, **Clean** or **Undetermined** | Analysed: the verdict so far (yours once you choose one, otherwise the system's). Feedback not sent yet. |
 | **Sending feedback** | The feedback is on its way. |
 | **Feedback sent** | Delivered; waiting for the parent's acknowledgement. |
-| **Acknowledged** | The parent service confirmed it received the findings. The alert is closed. |
+| **Acknowledged** | The parent service confirmed it received the findings. The alert is closed; its dot is neutral. |
 | **Feedback failed** | The parent service did not accept it. Send it again. |
 
-Search, filter by status and sort as on the other tabs (see [Reports and evidence](#reports-and-evidence)). Supervisors choose **Assigned to me** or **All alerts**. The tab loads the newest **50** alerts; when the Service holds more, the footer says so, for example *Showing the latest 50 of 80 alerts.*
+The dot of **Suspicious**, **Clean** and **Undetermined** takes the verdict's colour, and keeps it while the feedback is sending and once it is sent.
+
+Search, filter by status and sort as described in [Reports and evidence](#reports-and-evidence/alert-status): the **Status** menu lists the alerts' own statuses, and the search and paging work on the alerts the window holds. The tab loads the newest **50** alerts; when the Service holds more, the footer says so, for example *Showing the latest 50 of 80 alerts.*
+
+### All alerts {#all-alerts requires=alerts:read_all}
+
+Supervisors choose **Assigned to me** or **All alerts** in **Assigned** (see [Assigned](#reports-and-evidence/assigned)). When the Service refuses **All alerts**, **Assigned** goes back to **Assigned to me** and the reason shows beside the filters, for example *Your account cannot see every alert.*
 
 ![All alerts](images/alerts-supervisor.png "A supervisor's view: every alert, not only their own")
 
-## An alert's details
+## An alert's details {#details}
 
-Click an alert to open its details. **Overview** shows the entity or account it concerns (when the alert names one), the alert's reason, its identifiers (**ID**, **Ref ID**, **Trace ID**) and its **History**: what has happened to it, newest first. **Payload** shows the alert as the parent sent it.
+Click an alert to open its details over the list. The title is the report type (**STR**); the subtitle, **Report #**, gives the alert's id. The details have three tabs:
 
-![An alert's overview](images/alerts-overview.png "The account, the reason, the identifiers and the alert's history")
+| Tab | What it shows |
+| --- | --- |
+| **Overview** | The alert's flagged rules or signals with its reason, its figures, its identifiers (**ID**, the alert's id; **Ref ID**, its STR reference; **Trace ID** when it has one) and the run settings once analysed. At its foot, **History** (see below). |
+| **Analysis** | Where the alert stands, and the three steps to answer it. |
+| **Payload** | The alert as the parent sent it. |
 
-The **Analysis** tab holds the three steps to answer the alert. At its top, three chips say where it stands:
+The footer reads: *This alert’s graph and results are on its Analysis tab: analyse it there to build them.* An alert's graph is not opened from the footer.
+
+![An alert's overview](images/alerts-overview.png "The reason, the identifiers and the alert's history")
+
+### History {#history}
+
+**History** lists what has happened to the alert, newest first, with the time: the title of each notice about it (for example **STR analysis started**), *Results extracted*, *Results extracted again from the alert’s graph; the modified results were dropped*, *Results saved from the alert’s windows (modified)* and *Feedback not confirmed*. With nothing yet it reads *Nothing has happened to this alert yet.*
+
+The History is kept by this page only, up to 40 entries per alert. A reload or signing out clears it.
+
+### The Analysis tab {#analysis-tab}
+
+At its top, three chips say where the alert stands:
 
 | Chip | Values |
 | --- | --- |
-| Data | **Data arriving** (with how many records have come, for example "120 of 450 records"), **Data complete**, **Data incomplete**. |
-| Assignment | **Assigned to you by …**, or **Assigned to** another analyst. |
+| Data | **Data arriving** (with how many records have come, for example "120 of 450 records"), **Data complete**, **Data incomplete** (point to it for the case system's note). |
+| Assignment | **Assigned to you**, **Assigned to you by …**, **Assigned to …**, or **Assigned to another analyst** when the Service names no one. |
 | Answer | **Awaiting analysis**, **Analysing**, **Analysed**, **Sending feedback**, **Feedback sent**, **Acknowledged** or **Feedback failed**. |
 
-Each step shows its state: **Next** (do this now), **Running**, **Done** or **Waiting** (an earlier step must finish first). The button of the step to do now is highlighted.
+The alert's reason follows the chips. Then come the steps: **1 Analyse**, **2 Extract results** and **3 Report back**. Each shows its state:
 
-## Step 1: Analyse
+| State | Meaning |
+| --- | --- |
+| **Next** | Do this now; its button is highlighted. |
+| **Running** | The analysis is running. |
+| **Done** | Finished; its mark shows ✓. |
+| **Waiting** | Not possible yet: an earlier step must finish, or something blocks it (the step says what). |
+
+## Step 1: Analyse {#analyse}
 
 ![Step 1](images/alerts-analyse.png "Run link analysis on the alert's data")
 
-### To analyse an alert
+### To analyse an alert {#to-analyse}
 
-1. Open the alert's **Analysis** tab. Its data must be complete.
-2. Choose **Run link analysis**. A task is recorded and the button reads **Analysing…**; every other action waits for it.
-3. When it finishes, a notice says **STR analysis finished** with the rules that flagged, and the step says **Finished:** and the rules with their counts (or "Finished: no rule flagged.").
-4. Choose **View task** to follow or check the run in the **Tasks** window.
+1. Open the alert's **Analysis** tab. Its data must be complete. The step reads *Run link analysis on the alert’s data. A task is recorded; follow it with View task.*
+2. Choose **Run link analysis**. A notice says **STR analysis started** (*…: link analysis is running.*), the button reads **Analysing…** and the step *Link analysis is running on the alert’s data.* Every other action of the alert waits.
+3. The run is recorded in **Tasks** as **STR link analysis**, from **STR alert** and the alert's reference. Its log fills as the Service reports progress. Choose **View task** to follow it (greyed while the run goes on: *Available when the analysis has finished*).
+4. When it finishes, a notice says **STR analysis finished**: *…: n rules flagged (RULE n, …). Extract the results and report them back.* (or *no rule flagged*). The step reads **Finished:** with the rules and their counts, or *Finished: no rule flagged.*, and a line under it names the settings the run used.
 
-**Run again** analyses the alert again, until its feedback is sent. If a run fails, the step says "The last run failed: … Run it again when ready."
+The analysis takes one of your analysis sessions while it runs (see [Tasks](#tasks)).
 
-## Step 2: Extract results
+**Analysing…** ends when the run ends, whichever way: when the Service reports the alert is no longer analysing, or when its task ends in **Tasks**, even if the run's own end message was missed.
 
-The results are what goes back to the parent: a picture of the graph, tables, charts and a summary of findings.
+**Run again** analyses the alert again, until its feedback is sent. Once it is sent, the button is gone.
 
-### To extract the results
+### When the run fails or does not start {#analyse-failed}
 
-1. Optionally, first work on the alert's graph: open it (see below), adjust it, and open its Table and Chart windows.
-2. In step 2, choose **Extract results**.
-3. Linkx gathers the graph, tables and charts from the alert's Graph window and its linked Table and Chart windows when they are open. When they are not, it uses the alert's graph with the default tables and the automatic charts.
-4. The step says where the results came from and when. Choose **Result** to review them.
+![STR analysis not started](images/alerts-too-large.png "A start the Service refused: the reason under step 1 and in the notice")
+
+| Notice | Text | What happened |
+| --- | --- | --- |
+| **STR analysis not started** | *…:* and the reason (see [Troubleshooting](#troubleshooting)) | The Service refused to start it. Nothing ran. |
+| **STR analysis failed** | *…:* and the reason, or *the analysis did not finish.* | The run started but did not finish. Its task ends as failed. |
+
+After a failed run the step says *The last run failed: … Run it again when ready.*
+
+### Why Run link analysis is greyed {#analyse-greyed}
+
+Point to the greyed button, or read the step:
+
+| Text | Cause |
+| --- | --- |
+| *Your account cannot run analyses (analysis:run).* | Your account lacks `analysis:run`. |
+| *Assigned to …; only the assignee can analyse it.* · *Not assigned to you.* | Another analyst's alert, and you are not a supervisor. |
+| *Its data is still arriving from the parent service.* | Not all its records have come. |
+| *Its data arrived incomplete; the parent service has to send it again.* | Part of its data is missing. The case system's note shows under the step. |
+| *The analysis is running.* | A run is going. |
+| *Feedback was already sent for this alert.* | The alert is answered. |
+
+## Step 2: Extract results {#extract}
+
+The results are what goes back to the parent: a picture of the graph, tables, charts and a summary of findings. Before extraction the step reads *Gather the graph, the tables, the charts and a summary of findings from the alert’s Graph window and its linked Table and Chart windows (or the defaults).*
+
+Only the assignee extracts. **Extract results** is greyed before the analysis (*Run the analysis first*), while it runs (*Available when the analysis has finished*) and while extracting (*The results are being extracted.*).
+
+### What is gathered {#gathered}
+
+| Part | With the alert's Graph window open | Without it |
+| --- | --- | --- |
+| Picture of the graph | The Graph window as you arranged it: the same entities and links, in the same places. | The default picture: the most connected entities, laid out automatically. |
+| Counts | The entities and links of the whole graph, not only what the window draws. | The same. |
+| Tables | The Table windows linked to the alert's Graph window, each with its tab, scope, filter, columns and sort. | The default tables. |
+| Charts | The Chart windows linked to it. | The automatic charts. A chart the data cannot support is left out. |
+| Key findings | Drafted from the whole graph, one per line. Once you edit them, they stay as you wrote them. | The same. |
+| Verdict | **Suspicious** when a rule flagged, otherwise the Service's verdict; with neither, you choose. Once you choose, it stays. | The same. |
+
+What you typed and chose stays through every extraction. The search in the Graph window is not part of the results, and neither are hand-drawn marks. Selecting on the graph changes the results only when a linked Table or Chart window shows **Selected**.
+
+### To extract the results {#to-extract}
+
+1. Optionally, first work on the alert's graph (see [Working on the alert's graph](#alert-graph)).
+2. In step 2, choose **Extract results**. It reads **Extracting…** meanwhile.
+3. The step reads *From …, time. Open Result to choose what goes into the feedback and write the summary of findings.* The source is *… (the alert’s Graph window) and its linked windows*, or *the alert’s graph (no Graph window open): default tables and the automatic charts*.
+4. Choose **Result** to review them.
 
 ![Step 2 done](images/alerts-extract.png "Extracted; the Result button opens what goes into the feedback")
 
-### Working on the alert's graph
+**Extract again** starts over from the alert's graph with the default tables and charts, even when its Graph window is open. When the results are **Modified**, it asks **Drop the modified results?** first: *Extracting again starts over from the alert’s graph with the default tables and charts. The results saved from its windows, and the graph, tables and charts kept with them, are dropped and will not come back when the graph is opened. The verdict and what you typed stay.* Choose **Extract again** to go on. To take the windows as they are now instead, use **Save to STR results** (see below).
 
-Open the alert's graph from the **Result** popup (the open button on the **Graph** row). The Graph window is named **STR** and the alert's reference. A notice reminds you: **Remember to save to the STR results**.
+The extracted results are kept by this page only. A reload or signing out loses them; extract again afterwards.
 
-- In that Graph window, and in Table and Chart windows linked to it, a save icon (**Save to STR results**) sits in the toolbar. It extracts the results again from the windows as they are now.
-- A dot on the icon, and the note **Changed since extraction** in step 2, mean the windows changed since the results were saved. Save again.
-- Results saved from your windows are marked **Modified**. When you open the alert's graph again, the graph, its view and its linked windows come back as they were saved.
-- Closing one of those windows with unsaved changes asks **Close without saving?** first.
+### The Extracted results popup {#extracted-results}
 
-**Extract again** starts over from the alert's graph with the default tables and charts. When the results are **Modified**, it asks **Drop the modified results?** first. The verdict and what you typed stay.
-
-## Drafting the feedback
-
-Choose **Result** to open **Extracted results**.
-
-![Extracted results](images/alerts-feedback.png "What to include, the verdict, the key findings and your comments")
+**Result** opens **Extracted results** over the details, with the alert's reference and the line *From …, time.* **Done**, ×, [[Esc]] or a click outside closes it; what you chose and typed is kept.
 
 | Part | What it is |
 | --- | --- |
-| **Include in the feedback** | One line for **Graph** (its entities and links), **Table** (each table and its rows) and **Charts** (each chart). Switch a line off to leave it out. A part with nothing extracted shows **None extracted** and cannot be included. |
-| Open buttons | **Open graph**, **Open table**, **Open charts**: the alert's windows, to check or adjust them. |
-| **Verdict** | **Suspicious**, **Clean** or **Undetermined**. The verdict the system set is marked **Auto**: **Suspicious** when a rule flagged. With no flag and no verdict from the Service, you choose; **Clean** is never assumed. |
-| **Key findings** | One finding per line, drafted from the graph. Edit it freely. |
-| **Analyst comments** | Your assessment for the parent service. |
-| **Done** | Closes the popup; what you chose and typed is kept. |
+| **Modified** note | *These results hold your adjustments, saved from the alert’s Graph window and its linked tables and charts (time).* Shown when the results were saved from the windows. |
+| Out-of-date banner | *The alert’s windows changed since these results were extracted.* with **Save again** (**Saving…** meanwhile), which saves them again from the windows. Shown to the assignee until the feedback is sent. |
+| **Include in the feedback** *n of 3* | One line each for **Graph** (its entities and links), **Table** (each table and its rows) and **Charts** (each chart), with a switch. Switch a line off to leave it out. A part with nothing extracted shows **None extracted** and its switch is greyed: *Nothing of this part was extracted.* |
+| Open buttons | **Open graph**, **Open table**, **Open charts**: the alert's Graph window, or its linked Table or Chart window (the Graph window opens first when needed). Greyed before there is a graph: *Available once the analysis has run*. |
+| **Left out of the feedback** | What the feedback will not carry, with numbers (see below). |
+| **Summary of findings** | The verdict, the key findings and your comments. See [Reporting back](#alerts-feedback). |
 
-Changing away from the system's verdict asks **Change the verdict** first, naming the flagged rules it came from.
+Once the feedback is sent, the switches are greyed: *The feedback was sent; it can no longer be changed.*
 
-### To write the summary of findings
+### Left out of the feedback {#left-out}
 
-1. Check the **Verdict**. Change it if your analysis disagrees.
-2. Read the drafted **Key findings**. Keep one finding per line; delete or add lines.
-3. Write your **Analyst comments**.
-4. Choose **Done**.
+The feedback has limits (see [Reporting back](#alerts-feedback)). Under the switches, a list names everything the feedback would leave out of the parts you include, so nothing is cut without a word. It can hold:
 
-## Step 3: Report back
+- *Only the first 200 of n findings are sent.*
+- *The graph picture could not be drawn; the feedback goes without it.*
+- *The graph picture is over 3 MB (or not PNG or JPEG) and is left out.*
+- *Only the first 20 of n tables are sent.*
+- *Only the first n of m rows of “table” are sent.* (a table is cut at 2,000 rows)
+- *Only the first 20 of n charts are sent.*
+- *n chart pictures could not be drawn; the feedback goes without them.*
+- *n chart pictures are over 3 MB (or not PNG or JPEG) and left out.*
 
-### To send the feedback
+The same lines are repeated in the question before sending. The list is not shown once the feedback is sent.
 
-1. Make sure the results are extracted, a verdict is chosen, and the findings or a comment are written.
-2. In step 3, choose **Send feedback**. The status becomes **Sending feedback**, then **Feedback sent**.
-3. When the parent service confirms, the status becomes **Acknowledged** and a notice says **STR feedback acknowledged**.
+## Working on the alert's graph {#alert-graph}
 
-**Download PDF** saves the feedback as a PDF report (an "STR Feedback" report with the verdict, findings, comments and the parts you included). It is available once the results are extracted, before or after sending. When the results are **Modified**, the PDF says so: **MODIFIED** in the header of every page, and a "Modified results" line in its Method appendix. Every section of it then follows the graph as you saved it, not the alert's graph as first analysed.
+Open the alert's graph from **Open graph** in **Extracted results**, or from **Show graph** on its task in **Tasks**. The Graph window is named **STR** and the alert's reference. For the assignee, until the feedback is sent, a notice reminds you: **Remember to save to the STR results**: *What you adjust in …’s graph, and in the tables and charts linked to it, goes into the results only when saved: use the save icon beside Redo (or in the Table / Chart window) before reporting back.*
 
-**Options**, beside **Download PDF**, sets two things for the PDF only (the feedback sent to the parent service is not changed by them):
+Open its Table and Chart windows from the Graph window, or with **Open table** and **Open charts**. When you open the alert's graph again after saving from its windows, the graph as saved, its view and its linked windows come back with it.
 
-- **Report size**: Brief, Standard (the default) or Full.
-- **Identify entities by**: the label, or one of the graph's properties, for the names in the PDF's written sections. The graph picture, tables and charts keep the names they were extracted with.
+### Save to STR results {#save-str-results}
 
-![PDF options](images/alerts-pdf-options.png "Options beside Download PDF: the report's size and how its entities are named")
+In the alert's Graph window (beside **Redo**), and in the Table and Chart windows linked to it, a save icon, **Save to STR results**, extracts the results again from the windows as they are now. What you chose and typed stays. The results are then marked **Modified**.
 
-The graph picture in results saved from your windows is the alert's Graph window as you arranged it: the same entities and links, in the same places. Results extracted without a Graph window open show the default picture (the most connected entities, laid out automatically). Save the results again after rearranging the graph.
+It shows only to the assignee, while the alert is **Analysed** or **Feedback failed**. Its tooltip says where things stand:
 
-![Acknowledged](images/alerts-sent.png "Sent and acknowledged: the steps are done and the answer is locked")
+| Tooltip | Meaning |
+| --- | --- |
+| *Save to …’s results: extract them from these windows* | Nothing extracted yet. |
+| *These windows changed since the results were saved: save again* | Out of date: a dot shows on the icon. |
+| *The results are up to date with these windows* | Nothing to save. |
+| *Saving to STR results…* | Saving; the icon is greyed. |
 
-### After sending
+A notice says **STR results saved** (*Saved to …’s results.*) or **STR results not saved**, with the reason. When the results are out of date, step 2 also says *Changed since extraction: the alert’s windows were adjusted. Save again (Extract again, or Save to STR results in those windows).*
 
-When the results were **Modified**, the feedback tells the Service so, and once sent the step reads "recorded as holding modified results". Whether the parent service is told as well depends on the parent's side being ready for it.
+### Closing the alert's windows {#closing}
 
-Once the feedback is sent, the alert is locked: **Send feedback**, **Run again** and **Extract again** are gone or disabled, and the verdict, findings, comments and switches cannot be changed. **Download PDF** stays available. The parent service may acknowledge later, or not at all; until then the step says "awaiting acknowledgement".
+For the assignee, while the alert is **Analysed** or **Feedback failed**, closing the alert's Graph window, or a Table or Chart window linked to it, asks **Close without saving?** first:
 
-### If delivery fails
+- when the results were **never extracted**, even if you changed nothing in the window: *…'s results have not been extracted yet. What you adjusted in this window will not reach them unless you save to the STR results first (the save icon in its toolbar).*
+- when the windows **changed since the results were saved**: *This window changed since …'s results were saved. Close it, and those changes will not be in the results unless you save to the STR results first (the save icon in its toolbar).*
 
-The status becomes **Feedback failed** and step 3 says "Delivery failed: … Retry when ready." Choose **Retry sending**. When the Service is retrying by itself, the message adds "The Service keeps retrying automatically; Retry sends it now."
+Choose **Close anyway** or **Keep open**. [[Ctrl+Shift+`]] (close every window) names them too: *n alert windows have adjustments not saved to the STR results*.
 
-## Limits
+## Step 3: Report back {#report-back}
+
+Once the results are extracted, the assignee sends the feedback from step 3. How to write the summary of findings, send it, follow its delivery and download it as a PDF is in [Reporting back](#alerts-feedback).
+
+## Limits {#limits}
 
 | Limit | Value |
 | --- | --- |
-| Feedback size | 10 MB in all |
-| Each picture (graph, chart) | PNG or JPEG, at most 3 MB; a larger one is left out |
-| Tables | 20, of up to 2,000 rows each |
-| Charts | 20 |
-| Key findings | 6,000 characters in the box; up to 200 findings (lines) are sent |
-| Analyst comments | 4,000 characters |
-| Who sends | The assignee only |
+| Alerts loaded in the list | The newest 50 |
+| History | 40 entries per alert, kept by this page only |
+| Extracted results | Kept by this page only, until a reload or sign-out |
+| Who extracts and saves results | The assignee only |
+| Who analyses | The assignee, or a supervisor with `alerts:read_all` |
 
-## Troubleshooting
+The feedback's own limits are in [Reporting back](#alerts-feedback).
 
-### Before analysing
+## Troubleshooting {#troubleshooting}
 
-| Message | Cause | What to do |
-| --- | --- | --- |
-| "Its data is still arriving from the parent service." | The alert's records have not all come. | Wait for **STR alert ready for analysis**. |
-| "Its data arrived incomplete; the parent service has to send it again." | Part of the data is missing. | Ask the case system to send it again. |
-| "Assigned to …; only the assignee can analyse it." | Another analyst's alert. | Ask the assignee, or a supervisor. |
-| "This report was imported without an alert; it cannot be analysed from here." | An older report with no alert behind it. | Read it as a report only. |
-| "Your account cannot run analyses (analysis:run)." | A missing right. | Ask an administrator. |
+### Starting the analysis {#troubleshooting-analyse}
 
-### Starting the analysis
+These come in a **STR analysis not started** notice and under the steps.
 
 | Message | Cause | What to do |
 | --- | --- | --- |
-| "Only the assignee of this alert (or a supervisor) can do that." | Not your alert. | Ask the assignee or a supervisor. |
-| "The alert's data has not fully arrived." | Data still arriving. | Wait, then run again. |
-| "An analysis of this alert is already running." | A run is going. | Wait for it; follow it with **View task**. |
-| "You already have the maximum number of alert analyses running. Wait for one to finish." | Your own limit is reached. | Wait for a run to finish. |
-| "The Service is running the maximum number of alert analyses. Try again in a few minutes." | The Service is busy. | Try again later. |
-| "The analysis could not be queued. Try again." | The run could not start. | Try again. |
-| "The alert has too many records to analyse." | The alert is too large. | Tell the case system. |
-| **STR analysis failed** | The run did not finish. | Run it again; check the task in **Tasks**. |
+| *Only the assignee of this alert (or a supervisor) can do that.* | Not your alert. | Ask the assignee or a supervisor. |
+| *The alert’s data has not fully arrived.* (or the Service's reason) | Data still arriving. | Wait for **STR alert ready for analysis**, then run again. |
+| *An analysis of this alert is already running.* | A run is going. | Wait for it; follow it with **View task**. |
+| *You already have the maximum number of alert analyses running. Wait for one to finish.* | Your own limit is reached. | Wait for a run to finish. |
+| *The Service is running the maximum number of alert analyses. Try again in a few minutes.* | The Service is busy. | Try again later. |
+| *All analysis sessions are in use.* (or the Service's reason) | Your analysis sessions are all taken. | Close a Source window, or stop or release a task in **Tasks**. |
+| *The analysis could not be queued. Try again.* | The run could not start. | Try again. |
+| *The alert has too many records to analyse.* | The alert holds more records than one analysis can take. | It cannot be analysed as it is: tell your supervisor or technical support. |
+| *The alert service is not running.* | Linkx is not connected to the alerts at this moment. | Wait a moment and try again; if it stays, tell technical support. |
+| *The server could not be reached. Check the connection and try again.* | The connection failed. | Check the connection, then try again. |
+| *The analysis could not start.* (or the Service's own words) | Another error. | Try again; if it stays, tell technical support. |
 
-### Extracting
+### Extracting {#troubleshooting-extract}
 
-| Message | Cause | What to do |
-| --- | --- | --- |
-| "Run the analysis first: the alert has no graph yet." | Step 1 is not done. | Run the analysis. |
-| "The alert's graph is still loading. Extract the results when it has finished." | The Graph window is loading. | Wait, then extract. |
-| "The alert's graph did not load in full. Load it again in its Graph window first." | A partial graph. | Load it again. |
-| "The alert's Graph window holds no graph. Load it first." | The window is empty. | Load the graph. |
-| "The Service delivered only part of this alert's graph. Try again." | A partial answer. | Try again. |
-
-### Sending
+These show under the steps, or in a **STR results not saved** notice when you save from the windows.
 
 | Message | Cause | What to do |
 | --- | --- | --- |
-| "Extract the results first." | Step 2 is not done. | Extract the results. |
-| "Choose a verdict." | No verdict. | Choose one in **Result**. |
-| "Write the findings or a comment." | Both texts are empty. | Write at least one. |
-| "Only the assignee can send the feedback." | Not your alert. | The assignee sends it. |
-| "The feedback is n MB; the Service takes up to 10 MB. Leave out the charts or the graph picture." | Too large. | Switch off **Charts** or **Graph**. |
-| "An image is larger than 3 MB." | A picture is too large. | Leave it out, or draw a smaller graph. |
-| "The alert was reassigned; you can no longer send its feedback." | Reassigned meanwhile. | The new assignee sends it. |
-| "This is not the alert's latest analysis. Run it again or refresh." | A newer run exists. | Choose **Refresh**, or run again. |
-| "The alert has not been analysed yet." | No finished run. | Run the analysis. |
-| "The run has expired. Reconfirm it in Tasks first." | The run is too old. | Reconfirm it in **Tasks**. |
-| "The feedback is already being sent." | A send is in progress. | Wait. |
-| "Feedback was already sent for this alert; it stays locked." | Sent earlier. | Nothing to do. |
-| "This feedback was already delivered; nothing was sent again." | The same feedback was delivered before. | Nothing to do. |
-| "The parent service could not be reached." | Delivery failed. | Choose **Retry sending**. |
-| "The parent service's address is not set on the Service." | A setup problem. | Ask an administrator. |
+| *Run the analysis first: the alert has no graph yet.* | Step 1 is not done. | Run the analysis. |
+| *The alert’s graph is still loading. Extract the results when it has finished.* | The Graph window is loading. | Wait, then extract. |
+| *The alert’s graph did not load in full. Load it again in its Graph window first.* | A partial graph. | Load it again. |
+| *The alert’s Graph window holds no graph. Load it first.* | The window is empty. | Load the graph. |
+| *The Service delivered only part of this alert’s graph. Try again.* | A partial answer from the Service. | Try again. |
+| *The alert’s graph could not be loaded.* (or the Service's reason) | The graph could not be read. | Try again later. |
+| *The alert’s Graph window did not open.* | **Open table** or **Open charts** could not open the Graph window first. | Choose **Open graph**, then try again. |
+| *Only the analyst the alert is assigned to can work on it.* | Not your alert. | The assignee extracts. |
+| *The results could not be extracted.* | Another error. | Try again. |
 
-### The list
+### The list {#troubleshooting-list}
 
 | Message | Cause | What to do |
 | --- | --- | --- |
-| **Could not load alerts** | The Service did not answer. | Choose **Retry**. |
-| "Your account cannot see every alert." | **All alerts** needs the supervisor right. | Use **Assigned to me**. |
+| **Could not load alerts**: *The alerts could not be loaded from the Service.* (or the Service's reason) | The Service did not answer. | Choose **Retry**. |
+| *Your account cannot see every alert.* | **All alerts** needs `alerts:read_all`. | Use **Assigned to me**, or ask an administrator. |
+| An alert you expected is not listed | It is not assigned to you, or it is older than the newest 50. | Search for it, or ask your supervisor. |
+
+Every STR alert message is also in [Messages and what to do](#messages/alerts-messages).
 
 ## Related
 
+- [Reporting back](#alerts-feedback)
 - [Reports and evidence](#reports-and-evidence)
 - [The Graph window](#graph)
 - [Table and Chart windows](#table-and-chart)

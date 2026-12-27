@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 
 // A toolbar button with a short menu of actions (G4: Export). items:
-// [{ id, label, hint, disabled }]; onPick(id).
-export default function GraphFileMenu({ label, icon, items, onPick, disabled = false }) {
+// [{ id, label, hint, disabled }]; onPick(id). disabledHint: why the button
+// is greyed, said in its tooltip instead of the label (table-A gap 1,
+// 2026-12-25: a greyed control says why).
+export default function GraphFileMenu({ label, icon, items, onPick, disabled = false, disabledHint = '' }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   useEffect(() => {
@@ -29,7 +31,7 @@ export default function GraphFileMenu({ label, icon, items, onPick, disabled = f
         aria-haspopup="menu"
         aria-expanded={open}
         data-tooltip-placement="bottom"
-        data-tooltip={open ? '' : label}
+        data-tooltip={open ? '' : disabled && disabledHint ? disabledHint : label}
         disabled={disabled}
         onClick={() => setOpen((value) => !value)}
       >

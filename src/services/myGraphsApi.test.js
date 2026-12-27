@@ -85,3 +85,29 @@ describe('My graphs: the Service calls (B-67)', () => {
     expect(myGraphRefusal(refusal(500, {}))).toBe('');
   });
 });
+
+// reports-C gaps 2, 3 and 4 (2026-12-25).
+describe('My graphs: a refusal says what was refused', () => {
+  it('a 403 names the action at hand and the permission the Service named', () => {
+    const forbidden = refusal(403, { code: 'forbidden', permission: 'graph:create' });
+    expect(myGraphRefusal(forbidden, 'list')).toBe('Your account may not see My graphs (it lacks the “graph:create” permission).');
+    expect(myGraphRefusal(forbidden, 'open')).toBe('Your account may not open saved graphs (it lacks the “graph:create” permission).');
+    expect(myGraphRefusal(forbidden, 'rename')).toBe('Your account may not rename saved graphs (it lacks the “graph:create” permission).');
+    expect(myGraphRefusal(forbidden, 'delete')).toBe('Your account may not delete saved graphs (it lacks the “graph:create” permission).');
+    expect(myGraphRefusal(forbidden, 'versions')).toBe('Your account may not see the versions of saved graphs (it lacks the “graph:create” permission).');
+    expect(myGraphRefusal(forbidden)).toBe('Your account may not save graphs (it lacks the “graph:create” permission).');
+    expect(myGraphRefusal(refusal(403, { permission: 'graph:read' }), 'list')).toMatch(/“graph:read”/);
+  });
+
+  it('a 404 on the list says the list could not be loaded, not that a graph was deleted', () => {
+    expect(myGraphRefusal(refusal(404, {}), 'list')).toBe('The Service did not find the My graphs list, so it could not be loaded.');
+    expect(myGraphRefusal(refusal(404, { code: 'not_found' }), 'open')).toMatch(/no longer in My graphs/);
+  });
+
+  it('keeps the general 403 and 413 notices out: the place that asked says it once', async () => {
+    const apiFetch = vi.fn().mockResolvedValue({ id: 'g1', current_version: 1 });
+    await createMyGraph(apiFetch, { name: 'A', graph });
+    await listMyGraphs(vi.fn().mockResolvedValue({ data: [], count: 0 }));
+    expect(apiFetch.mock.calls[0][1]).toMatchObject({ suppressForbiddenHandler: true, suppressPayloadTooLargeHandler: true });
+  });
+});
