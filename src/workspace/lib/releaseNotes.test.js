@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { RELEASE_SEEN_BASE, RELEASE_SEEN_KEEP, hasSeenRelease, markReleaseSeen, resetReleaseSeenForTests } from './releaseNotes.js';
+import { RELEASE_SEEN_BASE, RELEASE_SEEN_KEEP, hasSeenRelease, markReleaseSeen, resetReleaseSeenForTests, releaseStamp } from './releaseNotes.js';
 
 afterEach(() => {
   localStorage.clear();
@@ -28,5 +28,13 @@ describe('What’s new seen marks', () => {
     expect(hasSeenRelease('1.2.0', '1|ana')).toBe(true);
     expect(hasSeenRelease('preview:1.3.0', '2|ben')).toBe(true);
     expect(Object.keys(localStorage).filter((key) => key.startsWith('linkx_release_seen:'))).toEqual([]);
+  });
+});
+
+describe('the What\'s new pill (2026-12-27)', () => {
+  it('holds the version and release date only', () => {
+    expect(releaseStamp('1.2.3', '2026-12-27')).toBe('Version 1.2.3 · Released 27 December 2026');
+    expect(releaseStamp('1.2.0')).toBe('Version 1.2.0');
+    expect(releaseStamp('1.2.0', 'soon')).toBe('Version 1.2.0');
   });
 });

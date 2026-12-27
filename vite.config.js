@@ -1,12 +1,16 @@
 import { defineConfig, loadEnv } from "vite";
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { changelogReleaseNotes } from "./src/workspace/lib/changelogReleaseNotes.js";
+import { changelogReleaseNotes, changelogUnreleasedNotes } from "./src/workspace/lib/changelogReleaseNotes.js";
 
 // The release this build is (package.json) and the commit it was made from,
 // shown in the workspace footer and written to the release's RELEASE file.
 const appVersion = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
-const appReleaseNotes = changelogReleaseNotes(readFileSync(new URL("./CHANGELOG.md", import.meta.url), "utf8"), appVersion);
+const changelog = readFileSync(new URL("./CHANGELOG.md", import.meta.url), "utf8");
+const appReleaseNotes = changelogReleaseNotes(changelog, appVersion);
+// What the next release will announce (its "## Unreleased" section), for the
+// development preview only (?release-preview=1); never shown in a build.
+const nextReleaseNotes = changelogUnreleasedNotes(changelog);
 const appCommit = (() => {
   try {
     return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
@@ -59,6 +63,7 @@ export default defineConfig(({ mode }) => {
       __LINKX_VERSION__: JSON.stringify(appVersion),
       __LINKX_COMMIT__: JSON.stringify(appCommit),
       __LINKX_RELEASE_NOTES__: JSON.stringify(appReleaseNotes),
+      __LINKX_NEXT_RELEASE_NOTES__: JSON.stringify(mode === "production" ? null : nextReleaseNotes),
     },
     // Unit tests (Vitest): pure model/service modules, Node environment.
     test: {

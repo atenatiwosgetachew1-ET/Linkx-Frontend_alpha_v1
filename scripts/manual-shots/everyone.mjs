@@ -101,9 +101,13 @@ export default [
     clip: { selector: '.settings_popup' },
   },
   {
+    // The current release's announcement, from the version in the footer, so
+    // the picture shows a released version and its date (not the preview).
     file: 'workspace-whats-new',
-    url: '?demo=analyst&release-preview=1',
+    url: '?demo=analyst',
     setup: async (page) => {
+      await settle(page, 2500);
+      await page.locator('.workspace_home_footer button', { hasText: /^Linkx v/ }).first().click();
       await page.getByRole('dialog', { name: /What’s new in Linkx/ }).waitFor();
       await away(page);
       await settle(page, 400);

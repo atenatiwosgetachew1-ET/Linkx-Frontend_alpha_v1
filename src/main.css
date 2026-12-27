@@ -13311,6 +13311,18 @@ html[data-glass="on"] .linkx_tooltip {
 		var(--graph-toolbar-bg);
 }
 
+/* What's new (owner, 2026-12-27): the title on one line; the pill holds
+   only the version and its date, at the right beside ×. */
+.footer_document_backdrop.is-release .graph_customize_heading strong {
+	flex: 0 0 auto;
+	white-space: nowrap;
+}
+
+.footer_document_backdrop.is-release .graph_customize_heading span {
+	margin-left: auto;
+	white-space: nowrap;
+}
+
 .footer_document {
 	display: grid;
 	gap: 14px;

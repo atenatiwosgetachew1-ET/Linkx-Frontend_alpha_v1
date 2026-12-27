@@ -154,7 +154,7 @@ After Linkx is updated to a version with an announcement, **What’s new** opens
 
 ![What’s new](images/workspace-whats-new.png "The release announcement in the central workspace")
 
-- The popup is titled **What’s new in Linkx v**… with the version, a one-line summary below, then the changes in sections.
+- The popup is titled **What’s new in Linkx v**… with the version. Beside × a small label gives the version and its release date (for example *Version 1.2.3 · Released 27 December 2026*). Below come the changes, grouped in sections.
 - Close it with **Close**, ×, [[Esc]] or a click outside it. The focus goes back to the version number in the footer.
 - To read it again, choose the version number in the footer (for example **Linkx v1.0.0**). Point at it, without choosing it, to read the version, its one-line summary and the build.
 - If the version you use has no announcement, its popup and tooltip say *Release details are unavailable for this build.*

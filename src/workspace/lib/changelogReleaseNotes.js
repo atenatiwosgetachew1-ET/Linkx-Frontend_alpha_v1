@@ -1,10 +1,22 @@
 // The release script names each published section "## v<version> (date)".
 // Read only the matching section so older releases never announce newer notes.
 export function changelogReleaseNotes(changelog, version) {
-  const lines = changelog.split(/\r?\n/);
   const releaseHeading = `## v${version}`;
-  const start = lines.findIndex((line) => line === releaseHeading || line.startsWith(`${releaseHeading} (`));
+  return notesFrom(changelog, (line) => line === releaseHeading || line.startsWith(`${releaseHeading} (`));
+}
+
+// The "## Unreleased" section, read the same way: what the next release will
+// announce once scripts/release.sh names it (the dev preview, ?release-preview=1).
+export function changelogUnreleasedNotes(changelog) {
+  return notesFrom(changelog, (line) => line.trim() === '## Unreleased');
+}
+
+function notesFrom(changelog, isHeading) {
+  const lines = changelog.split(/\r?\n/);
+  const start = lines.findIndex(isHeading);
   if (start < 0) return null;
+  // The release date the release script writes: "## v1.2.3 (2026-12-27)".
+  const date = lines[start].match(/\((\d{4}-\d{2}-\d{2})\)\s*$/)?.[1] || '';
 
   const sections = [{ heading: 'Release details', items: [] }];
   for (const line of lines.slice(start + 1)) {
@@ -17,5 +29,5 @@ export function changelogReleaseNotes(changelog, version) {
   const firstItem = populated[0]?.items[0];
   if (!firstItem) return null;
   const summary = firstItem.length <= 140 ? firstItem : `${firstItem.slice(0, 139).replace(/\s+\S*$/, '')}…`;
-  return { announce: true, summary, sections: populated };
+  return { announce: true, summary, date, sections: populated };
 }

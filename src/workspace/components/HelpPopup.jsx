@@ -164,7 +164,9 @@ export default function HelpPopup({ onClose, chapters: source = HELP_CHAPTERS, s
 
   // The list follows: the topic being read, else its section being read,
   // is brought into view in the topic list when it is out of sight, without
-  // moving anything outside the list (owner, 2026-12-25).
+  // moving anything outside the list (owner, 2026-12-25). Only when the topic
+  // or section changes (chosen, or opened from a link): opening or closing a
+  // topic's sections with its arrow leaves the list where it is (2026-12-27).
   // A callback ref: the list mounts after the first render (the popup's host).
   const [topicList, setTopicList] = useState(null);
   useEffect(() => {
@@ -185,7 +187,8 @@ export default function HelpPopup({ onClose, chapters: source = HELP_CHAPTERS, s
       box.scrollTop += at.top - view.top - (view.height - at.height) / 2;
     });
     return () => cancelAnimationFrame(frame);
-  }, [topicList, currentId, activeSection, expanded, chapters]);
+    // Not on expanded or chapters: see above.
+  }, [topicList, currentId, activeSection]);
 
   // Opened at a section (Open in Help, a window's Help button, a section in
   // the list): scroll to it, by its id, else by its heading.

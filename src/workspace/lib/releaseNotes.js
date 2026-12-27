@@ -1,4 +1,4 @@
-/* global __LINKX_RELEASE_NOTES__ */
+/* global __LINKX_RELEASE_NOTES__, __LINKX_NEXT_RELEASE_NOTES__ */
 import { APP_VERSION } from '../../shared/appVersion.js';
 
 export const NEXT_RELEASE_VERSION = '1.2.0';
@@ -47,6 +47,19 @@ export const RELEASE_NOTES = {
 };
 
 const buildNotes = typeof __LINKX_RELEASE_NOTES__ === 'undefined' ? null : __LINKX_RELEASE_NOTES__;
+// Development only: the CHANGELOG's "## Unreleased" section, as the next
+// release will announce it (null in a production build).
+const nextNotes = typeof __LINKX_NEXT_RELEASE_NOTES__ === 'undefined' ? null : __LINKX_NEXT_RELEASE_NOTES__;
+export const nextReleasePreview = () => nextNotes;
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// The What's new popup's pill (owner, 2026-12-27): the version and its release
+// date only, never the notes' text. "Version 1.2.3 · Released 27 December 2026".
+export const releaseStamp = (version, date = '') => {
+  const [year, month, day] = String(date).split('-').map(Number);
+  const when = year && month >= 1 && month <= 12 && day ? `${day} ${MONTHS[month - 1]} ${year}` : '';
+  return [`Version ${version}`, when && `Released ${when}`].filter(Boolean).join(' · ');
+};
 const unavailableNotes = { summary: 'Release details are unavailable for this build.', sections: [] };
 
 export function releaseNotesFor(version) {

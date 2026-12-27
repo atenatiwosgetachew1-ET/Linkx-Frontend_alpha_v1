@@ -70,6 +70,8 @@ Help is this manual, inside the workspace. It shows the same text, chapter by ch
 
 The popup is headed **Help**, with the title of the open topic (or *Using Linkx*) below it and the reminder *The same text as the Linkx user manual.*
 
+The first time you open Help after signing in, the manual is fetched: the popup opens at once and shows *Loading the manual…* until its topics are ready. After that, Help opens straight away.
+
 ### What Help shows you {#help-by-permission}
 
 Help shows only the chapters and sections for what your account can use, by the privileges your account holds. A colleague with other access sees a different list. There is no way to show the rest: this is a security measure, not a preference.
@@ -96,7 +98,7 @@ While you read, the list follows you:
 
 - The topic you are reading is highlighted, with its pin and arrow.
 - If its sections are open in the list, the section you are reading is highlighted too, and the mark moves as you scroll.
-- When the topic or section you are reading is out of sight in the list, the list scrolls to bring it into view. Nothing else on the screen moves.
+- When you choose a topic or section, or open one from a link, and it is out of sight in the list, the list scrolls to bring it into view. Nothing else on the screen moves. Opening or closing another topic's sections with its arrow leaves the list where it is.
 
 ### Pinning topics {#pinning-topics}
 

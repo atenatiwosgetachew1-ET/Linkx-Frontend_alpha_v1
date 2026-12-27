@@ -12,9 +12,36 @@ const HelpPopup = lazy(() => import('./HelpPopup.jsx'));
 // over the central panel (owner, 2026-12-01). Esc, × or the backdrop close it.
 // helpTopic: the Help chapter to open at (the co-analyst's Open in Help).
 // helpOverWindows: Help asked for from a window, shown over the windows.
+// Help's popup opens at once, with the loading screen, while the manual is
+// fetched the first time (owner, 2026-12-27: the wait looked like nothing
+// happened). The same popup, host and size as Help itself.
+function HelpLoading({ overWindows, onClose }) {
+  return (
+    <SettingsPopup
+      wide
+      title="Help"
+      subtitle="Using Linkx"
+      icon={<StrokeIcon d={FOOTER_ICONS.help} />}
+      hint="The same text as the Linkx user manual."
+      hostSelector={overWindows ? '.workspace_canvas' : '.workspace_home'}
+      backdropClassName={overWindows ? 'footer_document_backdrop is-over-windows' : 'footer_document_backdrop'}
+      onClose={onClose}
+      footer={<button type="button" className="graph_customize_button" onClick={onClose}>Close</button>}
+    >
+      <div className="help_popup">
+        <div className="linkx_window_loader" role="status" aria-live="polite" aria-busy="true" style={{ gridColumn: '1 / -1' }}>
+          <span className="linkx_window_loader_word" aria-hidden="true">Linkx</span>
+          <span className="linkx_window_loader_track" aria-hidden="true" />
+          <p className="linkx_window_loader_label">Loading the manual…</p>
+        </div>
+      </div>
+    </SettingsPopup>
+  );
+}
+
 export default function FooterDocumentPopup({ id, helpTopic = '', helpSection = '', helpOverWindows = false, release, onClose }) {
   // Help is the manual's chapters, with topics and a search (HelpPopup).
-  if (id === 'help') return <Suspense fallback={null}><HelpPopup key={`${helpTopic}|${helpSection}|${helpOverWindows}`} startId={helpTopic} startSection={helpSection} overWindows={helpOverWindows} onClose={onClose} /></Suspense>;
+  if (id === 'help') return <Suspense fallback={<HelpLoading overWindows={helpOverWindows} onClose={onClose} />}><HelpPopup key={`${helpTopic}|${helpSection}|${helpOverWindows}`} startId={helpTopic} startSection={helpSection} overWindows={helpOverWindows} onClose={onClose} /></Suspense>;
   const document = id === 'release' ? release : FOOTER_DOCUMENTS[id];
   if (!document) return null;
   return (
@@ -25,7 +52,7 @@ export default function FooterDocumentPopup({ id, helpTopic = '', helpSection = 
       icon={id === 'release' ? <StrokeIcon d="M8 3H5v18h14V8l-5-5H8Zm6 0v5h5M8 12h8m-8 4h8" /> : FOOTER_ICONS[id] ? <StrokeIcon d={FOOTER_ICONS[id]} /> : null}
       hint={document.updated ? `Last updated ${document.updated}` : undefined}
       hostSelector={id === 'release' ? '.workspace_canvas' : '.workspace_home'}
-      backdropClassName="footer_document_backdrop"
+      backdropClassName={id === 'release' ? 'footer_document_backdrop is-release' : 'footer_document_backdrop'}
       onClose={onClose}
       footer={<button type="button" className="graph_customize_button is-primary" onClick={onClose}>Close</button>}
     >

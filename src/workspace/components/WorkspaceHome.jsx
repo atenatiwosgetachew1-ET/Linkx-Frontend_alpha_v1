@@ -20,7 +20,7 @@ import FooterDocumentPopup from './FooterDocumentPopup.jsx';
 import { subscribeHelpRequests } from '../state/helpRequests.js';
 import { COPYRIGHT, PARTNERS, partnerLogo } from '../../shared/brand/partners.js';
 import { APP_COMMIT, APP_VERSION, appVersionLabel } from '../../shared/appVersion.js';
-import { NEXT_RELEASE_VERSION, hasSeenRelease, markReleaseSeen, releaseNotesFor } from '../lib/releaseNotes.js';
+import { NEXT_RELEASE_VERSION, hasSeenRelease, markReleaseSeen, nextReleasePreview, releaseNotesFor, releaseStamp } from '../lib/releaseNotes.js';
 import { hasSeenWalkthrough, useWalkthrough } from '../lib/walkthrough.js';
 
 // The quick analysis panel (B-35; analyst decision 2026-11-24): a real, short
@@ -150,8 +150,11 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
   const [footerDocument, setFooterDocument] = useState('');
   const tour = useWalkthrough();
   const previewRelease = import.meta.env.DEV && new URLSearchParams(window.location.search).get('release-preview') === '1';
-  const releaseVersion = previewRelease ? NEXT_RELEASE_VERSION : APP_VERSION;
-  const notes = releaseNotesFor(releaseVersion);
+  // The preview shows what the next release will announce: the CHANGELOG's
+  // Unreleased section (the old sample when there is none).
+  const upcoming = previewRelease ? nextReleasePreview() : null;
+  const releaseVersion = previewRelease ? (upcoming ? 'next' : NEXT_RELEASE_VERSION) : APP_VERSION;
+  const notes = upcoming || releaseNotesFor(releaseVersion);
   const activeReleaseSummary = releaseNotesFor(APP_VERSION).summary;
   const releaseTooltip = [appVersionLabel(), activeReleaseSummary, APP_COMMIT && `Build ${APP_COMMIT}`].filter(Boolean).join(' · ');
   const releaseMarker = previewRelease ? `preview:${releaseVersion}` : releaseVersion;
@@ -961,8 +964,8 @@ function WorkspaceHome({ covered = false, openWindowsCount = 0, onOpenWindow, on
           helpSection={helpSection}
           helpOverWindows={helpOverWindows}
           release={footerDocument === 'release' ? {
-            title: previewRelease ? `What’s new in Linkx v${releaseVersion} (preview)` : `What’s new in Linkx v${releaseVersion}`,
-            subtitle: notes.summary,
+            title: previewRelease ? (upcoming ? 'What’s new in Linkx (next release, preview)' : `What’s new in Linkx v${releaseVersion} (preview)`) : `What’s new in Linkx v${releaseVersion}`,
+            subtitle: upcoming ? 'Next version · Not released yet' : releaseStamp(releaseVersion, notes.date),
             sections: notes.sections || [],
           } : undefined}
           onClose={() => {
