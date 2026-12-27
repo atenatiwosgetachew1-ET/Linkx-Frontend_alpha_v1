@@ -26,8 +26,9 @@ export const CELLS = Object.freeze({
 const cellHeight = (size) => SNAP.head + size.chart + SNAP.pad;
 
 // A picture's image, or null when it does not load (in time).
+// No Image (the page is gone, as at the end of a test): no picture.
 export const loadImage = (url, timeout = 3000) => new Promise((resolve) => {
-  if (!url) {
+  if (!url || typeof Image === 'undefined') {
     resolve(null);
     return;
   }
