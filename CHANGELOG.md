@@ -4,7 +4,7 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 **Unreleased** is kept as the work goes, in two lists: **New and changed** (what users will see) and **Improvements** (how Linkx works: steadier, faster, safer to build on). At the release it becomes that release's notes, and the What's new popup shows it to every user. So keep it short and grouped, in plain words for users: no request codes, permission names, commands or demo notes. The detail goes to `docs/change-log-detail.md`.
 
-## Unreleased
+## v1.3.0 (2026-12-27)
 
 ### New and changed
 
