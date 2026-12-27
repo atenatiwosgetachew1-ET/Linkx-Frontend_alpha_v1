@@ -1060,6 +1060,7 @@ Written 2026-12-07 (owner's decision the same day). **Not asked of the Service y
 - **Frontend, 2026-12-24:** the live path now needs `batch:query` like the batch paths, so no account is led to a step it cannot pass. Nothing else changed.
 - **Question to the Service:** is `batch:upload` really required for every `create_DF` (storage, search, broker and live too), or only when the input was uploaded? If every one, the frontend will require `batch:upload` on every path (an analyst with `batch:query` only would then lose Storage and Search). If only for uploads, please correct the audit table.
 - **Verify:** an account with `source:create`, `source:connect`, `analysis:run` and `batch:query` but no `batch:upload` makes a dataframe from Storage and runs it, or is refused with the privilege named.
+- **Answered 2026-12-27** (`service-response-source-window-2026-12-24.md`, S-1, proved live): `batch:upload` is checked on every `create_DF`, whatever the input; `batch:query` only on `id: "search"`. **Frontend aligned 2026-12-27:** every path needs `batch:upload`; Storage and Elasticsearch need `batch:query` too (`sourceAccess.js`, manual 06/06c/21).
 
 ## B-74 to B-77. Source window: reattach a live run, confirm a stop, the whole log, refusal codes (frontend, 2026-12-24)
 
@@ -1069,5 +1070,12 @@ Asked in `service-request-source-window-2026-12-24.md`, with seven questions (S-
 - **B-76:** the whole log of a run by `task_id` (Download log holds only the newest 5,000 lines today).
 - **B-77:** a `code` and `detail` on every refusal of the connect, disconnect, tool and close routes.
 - **Frontend meanwhile (2026-12-24):** a stop the Service does not confirm reads "Stop not confirmed"; the log says when lines were dropped; refusals are shown as the Service words them.
+- **Answered 2026-12-27, all built and live on node-19** (`service-response-source-window-2026-12-24.md`, with live proofs and a 21-step check list; steps 20 and 21 not yet run by the Service). **Frontend aligned 2026-12-27:**
+  - B-75: `end_session` reads `results.status` (stopped / not_running = done; stopping = poll `poll_url` every 2 s until terminated, completed or failed, up to 60 s); "Stop not confirmed" only on a failed request or no end in time (`sourceApi.js` endStreamRequest).
+  - B-76: **Download log** (Tasks and the Source window) saves `GET /api/v1/tasks/<id>/log`, else the lines kept here with a notice (`features/tasks/lib/downloadRunLog.js`); demo route added.
+  - B-77: connection refusals are worded from `code`, then `detail_text`, then `detail`; `invalid_host_address` added (`apiErrors.js`).
+  - B-74: the status fields are read (`readSessionStatus`: running, mode, task_id, log_file, stopping, domain). **Done 2026-12-27:** a restored window with `running` and a `task_id` opens on its run step, follows `log_file` over the socket, links the task and offers Terminate (`sourceAttach.js` marker `reattachRun`, read once by `SourceWindowBody.jsx` `adoptRunningStream`); a 409 `run_in_progress` on Run follows its `task_id`/`log_file` instead of failing. Demo Service teaches both.
+  - Also from S-1..S-16: unknown task status shown as "Status unknown" (not Completed); Reports status filters are the stored values (New, Flagged, Investigating, Resolved); export password 10 characters and the import codes; Users have no account lock; the Analyst note is kept in memory only when the Service keeps none; Linkx Vigilance needs reports:read, reports:read_system or users:manage; cleanup preview is queued (result in the activity log) and takes a reason; upload limit is 50 MB in all; a Hive fetch answer (`type: "hive", has_more: 1`) is said.
+- **Still open on the Service side:** a feedback resend reuses its `feedback_id` (S-12, waits for the parent team); `create_DF` does not report a row cap (S-8, a new B-n if the owner wants it).
 
 Next free number: **B-78**.

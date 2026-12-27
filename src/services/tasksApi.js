@@ -21,6 +21,21 @@ export const listTasks = async (apiFetch, { scope = 'mine', archived = false, li
   return { tasks: rows, count };
 };
 
+// B-76 (live 2026-12-27): the whole log of a run, from its first line, as
+// plain text. GET /api/v1/tasks/<task_id>/log; 404 not_found / log_not_kept,
+// 410 log_expired. A run still going is sent as far as it reaches.
+export const fetchTaskLog = async (apiFetch, serverId, { signal } = {}) => {
+  const blob = await apiFetch(`/api/v1/tasks/${encodeURIComponent(serverId)}/log`, { responseType: 'blob', suppressForbiddenHandler: true, signal });
+  if (!blob || typeof blob !== 'object') throw new Error('no log');
+  if (typeof blob.text === 'function') return blob.text();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsText(blob);
+  });
+};
+
 export const reconfirmTask = async (apiFetch, serverId) => {
   const data = await apiFetch(`/api/v1/tasks/${encodeURIComponent(serverId)}/reconfirm`, { method: 'POST', body: {} });
   return data?.task || null;

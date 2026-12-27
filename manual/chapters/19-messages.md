@@ -63,7 +63,7 @@ See [Locking and signing out](#lock-and-sign-out).
 | **Inactivity warning**: *Your session will lock in about … minutes if it stays inactive.* | No activity in any of your Linkx tabs for the warning time | Move the mouse or press a key: any activity cancels it |
 | *… If you are signed out: …* (at the end of the inactivity warning) | Signing out after inactivity would lose what the list names, the same list **Sign out now?** shows. See [What a sign-out would lose](#lock-and-sign-out/idle-losses) | Come back before the sign-out time, or save the work first |
 | *If you are signed out:* (on the locked screen, above a list) | The same list, on the locked screen | Unlock and save the work listed |
-| *The Analyst note is kept in this tab only: closing the tab or signing out loses it.* | In the list: your note is not kept by the Service, only in this tab. See [Kept in this tab only](#analyst-note/tab-only) | Copy the text somewhere safe before you close the tab or sign out |
+| *The Analyst note is kept in this tab only: reloading, closing the tab or signing out loses it.* | In the list: your note is not kept by the Service, only in this tab. See [Kept in this tab only](#analyst-note/tab-only) | Copy the text somewhere safe before you close the tab or sign out |
 | *This session was locked in another tab of this browser, or by the Service.* | On the locked screen: the lock did not start in this tab | Slide to unlock |
 | **Session unlocked**: *Your workspace is ready.* | The unlock worked | Carry on |
 | *Unlock failed. Signing out for a fresh session.* (on the locked screen, then as the notice **Unlock failed**) | The Service refused the unlock, for example because the session ended meanwhile; you are signed out a moment later | Sign in again. See [When the unlock is refused](#lock-and-sign-out/unlock-failed) |
@@ -179,7 +179,7 @@ Messages from the Source window appear as a notification at the corner of the sc
 | **Analysis session limit reached**: *All 3 analysis sessions are in use (…). Wait for a task to finish, stop or release one in the Tasks window, or close a Source window.* | Source windows, background runs, quick or alert analyses and kept sessions hold all 3; Tasks opens by itself | Close a Source window, or stop or release a task in Tasks |
 | *All analysis sessions are in use.* | The Service refused a new session for the same reason | As above |
 | **Permission denied**: *You need … to use source windows.* | Your account lacks `source:create` | Ask your administrator |
-| **Permission denied**: *You need … to ….* | Your account lacks the right for that action, for example *You need batch:query to prepare the dataframe.* | Ask your administrator |
+| **Permission denied**: *You need … to ….* | Your account lacks the right for that action, for example *You need batch:upload to prepare the dataframe.* | Ask your administrator |
 | **Session copied**: *The source session id was copied to the clipboard.* | The window ID is on the clipboard | Paste it where you need it |
 | **Copy failed**: *The session id could not be copied from this browser context.* | The browser does not allow the copy | Read the ID on the Session chip and type it |
 | *No window ID yet: the Service is still opening this window's session.* | **Copy window ID** is greyed while the chip reads **Pending** | Wait for the ID |
@@ -302,7 +302,7 @@ Messages from the Source window appear as a notification at the corner of the sc
 | *Selected dataframe sources failed. No partial dataframe was saved.* | A ticked table or file could not be read; the message names it and says why | Untick it, or fix what the message says, then press **Continue** again |
 | *The source has no data for this run.* | The chosen input is empty | Choose another input or period |
 | *The dataframe was made under …, and the domain is now …. Create it again to analyse it under the new one.* | The domain changed while the dataframe was being made | Make the dataframe again |
-| *You need batch:query to prepare the dataframe.* / *Your account cannot prepare dataframes.* | Your account lacks `batch:query` | Ask your administrator |
+| *You need batch:upload to prepare the dataframe.* / *Your account cannot prepare dataframes.* | Your account lacks `batch:upload` | Ask your administrator |
 | *Your account cannot run analyses.* | The run button is greyed: your account lacks `analysis:run` | Ask your administrator |
 | *This dataframe was made under …; the session is on …. Switch back to analyse it, or go back and create it again.* | The session's domain changed after the dataframe was made; the run button is greyed | Switch back, or make the dataframe again |
 | *The column mapping has changed since this dataframe was made. Go back and create it again to use the new one.* | The configuration's mapping changed; the run button is greyed | Go back and make the dataframe again |
@@ -389,7 +389,10 @@ Messages from the Source window appear as a notification at the corner of the sc
 | *Stopped when its Source window was closed.* | The task's reason after **Stop analysis** | Nothing to do |
 | **… completed**: *…. Its session is kept for its graph: save it or release it in Tasks.* | A background run completed | Save it with its graph, or release its session in Tasks |
 | **… failed** / **… stopped** | A background run ended without completing | Open it with **View task** |
-| **Source windows kept**: *Back with their work on the Service: … (source connected, dataframe ready, Neo4j connected).* | A restore brought the windows back with what the Service held | Carry on; follow a running analysis in Tasks |
+| **Source windows kept**: *Back with their work on the Service: … (source connected, dataframe ready, Neo4j connected, its run followed again).* | A restore brought the windows back with what the Service held | Carry on; a window with a run still going shows it again, with **Terminate** |
+| *Back after the reload: following the run that is going on the Service.* | A log line: the restored window took up its run that is still going | Nothing to do |
+| *Back after the reload: a stop of this run was asked and the Service is ending it.* | A log line: the run was being stopped when the page reloaded | Wait for it to end |
+| **Run already going**: *This window already had a run going on the Service. It is followed here; Terminate stops it.* | **Analyze** was pressed while this window's run was still going on the Service; no second run was started | Follow the run, or stop it with **Terminate** |
 | **Source window data gone**: *The Service no longer held …: opened as new windows with their setup. Connect and build the dataframe again.* | The Service no longer had those windows | Connect and make the dataframe again |
 | **Source window not reattached**: *The Service did not reattach … (…): opened as new windows with their setup. Connect and build the dataframe again.* | The Service refused to reattach those windows, for the reason in brackets | Connect and make the dataframe again |
 | **Workspace restored in part**: *Not restored: a Source window (all analysis sessions are in use).* (or another window and reason; see [Restoring the last workspace](#messages/workspace-restore-messages)) | A window could not come back | Free a session and open a new Source window |
@@ -469,6 +472,7 @@ Messages from the Tasks window appear in the window itself, as a question before
 | **Release this run’s session?**: *Its graph can then no longer be shown or saved, unless the Service keeps it.* | You pressed **Release session** | **Release** to free the session, **Keep** to keep it |
 | *This task has no log lines yet.* / *This task has no log lines.* | **Download log** is greyed: there is nothing to save | Wait for the first line |
 | *The oldest … lines were dropped: this log and its download hold the newest … only.* | The task's log keeps only its newest lines | Download the log during long runs if you need every line |
+| **Log saved from this page**: *The Service’s whole log could not be read, so the lines kept here were saved.* | **Download log** could not read the run's whole log from the Service | Nothing to do; the file holds the newest 5,000 lines |
 | *Showing the last 2,000 of … lines. Download the log for all ….* | The log draws its newest 2,000 lines | Press **Download log** to read them all |
 | *Waiting for the first log lines…* / *No log lines were recorded.* / *No lines match this filter.* | The log is empty: the run has not written yet, it wrote nothing here, or **Filter log** matches nothing | Wait, or change the filter |
 
@@ -1090,7 +1094,7 @@ The messages of the Configuration window: see [Configuration](#configuration), [
 |---|---|---|
 | **Unsaved changes**: *Export uses the saved session configuration. Save first to include your edits.* | The file will not hold your unsaved changes | Save first if you need them |
 | *Please enter an encryption password.* / *Please enter the decryption password.* | No password typed | Type it |
-| *Use at least 12 characters for the encryption password.* | The password is too short | Type a longer one |
+| *Use at least 10 characters for the encryption password.* | The password is too short | Type a longer one |
 | *Use at least 5 different characters.* | The password repeats too few characters | Use more different characters |
 | *The password cannot start or end with a space.* | A space at an end | Remove it |
 | *Passwords do not match.* | The two passwords differ | Type the same password twice |
@@ -1199,7 +1203,7 @@ The messages of the Configuration window: see [Configuration](#configuration), [
 | *Session ID: at most 128 characters.* (or *Run ID: …*) | The id is too long | Correct it |
 | *Cleanup type is not valid.* | The type is not one of the list | Choose a type from the list |
 | **Queue cleanup?** *Queue cleanup for …? Session artifacts will be removed.* | You asked to remove them | **Queue cleanup**, or **Cancel** |
-| *Cleanup preview completed.* / *Cleanup queued.* | The request was accepted | Read the result below it |
+| *Preview queued: what it would remove shows in its entry under Cleanup activity once it has run (Refresh).* / *Cleanup queued.* | The request was accepted | Refresh **Cleanup activity** and read its entry |
 | *Cleanup request failed.* | The Service refused or failed | Try again |
 
 ## Libraries {#libraries-messages}

@@ -242,7 +242,8 @@ const vigilanceRoute = ({ pathname, method, body, actor }) => {
     // Read where the app reads it (2026-12-26): Settings ▸ Linkx Vigilance
     // for every account but view-only, and the System panel's feed card for
     // users:manage. All demo roles but the viewer hold reports:read.
-    if (!holds(actor, 'reports:read') && !holds(actor, 'users:manage')) return forbidden('reports:read', 'The engine’s health needs reports:read.');
+    // S-15 (2026-12-27): reports:read, reports:read_system or users:manage.
+    if (!['reports:read', 'reports:read_system', 'users:manage'].some((permission) => holds(actor, permission))) return forbidden('reports:read', 'The engine’s health needs reports:read.');
     const runs = demoVigilanceRuns();
     return json({ success: true, checkpoint: { feed_name: 'Demo transaction stream', last_window_end: runs[0].window_end, total_graph_analyzed: 48210, status: 'active', is_paused: vigilancePaused }, recent_runs: runs });
   }

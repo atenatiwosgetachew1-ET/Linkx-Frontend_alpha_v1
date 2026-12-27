@@ -119,6 +119,13 @@ export const readSessionStatus = async (apiFetch, mainSessionId) => {
         toolConnected: item.tool_connected === true,
         toolCredentials: item.tool_credentials === true,
         run: item.run === 'live' ? 'live' : 'none',
+        // B-74 (live 2026-12-27): what a reloaded page needs to follow a run.
+        running: item.running === true,
+        runMode: ['batch', 'realtime'].includes(item.mode) ? item.mode : '',
+        taskId: typeof item.task_id === 'string' ? item.task_id : '',
+        logFile: typeof item.log_file === 'string' ? item.log_file : '',
+        stopping: item.stopping === true,
+        domain: typeof item.domain === 'string' ? item.domain.slice(0, 60) : '',
         // The ready dataframe's outline (Service 93e3b4a): undefined from a
         // Service without the field, null when no dataframe is ready.
         ...('dataframe' in item ? { dataframe: dataframeOutlineOf(item.dataframe) } : {}),
@@ -251,7 +258,10 @@ export const disconnectTool = async (apiFetch, payload, { signal } = {}) => {
 
 // ---------------------------------------------------------------- upload ---
 
-// Production limits (env-overridable the same way as the main app).
+// Production limits (env-overridable the same way as the main app). The
+// Service (S-5, 2026-12-27): 25 files and 50 MB in all per request, the four
+// types below; no size limit of its own per file (a file over the total is
+// over anyway).
 export const UPLOAD_LIMITS = Object.freeze({
   allowedExtensions: Object.freeze(['csv', 'json', 'parquet', 'xlsx']),
   maxFiles: Number(import.meta.env.VITE_MAX_UPLOAD_FILE_COUNT || 25),
@@ -669,6 +679,24 @@ export const waitForStreamJob = async (apiFetch, pollPath, { signal, retryMs = 5
   }
 };
 
+// B-75: a stop the worker is carrying out is followed on its task
+// (GET poll_url every 2 s) until the task reads terminated, completed or
+// failed. Gives that status, or '' when it has not ended in time.
+const STOP_POLL_MS = 2000;
+const STOP_POLL_TRIES = 30;
+export const waitForStoppedTask = async (apiFetch, pollUrl, { intervalMs = STOP_POLL_MS, tries = STOP_POLL_TRIES } = {}) => {
+  if (!pollUrl || !String(pollUrl).startsWith('/')) return '';
+  for (let attempt = 0; attempt < tries; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    try {
+      const data = await apiFetch(pollUrl);
+      const status = String(data?.task?.status || '').toLowerCase();
+      if (['terminated', 'completed', 'failed'].includes(status)) return status;
+    } catch { /* tried again */ }
+  }
+  return '';
+};
+
 // /live_batch_files {id:'end_session'}: stops the stream on the backend
 // (production Terminate payload). `keepalive` lets the request finish after
 // the page is gone (tab closed / signed out).
@@ -680,6 +708,19 @@ export const endStreamRequest = async (apiFetch, { sourceSessionId, logFile, kee
       ...(keepalive ? { keepalive: true } : {}),
       body: { id: 'end_session', session_id: sessionKey, value: { window_id: sessionKey, session_id: sessionKey, log_file: logFile || null } },
     });
+    // B-75 (live 2026-12-27): always 202 with results.status: "stopped"
+    // (cancelled at once, the task is terminated), "not_running" (nothing
+    // ran), or "stopping" (the worker stops it: poll the task until it has
+    // ended). A stop is never refused; only a 5xx leaves it unconfirmed.
+    const stopState = String(data?.results?.status || '').toLowerCase();
+    if (stopState === 'stopped' || stopState === 'not_running') return { ok: true, data, message: '', stopState };
+    if (stopState === 'stopping') {
+      if (keepalive) return { ok: true, data, message: '', stopState };
+      const ended = await waitForStoppedTask(apiFetch, data?.results?.poll_url || (data?.results?.task_id ? `/api/v1/tasks/${encodeURIComponent(data.results.task_id)}` : ''));
+      return ended
+        ? { ok: true, data, message: '', stopState: ended }
+        : { ok: false, data, message: 'The Service is still stopping the run.', stopState };
+    }
     // Strict like production (data.message === "success"): a refusal such as
     // "No streaming found" also carries `results`, which isSuccessResponse
     // would accept.

@@ -13,13 +13,13 @@ This is step 2 of 3 in every path. For the window itself, sessions and the start
 
 ## Who can use it {#who}
 
-Every account that can open a Source window and reach this step can use most of it. To reach it at all, your account needs to connect a source, to query batch data and to run an analysis (every path, the live path too). Without them the start page offers no path and the launcher has no **Source** button.
+Every account that can open a Source window and reach this step can use most of it. To reach it at all, your account needs to connect a source, to make dataframes (`batch:upload`) and to run an analysis (every path, the live path too). Without them the start page offers no path and the launcher has no **Source** button.
 
 Some parts show only for some accounts:
 
 | Part | What your account needs |
 | --- | --- |
-| Making the dataframe | to query batch data (`batch:query`) |
+| Making the dataframe | to make dataframes and upload files (`batch:upload`) |
 | Starting the run | to run an analysis (`analysis:run`) |
 | [Map columns](#map-columns) | to map columns for one dataframe (`mapping:override`) |
 | The **required** marks in **Map columns** | also to read the configuration (`config:read`) |

@@ -30,6 +30,7 @@ export const taskStatusLabel = (task) => ({
   [TASK_STATUSES.COMPLETED]: 'Completed',
   [TASK_STATUSES.TERMINATED]: 'Stopped',
   [TASK_STATUSES.FAILED]: 'Failed',
+  [TASK_STATUSES.UNKNOWN]: 'Status unknown',
 })[task.status] || task.status;
 
 // Why a run ended, as the Service says (R2-20); '' when it finished or is not said.

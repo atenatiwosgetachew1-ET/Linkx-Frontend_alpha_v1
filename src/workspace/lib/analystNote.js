@@ -7,11 +7,10 @@
 // - Where the note sits and whether it is open stay in this tab
 //   (sessionStorage): they hold no text.
 // - A Service without the routes (404), or an account it keeps no note for
-//   (403 note_not_available, e.g. the shared auto-login account): the text
-//   is kept in this tab too (sessionStorage, never localStorage), so a
-//   reload keeps it; closing the tab or signing out loses it, and leaving is
-//   warned about (owner, 2026-12-26; leaveReasons.js). Once the Service keeps
-//   a note, that text is moved there if the Service has none.
+//   (403 note_not_available): the text is kept in this page's memory only,
+//   never in browser storage (Service answer S-16, 2026-12-27: no note per
+//   visitor; keep it in memory). A reload, closing the tab or signing out
+//   loses it, and leaving is warned about (leaveReasons.js).
 // Saved shortly after typing stops; a failed save is retried, and leaving
 // with an unsaved note is warned about (leaveReasons.js).
 import { useSyncExternalStore } from 'react';
@@ -59,12 +58,11 @@ const stopTimers = () => {
   retryTimer = null;
 };
 
-// This tab keeps where the note sits, and its text only while the Service
-// has no place for it.
+// This tab keeps where the note sits, never its text.
 const writeTab = () => {
   try {
     if (!owner) return;
-    const kept = { open: state.open, box: state.box, ...(state.place === NOTE_PLACES.TAB ? { text: state.text } : {}) };
+    const kept = { open: state.open, box: state.box };
     sessionStorage.setItem(KEY, JSON.stringify({ owner, note: kept }));
   } catch { /* stores nothing */ }
 };
@@ -206,9 +204,7 @@ export const loadAnalystNote = (nextOwner, fetcher = null) => {
   try {
     const stored = JSON.parse(sessionStorage.getItem(KEY) || 'null');
     if (stored && stored.owner === owner && owner && stored.note) {
-      // Text kept in this tab: shown, not editable, until the Service answers.
-      const text = cleanNoteText(stored.note.text);
-      note = { ...note, open: stored.note.open === true, box: boxOf(stored.note.box), text, sync: text ? NOTE_SYNC.UNREAD : NOTE_SYNC.SAVED };
+      note = { ...note, open: stored.note.open === true, box: boxOf(stored.note.box) };
     } else if (stored) {
       sessionStorage.removeItem(KEY);
     }

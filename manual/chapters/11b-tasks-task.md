@@ -34,6 +34,7 @@ The small line at the top reads **Task #** with the task's number, then where th
 | **Completed** | The run finished. |
 | **Stopped** | The run was terminated, or stopped on the Service. |
 | **Failed** | The run failed. |
+| **Status unknown** | The Service gave a status Linkx does not know. The run is not taken to be completed; check it later or ask your technical support. |
 
 Beside the state is the time: how long the run has gone (ticking while it runs), or how long it took. Point at it to see when it ended. When the Service has given no start time, no time is shown. When a finished run has no end time, no duration is shown, and its tooltip reads *Duration · end time not given*. **Background** shows while a run goes on after its Source window was closed.
 
@@ -232,7 +233,7 @@ The **Activity log** shows the run's log: each line with its time (point at it f
 - The count beside it says how many lines there are, or how many match the filter, for example *12 of 340*.
 - **Filter log** shows only the lines that contain what you type. Capitals do not matter.
 - **Latest** appears when you scroll up. Press it to jump back to the newest line and follow again.
-- **Download log** saves the log as a text file: every line, not only the ones the filter shows. Its first line says what the run was made with. The file name ends in *_CONFIDENTIAL.log*.
+- **Download log** saves the run's whole log as a text file, from its first line, as the Service keeps it: every line, not only the ones the filter shows or the newest 5,000 kept here. Its first line says what the run was made with. The file name ends in *_CONFIDENTIAL.log*. If the Service cannot give the log (it keeps a run's log at least as long as its graph), the lines kept here are saved instead and a notice **Log saved from this page** says so.
 
 When the log is empty, it says why: *Waiting for the first log lines…* (the run has not written any yet), *No log lines were recorded.*, or *No lines match this filter.*
 
@@ -265,7 +266,7 @@ Some lines come from Linkx rather than from the Service:
 | Limit | Value |
 | --- | --- |
 | Log lines drawn | The newest 2,000 |
-| Log lines kept for a Source window run or quick analysis (and in **Download log**) | The newest 5,000 |
+| Log lines kept here for a Source window run or quick analysis | The newest 5,000 (**Download log** saves the Service's whole log) |
 | Wait before **Show graph** comes on for a live run | About 1.5 seconds after the run starts on the Service |
 | A finished run's graph kept by the Service | 24 hours |
 | Analysis sessions per person (a kept session counts) | 3 |

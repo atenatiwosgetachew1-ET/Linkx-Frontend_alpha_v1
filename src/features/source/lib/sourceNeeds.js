@@ -42,7 +42,7 @@ export const sourceNeeds = ({ connectionType, inputMode, defaults }) => {
   } else {
     rows = [
       info('types', 'Files', [...UPLOAD_LIMITS.allowedExtensions].map((extension) => extension.toUpperCase()).join(', ')),
-      info('limit', 'Limit', `${plural(UPLOAD_LIMITS.maxFiles, 'file')}, ${formatFileSize(UPLOAD_LIMITS.maxFileSizeBytes)} each, ${formatFileSize(UPLOAD_LIMITS.maxTotalSizeBytes)} in all`),
+      info('limit', 'Limit', `${plural(UPLOAD_LIMITS.maxFiles, 'file')}, ${formatFileSize(UPLOAD_LIMITS.maxTotalSizeBytes)} in all`),
       graphTool,
     ];
   }

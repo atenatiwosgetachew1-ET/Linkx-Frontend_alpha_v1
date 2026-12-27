@@ -57,7 +57,7 @@ The **Session** chip shows only this window's own session. Another browser tab, 
 | The initial | The first letter of your display name |
 | Name | Your display name. Without one, your username (or the client ID of a service account); **unknown** when Linkx has neither |
 | Under the name | Your username and the account type (**user**, or **service** for a service account) |
-| Status | **Active**, **Locked** or **Inactive** |
+| Status | **Active** or **Inactive** |
 | **Authenticated** | You are signed in with a valid sign-in. **No token** means the sign-in is missing |
 
 ### The figures
@@ -125,7 +125,7 @@ If a change your administrator made does not show yet, sign out and sign in agai
 | The name reads **unknown** | Your account has no display name, username or client ID that Linkx could read | Sign out and sign in again; if it stays, ask your administrator |
 | **Email**, **Locale** or **Time zone** shows **Not provided** | Your account does not hold that detail | Ask your administrator if it should |
 | A window is missing from the launcher, but the permission is ticked | The window needs more than one permission, or your account is view-only | Check the other permissions of the area; see [The workspace](#workspace) |
-| The status shows **Locked** or **Inactive** | Your account was locked or turned off | Ask your administrator |
+| The status shows **Inactive** | Your account was turned off | Ask your administrator |
 | **No token** | The sign-in is missing or ended | Sign out and sign in again |
 | **Users**, **Service Accounts** and **Integration** tabs are missing | Your account does not manage users | This is expected for non-administrators |
 | **Linkx Vigilance** is missing | Your account is view-only | This is expected for view-only accounts |

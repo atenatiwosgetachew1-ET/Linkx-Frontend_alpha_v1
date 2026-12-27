@@ -63,6 +63,7 @@ describe('every way out carries the remark', () => {
       'features/reports/components/ReportDetail.jsx', // copies one id
       'features/reports/lib/reportsPdf.js', // list PDF
       'features/tasks/components/TasksWindowBody.jsx', // log, copied ids
+      'features/tasks/lib/downloadRunLog.js', // the whole log (B-76): taskLogHead first
       'features/source/components/steps/StreamStep.jsx', // log
       'features/source/components/SourceWindowBody.jsx', // copies a session id
       'features/graph/lib/graphAnnotations.js', // opens what an analyst attached to a note

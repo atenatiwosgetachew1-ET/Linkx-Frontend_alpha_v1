@@ -314,7 +314,7 @@ These keys act in the Settings window.
 | **Register a custom domain** | [[Enter]] | Adds the domain |
 | **Fetch columns** | [[Enter]] or the comma key | Adds the columns typed (see [Service accounts](#service-accounts)) |
 
-### Linkx Vigilance {#settings-vigilance-keys requires=graph:create}
+### Linkx Vigilance {#settings-vigilance-keys requires=reports:read,users:manage,graph:create+reports:read_system}
 
 | Where | Keys | Action |
 | --- | --- | --- |

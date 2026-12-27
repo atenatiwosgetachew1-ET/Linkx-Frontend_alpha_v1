@@ -5,11 +5,11 @@
 // offered, and no step on that path is then refused for want of permission.
 //
 //   every path:      source:connect (the source and the Neo4j tool), analysis:run,
-//                    batch:query (every path makes a dataframe, live too:
-//                    2026-12-24, an account without it was offered the live
-//                    path and then refused at Continue)
-//   batch searches:  batch:query
-//   upload a file:   batch:upload
+//                    batch:upload (every path makes a dataframe, live too:
+//                    the Service checks batch:upload on every create_DF,
+//                    whatever the input; answer S-1, 2026-12-27)
+//   storage and search pages: batch:query too (the Service checks it on
+//                    id "search")
 // The Service enforces each of them itself.
 import { SOURCE_MODES } from './sourceModel.js';
 
@@ -19,11 +19,11 @@ export const sourceAccess = (can) => {
   const canRun = can('analysis:run');
   const canQuery = can('batch:query');
   const canUpload = can('batch:upload');
-  const base = canConnect && canRun && canQuery;
+  const base = canConnect && canRun && canUpload;
   const connections = {
-    upload: base && canUpload,
-    storage: base,
-    search: base,
+    upload: base,
+    storage: base && canQuery,
+    search: base && canQuery,
     broker: base,
   };
   const realtime = base;

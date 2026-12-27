@@ -17,10 +17,10 @@ describe('launcher permissions (production canAccess)', () => {
     const granted = new Set(['source:create', 'config:read']);
     // source:create alone opens no path to an analysis: no Source (2026-11-29).
     expect(ids((permission) => granted.has(permission))).toEqual(['chart', 'table', 'tasks', 'libraries', 'configuration', 'settings']);
-    // Every path makes a dataframe, so batch:query too (2026-12-24).
-    const analyst = new Set(['source:create', 'source:connect', 'analysis:run', 'batch:query', 'config:read']);
+    // Every path makes a dataframe, so batch:upload too (Service S-1, 2026-12-27).
+    const analyst = new Set(['source:create', 'source:connect', 'analysis:run', 'batch:upload', 'config:read']);
     expect(ids((permission) => analyst.has(permission))).toContain('source');
-    analyst.delete('batch:query');
+    analyst.delete('batch:upload');
     expect(ids((permission) => analyst.has(permission))).not.toContain('source');
   });
 });

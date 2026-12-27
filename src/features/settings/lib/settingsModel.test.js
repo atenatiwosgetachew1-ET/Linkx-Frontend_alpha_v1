@@ -11,7 +11,12 @@ describe('settingsTabsFor (owner’s rule 2026-11-29: what cannot be used is hid
   });
 
   it('an analyst: their profile, preferences and Linkx Vigilance', () => {
-    expect(ids(settingsTabsFor(false, holds('config:read', 'analysis:run')))).toEqual(['profile', 'preferences', 'vigilance']);
+    expect(ids(settingsTabsFor(false, holds('config:read', 'analysis:run', 'reports:read')))).toEqual(['profile', 'preferences', 'vigilance']);
+  });
+
+  it('Linkx Vigilance needs reports:read, reports:read_system or users:manage (Service S-15, 2026-12-27)', () => {
+    expect(ids(settingsTabsFor(false, holds('config:read', 'analysis:run')))).toEqual(['profile', 'preferences']);
+    expect(ids(settingsTabsFor(false, holds('reports:read_system')))).toContain('vigilance');
   });
 
   it('view only (the Viewer role): profile and preferences', () => {

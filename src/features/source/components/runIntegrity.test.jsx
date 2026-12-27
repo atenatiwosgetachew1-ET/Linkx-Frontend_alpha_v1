@@ -508,3 +508,25 @@ describe('the graph tool shown is the one the connection uses (2026-12-24)', () 
     expect(screen.getByDisplayValue('memgraph')).toBeDisabled();
   });
 });
+
+describe('a run already going on the Service (B-74, live 2026-12-27)', () => {
+  it('a window restored with its run going follows it: run step, task linked, Terminate', async () => {
+    await mount(batch({ ...READY, step: 'stream', streamStatus: 'starting', reattachRun: { taskId: 'T77', logFile: 'kept.log', stopping: false } }));
+    expect(state()).toMatchObject({ step: 'stream', streamStatus: 'running', streamLogFile: 'kept.log', reattachRun: null });
+    const task = getTasks().find((item) => item.serverId === 'T77');
+    expect(task).toBeTruthy();
+    expect(task.status).toBe('running');
+    expect(screen.getByRole('button', { name: /Terminate/ })).toBeEnabled();
+  });
+
+  it('Run refused with 409 run_in_progress follows the run that is going instead of failing', async () => {
+    const service = await mount(batch({ ...READY, step: 'dataframe' }), {
+      stream: () => { throw Object.assign(new Error('conflict'), { status: 409, data: { message: 'conflict', code: 'run_in_progress', task_id: 'T88', log_file: 'going.log', mode: 'batch', success: false } }); },
+    });
+    await press('Analyze');
+    expect(service.streams()).toHaveLength(1);
+    expect(state()).toMatchObject({ step: 'stream', streamStatus: 'running', streamLogFile: 'going.log' });
+    expect(getTasks().find((item) => item.serverId === 'T88')?.status).toBe('running');
+    expect(screen.queryByText(/could not start/i)).not.toBeInTheDocument();
+  });
+});

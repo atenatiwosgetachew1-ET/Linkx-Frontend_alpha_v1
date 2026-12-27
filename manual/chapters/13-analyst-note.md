@@ -15,7 +15,7 @@ The **Analyst note** is a sticky note for your own quick reminders. It floats ov
 
 Every account that can work on analyses has one note. A **view-only** account has no analyst note: the launcher does not show the button, and nothing of a note is loaded for it.
 
-The note is private: only you can read it. Its text is kept by the Service, not in the browser. The one exception is an account the Service keeps no note for: then the text stays in this browser tab only, until the tab closes or you sign out (see [Kept in this tab only](#tab-only)).
+The note is private: only you can read it. Its text is kept by the Service, not in the browser. The one exception is an account the Service keeps no note for: then the text stays in this page's memory only, until you reload, close the tab or sign out (see [Kept in this tab only](#tab-only)).
 
 > **Warning:** Keep case details in evidence and reports, not in the note. It is a reminder, not a record, and it is deleted after 30 days without a change.
 
@@ -52,7 +52,7 @@ The note saves itself shortly after you stop typing. You do not need to press an
 | **Not saved, retrying** | "The Service could not save it. Your text stays here." Linkx tries again by itself; **Retry** tries now. |
 | **Not loaded, retrying** | "The Service could not be reached. The note can be edited once it is loaded." Until then the note cannot be typed in. |
 | **Changed elsewhere** | The note was changed in another tab or on another computer (see below). |
-| **Kept in this tab only** | "The Service does not keep this note: it is gone when the tab closes or you sign out." See [Kept in this tab only](#tab-only). |
+| **Kept in this tab only** | "The Service does not keep this note: it is gone when the page reloads, the tab closes or you sign out." See [Kept in this tab only](#tab-only). |
 
 Opening the note reads it again from the Service, so a change made on another computer shows.
 
@@ -76,11 +76,11 @@ If you try to leave Linkx while a change is not saved yet, you are warned first:
 
 Some accounts have no note on the Service, for example the shared default account some installations open with, or a Service that does not keep notes. The note still works, and its state reads **Kept in this tab only**:
 
-- The text is kept in this browser tab only. A reload of the tab keeps it.
+- The text is kept in this page's memory only, never in the browser's storage. A reload loses it, as closing the tab or signing out does.
 - Closing the tab or signing out loses it. Another tab, browser or computer does not see it.
-- Before you sign out, **Sign out now?** says "The Analyst note is kept in this tab only: closing the tab or signing out loses it." A reload or a closed tab makes the browser ask in its own words. The inactivity warning and the locked screen list it too (see [Locking and signing out](#lock-and-sign-out/idle-losses)).
+- Before you sign out, **Sign out now?** says "The Analyst note is kept in this tab only: reloading, closing the tab or signing out loses it." A reload or a closed tab makes the browser ask in its own words. The inactivity warning and the locked screen list it too (see [Locking and signing out](#lock-and-sign-out/idle-losses)).
 
-Copy anything you need into evidence or a report before you close the tab or sign out. If the Service starts to keep a note for you later and has none yet, the text from this tab is moved there.
+Copy anything you need into evidence or a report before you reload, close the tab or sign out.
 
 ![A note kept in this tab only](images/analyst-note-tab-only.png "The state reads Kept in this tab only")
 
@@ -124,7 +124,7 @@ If the note expired on the Service while it was open on your screen, your text i
 | **Clear** is greyed | The note is empty, not loaded yet, or changed elsewhere. | Hover **Clear** to read why. |
 | **Cut to 300 words.** | The text was longer than 300 words. | Shorten it. |
 | The note is empty after a month away | It was deleted 30 days after its last change. | Keep lasting notes in evidence or reports. |
-| The note is empty after closing the tab | It was kept in this tab only. | Nothing to recover; keep such text elsewhere. |
+| The note is empty after a reload or closing the tab | It was kept in this tab only. | Nothing to recover; keep such text elsewhere. |
 
 ## Related
 

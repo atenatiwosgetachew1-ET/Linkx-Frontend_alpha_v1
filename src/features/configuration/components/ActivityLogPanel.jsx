@@ -87,7 +87,7 @@ const formatDate = (value) => {
 export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId }) {
   const { requestConfirmation } = useNotifications();
   const [filters, setFilters] = useState({ session_id: '', cleanup_type: '', status: '', limit: '20' });
-  const [draft, setDraft] = useState({ session_id: defaultSessionId || '', cleanup_type: '', run_id: '', preserve_session_config: true });
+  const [draft, setDraft] = useState({ session_id: defaultSessionId || '', cleanup_type: '', run_id: '', reason: '', preserve_session_config: true });
   const [preview, setPreview] = useState(null);
   const [cleanupMessage, setCleanupMessage] = useState('');
   const [cleanupBusy, setCleanupBusy] = useState(false);
@@ -156,7 +156,8 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
     const payload = {
       id: 'cleanup_session',
       session_id: sessionId,
-      reason: dryRun ? 'admin_cleanup_preview' : 'admin_manual_cleanup',
+      // The typed reason is kept with the run and its audit event (C-5).
+      reason: String(draft.reason || '').trim().slice(0, 255) || (dryRun ? 'admin_cleanup_preview' : 'admin_manual_cleanup'),
       dry_run: dryRun,
       preserve_session_config: draft.preserve_session_config !== false,
       ...(draft.cleanup_type ? { cleanup_type: draft.cleanup_type } : {}),
@@ -167,7 +168,9 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
     setCleanupMessage('');
     try {
       setPreview(await requestSessionCleanup(apiFetch, payload));
-      setCleanupMessage(dryRun ? 'Cleanup preview completed.' : 'Cleanup queued.');
+      // A preview is queued like a cleanup (Service S-14, 2026-12-27): what
+      // it would remove is in its entry under Cleanup activity once it ran.
+      setCleanupMessage(dryRun ? 'Preview queued: what it would remove shows in its entry under Cleanup activity once it has run (Refresh).' : 'Cleanup queued.');
       const nextFilters = { ...filters, session_id: sessionId };
       setFilters(nextFilters);
       await loadAudit(0, nextFilters);
@@ -220,7 +223,7 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
 
       <Block
         title="Manual cleanup"
-        description="Preview first to see what would be removed; queue to remove it."
+        description="Preview first: it runs without removing anything, and its entry under Cleanup activity says what it would remove. Queue to remove it."
         actions={(
           <>
             <button type="button" className="settings_button" disabled={cleanupBusy} onClick={() => submitCleanup(true)}>{cleanupBusy ? 'Working…' : 'Preview cleanup'}</button>
@@ -247,6 +250,9 @@ export default function ActivityLogPanel({ apiFetch, canManage, defaultSessionId
               <input className="settings_input" value={draft.run_id} placeholder="Optional" onChange={updateDraft('run_id')} />
             </Field>
           </div>
+          <Field icon={ICONS.type} label="Reason">
+            <input className="settings_input" value={draft.reason} maxLength={160} placeholder="Optional: kept with the cleanup and its audit entry" onChange={updateDraft('reason')} />
+          </Field>
           <label className="settings_switch config_switch_row">
             <span>Preserve session configuration<InfoTip text="Keep the session's saved configuration; only its artifacts are removed." /></span>
             <input type="checkbox" role="switch" checked={draft.preserve_session_config !== false} onChange={updateDraft('preserve_session_config')} />

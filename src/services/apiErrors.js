@@ -45,11 +45,22 @@ export const sanitizeBackendUserMessage = (message, fallback = 'Operation failed
 
 // Codes a storage connect answers with (ClickHouse, 2026-12-04): worded
 // here, whatever the message beside them.
-const CONNECT_CODES = new Set(['connection_failed', 'address_required', 'unsafe_host_address']);
+const CONNECT_CODES = new Set(['connection_failed', 'address_required', 'unsafe_host_address', 'invalid_host_address']);
+
+// B-77 (live 2026-12-27): every refusal of the connection routes
+// (connect/disconnect source and tool, close window) carries a code and a
+// readable detail (or detail_text beside a slug). Worded from the code,
+// never from the HTTP status alone.
+const connectionRefusal = (input) => {
+  const code = getServiceRefusalCode(input);
+  return code && code !== 'failed' ? getServiceRefusalMessage(input) : '';
+};
 
 export const getConnectSourceErrorMessage = (input, fallback = 'Connection failed!') => {
   const code = getServiceRefusalCode(input);
   if (CONNECT_CODES.has(code)) return getServiceRefusalMessage(input);
+  const coded = connectionRefusal(input);
+  if (coded) return coded;
   const payload = getApiProblemPayload(input);
   const candidates = [
     payload?.message,
@@ -72,7 +83,7 @@ export const getDisconnectSourceErrorMessage = (input, fallback = 'Could not dis
   if (getServiceRefusalCode(input) === 'run_in_progress') return getServiceRefusalMessage(input);
   const detail = String(getApiProblemPayload(input)?.detail || '').trim();
   if (detail === 'session_id_required') return 'Missing session.';
-  return getSharedApiErrorMessage(input, fallback);
+  return connectionRefusal(input) || getSharedApiErrorMessage(input, fallback);
 };
 
 export const getConnectToolErrorMessage = (input, fallback = 'Could not connect to Neo4j. Check the connection details and try again.') => {
@@ -98,11 +109,11 @@ export const getConnectToolErrorMessage = (input, fallback = 'Could not connect 
   if (String(payload?.status || '').toLowerCase() === 'error' && detail === 'neo4j_credential_persistence_failed') {
     return 'Connected check passed, but the session could not save the connection. Try again.';
   }
-  return getSharedApiErrorMessage(input, fallback);
+  return connectionRefusal(input) || getSharedApiErrorMessage(input, fallback);
 };
 
 export const getDisconnectToolErrorMessage = (input, fallback = 'Could not disconnect tool. Try again.') => (
-  getSharedApiErrorMessage(input, fallback)
+  connectionRefusal(input) || getSharedApiErrorMessage(input, fallback)
 );
 
 // The Service's coded refusals (frontend alignment 2026-11-20: H-4, H-5,
@@ -168,6 +179,16 @@ const CODE_MESSAGES = {
   display_name_exists: 'Another domain has this display name.',
   domain_in_use: 'This domain still has work tied to it, so it cannot be deactivated.',
   unknown_domain: 'There is no such domain.',
+  invalid_host_address: 'The address is not valid. Check it for stray characters.',
+  // Service answer 2026-12-27 (S-16, B-76, B-74, B-77).
+  session_locked: 'The session is locked. Unlock it first.',
+  lock_state_check_failed: 'The Service could not check the lock. Try again.',
+  log_not_kept: 'The Service kept no log for this run.',
+  log_expired: 'This run’s log is no longer kept.',
+  health_unavailable: 'The feed’s state could not be read.',
+  unattended_run: 'This window’s run keeps going without you. Stop it in Tasks first, or leave the window open.',
+  disconnect_failed: 'Disconnecting failed. Try again.',
+  cleanup_enqueue_failed: 'The window could not be closed. Try again.',
   rule_name_reserved: 'This rule name belongs to a built-in rule set. Choose another.',
   relationship_name_reserved: 'A relationship in this rule is a built-in pattern. Rename it.',
   field_not_editable: 'This part of a domain’s profile cannot be changed from a screen.',
@@ -246,7 +267,9 @@ export const getServiceRefusalMessage = (input) => {
     const made = String(payload?.dataframe_domain || '').slice(0, 40);
     return `The dataframe was made under ${made || 'another domain'}. Switch back to it, or create the dataframe again.`;
   }
-  return CODE_MESSAGES[code] || detail || '';
+  // B-77: word by code; else the Service's sentence (detail_text, where
+  // detail holds a slug), else detail.
+  return CODE_MESSAGES[code] || sanitizeBackendUserMessage(payload?.detail_text, '') || detail || '';
 };
 
 // Users admin (/auth/admin/users): the Service answers a refused create or

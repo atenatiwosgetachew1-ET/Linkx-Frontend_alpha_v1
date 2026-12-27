@@ -404,7 +404,7 @@ describe('UploadStep', () => {
     const { user, state } = renderStep(UploadStep, {});
     const input = document.querySelector('input[type="file"]');
     await user.upload(input, [file('a.csv'), file('b.csv')]);
-    expect(screen.getByText(/up to 25 files, 50 MB each, 50 MB in all/)).toBeInTheDocument();
+    expect(screen.getByText(/up to 25 files, 50 MB in all/)).toBeInTheDocument();
     expect(screen.queryByText(/replaced/)).not.toBeInTheDocument();
     await user.upload(input, [file('c.csv')]);
     expect(state().selectedFiles).toEqual(['c.csv']);

@@ -30,10 +30,11 @@ export function ProfilePanel({ actor, token, roles = [], permissions = [], activ
   const email = actor?.email || actor?.mail || '';
   const locale = actor?.locale || actor?.language || actor?.preferred_language || '';
   const timeZone = actor?.time_zone || actor?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-  const status = actor?.is_active === false ? 'Inactive' : actor?.is_locked ? 'Locked' : 'Active';
+  // Accounts have no lock (S-15, 2026-12-27): /auth/lock locks a session.
+  const status = actor?.is_active === false ? 'Inactive' : 'Active';
   const avatarSeed = String(displayName || actorName || 'A').trim();
   const avatarText = avatarSeed ? avatarSeed.charAt(0).toUpperCase() : 'A';
-  const tone = status === 'Active' ? 'active' : status === 'Locked' ? 'locked' : 'inactive';
+  const tone = status === 'Active' ? 'active' : 'inactive';
   const roleList = Array.isArray(roles) ? roles : [];
   const permissionList = Array.isArray(permissions) ? permissions : [];
   // Permissions by area: every permission of the catalog, granted or not,

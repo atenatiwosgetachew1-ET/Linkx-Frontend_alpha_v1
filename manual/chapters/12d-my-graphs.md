@@ -35,8 +35,6 @@ A view-only account has none of these.
 
 To pass a graph to a colleague, export it as a JSON file from its Graph window (**Export** ▸ **Export JSON**); they import it in theirs.
 
-> **Note:** While Linkx is entered without a personal sign-in, everyone shares one account, so everyone sees the same **My graphs** list. Once each person signs in as themselves, each list is that person's own. Graphs saved under the shared account stay with that account.
-
 ## The My graphs tab {#tab}
 
 Open **Reports** from the launcher and choose the **My graphs** tab. From a Graph window, the folder icon takes you there directly (see [The My graphs icon](#folder-icon)).

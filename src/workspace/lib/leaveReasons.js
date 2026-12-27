@@ -38,7 +38,7 @@ export const leaveReasons = ({ tasks = [], windows = [], can = () => false, grap
     evidenceUnsaved ? count(evidenceUnsaved, '1 evidence graph was changed and not saved to evidence: those changes will be lost.', '# evidence graphs were changed and not saved to evidence: those changes will be lost.') : '',
     strUnsent ? count(strUnsent, '1 STR alert has extracted results that were not sent: they will be lost.', '# STR alerts have extracted results that were not sent: they will be lost.') : '',
     noteUnsaved ? 'The Analyst note has a change that is not saved yet: it may be lost.' : '',
-    noteTabOnly ? 'The Analyst note is kept in this tab only: closing the tab or signing out loses it.' : '',
+    noteTabOnly ? 'The Analyst note is kept in this tab only: reloading, closing the tab or signing out loses it.' : '',
     configUnsaved ? 'Configuration has changes that are not saved: they will be lost.' : '',
   ].filter(Boolean);
 };

@@ -152,7 +152,7 @@ An exported configuration is an encrypted `.lxac` file. Use it as a backup, or t
 ### To export the configuration {#to-export}
 
 1. Click **Export**. If you have unsaved changes, Linkx reminds you: "Export uses the saved session configuration. Save first to include your edits."
-2. Type an **Encryption password**: "At least 12 characters, 5 of them different, and no space at either end. It cannot be recovered."
+2. Type an **Encryption password**: "At least 10 characters, 5 of them different, and no space at either end. It cannot be recovered."
 3. Type it again in **Confirm encryption password**. Tick **Show password characters** to see what you typed.
 4. Click **Export**. The button says **Exporting…** meanwhile. The file is downloaded as `Linkx_config_<date>_<time>.Lxac`, and Linkx confirms **Configuration exported**: "Encrypted configuration exported as …. Keep your password safe."
 
@@ -177,7 +177,7 @@ The dialog cannot be closed while it exports or imports. **Import** is greyed un
 
 | Message | Cause |
 |---|---|
-| "Use at least 12 characters for the encryption password." | The export password is too short |
+| "Use at least 10 characters for the encryption password." | The export password is too short |
 | "Use at least 5 different characters." | The password repeats too few characters |
 | "The password cannot start or end with a space." | A space at an end |
 | "Passwords do not match." | The two passwords differ |
@@ -423,7 +423,7 @@ Type property names exactly as they appear in the graph's node data. The portrai
 |---|---|
 | **Warn after** | 0 to 1,439 minutes |
 | **Lock after**, **Log out after** | 1 to 1,440 minutes each |
-| Export password | At least 12 characters, 5 of them different, no space at either end |
+| Export password | At least 10 characters, 5 of them different, no space at either end |
 | Reason for turning external access off or on | 1 to 500 characters |
 | **Elasticsearch scroll limit** | 1 or more; 1,000,000 by default |
 | Classified entity | Name and value up to 500 characters each, key up to 160, a typed category up to 80 |
@@ -452,7 +452,7 @@ See also [Reference](#reference).
 | *Session policy save failed* | The Service did not save the timeout policy | Try again |
 | *Only LinkX encrypted configuration files (.lxac) are supported.* | Another kind of file was chosen | Choose the `.lxac` file |
 | *The password is wrong, or the file is damaged.* | Wrong decryption password, or a changed file | Check the password; export the file again |
-| *Use at least 12 characters for the encryption password.* | The password is too short | Type a longer password |
+| *Use at least 10 characters for the encryption password.* | The password is too short | Type a longer password |
 | *External access is turned off.* (reported by an outside party or a service account) | An administrator turned **External access** off | Check its reason under **Services**; turn it back on when the incident is over |
 | **External access** is greyed | Its state is being read, or could not be read | Point at the switch for the reason; reopen the tab |
 | *Only a person signed in to Linkx can do that, not a service account.* | A service account tried to change external access | Change it from the app, signed in as a person |

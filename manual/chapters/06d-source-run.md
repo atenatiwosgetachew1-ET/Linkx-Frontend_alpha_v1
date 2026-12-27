@@ -147,7 +147,7 @@ Press **Log** at the top of the page to save the log as a text file. It is greye
 - When the Service has recorded the run's settings, the first line says what the run was made with.
 - Each download is recorded (see [Reference](#reference)).
 
-The task in [Tasks](#tasks) has its own **Download log**.
+The log button saves the run's whole log from the Service, from its first line; without it, the lines kept here. The task in [Tasks](#tasks) has its own **Download log**.
 
 ## How a run ends {#run-ends}
 
@@ -281,7 +281,9 @@ Closing the window while a run is going asks **Analysis still running**. **Keep 
 
 A run kept in the background tells you how it ended with a notice: **… completed**, **… failed** or **… stopped**, with **View task**. A completed background run keeps its analysis session for its graph until you save it or release it in Tasks.
 
-Reloading the page, or closing the tab, sends nothing to stop the run. The Service stops a run without a seat about 2 minutes after your last browser is gone, so a reload, or another open Linkx tab, keeps it going. When you restore your workspace, the Source window comes back attached to its session, but it does not show the run that is still going: there is no live log and no **Terminate** in it. Follow the run, and stop it, in [Tasks](#tasks).
+Reloading the page, or closing the tab, sends nothing to stop the run. The Service stops a run without a seat about 2 minutes after your last browser is gone, so a reload, or another open Linkx tab, keeps it going. When you restore your workspace, the Source window comes back attached to its session and takes up the run that is still going: it shows the live log from now on, with **Terminate**, and **Download log** saves the whole log. You can also follow it, and stop it, in [Tasks](#tasks).
+
+If you press **Analyze** in a window whose run is already going on the Service (for example, started before a reload), Linkx does not start a second one: it follows the run that is going and says **Run already going**.
 
 Signing out, or being signed out when idle, ends your runs that have no seat. A run with a seat goes on.
 
@@ -333,7 +335,7 @@ For every limit in the application, see [Reference](#reference).
 | No **Link to Graph Window** | The account cannot link or create graphs. | Use **Show task** ▸ **Show graph**, or ask your administrator. |
 | No **Keep running while I'm away** | The run is a live (streaming) run, or it is not your run. | Keep the page open until the run ends. |
 | **Keep running while I'm away** greyed | The line under it says why. | See [Keep running while I'm away](#keep-running). |
-| After a reload, the Source window shows no log for a run that is still going | A restored window does not show a run that is going. | Follow it, or stop it, in Tasks. |
+| After a reload, the Source window shows no log for a run that is still going | The Service did not say the run was going (it may have just ended). | Check it in Tasks. |
 | No **Terminate** while a run goes | Your account can no longer run analyses. | Ask an account that may to stop it in Tasks, or ask your administrator. |
 
 For every message in the application, see [Messages and what to do](#messages).

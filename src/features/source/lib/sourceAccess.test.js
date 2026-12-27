@@ -13,20 +13,20 @@ describe('Source window paths by permission (2026-11-29)', () => {
     expect(access.canSwitchDomain).toBe(true);
   });
 
-  it('no batch:upload: no file upload, the rest stays', () => {
+  it('no batch:upload: no path at all, live included (every create_DF needs it, Service S-1 2026-12-27)', () => {
     const access = sourceAccess(holds(...ANALYST.filter((key) => key !== 'batch:upload')));
-    expect(access.connections.upload).toBe(false);
-    expect(access.connections.storage).toBe(true);
-  });
-
-  it('no batch:query: no path at all, live included (the live path makes a dataframe too)', () => {
-    const access = sourceAccess(holds(...ANALYST.filter((key) => key !== 'batch:query')));
     expect(access.modes).toEqual({ batch: false, realtime: false });
     expect(access.usable).toBe(false);
   });
 
-  it('no analysis:run, no source:connect or no batch:query: no path, so no Source window in the launcher', () => {
-    ['analysis:run', 'source:connect', 'batch:query'].forEach((missing) => {
+  it('no batch:query: no storage or search pages; upload, broker and live stay', () => {
+    const access = sourceAccess(holds(...ANALYST.filter((key) => key !== 'batch:query')));
+    expect(access.connections).toEqual({ upload: true, storage: false, search: false, broker: true });
+    expect(access.modes).toEqual({ batch: true, realtime: true });
+  });
+
+  it('no analysis:run, no source:connect or no batch:upload: no path, so no Source window in the launcher', () => {
+    ['analysis:run', 'source:connect', 'batch:upload'].forEach((missing) => {
       const can = holds(...ANALYST.filter((key) => key !== missing));
       expect(sourceAccess(can).usable).toBe(false);
       expect(canUseSourceWindow(can)).toBe(false);

@@ -913,7 +913,7 @@ export default function WorkspaceFrame({ user, token, mainSessionId, sessionErro
       if (!item.attachedRun) return item;
       const entry = status?.sourceSessions.find((session) => session.id === item.sourceSessionId) || null;
       const summary = attachedSummary(entry);
-      said.push(`${item.customTitle || 'Source window'}${summary ? ` (${summary})` : ''}${item.attachedRun === 'live' ? ': its analysis is still running, follow it in Tasks' : ''}`);
+      said.push(`${item.customTitle || 'Source window'}${summary ? ` (${summary})` : ''}${item.attachedRun === 'live' && !(entry?.running && entry.taskId) ? ': its analysis is still running, follow it in Tasks' : ''}`);
       const rest = { ...item };
       delete rest.attachedRun;
       return { ...rest, sourceState: attachedSourceState(item.sourceState, entry) };

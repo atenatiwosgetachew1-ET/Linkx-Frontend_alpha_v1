@@ -29,8 +29,8 @@ The **Source** button appears in the launcher only for an account that may open 
 | `source:create` | Opening Source windows: the **Source** button in the launcher. |
 | `source:connect` | Connecting a source and the graph tool. Needed on every path. |
 | `analysis:run` | Running the analysis. Needed on every path. |
-| `batch:query` | Making the dataframe, and searching the storage and Elasticsearch. Needed on every path, the live path too. |
-| `batch:upload` | **Upload file**. |
+| `batch:upload` | Making the dataframe, and **Upload file**. Needed on every path, the live path too. |
+| `batch:query` | Searching the storage and Elasticsearch: the **Storage** and **Elasticsearch** inputs. |
 | `source:disconnect` | **Disconnect** for the source and the graph tool, and changing to an input that needs the current connection closed. |
 | `config:read` | **Open configuration**, and the **required** marks in **Map columns**. |
 | `config:read` + `config:write` + `users:manage` | **Save in Configuration** in the first page's side panel. |
@@ -45,11 +45,11 @@ Every path ends with a run, so a path is offered only when your account holds ev
 
 | Path | What your account needs |
 | --- | --- |
-| **Live / streaming data** (message broker) | `source:connect`, `analysis:run` and `batch:query` |
-| **Storage**, **Message broker** or **Elasticsearch** (batch) | `source:connect`, `analysis:run` and `batch:query` |
-| **Upload file** | the same, and `batch:upload` |
+| **Live / streaming data** (message broker) | `source:connect`, `analysis:run` and `batch:upload` |
+| **Upload file** or **Message broker** (batch) | `source:connect`, `analysis:run` and `batch:upload` |
+| **Storage** or **Elasticsearch** (batch) | the same, and `batch:query` |
 
-An account without `batch:query` is offered no path at all, so it has no **Source** button. A view-only account has no **Source** button either. Your administrator sets these rights (see [Users and access](#users)). The Service checks each right again itself.
+An account without `batch:upload` is offered no path at all, so it has no **Source** button. A view-only account has no **Source** button either. Your administrator sets these rights (see [Users and access](#users)). The Service checks each right again itself.
 
 ## Opening a window {#opening}
 
@@ -155,7 +155,7 @@ The panel on the right, **What you need**, shows what the chosen connection need
 | **Storage** | **Address** ("Default saved" or "Enter it next"; the address itself is never shown), **Path**, **Database**, **Tables** (how many are saved; for information), **Graph tool** |
 | **Message broker** | **Address**, **Topic**, **Graph tool** |
 | **Elasticsearch** | **Address**, **Fuzzy search** (how many columns, or "All columns"), **Strict search** (how many columns, or "Not set up"), **Graph tool** |
-| **Upload file** | **Files** ("CSV, JSON, PARQUET, XLSX"), **Limit** ("25 files, 50 MB each, 50 MB in all"), **Graph tool** |
+| **Upload file** | **Files** ("CSV, JSON, PARQUET, XLSX"), **Limit** ("25 files, 50 MB in all"), **Graph tool** |
 
 - A tick means the value is saved. Rows marked for information (Tables, the search columns, the upload rows) have no tick and are not counted.
 - **Graph tool** shows the tool and its database, for example "neo4j · cases".
@@ -246,7 +246,8 @@ When a window closes without keeping its run going, Graph windows linked to it a
 
 When Linkx offers your last workspace and you restore it, each Source window comes back attached to the same session, with what the Service still holds for it: the source and tool connections and the dataframe. When a dataframe came back, it opens on the dataframe step. Its connections read "Kept on the Service through the reload."
 
-- A notice **Source windows kept** says what came back, for example "(source connected, dataframe ready, Neo4j connected)", and, if a run is still going, to follow it in Tasks. The window does not show that run's live log or **Terminate**: follow the run in Tasks.
+- A notice **Source windows kept** says what came back, for example "(source connected, dataframe ready, Neo4j connected, its run followed again)".
+- **A run still going** is taken up by its window: it opens on the run step, follows the run's live log from where it is now, and offers **Terminate**. The log starts with *Back after the reload: following the run that is going on the Service.* The run's task in Tasks is the same task as before. The window's log shows lines from the reload on; **Download log** saves the whole log from its first line.
 - If the Service no longer holds a window, it opens as a new window with its setup only, and the notice **Source window data gone** says so: connect and build the dataframe again.
 - If the Service refuses to reattach a window for another reason, it also opens as a new window with its setup only, and the notice **Source window not reattached** says so, with the Service's reason: "The Service did not reattach … (*reason*): opened as new windows with their setup. Connect and build the dataframe again."
 - A window that could not come back is listed in **Workspace restored in part**, for example "a Source window (all analysis sessions are in use)".
@@ -258,7 +259,7 @@ Files you staged and passwords you typed never come back. After the restore offe
 | Account | What changes in the Source window |
 | --- | --- |
 | Without `source:create` | No **Source** button. A restored workspace leaves the window out ("a window you have no permission for"). |
-| Without `source:connect`, `analysis:run` or `batch:query` | No path can be finished, so no **Source** button. |
+| Without `source:connect`, `analysis:run` or `batch:upload` | No path can be finished, so no **Source** button. |
 | Without `batch:upload` | No **Upload file**. |
 | Without `source:disconnect` | No **Disconnect** or **Disconnect tool**. Once connected, the window keeps its connection: other inputs, the storage target, the HDFS or ClickHouse choice and the broker type are greyed with the reason. Open a new Source window to use another one. |
 | Without `config:read` | No **Open configuration** (first page and dataframe step). No **required** marks in **Map columns**. |
@@ -276,7 +277,7 @@ Files you staged and passwords you typed never come back. After the restore offe
 | Source windows open at once | 3 |
 | Analysis sessions at once | 3 (Source windows, background runs, quick and STR alert analyses, kept sessions) |
 | Runs per window at a time | 1 |
-| Upload | 25 files, 50 MB each, 50 MB in all (by default; the side panel shows your organisation's values) |
+| Upload | 25 files, 50 MB in all (by default; the side panel shows your organisation's values) |
 | Upload file types | CSV, JSON, Parquet, XLSX |
 | Search results per page | 50 |
 | Search keyword | 500 characters |
@@ -292,7 +293,7 @@ See also [Reference: limits and privileges](#reference).
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| No **Source** button in the launcher | Your account lacks one of `source:create`, `source:connect`, `analysis:run` or `batch:query`, or is view-only. | Ask your administrator. |
+| No **Source** button in the launcher | Your account lacks one of `source:create`, `source:connect`, `analysis:run` or `batch:upload`, or is view-only. | Ask your administrator. |
 | **Analysis session limit reached**, and Tasks opens | Source windows, background runs, quick or alert analyses or kept sessions hold all 3. | Close a Source window, or stop or release a task in Tasks. |
 | **Source window limit reached** | 3 Source windows are open. | Close one. |
 | "Session is not ready yet." | Your session has not finished starting. | Wait a moment and try again. |
@@ -302,7 +303,7 @@ See also [Reference: limits and privileges](#reference).
 | No **Open configuration** or **Save in Configuration** | Your account may not open, or may not save, the configuration. | Ask an administrator to save what is missing. |
 | A step is locked in the steps panel | The step before is not done, or a run is going. | Point to the lock to read what to do. |
 | The main button is greyed with "To continue: …" | Something the step needs is missing, for example "Select a rule to apply". | Do what it names. |
-| "Your account cannot prepare dataframes." / "Your account cannot run analyses." | Your account lacks `batch:query` or `analysis:run`. | Ask your administrator. |
+| "Your account cannot prepare dataframes." / "Your account cannot run analyses." | Your account lacks `batch:upload` or `analysis:run`. | Ask your administrator. |
 | "This dataframe was made under …" | The session's domain changed after the dataframe was made. | Switch back, or go back and make it again. |
 | "The column mapping has changed since this dataframe was made." | The configuration's mapping changed. | Go back and create the dataframe again. |
 | **Disconnected after domain change** | The domain changed and the connection could not be made again with the new settings. | Check the values and press **Connect**. |
@@ -312,7 +313,7 @@ See also [Reference: limits and privileges](#reference).
 | **Session not closed** | The Service did not confirm closing a window's session. | Check the sessions meter; if a session stays taken, try again later or ask your administrator. |
 | **Source window data gone** after a restore | The Service no longer held the window. | Connect and build the dataframe again. |
 | **Source window not reattached** after a restore | The Service refused to reattach the window; the notice gives its reason. | Connect and build the dataframe again. |
-| The restored window shows no running log | A run was going when the page reloaded. | Follow the run in Tasks. |
+| The restored window shows no running log | The run ended while the page was reloading, or the Service did not say it was going. | Check the run in Tasks. |
 
 For the messages of each step, see [Getting the data in](#source-input), [Preparing the dataframe](#source-dataframe) and [Running and watching the run](#source-run). For every Source message, see [Messages and what to do](#messages/source-messages).
 

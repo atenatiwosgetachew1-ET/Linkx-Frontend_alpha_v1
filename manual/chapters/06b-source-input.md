@@ -50,7 +50,7 @@ The page is called **Upload source files**. Files are only *staged* until you pr
 ### To upload files
 
 1. Drop the files on **File upload**, or click it to browse. While you drag files over it, it reads **Release to upload files**.
-2. Check the list. Each file shows its type, size and last-modified date. The line above the list gives the count, the total size and the limits, for example "2 files staged" and "38.5 MB total · up to 25 files, 50 MB each, 50 MB in all".
+2. Check the list. Each file shows its type, size and last-modified date. The line above the list gives the count, the total size and the limits, for example "2 files staged" and "38.5 MB total · up to 25 files, 50 MB in all".
 3. To take a file away, choose **Drop this file** (×) on its row. To take all of them away, choose **Drop all staged files** (the bin).
 4. Press **Continue**. The files are uploaded to this window's session, and "Uploaded to this source session." shows under the list. Then the graph tool is connected and the dataframe is made.
 
@@ -64,7 +64,7 @@ The page is called **Upload source files**. Files are only *staged* until you pr
 | XLSX | Excel workbook |
 
 - A new selection replaces the files staged before. It does not add to them. The page says so: "This selection replaced the 3 files staged before." To upload several files, select them all at once.
-- **Limits:** by default up to 25 files, up to 50 MB each and 50 MB in all. Your organisation may set other limits. The side panel of the first page shows the ones that apply.
+- **Limits:** by default up to 25 files and 50 MB in all, as CSV, JSON, Parquet or XLSX files. Your organisation may set other limits. The side panel of the first page shows the ones that apply.
 - A refused selection is refused whole. The page names each file and why, for example "Not staged: *accounts.txt* (not a supported file type), *transfers.csv* (over 50 MB). Nothing from this selection was staged." Too many files gives "Select 25 files or fewer." and too large a total gives "Total staged upload size must be 50 MB or less."
 - File names are cleaned before upload: unsafe characters are removed and a name keeps at most 160 characters.
 
@@ -415,6 +415,7 @@ Other limits of the Source window are in [Reference](#reference).
 | "The storage could not be reached, or it refused the Service's login…" | The storage is down or refuses the Service. | Check the address, or try again later. |
 | "This address cannot be used: a local or link-local host is not allowed." | The address points at a local host. | Use the storage's real address. |
 | The search button stays greyed | No keyword (HDFS, Elasticsearch), or strict search with no column. | Type a keyword; pick a column. |
+| "100000+ results found; use Hive fetch" (or the Service's like words) | The Elasticsearch search found 100,000 matches or more, or was too broad to list. | The dataframe is made with a Hive fetch; narrow the keyword to list the matches. |
 | "No files matched "…"" | Nothing in the storage path matches. | Try another keyword or date, or check the domain in **Domain / path**. |
 | **Domain / path** is greyed | **Use Default** is on, the storage is connected, only one domain is granted, or your account may not switch domains. | See [Changing the domain](#domain). |
 | **Domain switch failed** | The Service refused the switch. | Read the reason; ask your administrator for the domain. |

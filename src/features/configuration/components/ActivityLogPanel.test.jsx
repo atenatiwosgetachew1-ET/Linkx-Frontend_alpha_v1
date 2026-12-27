@@ -52,7 +52,7 @@ describe('Configuration · Activity log', () => {
     expect(within(form).getByLabelText(/Session ID/)).toHaveValue('s1');
     expect(within(form).getByRole('switch', { name: /Preserve session configuration/ })).toBeChecked();
     await userEvent.click(within(form).getByRole('button', { name: 'Preview cleanup' }));
-    expect(await within(form).findByRole('status')).toHaveTextContent('Cleanup preview completed.');
+    expect(await within(form).findByRole('status')).toHaveTextContent('Preview queued: what it would remove shows in its entry under Cleanup activity once it has run (Refresh).');
     expect(within(form).getByLabelText('Cleanup result')).toHaveTextContent('previewed');
   });
 

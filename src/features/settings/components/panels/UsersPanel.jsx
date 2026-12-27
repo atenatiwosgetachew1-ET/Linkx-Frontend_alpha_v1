@@ -74,7 +74,7 @@ export const LevelIcon = ({ d, size = 16 }) => (
 // roles, status, password reset, delete) is kept but not shown.
 const SHOW_USER_EDITOR = false;
 const SEARCH_ICON = 'M21 21l-4.3-4.3M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z';
-const USER_STATUS_FILTERS = [['all', 'All'], ['active', 'Active'], ['inactive', 'Inactive'], ['locked', 'Locked']];
+const USER_STATUS_FILTERS = [['all', 'All'], ['active', 'Active'], ['inactive', 'Inactive']];
 // The mark beside each account field's name.
 const FIELD_ICONS = {
   Username: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
@@ -424,7 +424,6 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
       roles: Array.isArray(currentActor.roles) ? currentActor.roles : [],
       permissions: Array.isArray(currentActor.permissions) ? currentActor.permissions : [],
       is_active: currentActor.is_active !== false,
-      is_locked: !!currentActor.is_locked,
     };
   }, [currentActor]);
 
@@ -861,7 +860,6 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
         ...(Array.isArray(user.roles) ? user.roles : []),
         ...(Array.isArray(user.permissions) ? user.permissions : []),
         user.is_active ? 'active' : 'inactive',
-        user.is_locked ? 'locked' : '',
       ]
         .filter(Boolean)
         .join(' ')
@@ -869,8 +867,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
       const matchesQuery = !query || haystack.includes(query);
       const matchesStatus = userStatusFilter === 'all'
         || (userStatusFilter === 'active' && user.is_active)
-        || (userStatusFilter === 'inactive' && !user.is_active)
-        || (userStatusFilter === 'locked' && !!user.is_locked);
+        || (userStatusFilter === 'inactive' && !user.is_active);
       return matchesQuery && matchesStatus;
     });
   }, [userSearchQuery, userStatusFilter, users]);
@@ -916,7 +913,6 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
   }
 
   const activeUsers = users.filter((user) => user.is_active !== false).length;
-  const lockedUsers = users.filter((user) => user.is_locked).length;
   const superusers = users.filter((user) => (user.roles || []).includes('superuser')).length;
 
   return (
@@ -927,7 +923,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
           <Stat lead icon="users" label="Users" value={users.length.toLocaleString()} note="accounts in total" />
           <Stat icon="userCheck" tone="success" label="Active" value={activeUsers.toLocaleString()} note="can sign in" />
           <Stat icon="userOff" label="Inactive" value={(users.length - activeUsers).toLocaleString()} note="switched off" />
-          <Stat icon="lock" tone={lockedUsers ? 'danger' : ''} label="Locked" value={lockedUsers.toLocaleString()} note={`${superusers.toLocaleString()} superuser${superusers === 1 ? '' : 's'}`} />
+          <Stat icon="lock" label="Superusers" value={superusers.toLocaleString()} note="every privilege" />
         </Stats>
       </Masthead>
       {error && !isCreateOpen && !isExistingOpen ? <div className="settings_error">{error}</div> : null}
@@ -1317,7 +1313,6 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                           </span>
                           {fresh ? <em className="users_person_new" title="Just created">New</em> : null}
                           {modified ? <em className="users_row_modified" title="This user has unsaved changes">modified</em> : null}
-                          {user.is_locked ? <span className="users_row_status"><i aria-hidden="true" />Locked</span> : null}
                           <span className="users_level_count" title="Privileges granted">{permissionCount} of {allPermissions.length}</span>
                           {hasGrants(userGrants) ? <span className="users_person_grants" title={`By hand: ${grantsSummary(userGrants)}`}>{grantsSummary(userGrants)}</span> : null}
                           {drift.extra.length || drift.missing.length ? (
@@ -1442,7 +1437,7 @@ export function UsersPanel({ apiFetch, canManageUsers, canManageSuperusers, curr
                             <small>{(user.roles || []).join(', ') || 'no role'} · {permissionCount} of {allPermissions.length} privileges</small>
                           </span>
                           {isModified ? <em className="users_row_modified" title="This user has unsaved changes">modified</em> : null}
-                          <span className={'users_row_status' + (user.is_active !== false ? ' is-active' : '')} title={user.is_locked ? 'Locked' : user.is_active !== false ? 'Active' : 'Inactive'}>
+                          <span className={'users_row_status' + (user.is_active !== false ? ' is-active' : '')} title={user.is_active !== false ? 'Active' : 'Inactive'}>
                             <i aria-hidden="true" />{user.is_active !== false ? 'Active' : 'Inactive'}
                           </span>
                         </li>

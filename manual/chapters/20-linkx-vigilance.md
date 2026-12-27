@@ -5,7 +5,7 @@ part: Administrators
 order: 5
 summary: The automatic monitoring engine: its health, its audit runs and findings, pausing it and re-analysing history.
 windows: settings/vigilance
-requires: graph:create
+requires: reports:read, users:manage, graph:create+reports:read_system
 ---
 
 Linkx Vigilance is the monitoring engine that reads the transaction stream on its own, in time windows, and analyses each window without anyone starting a run. What it finds appears in Reports ▸ **System reports**. **Settings ▸ Linkx Vigilance** shows the engine's health and the record of its runs, and lets an administrator pause it or make it analyse a period again.
@@ -14,7 +14,7 @@ Linkx Vigilance is the monitoring engine that reads the transaction stream on it
 
 | Action | Needs |
 |---|---|
-| See the Linkx Vigilance tab: the engine's state, figures and audit log | Any account except a view-only (Viewer) account |
+| See the Linkx Vigilance tab: the engine's state, figures and audit log | `reports:read`, `reports:read_system` or `users:manage`; never a view-only (Viewer) account |
 | Download the summary | Any account that sees the tab |
 | **Show findings** | `graph:create`, `reports:read`, `reports:read_system` or `reports:read_evidence` |
 | Click a run in the audit log to see its reports | `reports:read` or `reports:read_system` |

@@ -18,7 +18,7 @@ The terms below are used throughout Linkx and this manual, in alphabetical order
 | **Administrator** | In the Configuration window, an account that holds `config:read`, `config:write` and `users:manage` (the Admin and Superuser levels as delivered). Only an administrator changes the shared configuration. |
 | **Alert** | Either an STR alert forwarded by the parent case system and assigned to an analyst, or a finding the graph's alert rules raise as a graph loads. The context says which. |
 | **Analysis session** | The workspace on the Service that one Source window, quick analysis or alert analysis uses. You can have 3 in use at once. |
-| **Analyst note** | A short private note kept for you by the Service for 30 days. For an account the Service keeps no note for, it is kept in the browser tab only, and closing the tab or signing out loses it. See [The analyst note](#analyst-note). |
+| **Analyst note** | A short private note kept for you by the Service for 30 days. For an account the Service keeps no note for, it is kept in the page's memory only, and reloading, closing the tab or signing out loses it. See [The analyst note](#analyst-note). |
 | **Assignee** | The analyst an STR alert is assigned to by the parent case system. Only the assignee extracts its results and sends its feedback; a supervisor may also run its analysis. See [STR alerts](#alerts/who). |
 | **Assortativity** | In the Chart window, whether linked entities have alike numbers of links, from -1 to 1. Positive when busy entities (hubs) link to other hubs; negative when hubs link to quiet entities. See [The Chart window](#chart-window). |
 | **Audit trail** | The list of saved versions of a domain's settings: who saved each one, when, and what changed. |
@@ -76,8 +76,7 @@ The terms below are used throughout Linkx and this manual, in alphabetical order
 | **Linked graph** | The Graph window a Table or Chart window follows. Its rows or charts come from that graph. See [Table and Chart windows](#table-and-chart). |
 | **Link analysis** | The analysis that builds a graph of who is linked to whom from the dataframe. |
 | **Linkx Vigilance** | The engine that analyses the transaction stream on its own, window by window. Its findings are the System reports. See [Linkx Vigilance](#linkx-vigilance). |
-| **Locked account** | An account the Service has marked locked; Settings ▸ Users shows it and counts it, but cannot unlock it. |
-| **Locked workspace** | The workspace hidden behind the locked screen after inactivity, with your windows and their work kept. Slide to unlock. Not the same as a locked account. See [The locked screen](#lock-and-sign-out/locked-screen). |
+| **Locked workspace** | The workspace hidden behind the locked screen after inactivity, with your windows and their work kept. Slide to unlock. See [The locked screen](#lock-and-sign-out/locked-screen). |
 | **Modified (STR results)** | Extracted results saved from an STR alert's Graph window and its linked Table and Chart windows with **Save to STR results**, so they hold your adjustments. The feedback and its PDF say so. See [STR alerts](#alerts/save-str-results). |
 | **PageRank** | An entity's importance from the incoming links of important entities. The values in a scope add up to 1. |
 | **Parent case system** | The organisation's case system that forwards STR alerts to Linkx, receives the feedback, and can open Linkx for its users. |

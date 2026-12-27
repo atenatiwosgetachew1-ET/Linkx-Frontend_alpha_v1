@@ -8,6 +8,17 @@ What changed in each release of Linkx, in plain words. Newest first. Each releas
 
 ### New and changed
 
+- After a reload, a Source window whose analysis is still running takes it up again: live log from now on, Terminate, and Download log for the whole log. Pressing Analyze while the window's run is still going follows that run instead of starting another (B-74).
+- Aligned with the Service's answers of 2026-12-27 (S-1 to S-16, B-74 to B-77):
+  - Source window: every path needs the right to make dataframes (`batch:upload`); Storage and Elasticsearch need `batch:query` too. Uploads take up to 25 files and 50 MB in all (no separate per-file size). A search with 100,000 matches or more says the dataframe is made with a Hive fetch.
+  - **Terminate** waits for the Service to say the run has stopped, then marks it stopped; "Stop not confirmed" now means the Service could not be reached or did not stop it in time.
+  - **Download log** saves the run's whole log from the Service, from its first line, not only the newest 5,000 lines kept on the page.
+  - Connection refusals are worded from the Service's codes, including a malformed address.
+  - Tasks: a status the Service does not list reads "Status unknown", not Completed.
+  - Reports: the Status filter offers the statuses the Service keeps (New, Flagged, Investigating, Resolved).
+  - Configuration: the export password needs 10 characters (was 12), and import refusals are worded by their codes. A cleanup preview is queued and its result appears in Cleanup activity; a reason can be typed.
+  - Settings: Users and Profile no longer show a "Locked" account state (accounts have none). Linkx Vigilance is shown to accounts with `reports:read`, `reports:read_system` or `users:manage`.
+  - Analyst note: when the Service keeps no note, its text stays in the page's memory only, never in browser storage; a reload loses it, and leaving says so.
 - A finished quick analysis gives one notice, **Quick analysis finished** (or **failed**), instead of a second "Quick analysis completed" beside it.
 - **Notifications** (the bell at the foot of the launcher): the last 50 notices and messages shown in this tab, newest first, with their kind, source and time. A dot shows what is new since you last looked; entries can be removed one by one or all at once. Kept in the tab's memory only, never in browser storage, and emptied on sign-out. Its colours can be set in the Theme studio (Launcher, "Notifications List").
 - Floating windows show their kind's icon at the start of the header, as the docked tabs do, and the header title is a little smaller (13 px, was 14 px). Its colours can be set in the Theme studio (Window Header, "Header Window Icon").

@@ -31,8 +31,8 @@ export default function LxacDialog({ mode, file, checking = false, onSelectFile,
       setError(isExport ? 'Please enter an encryption password.' : 'Please enter the decryption password.');
       return;
     }
-    if (isExport && value.length < 12) {
-      setError('Use at least 12 characters for the encryption password.');
+    if (isExport && value.length < 10) {
+      setError('Use at least 10 characters for the encryption password.');
       return;
     }
     // The Service's policy (B-17), used exactly as typed.
@@ -107,7 +107,7 @@ export default function LxacDialog({ mode, file, checking = false, onSelectFile,
             onChange={(event) => { setPassword(event.target.value); setError(''); }}
           />
         </label>
-        {isExport ? <small className="config_window_field_hint">At least 12 characters, 5 of them different, and no space at either end. It cannot be recovered.</small> : null}
+        {isExport ? <small className="config_window_field_hint">At least 10 characters, 5 of them different, and no space at either end. It cannot be recovered.</small> : null}
         {isExport ? (
           <label className="config_window_field">
             <span className="config_window_field_label">Confirm encryption password</span>

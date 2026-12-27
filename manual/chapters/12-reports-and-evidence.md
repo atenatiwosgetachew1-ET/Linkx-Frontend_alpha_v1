@@ -102,7 +102,7 @@ The controls above the list narrow and order it. On **System reports**, **Servic
 | Control | Tabs | What it does |
 | --- | --- | --- |
 | **Search reports** | all | Finds records by id, reference or text in the record. The list asks again a moment after you stop typing, from the first page. |
-| **Status** | all | **All statuses**, **Success / Completed**, **Error / Failed** or **Resolved**. On **Alert reports** with STR alerts on, the statuses the alerts in the list have (see below). |
+| **Status** | all | **All statuses**, **New**, **Flagged**, **Investigating** or **Resolved**: the statuses the Service keeps. On **Alert reports** with STR alerts on, the statuses the alerts in the list have (see below). |
 | **Score band** | System reports, Service evidence | **All score bands**, **Fatal (90+)**, **Critical (80-89)**, **High (50-79)**, **Medium (20-49)**, **Low (0-19)**. |
 | Date and time, *to*, date and time | System reports, Service evidence | Only records made from the first time up to, but not including, the second. The times are your computer's. Screen readers name the fields **From date and time** and **To date and time**. |
 | **Requested by** | Service evidence | **All requesters**, **Service accounts** or **Analysts**. Older evidence with no requester counts as **Service accounts**. |

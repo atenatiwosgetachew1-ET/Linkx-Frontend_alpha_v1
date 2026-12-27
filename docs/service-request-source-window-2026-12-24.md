@@ -1,6 +1,6 @@
 # Request to the Service: the Source window, things to confirm and four requests (2026-12-24)
 
-> **Status: collecting — not sent yet.** Owner, 2026-12-25: the Service is asked only at the end of the window-by-window work, or sooner when its help is needed to go on. Until then every concern about the Service found in any window is added here (questions as S-n, requests as B-n, each with the date and the window it came from). Send the whole file once.
+> **Status: answered 2026-12-27** in `service-response-source-window-2026-12-24.md`; frontend aligned the same day (see B-73 and B-74 to B-77 in `backend-requests.md`). Sent 2026-12-27 (owner). Owner, 2026-12-25: the Service is asked only at the end of the window-by-window work, or sooner when its help is needed to go on. Until then every concern about the Service found in any window is added here (questions as S-n, requests as B-n, each with the date and the window it came from). Send the whole file once.
 
 **From:** the Linkx frontend. **For:** the Service (backend) team or agent.
 **Why:** the Source window and its manual were reviewed line by line on 2026-12-24. The frontend follows the Service's answers; where the answers are missing or the code is unclear, the frontend cannot be sure it shows the user the truth. This document asks for answers, and for proof the frontend can check itself.
@@ -329,14 +329,14 @@ Numbers refer to `manual/coverage/workspace.md`.
 
 **Windows, restore and shortcuts**
 
-1. Auto-login (shared account): can the Service give each visitor of the shared auto-login account a per-person identifier (or a per-browser client id) that the frontend may use to keep the last workspace and window layout per person? Today all visitors on one browser share one copy (code gap 17).
+1. *(Internal: auto-login is a development and testing arrangement; nothing about it goes into the user manual, owner 2026-12-27.)* Auto-login (shared account): can the Service give each visitor of the shared auto-login account a per-person identifier (or a per-browser client id) that the frontend may use to keep the last workspace and window layout per person? Today all visitors on one browser share one copy (code gap 17).
 2. Evidence cover data: does the evidence read for a trace id return everything the report cover needs (external reference, domain, domain distribution, score, system rules), so the kept workspace can hold only the trace id and report id instead of these record details (code gap 15)?
 3. Source windows left on the Service: how long does the Service keep a Source window's session and dataframe after the page is gone (before the sweep or its own clean-up), so the manual can say how long "Comes back" holds (02:165, "while the Service keeps them")?
 4. Window limits: the limits of 3 Source and 5 Graph, Chart and Table windows are frontend constants (workspaceTypes.js:26-29). Should they follow a Service policy (as the analysis-session limit does), or stay fixed in the frontend?
 
 **Right panel, Quick analysis, analyst note, Presentation**
 
-1. **B-52, shared auto-login account:** the Service answers 403 note_not_available for the shared `admin` account, so the note falls back to the browser tab (sessionStorage). Since auto-login is how Linkx works until SSO, can the Service keep a note per auto-login visitor (for example per `client_id`), so no note text has to stay in the browser? If not, the frontend should keep it in memory only (Code gap 21).
+1. **B-52, shared auto-login account** *(internal, development and testing only; not in the user manual)***:** the Service answers 403 note_not_available for the shared `admin` account, so the note falls back to the browser tab (sessionStorage). Since auto-login is how Linkx works until SSO, can the Service keep a note per auto-login visitor (for example per `client_id`), so no note text has to stay in the browser? If not, the frontend should keep it in memory only (Code gap 21).
 2. **B-52 live test** is still owed (docs/backend-requests.md:789): confirm the routes are deployed and that 423 session_locked / 503 note_unavailable answers carry `code` as documented.
 3. **B-35 quick runs:** "Not run on the live Service yet" (docs/backend-requests.md:633). Please confirm a quick task carries `quick: true` / `origin: "quick"` in /api/v1/tasks so the panel and Tasks can name it after a reload, and that a quick run's verdict is never `clean` (07:117 relies on it).
 4. **B-59 / quick_inputs:** is `batch_storage` listed in `quick_inputs` on the live Service? The Hadoop card's "not offered" state (Code gap 12) depends on it.

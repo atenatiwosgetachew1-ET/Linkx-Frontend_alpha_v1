@@ -128,7 +128,7 @@ When there is nothing to clear, the button is greyed out: *No finished tasks to 
 | **Session kept** | The run's session is kept so its graph can be shown and saved. |
 | **Own columns**, **Own column mapping**, **Own columns and column mapping** or **Own settings** | Made with settings of your own. Point at it to read the settings in full. |
 | **Expires soon**, **Expired**, **Archived** | Where the task is in its life on the Service. See [Keeping a run's results](#tasks-keeping). |
-| State | **Queued** (a Source window run waiting to start) or **Starting** (a quick or STR alert run), **Running**, **Completed**, **Stopped** or **Failed**. |
+| State | **Queued** (a Source window run waiting to start) or **Starting** (a quick or STR alert run), **Running**, **Completed**, **Stopped**, **Failed** or, rarely, **Status unknown**. |
 
 ### Moving through the list with the keyboard {#keys}
 

@@ -80,15 +80,15 @@ describe('toReportRecord', () => {
 
 describe('filterAndSortRecords', () => {
   const records = [
-    toReportRecord(raw({ id: 1, status: 'succeeded', created_at: '2026-11-01T00:00:00Z' }, { fraud_score: 95, reason: 'fan-out' }), 'xvigilance'),
-    toReportRecord(raw({ id: 2, status: 'failed', created_at: '2026-11-05T00:00:00Z' }, { fraud_score: 40, score_band: 'medium' }), 'xvigilance'),
+    toReportRecord(raw({ id: 1, status: 'FLAGGED', created_at: '2026-11-01T00:00:00Z' }, { fraud_score: 95, reason: 'fan-out' }), 'xvigilance'),
+    toReportRecord(raw({ id: 2, status: 'NEW', created_at: '2026-11-05T00:00:00Z' }, { fraud_score: 40, score_band: 'medium' }), 'xvigilance'),
     toReportRecord(raw({ id: 3, status: 'resolved', created_at: '2026-11-09T00:00:00Z' }, { fraud_score: 85, score_band: 'critical' }), 'xvigilance'),
   ];
   const ids = (list) => list.map((record) => record.id);
 
-  it('groups statuses as production does', () => {
-    expect(ids(filterAndSortRecords(records, { ...DEFAULT_FILTERS, status: 'success' }, 'xvigilance'))).toEqual([1]);
-    expect(ids(filterAndSortRecords(records, { ...DEFAULT_FILTERS, status: 'error' }, 'xvigilance'))).toEqual([2]);
+  it('filters by the stored statuses (Service S-10, 2026-12-27)', () => {
+    expect(ids(filterAndSortRecords(records, { ...DEFAULT_FILTERS, status: 'flagged' }, 'xvigilance'))).toEqual([1]);
+    expect(ids(filterAndSortRecords(records, { ...DEFAULT_FILTERS, status: 'new' }, 'xvigilance'))).toEqual([2]);
     expect(ids(filterAndSortRecords(records, { ...DEFAULT_FILTERS, status: 'resolved' }, 'xvigilance'))).toEqual([3]);
   });
 
@@ -111,11 +111,11 @@ describe('filterAndSortRecords', () => {
 
 describe('buildReportsQuery', () => {
   it('sends the production server-side filters', () => {
-    const url = buildReportsQuery({ tabId: 'evidence', offset: 50, filters: { ...DEFAULT_FILTERS, status: 'error', band: 'fatal', search: 'acc', from: '2026-11-01T00:00', to: '2026-11-02T00:00' } });
+    const url = buildReportsQuery({ tabId: 'evidence', offset: 50, filters: { ...DEFAULT_FILTERS, status: 'flagged', band: 'fatal', search: 'acc', from: '2026-11-01T00:00', to: '2026-11-02T00:00' } });
     const params = new URL(url, 'http://x').searchParams;
     expect(url.startsWith('/api/v1/reports/evidence?')).toBe(true);
     expect(Object.fromEntries(params)).toEqual({
-      limit: '50', offset: '50', status: 'error', min_fraud_score: '90', q: 'acc',
+      limit: '50', offset: '50', status: 'flagged', min_fraud_score: '90', q: 'acc',
       // The field's wall-clock time as its instant in UTC: the Service
       // refuses a time without a zone (B-63).
       start_date: new Date('2026-11-01T00:00').toISOString(), end_date: new Date('2026-11-02T00:00').toISOString(),
@@ -291,7 +291,7 @@ describe('the alert list: statuses, search, filters and the empty text', () => {
     expect(hasListFilters('evidence', { ...DEFAULT_FILTERS, sort: 'date_asc' })).toBe(false);
     expect(hasListFilters('evidence', { ...DEFAULT_FILTERS, requester: 'analyst' })).toBe(true);
     expect(hasListFilters('parent', { ...DEFAULT_FILTERS, band: 'high' })).toBe(false);
-    expect(hasListFilters('parent', { ...DEFAULT_FILTERS, status: 'error' }, { alertList: true })).toBe(false);
+    expect(hasListFilters('parent', { ...DEFAULT_FILTERS, status: 'flagged' }, { alertList: true })).toBe(false);
     expect(hasListFilters('parent', { ...DEFAULT_FILTERS, alertStatus: 'Acknowledged' }, { alertList: true })).toBe(true);
     expect(emptyListText('xvigilance', { filtered: true })).toBe('Try adjusting your filters or date range.');
     expect(emptyListText('parent', { filtered: true, alertList: true })).toBe('Try another search or status.');

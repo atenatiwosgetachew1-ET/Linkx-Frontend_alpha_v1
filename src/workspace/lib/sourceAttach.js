@@ -4,7 +4,7 @@
 // (column names, counts, rules, domain) comes from that status too (Service
 // 93e3b4a, live 2026-11-30); the browser keeps nothing of it.
 import { normalizeDataframeInfo } from '../../services/sourceApi.js';
-import { DATAFRAME_STATUSES, SOURCE_STATUSES, TOOL_STATUSES } from '../../features/source/lib/sourceModel.js';
+import { DATAFRAME_STATUSES, SOURCE_STATUSES, STREAM_STATUSES, TOOL_STATUSES } from '../../features/source/lib/sourceModel.js';
 
 const MODES = ['batch', 'realtime'];
 const KEPT = 'Kept on the Service through the reload.';
@@ -17,6 +17,7 @@ const withoutOutline = (modeState) => {
   if (!isObject(modeState)) return modeState;
   const rest = { ...modeState };
   delete rest.dataframe;
+  delete rest.reattachRun;
   return rest;
 };
 
@@ -30,8 +31,10 @@ export const freshSourceState = (sourceState) => {
 // in source_sessions (null: unknown, so nothing is claimed).
 export const attachedSourceState = (sourceState, status) => {
   if (!isObject(sourceState)) return sourceState;
-  const mode = MODES.includes(sourceState.mode) ? sourceState.mode : '';
-  const next = freshSourceState(sourceState);
+  // A run going on the Service (B-74) decides the mode: the window follows it.
+  const runMode = status?.running && status.taskId ? (status.runMode === 'realtime' ? 'realtime' : 'batch') : '';
+  const mode = runMode || (MODES.includes(sourceState.mode) ? sourceState.mode : '');
+  const next = runMode ? { ...freshSourceState(sourceState), mode: runMode, lastMode: runMode } : freshSourceState(sourceState);
   if (!mode || !status) return next;
   const patch = {};
   if (status.sourceConnected) Object.assign(patch, { sourceStatus: SOURCE_STATUSES.CONNECTED, sourceMessage: KEPT, reconnect: false });
@@ -53,6 +56,16 @@ export const attachedSourceState = (sourceState, status) => {
       step: 'dataframe',
     });
   }
+  // B-74 (live 2026-12-27): the window takes up the run it left going. The
+  // marker is read once by the window (SourceWindowBody) and never kept.
+  if (runMode) {
+    Object.assign(patch, {
+      step: 'stream',
+      streamStatus: STREAM_STATUSES.STARTING,
+      streamLogFile: '',
+      reattachRun: { taskId: status.taskId, logFile: status.logFile || '', stopping: status.stopping === true },
+    });
+  }
   return { ...next, [mode]: { ...next[mode], ...patch } };
 };
 
@@ -63,5 +76,6 @@ export const attachedSummary = (status) => {
     status.sourceConnected && 'source connected',
     status.dataframeReady && 'dataframe ready',
     status.toolConnected && 'Neo4j connected',
+    status.running && status.taskId && 'its run followed again',
   ].filter(Boolean).join(', ');
 };

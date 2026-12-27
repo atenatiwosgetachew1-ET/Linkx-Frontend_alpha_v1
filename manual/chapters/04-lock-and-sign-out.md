@@ -151,7 +151,7 @@ Each line has a form for one item and for several, for example "1 graph was draw
 | "1 evidence graph was changed and not saved to evidence: those changes will be lost." / "N evidence graphs were changed and not saved to evidence: those changes will be lost." | Save it as a new version first |
 | "1 STR alert has extracted results that were not sent: they will be lost." / "N STR alerts have extracted results that were not sent: they will be lost." | Send the feedback first (see [Reporting back](#alerts-feedback)), or extract the results again after signing in |
 | "The Analyst note has a change that is not saved yet: it may be lost." | Wait a moment for the note to save |
-| "The Analyst note is kept in this tab only: closing the tab or signing out loses it." | The Service keeps no note for your account here. Copy the text elsewhere first (see [Your analyst note](#analyst-note)) |
+| "The Analyst note is kept in this tab only: reloading, closing the tab or signing out loses it." | The Service keeps no note for your account here. Copy the text elsewhere first (see [Your analyst note](#analyst-note)) |
 | "Configuration has changes that are not saved: they will be lost." | The Configuration window, its Domains tab or your own columns have unsaved changes. Save them first (see [Unsaved changes](#configuration/unsaved)) |
 | "Your windows can be restored when you sign in again." | **Remember window layout** is on: your windows are offered back next time |
 

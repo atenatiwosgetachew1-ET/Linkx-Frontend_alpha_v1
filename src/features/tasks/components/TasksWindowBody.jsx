@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { recordExport } from '../../../services/exportAudit.js';
+import { downloadRunLog } from '../lib/downloadRunLog.js';
 
 import { useWorkspace } from '../../../workspace/hooks/useWorkspace.js';
 import { useCan } from '../../../auth/useCan.js';
@@ -44,7 +44,6 @@ import {
   matchesTaskFilter,
   taskDuration,
   taskLogFileName,
-  taskLogHead,
   taskOriginLabel,
   taskStatusLabel,
   endedText,
@@ -429,6 +428,8 @@ try {
 } catch { /* storage unavailable */ }
 
 function TaskLog({ task, lines, dropped = 0, isActive }) {
+  const { apiFetch } = useSession();
+  const { notify } = useNotifications();
   const bodyRef = useRef(null);
   const [isOpen, setIsOpen] = useState(logOpenPreference);
   const [query, setQuery] = useState('');
@@ -464,15 +465,9 @@ function TaskLog({ task, lines, dropped = 0, isActive }) {
     setFollowing(true);
   };
 
-  const downloadLog = () => {
-    recordExport({ kind: 'log', recordId: task?.id, rows: lines.length }); // B-64
-    const blob = new Blob([taskLogHead(task) + formatStreamLog(lines)], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = taskLogFileName(task);
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 0);
+  const downloadLog = async () => {
+    const saved = await downloadRunLog({ apiFetch, task, keptText: lines.length ? formatStreamLog(lines) : '', keptRows: lines.length, fileName: taskLogFileName(task), recordId: task?.id });
+    if (saved === 'kept' && task?.serverId) notify({ title: 'Log saved from this page', message: 'The Service’s whole log could not be read, so the lines kept here were saved.', level: 'warning', source: `${task.title} #${task.number}` });
   };
 
   return (
@@ -510,9 +505,9 @@ function TaskLog({ task, lines, dropped = 0, isActive }) {
         <button
           type="button"
           className="tasks_icon_button linkx_tooltip_anchor"
-          data-tooltip={lines.length ? 'Download log: every line, not only the ones the filter shows' : isActive ? 'This task has no log lines yet.' : 'This task has no log lines.'}
+          data-tooltip={lines.length || task?.serverId ? 'Download log: the whole log from the Service, every line, not only the ones the filter shows' : isActive ? 'This task has no log lines yet.' : 'This task has no log lines.'}
           aria-label="Download log"
-          disabled={!lines.length}
+          disabled={!lines.length && !task?.serverId}
           onClick={downloadLog}
         >
           <Icon d={ICONS.download} />

@@ -1,9 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import { markedFileName } from '../../../../shared/exportMarking.js';
-import { recordExport } from '../../../../services/exportAudit.js';
+import { SessionContext } from '../../../../shared/session/sessionContext.js';
+import { downloadRunLog } from '../../../tasks/lib/downloadRunLog.js';
 
 import { formatLogTimestamp, formatStreamLog, STREAM_STATUSES } from '../../lib/sourceModel.js';
-import { taskLogHead } from '../../../tasks/lib/taskFormat.js';
 import { getLatestTaskForWindow } from '../../../tasks/lib/taskRegistry.js';
 import { getStreamLogDropped } from '../../lib/streamLogs.js';
 import { StatusPill } from '../sourceUi.jsx';
@@ -30,19 +30,19 @@ export function StreamStep({ state, sessionId, windowId = '', logLines = [], val
     if (logRef.current && followRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [logEntries]);
 
+  // The Service's whole log of the run (B-76), else the lines kept here.
+  const apiFetch = useContext(SessionContext)?.apiFetch || null;
   const downloadLog = () => {
     if (!logEntries.length) return;
-    recordExport({ kind: 'log', recordId: sessionId, rows: logEntries.length }); // B-64
     const stamp = formatLogTimestamp().replace(/[: ]/g, '-');
-    const blob = new Blob([taskLogHead(getLatestTaskForWindow(windowId)) + formatStreamLog(logEntries) + '\n'], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = markedFileName(`linkx-stream-${sessionId || 'session'}-${stamp}.log`); // F-013
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    downloadRunLog({
+      apiFetch,
+      task: getLatestTaskForWindow(windowId),
+      keptText: formatStreamLog(logEntries) + '\n',
+      keptRows: logEntries.length,
+      fileName: markedFileName(`linkx-stream-${sessionId || 'session'}-${stamp}.log`), // F-013
+      recordId: sessionId,
+    });
   };
 
   return (

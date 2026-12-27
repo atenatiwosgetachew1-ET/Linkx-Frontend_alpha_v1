@@ -37,13 +37,33 @@ describe('an attached Source window (B-54 round 4)', () => {
     expect(apiFetch).toHaveBeenCalledWith('/init_source', expect.objectContaining({ body: { id: 'source_window', session_id: '500100', window_id: 2, attach: true } }));
     const status = await readSessionStatus(apiFetch, '500100');
     expect(apiFetch).toHaveBeenLastCalledWith('/session/500100/status', expect.objectContaining({ method: 'GET' }));
-    expect(status.sourceSessions).toEqual([{ id: '2_500100', status: 'active', sourceConnected: true, sourceType: '', dataframeReady: true, toolConnected: false, toolCredentials: false, run: 'live', dataframe: { columns: ['accountno'], totalColumns: 1, totalRows: 12, rules: ['bank transactions'], actions: ['Store data'], domain: 'bank' } }]);
+    expect(status.sourceSessions).toEqual([{ id: '2_500100', status: 'active', sourceConnected: true, sourceType: '', dataframeReady: true, toolConnected: false, toolCredentials: false, run: 'live', running: false, runMode: '', taskId: '', logFile: '', stopping: false, domain: '', dataframe: { columns: ['accountno'], totalColumns: 1, totalRows: 12, rules: ['bank transactions'], actions: ['Store data'], domain: 'bank' } }]);
     expect(windowNumberOf('2_500100', '500100')).toBe('2');
+    // B-74: the run a window left going is read.
+    const running = await readSessionStatus(async () => ({ results: { source_sessions: [{ id: '3_500100', running: true, mode: 'realtime', task_id: 't9', log_file: 'run.log', stopping: false, domain: 'bank' }] } }), '500100');
+    expect(running.sourceSessions[0]).toMatchObject({ running: true, runMode: 'realtime', taskId: 't9', logFile: 'run.log', domain: 'bank' });
     await expect(attachSourceWindow(apiFetch, { sessionId: '500100', windowId: 0 })).rejects.toThrow(/No window number/);
   });
 
   it('an answer that did not attach is not taken for one', async () => {
     const apiFetch = vi.fn(async () => ({ results: { source_id: '3_500100', window_id: 3, chosen_by_service: true } }));
     await expect(attachSourceWindow(apiFetch, { sessionId: '500100', windowId: 2 })).rejects.toThrow(/did not attach/);
+  });
+});
+
+describe('a window restored with its run still going (B-74)', () => {
+  it('takes the run\'s mode, opens on the run step and marks the run to take up once', () => {
+    const state = attachedSourceState({ mode: 'batch', batch: { step: 'dataframe' }, realtime: {} }, { id: '3_500100', running: true, runMode: 'realtime', taskId: 't9', logFile: 'run.log', stopping: false });
+    expect(state.mode).toBe('realtime');
+    expect(state.realtime).toMatchObject({ step: 'stream', streamStatus: 'starting', reattachRun: { taskId: 't9', logFile: 'run.log', stopping: false } });
+    expect(attachedSummary({ running: true, taskId: 't9' })).toBe('its run followed again');
+    // The marker never outlives the restore.
+    expect(freshSourceState(state).realtime.reattachRun).toBeUndefined();
+  });
+
+  it('a window with no run going is not changed', () => {
+    const state = attachedSourceState({ mode: 'batch', batch: { step: 'input' } }, { id: '1_500100', running: false });
+    expect(state.mode).toBe('batch');
+    expect(state.batch.reattachRun).toBeUndefined();
   });
 });

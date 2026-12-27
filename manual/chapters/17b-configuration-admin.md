@@ -268,10 +268,11 @@ To clean up a session:
 
 1. Under **Manual cleanup**, type the **Session ID**, choose the **Cleanup type** and, optionally, type the **Run ID**.
 2. Leave **Preserve session configuration** on to keep the session's saved configuration.
-3. Click **Preview cleanup**. Nothing is removed. Linkx says *Cleanup preview completed.* and shows the result.
-4. Read the result, then click **Queue cleanup**.
-5. Linkx asks **Queue cleanup?**: *Queue cleanup for {run or session}? Session artifacts will be removed.* Click **Queue cleanup**.
-6. Linkx says *Cleanup queued.* The Service removes the artifacts.
+3. Optionally type a **Reason**; it is kept with the cleanup and its audit entry.
+4. Click **Preview cleanup**. Nothing is removed: the preview is queued like a cleanup. Linkx says *Preview queued: what it would remove shows in its entry under Cleanup activity once it has run (Refresh).* Refresh **Cleanup activity** after a moment and read the entry.
+5. Read the entry, then click **Queue cleanup**.
+6. Linkx asks **Queue cleanup?**: *Queue cleanup for {run or session}? Session artifacts will be removed.* Click **Queue cleanup**.
+7. Linkx says *Cleanup queued.* The Service removes the artifacts.
 
 The result under the form shows:
 

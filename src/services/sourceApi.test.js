@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   buildArrayDataframePayload,
@@ -98,6 +98,34 @@ describe('streaming payloads', async () => {
     const result = await endStreamRequest(async (_path, options) => { body = options.body; return { message: 'success' }; }, { sourceSessionId: '1_42', logFile: 'run.log' });
     expect(result.ok).toBe(true);
     expect(body).toEqual({ id: 'end_session', session_id: '1_42', value: { window_id: '1_42', session_id: '1_42', log_file: 'run.log' } });
+  });
+
+  it('B-75: stopped and not_running are confirmed at once; stopping is followed on the task', async () => {
+    const answer = (status, extra = {}) => ({ message: 'success', code: 'queued', success: true, results: { status, ...extra } });
+    expect((await endStreamRequest(async () => answer('stopped'), { sourceSessionId: '1_42' })).ok).toBe(true);
+    expect((await endStreamRequest(async () => answer('not_running'), { sourceSessionId: '1_42' })).ok).toBe(true);
+    vi.useFakeTimers();
+    try {
+      const reads = [];
+      const apiFetch = async (path) => {
+        if (path === '/live_batch_files') return answer('stopping', { poll_url: '/api/v1/tasks/t1', task_id: 't1' });
+        reads.push(path);
+        return { task: { status: reads.length < 2 ? 'running' : 'terminated' } };
+      };
+      const pending = endStreamRequest(apiFetch, { sourceSessionId: '1_42' });
+      await vi.advanceTimersByTimeAsync(4100);
+      const result = await pending;
+      expect(result).toMatchObject({ ok: true, stopState: 'terminated' });
+      expect(reads).toEqual(['/api/v1/tasks/t1', '/api/v1/tasks/t1']);
+      // Never ends in time: not confirmed.
+      const stuck = endStreamRequest(async (path) => (path === '/live_batch_files' ? answer('stopping', { poll_url: '/api/v1/tasks/t2' }) : { task: { status: 'running' } }), { sourceSessionId: '1_42' });
+      await vi.advanceTimersByTimeAsync(61000);
+      expect((await stuck).ok).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+    // Leaving the page: the request is sent, not followed.
+    expect((await endStreamRequest(async () => answer('stopping', { poll_url: '/api/v1/tasks/t3' }), { sourceSessionId: '1_42', keepalive: true })).ok).toBe(true);
   });
 });
 

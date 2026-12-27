@@ -35,6 +35,10 @@ export const TASK_STATUSES = Object.freeze({
   COMPLETED: 'completed',
   TERMINATED: 'terminated',
   FAILED: 'failed',
+  // A status the Service does not list (S-9, 2026-12-27: only queued,
+  // running, completed, terminated, failed): shown as unknown, never as
+  // completed.
+  UNKNOWN: 'unknown',
 });
 
 // The Service's lifecycle of a task (H-2).
@@ -423,7 +427,7 @@ export const taskRemark = (task) => (task?.serverId && (task.settingsKnown || !i
 // A Service task with no local run, in the registry's shape.
 const fromServer = (raw) => {
   seq += 1;
-  const status = SERVER_STATUS[raw.status] || TASK_STATUSES.COMPLETED;
+  const status = SERVER_STATUS[raw.status] || TASK_STATUSES.UNKNOWN;
   const origin = raw.origin === 'parent' ? TASK_ORIGINS.PARENT : raw.origin === 'quick' ? TASK_ORIGINS.QUICK : TASK_ORIGINS.SOURCE;
   const frame = raw.dataframe && typeof raw.dataframe === 'object' ? raw.dataframe : null;
   return {

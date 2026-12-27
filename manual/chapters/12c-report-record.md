@@ -43,7 +43,7 @@ When you choose another record, its details open on **Overview**.
 | Part | What it shows |
 | --- | --- |
 | **Entity / Account** | Who the record is about: the account number, else the entity's id, else the record's leading entity. **—** when there is none. |
-| Status | Where the record stands, for example **Success / Completed**. For an analysed STR alert, its verdict. |
+| Status | Where the record stands, for example **Flagged** or **Resolved**. For an analysed STR alert, its verdict. |
 | Domain | The record's domain, when it has one. |
 | **Blacklisted** or **Not blacklisted** | Whether the beneficiary is blacklisted. Shown only when the record says. |
 | Source and date | The system that produced the record, and when. |

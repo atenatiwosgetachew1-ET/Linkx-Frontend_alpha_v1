@@ -37,12 +37,12 @@ describe('demo Service, workspace', () => {
     expect((await fetchTaskSummary(apiFetch, { scope: 'all' })).days.length).toBeGreaterThan(0);
   });
 
-  it('the engine’s health is refused to a viewer; seats to an account that cannot start runs', async () => {
+  it('the engine’s health needs a reports right (S-15: reports:read_system counts); seats need analysis:run', async () => {
     as('?demo=analyst');
     expect(await apiFetch('/api/v1/reports/xvigilance/health?limit=50')).toMatchObject({ success: true });
     expect(await apiFetch('/api/v1/unattended-seats')).toMatchObject({ seats: { total: 2 } });
     as('?demo=viewer');
-    await expect(apiFetch('/api/v1/reports/xvigilance/health?limit=50')).rejects.toMatchObject({ status: 403, data: { code: 'forbidden', permission: 'reports:read' } });
+    expect(await apiFetch('/api/v1/reports/xvigilance/health?limit=50')).toMatchObject({ success: true });
     await expect(apiFetch('/api/v1/unattended-seats')).rejects.toMatchObject({ status: 403, data: { code: 'forbidden', permission: 'analysis:run' } });
   });
 

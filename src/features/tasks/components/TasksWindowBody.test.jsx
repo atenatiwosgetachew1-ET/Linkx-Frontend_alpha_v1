@@ -435,7 +435,7 @@ describe('TasksWindowBody', () => {
     renderTasks();
     expect(screen.getByRole('button', { name: 'Download log' })).toHaveAttribute('data-tooltip', 'This task has no log lines yet.');
     act(() => appendTaskLog(id, 'Ingesting'));
-    expect(screen.getByRole('button', { name: 'Download log' })).toHaveAttribute('data-tooltip', 'Download log: every line, not only the ones the filter shows');
+    expect(screen.getByRole('button', { name: 'Download log' })).toHaveAttribute('data-tooltip', 'Download log: the whole log from the Service, every line, not only the ones the filter shows');
   });
 
   describe('Show graph', () => {

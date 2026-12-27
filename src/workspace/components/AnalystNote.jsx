@@ -22,7 +22,7 @@ import {
 
 // What the footer says of where the text is: [label, tone, tooltip].
 const syncLine = (note) => {
-  if (note.place === NOTE_PLACES.TAB) return ['Kept in this tab only', 'muted', 'The Service does not keep this note: it is gone when the tab closes or you sign out.'];
+  if (note.place === NOTE_PLACES.TAB) return ['Kept in this tab only', 'muted', 'The Service does not keep this note: it is gone when the page reloads, the tab closes or you sign out.'];
   if (note.place === NOTE_PLACES.LOADING) return ['Loading…', 'muted', ''];
   if (note.sync === NOTE_SYNC.UNREAD) return ['Not loaded, retrying', 'warn', 'The Service could not be reached. The note can be edited once it is loaded.'];
   if (note.sync === NOTE_SYNC.FAILED) return ['Not saved, retrying', 'warn', 'The Service could not save it. Your text stays here.'];

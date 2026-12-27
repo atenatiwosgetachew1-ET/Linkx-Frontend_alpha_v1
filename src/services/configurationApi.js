@@ -135,10 +135,25 @@ export const exportEncryptedConfiguration = async (apiFetch, sessionId, password
   return { filename };
 };
 
+// The import and export refusals (Service S-14, 2026-12-27): the code, or
+// a detail slug that is the code. invalid_password and tampered_file do not
+// exist.
+const LXAC_REFUSALS = {
+  wrong_password_or_damaged: 'The password is wrong, or the file is damaged.',
+  wrong_password: 'The password is wrong.',
+  invalid_lxac_format: 'This is not a readable Linkx configuration file.',
+  not_lxac_file: 'Choose a Linkx configuration file (.Lxac).',
+  invalid_base64: 'This is not a readable Linkx configuration file.',
+  password_required: 'Enter the file’s password.',
+  file_required: 'Choose a file to import.',
+  password_policy: 'Use at least 10 characters, 5 of them different, and no space at either end.',
+  sensitive_keys: 'This file changes credentials or shared lists. An administrator must import it.',
+};
 export const getLxacErrorMessage = (error, fallback) => {
-  if (error?.data?.code === 'wrong_password_or_damaged') return 'The password is wrong, or the file is damaged.';
-  if (error?.data?.detail === 'invalid_password') return 'Incorrect password. Please verify the password and try again.';
-  if (error?.data?.detail === 'tampered_file') return 'Integrity check failed: the file appears to be damaged or modified.';
+  const code = String(error?.data?.code || '');
+  const detail = String(error?.data?.detail || '');
+  if (LXAC_REFUSALS[code]) return LXAC_REFUSALS[code];
+  if (LXAC_REFUSALS[detail]) return LXAC_REFUSALS[detail];
   return getConfigurationErrorMessage(error, fallback);
 };
 

@@ -147,6 +147,8 @@ export const DEMO_NEW_TASK_MS = 30000;
 const demoAt = (offsetMinutes) => new Date(demoNow() + offsetMinutes * 60000).toISOString();
 const demoTaskPatches = new Map(); // task_id -> fields changed while the page lives (reconfirm)
 let demoNewTaskStart = null; // when the last demo run started
+let demoNewTaskWindow = ''; // the Source window it runs in (B-74)
+const demoRunGoing = () => demoNewTaskStart !== null && Date.now() - demoNewTaskStart < DEMO_NEW_TASK_MS;
 let demoNewTaskKind = { quick: false, realtime: false }; // what it was asked as
 let demoNewTaskTimer = null;
 const demoMoreTasks = () => [
@@ -194,6 +196,16 @@ const demoTaskRoute = (pathname, method, query, actor) => {
     const now = Date.now();
     demoTaskPatches.set(taskId, { lifecycle: 'active', expires_at: new Date(now + DEMO_RECONFIRM_DAYS * 86400000).toISOString(), reconfirmed_at: new Date(now).toISOString(), archived_at: null });
     return json({ task: demoTaskList(actor).find((item) => item.task_id === taskId) });
+  }
+  // B-76: the whole log of a run, as plain text (invented lines).
+  const log = pathname.match(/^\/api\/v1\/tasks\/([^/]+)\/log$/);
+  if (log && method === 'GET') {
+    const taskId = decodeURIComponent(log[1]);
+    const task = demoTaskList(actor).find((item) => item.task_id === taskId);
+    if (!task || (task.username !== actor.username && !(actor.permissions || []).includes('tasks:read_all'))) return json({ message: 'not_found', code: 'not_found' }, 404);
+    const lines = [`New session started at ${String(task.started_at || '').replace('T', '_').slice(0, 19)}`, 'Connected to the demo source', 'Dataframe loaded: 400 rows, 4 columns', 'Rules applied: bank transactions', `Run ${task.status || 'completed'}`];
+    const done = !['queued', 'running'].includes(task.status);
+    return new Response(lines.join('\n') + '\n', { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Linkx-Log-Complete': String(done), 'X-Linkx-Task-Status': String(task.status || '') } });
   }
   if (/^\/api\/v1\/tasks\/[^/]+$/.test(pathname) && pathname !== '/api/v1/tasks/summary') {
     const taskId = decodeURIComponent(pathname.split('/').pop());
@@ -784,7 +796,13 @@ const route = async (path, method, init) => {
   }
   if (pathname === '/configuration') return configurationRoute(method, query, body, role, actor);
   if (pathname === '/api/v1/rules/template' && method === 'GET') return demoRuleTemplate();
-  if (pathname.startsWith('/session/') && pathname.endsWith('/status')) return json({ session_id: DEMO_MAIN_SESSION, exists: true, owner_is_caller: true, ended: false, locked: false, source_sessions: [] });
+  // B-74: a window with the demo run going says so.
+  if (pathname.startsWith('/session/') && pathname.endsWith('/status')) {
+    const going = demoRunGoing() && demoNewTaskWindow
+      ? [{ id: demoNewTaskWindow, window: Number.parseInt(demoNewTaskWindow, 10) || null, status: 'active', run: 'live', running: true, mode: demoNewTaskKind.realtime ? 'realtime' : 'batch', task_id: 'demo-task-new', job_id: null, job_status: 'running', log_file: 'demo_stream.log', stopping: false, domain: 'bank', source_connected: true, dataframe_ready: true, tool_connected: true }]
+      : [];
+    return json({ session_id: DEMO_MAIN_SESSION, exists: true, owner_is_caller: true, ended: false, locked: false, source_sessions: going });
+  }
 
   // Domains, rules and the shared configuration.
   // The domain catalog of the service-account form (Settings ▸ Service Accounts).
@@ -956,10 +974,16 @@ const route = async (path, method, init) => {
     // B-28: { total_rows, kept_rows, kept_columns } under results.
     if (body?.id === 'preview_DF_filter') return ok({ total_rows: 18400, kept_rows: 6120, kept_columns: 7 });
     if (body?.id === 'stream') {
+      // B-74: one run per window; a second is told what to follow.
+      if (demoRunGoing() && demoNewTaskWindow && demoNewTaskWindow === String(body.session_id || '')) {
+        return json({ message: 'conflict', code: 'run_in_progress', detail: 'An analysis is already running in this Source window.', task_id: 'demo-task-new', log_file: 'demo_stream.log', mode: 'batch', job_status: 'running', job_id: null, success: false }, 409);
+      }
+      demoNewTaskWindow = String(body.session_id || '');
       startDemoTask(actor, body.value);
       return ok({ task_id: 'demo-task-new', log_file: 'demo_stream.log' });
     }
-    if (body?.id === 'end_session') return ok({ ended: true });
+    // B-75: 202, results.status stopped | stopping | not_running.
+    if (body?.id === 'end_session') return json({ message: 'success', code: 'queued', success: true, results: { status: 'stopped', session_id: body.session_id, cancellation_requested: true, task_id: null, job_id: null, job_status: 'cancelled', poll_url: null, preserve_session: true } }, 202);
   }
   if (pathname === '/connect_to_source' && body?.addressType === 'clickhouse') {
     const address = String(body.address || '').trim();

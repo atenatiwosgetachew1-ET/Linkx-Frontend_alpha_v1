@@ -20,7 +20,7 @@ describe('leaveReasons: unsaved Configuration (2026-12-25)', () => {
 });
 
 describe('leaveReasons: Analyst note kept in this tab only (2026-12-26)', () => {
-  const TAB_ONLY = 'The Analyst note is kept in this tab only: closing the tab or signing out loses it.';
+  const TAB_ONLY = 'The Analyst note is kept in this tab only: reloading, closing the tab or signing out loses it.';
   afterEach(() => { resetAnalystNote(); sessionStorage.clear(); });
 
   it('names it when asked', () => {

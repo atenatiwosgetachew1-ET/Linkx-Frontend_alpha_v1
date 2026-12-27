@@ -122,12 +122,13 @@ describe('analyst note', () => {
     expect(getAnalystNote().text).toBe('');
   });
 
-  it('a Service without the routes: kept in this tab for its owner only, then moved to the Service', async () => {
+  it('a Service without the routes: kept in memory only, never in browser storage (S-16, 2026-12-27)', async () => {
     loadAnalystNote('user:a', () => Promise.reject(missing()));
     await settle();
     expect(getAnalystNote().place).toBe(NOTE_PLACES.TAB);
     setAnalystNoteText('remember the account');
-    expect(tabText()).toBe('remember the account');
+    expect(getAnalystNote().text).toBe('remember the account');
+    expect(tabText()).toBeUndefined();
     loadAnalystNote('user:b', () => Promise.reject(missing()));
     await settle();
     expect(getAnalystNote().text).toBe('');
@@ -135,13 +136,13 @@ describe('analyst note', () => {
     loadAnalystNote('user:b', () => Promise.reject(Object.assign(new Error('no'), { status: 403, data: { code: 'note_not_available' } })));
     await settle();
     expect(getAnalystNote().place).toBe(NOTE_PLACES.TAB);
-    // The routes arrive: the tab's text goes to an empty Service note.
+    // Text an earlier build kept in the tab is not read back.
     sessionStorage.setItem('linkx_analyst_note', JSON.stringify({ owner: 'user:a', note: { open: true, text: 'remember the account' } }));
-    const { apiFetch, kept } = service();
+    const { apiFetch } = service();
     loadAnalystNote('user:a', apiFetch);
     await settle();
     await settle();
-    expect(kept.text).toBe('remember the account');
+    expect(getAnalystNote().text).not.toBe('remember the account');
     expect(tabText()).toBeUndefined();
     resetAnalystNote();
     expect(sessionStorage.getItem('linkx_analyst_note')).toBeNull();

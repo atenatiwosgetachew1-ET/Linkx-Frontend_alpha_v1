@@ -35,7 +35,7 @@ The page is headed **Application users**, *Manage application users and their pe
 | **Users** | Accounts in total |
 | **Active** | Accounts that can sign in |
 | **Inactive** | Accounts switched off |
-| **Locked** | Accounts marked locked by the Service (red when there is at least one); the note under it counts the superusers |
+| **Superusers** | Accounts with the superuser level, which holds every privilege |
 
 - **Create user** opens the form for a new account (*Create a new analyst account and assign access.*; any level your account may assign can be chosen).
 - **Existing users** opens the list of accounts (*Review, search and update accounts.*).
@@ -46,7 +46,7 @@ When the tab opens, Linkx reads three things from the Service: the accounts, the
 
 ![Existing users](images/users-existing.png "Each account: its access level, privileges held and domains")
 
-The list shows one card per account, every account in one list, in the order the Service sends them. Your own account is always in the list, first if the Service did not send it. Type in **Search** (*Name, role or permission*) to find an account by its username, display name, level, privilege, or the words *active*, *inactive* or *locked*. The pills under it filter the list: **All**, **Active**, **Inactive** and **Locked**. The popup's subtitle says how many accounts there are, and its foot says *Every account in this workspace.* or, while a search or filter hides some, *Showing 3 of 5.*
+The list shows one card per account, every account in one list, in the order the Service sends them. Your own account is always in the list, first if the Service did not send it. Type in **Search** (*Name, role or permission*) to find an account by its username, display name, level, privilege, or the words *active* or *inactive*. The pills under it filter the list: **All**, **Active** and **Inactive**. The popup's subtitle says how many accounts there are, and its foot says *Every account in this workspace.* or, while a search or filter hides some, *Showing 3 of 5.*
 
 While the list is read for the first time it shows *Loading users…*. With no accounts it says *No users to show.*; when the search or filter matches none, *No matching users.*
 
@@ -54,7 +54,6 @@ While the list is read for the first time it shows *Loading users…*. With no a
 |---|---|
 | Initial and username | The account's sign-in name |
 | Display name · roles | The name shown in the workspace, and the account's roles as the Service names them (for example *analyst*), or *no role* |
-| **Locked** | The Service has marked the account locked |
 | *18 of 53* | How many privileges the account holds, of all the privileges Linkx knows |
 | *+ batch:upload*, *− alerts:feedback* | Privileges added (+) or taken away (−) by hand |
 | *2 not from its level* | Privileges the account holds, or lacks, that neither its level nor a change by hand explains. Hover to see which |
@@ -303,7 +302,7 @@ Where the Service gives a reason, it is shown instead, for example *You do not h
 ## What this page does not do {#not-on-this-page}
 
 - No deleting accounts. Switch an account off instead: it keeps its history and its work.
-- No unlocking. The **Locked** mark comes from the Service, and nothing here removes it. Ask your technical support.
+- No account lock. Accounts are switched on or off; the locked screen locks a session, not an account.
 - No separate password reset. Set a new password in Modify User (**New password**).
 - No paging or sorting. Every account is in one list, in the Service's order; use **Search** and the filter pills.
 - No changes to several accounts at once. Each account is changed on its own.

@@ -55,7 +55,8 @@ export { ALL_PERMISSIONS as allPermissions, USER_PERMISSION_DISPLAY_GROUPS as us
 export const settingsTabs = [
   { id: 'profile', label: 'Profile' },
   { id: 'preferences', label: 'Preferences' },
-  { id: 'vigilance', label: 'Linkx Vigilance' },
+  // The feed's health needs one of these (Service S-15, 2026-12-27).
+  { id: 'vigilance', label: 'Linkx Vigilance', anyPermission: ['reports:read', 'reports:read_system', 'users:manage'] },
   { id: 'users', label: 'Users', permission: 'users:manage' },
   { id: 'service_accounts', label: 'Service Accounts', permission: 'users:manage' },
   // Service contract notes for administrators and sibling-service developers.
@@ -72,6 +73,7 @@ const VIEW_ONLY_HIDDEN_SETTINGS = ['vigilance', 'users', 'service_accounts'];
 export const settingsTabsFor = (viewOnly = false, can = null) => settingsTabs.filter((tab) => (
   (!viewOnly || !VIEW_ONLY_HIDDEN_SETTINGS.includes(tab.id))
   && (!tab.permission || !can || can(tab.permission))
+  && (!tab.anyPermission || !can || tab.anyPermission.some((permission) => can(permission)))
 ));
 
 export const settingsTabDescriptions = {

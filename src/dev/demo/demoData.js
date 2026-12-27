@@ -46,7 +46,6 @@ export const demoUsers = () => Object.entries(PEOPLE).map(([role, person]) => ({
     ? { added: [{ permission: 'batch:upload', reason: 'Uploads the case files for the demo review', granted_by: 'demo.admin', granted_at: iso(-2880), expires_at: '2026-12-31' }], removed: [] }
     : { added: [], removed: [] },
   is_active: true,
-  is_locked: false,
   domains: role === 'analyst' ? ['bank', 'microfinance'] : null,
 })).map((user) => (user.grants.added.length ? { ...user, permissions: [...new Set([...user.permissions, ...user.grants.added.map((item) => item.permission)])] } : user));
 

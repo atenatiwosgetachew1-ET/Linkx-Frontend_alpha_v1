@@ -12,14 +12,14 @@ const holds = (...keys) => (key) => keys.includes(key);
 const draw = (keys) => render(<ModeChooser sourceSessionId="1_9" initialMode="batch" initialConnectionType="upload" access={sourceAccess(holds(...keys))} onSelectMode={vi.fn()} onOpenConfiguration={vi.fn()} onSetUpConnection={vi.fn()} onCopySession={vi.fn()} />);
 
 describe('the Source start page offers only paths the account can finish (2026-11-29)', () => {
-  it('without batch:upload: no Upload file; another input is chosen', () => {
-    draw(['source:connect', 'analysis:run', 'batch:query']);
-    expect(screen.queryByRole('button', { name: /Upload file/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Storage/ })).toHaveAttribute('aria-pressed', 'true');
+  it('without batch:query: no Storage; Upload file stays', () => {
+    draw(['source:connect', 'analysis:run', 'batch:upload']);
+    expect(screen.queryByRole('button', { name: /Storage/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Upload file/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('without batch:query: no path at all, live included (2026-12-24: the live path makes a dataframe too)', () => {
-    draw(['source:connect', 'analysis:run']);
+  it('without batch:upload: no path at all, live included (every dataframe needs it, Service S-1 2026-12-27)', () => {
+    draw(['source:connect', 'analysis:run', 'batch:query']);
     expect(screen.queryByRole('button', { name: /Batch \/ historical data/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Live \/ streaming data/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue' })).toBeDisabled();

@@ -42,8 +42,8 @@ This appendix gathers in one place the limits Linkx applies and the privileges a
 | Limit | Value | Where it applies |
 |---|---|---|
 | Tasks in the window | The newest 50 from the Service; beyond 50, finished tasks leave the window, oldest first (running tasks and kept sessions stay) | The Tasks list and **History** |
-| A task's log, kept | The newest 5,000 lines for a Source window run or a quick analysis | Tasks ▸ **Activity log** and **Download log** |
-| A task's log, drawn | The last 2,000 lines; **Download log** saves every kept line | Tasks ▸ **Activity log** |
+| A task's log, kept | The newest 5,000 lines for a Source window run or a quick analysis | Tasks ▸ **Activity log** |
+| A task's log, drawn | The last 2,000 lines; **Download log** saves the whole log the Service keeps | Tasks ▸ **Activity log** |
 | Analysis sessions | 3 per person, shared (see above); a finished background run kept for its graph holds one | The sessions meter |
 | **Keep running while I’m away** | Batch runs only; one run per person; up to 60 minutes, with a seat | Tasks and the Source window |
 | Seats | Set by the Service from what its workers can run at once; none free while an analysis waits for a worker | **Keep running while I’m away** |
@@ -63,7 +63,7 @@ This appendix gathers in one place the limits Linkx applies and the privileges a
 | Analysis sessions | 3 per person, shared (see above) | The **Analysis sessions** meter in the side panel |
 | Runs per window | 1 at a time | The stream page |
 | Upload: files | Up to 25 in one selection | **Upload file** (by default; the side panel shows your organisation's values) |
-| Upload: size | Up to 50 MB each and 50 MB in all | **Upload file** (by default) |
+| Upload: size | Up to 50 MB in all | **Upload file** (by default) |
 | Upload: file types | CSV, JSON, Parquet, XLSX | **Upload file** |
 | Upload: file name | Cut at 160 characters | **Upload file** |
 | Search results | 50 a page; **Load more** brings the next | Storage, ClickHouse and Elasticsearch |
@@ -173,7 +173,7 @@ This appendix gathers in one place the limits Linkx applies and the privileges a
 | End date of an added privilege | From tomorrow to 90 days ahead, ending 00:00 UTC (set by the Service) | Settings ▸ Users ▸ Privileges |
 | Domain access | At least one domain, or All domains | Settings ▸ Users ▸ Domain access |
 | Client ID | 3 to 80 characters; cannot be changed | Settings ▸ Service Accounts |
-| Export password | At least 12 characters, 5 of them different, no space at either end | Configuration ▸ Export |
+| Export password | At least 10 characters, 5 of them different, no space at either end | Configuration ▸ Export |
 | Reason for turning external access off or on | 1 to 500 characters | Configuration ▸ System ▸ Services ▸ External access |
 | Elasticsearch scroll limit | 1 or more; 1,000,000 by default | Configuration ▸ Connections ▸ Large searches |
 | Classified entity | Name and value up to 500 characters each, key up to 160 (a row without a key is not saved), a typed category up to 80 | Configuration ▸ Rules ▸ Classified entities |
@@ -245,7 +245,7 @@ Each access level gives a set of privileges, as the Service defines them. The ta
 | `source:create` | Source · create | Open Source windows | A, M, Ad, S |
 | `source:connect` | Source · connect | Connect sources and the graph tool; needed on every Source path | A, M, Ad, S |
 | `source:disconnect` | Source · disconnect | Disconnect sources | A, M, Ad, S |
-| `batch:query` | Batch · query | Search batch data and make dataframes; needed on every Source path, the live path too | A, M, Ad, S |
+| `batch:query` | Batch · query | Search batch data: the Storage and Elasticsearch inputs of the Source window | A, M, Ad, S |
 | `batch:upload` | Batch · upload | Upload batch files | A, M, Ad, S |
 | `analysis:run` | Analysis · run | Run analyses (needed on every Source path); with `config:read`, switch the session's domain | A, M, Ad, S |
 | `columns:override` | Columns · override | Use your own columns instead of the domain's | A, M, Ad, S |

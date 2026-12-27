@@ -538,7 +538,7 @@ export default function SourceWindowBody({ windowItem }) {
       ? (hasStreamRun ? 'Show task' : runActionLabel)
       : isDataframeStep ? runActionLabel : 'Continue';
   // Also off without the permission the step needs (analysis:run to analyse,
-  // batch:query for a dataframe): the start page already keeps such paths out.
+  // batch:upload for a dataframe): the start page already keeps such paths out.
   // Whenever it is off, its tooltip says why (2026-12-24). A dataframe made
   // under another domain or before the column mapping changed is not run
   // (the Service would refuse it with configuration_changed).
@@ -703,6 +703,46 @@ export default function SourceWindowBody({ windowItem }) {
     patchModeState({ streamStatus: status, streamLogFile: logFile, preparing: '' }, key);
   };
 
+  // B-74 (live 2026-12-27): follow a run that is already going on the
+  // Service for this window (after a reload, or when Run is refused with
+  // 409 run_in_progress): its task is linked, its log followed over the
+  // socket, and Terminate works on it. taskId: the Service's task id.
+  const adoptRunningStream = (key, { taskId: serverTaskId, logFile = '', note = '' }, localTaskId = null) => {
+    const sourceSessionId = normalizeWindowSessionId(windowItem);
+    const state = sourceStateRef.current[key] || {};
+    markStreamActive(windowItem.id, { sourceSessionId, logFile });
+    const taskId = localTaskId || createTask({
+      origin: TASK_ORIGINS.SOURCE,
+      title: state.dataframeAction || 'Analysis',
+      action: state.dataframeAction || '',
+      input: '',
+      mode: key === 'realtime' ? 'realtime' : 'batch',
+      windowId: windowItem.id,
+      windowTitle: windowItem.title,
+      sourceSessionId,
+      domain: sourceDefaults.domain || '',
+    });
+    streamTaskRef.current = taskId;
+    setTaskHandlers(taskId, { terminate: () => terminateStreamRef.current?.() });
+    watchStreamTask(windowItem.id, taskId);
+    if (serverTaskId) linkServerTask(taskId, serverTaskId);
+    if (note) appendStreamLog(windowItem.id, note, 'warn');
+    if (logFile) followStreamLog(key, logFile, STREAM_STATUSES.RUNNING);
+    else patchModeState({ step: 'stream', streamStatus: STREAM_STATUSES.RUNNING, preparing: '' }, key);
+    markTaskRunning(taskId);
+  };
+
+  // A window restored with a run going on the Service takes it up once.
+  useEffect(() => {
+    const marker = modeState.reattachRun;
+    if (!marker || !modeKey) return;
+    patchModeState({ reattachRun: null }, modeKey);
+    if (isTaskActive(getTask(streamTaskRef.current))) return;
+    adoptRunningStream(modeKey, { ...marker, note: marker.stopping ? 'Back after the reload: a stop of this run was asked and the Service is ending it.' : 'Back after the reload: following the run that is going on the Service.' });
+    // Runs once per marker.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modeState.reattachRun, modeKey]);
+
   const startStream = async () => {
     const key = modeKey;
     const state = sourceStateRef.current[key];
@@ -844,6 +884,14 @@ export default function SourceWindowBody({ windowItem }) {
       return;
     }
     if (!started.accepted) {
+      // B-74: this window already has a run going on the Service: follow it
+      // instead of reporting an error.
+      if (started.data?.code === 'run_in_progress' && started.data.task_id) {
+        unplugStreamLog(windowItem.id);
+        adoptRunningStream(key, { taskId: String(started.data.task_id), logFile: String(started.data.log_file || ''), note: 'A run of this window was already going on the Service: following it instead.' }, taskId);
+        notify({ title: 'Run already going', message: 'This window already had a run going on the Service. It is followed here; Terminate stops it.', level: 'info', source: windowItem.title });
+        return;
+      }
       // Made under another domain than this page knew (Q1).
       if (started.data?.code === 'configuration_changed' && started.data.dataframe_domain) patchModeState({ dataframeDomain: String(started.data.dataframe_domain) }, key);
       // … or under another column mapping of the domain (round 3, C1 6): make it again.
@@ -1647,9 +1695,12 @@ export default function SourceWindowBody({ windowItem }) {
       if (results.length === 0) {
         message = config.emptyMessage(context, response);
         config.onEmpty?.(response);
-      } else if (response.message === 'Result out of bound!') {
-        message = response.message;
       }
+      // S-7 (Service, 2026-12-27): 100,000 matches or more, or a search too
+      // broad for Elastic, come back as one result {type: "hive", size,
+      // has_more: 1, message}: the dataframe is made with a Hive fetch.
+      const hive = response.results.find((item) => item && item.type === 'hive' && (item.has_more === 1 || item.has_more === true || item.has_more === '1'));
+      if (hive) message = sanitizeBackendUserMessage(hive.message, 'Too many matches to list: the dataframe is made with a Hive fetch.');
       patch({
         [fields.status]: 'done',
         [fields.last]: { ...context, nextOffset },

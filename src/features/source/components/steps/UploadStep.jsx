@@ -176,7 +176,7 @@ export function UploadStep({ state, windowId, validationMessage, toolPanel, onPa
             <span className="source_window_upload_summary_title">
               <strong>{selectedFiles.length ? selectedFiles.length + (selectedFiles.length === 1 ? ' file staged' : ' files staged') : 'No files selected yet'}</strong>
               {selectedFiles.length > 0 && totalStagedSize > 0 && (
-                <small>{formatFileSize(totalStagedSize)} total · up to {UPLOAD_LIMITS.maxFiles} files, {formatFileSize(UPLOAD_LIMITS.maxFileSizeBytes)} each, {formatFileSize(UPLOAD_LIMITS.maxTotalSizeBytes)} in all</small>
+                <small>{formatFileSize(totalStagedSize)} total · up to {UPLOAD_LIMITS.maxFiles} files, {formatFileSize(UPLOAD_LIMITS.maxTotalSizeBytes)} in all</small>
               )}
             </span>
             {selectedFiles.length > 0 && (

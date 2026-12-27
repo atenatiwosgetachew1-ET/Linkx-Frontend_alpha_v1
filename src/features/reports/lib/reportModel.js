@@ -38,10 +38,15 @@ export const REPORT_TABS = Object.freeze([
 
 export const getReportTab = (id) => REPORT_TABS.find((tab) => tab.id === id) || REPORT_TABS[0];
 
+// The stored statuses (Service S-10, 2026-12-27): STR alerts NEW, then
+// FLAGGED, RESOLVED or INVESTIGATING after feedback; xVigilance FLAGGED or
+// NEW; evidence FLAGGED, RESOLVED or INVESTIGATING. No report is stored as
+// success or failed, so those are not offered.
 export const STATUS_FILTERS = Object.freeze([
   { id: 'all', label: 'All statuses' },
-  { id: 'success', label: 'Success / Completed' },
-  { id: 'error', label: 'Error / Failed' },
+  { id: 'new', label: 'New' },
+  { id: 'flagged', label: 'Flagged' },
+  { id: 'investigating', label: 'Investigating' },
   { id: 'resolved', label: 'Resolved' },
 ]);
 
@@ -286,8 +291,6 @@ export const isArchived = (record, now = Date.now()) => now - (record.createdTs 
 const matchesStatus = (record, status) => {
   if (status === 'all') return true;
   const value = String(record.status || '').toLowerCase();
-  if (status === 'success') return value === 'success' || value === 'completed' || value === 'succeeded';
-  if (status === 'error') return value === 'error' || value === 'failed';
   return value === status;
 };
 
